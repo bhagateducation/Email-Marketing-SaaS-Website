@@ -28,7 +28,7 @@ npx tsc --noEmit  # type check
 npm run build     # production build
 ```
 
-## Demo accounts (seeded, `SEED_DEMO=1`)
+## Demo accounts (local development only: `SEED_DEMO=1` on an empty database, never in production)
 
 All use the password in `SEED_PASSWORD`.
 
