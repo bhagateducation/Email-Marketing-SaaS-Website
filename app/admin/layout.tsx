@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, Building2, CreditCard, Inbox, LayoutDashboard, LogOut, ScrollText, Settings, ShieldCheck, Tag, Ticket } from "lucide-react";
+import { Activity, Building2, CreditCard, Inbox, LayoutDashboard, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Tag, Ticket } from "lucide-react";
 import { notFound } from "next/navigation";
 import { currentUser, requireUser } from "@/lib/auth";
 import type { PlatformPerm } from "@/lib/perm";
@@ -31,6 +31,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <div className="border-t border-line p-2">
             <div className="truncate px-2 text-[12px] font-semibold text-ink">{user.name}</div>
             <div className="truncate px-2 text-[11px] text-mute">{user.email}</div>
+            <Link href="/account" className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-[5px] text-[12.5px] font-medium text-copy hover:bg-gray-50"><KeyRound className="h-[15px] w-[15px]" />My account</Link>
             <form action={logout}><button className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-[5px] text-[12.5px] font-medium text-copy hover:bg-gray-50"><LogOut className="h-[15px] w-[15px]" />Sign out</button></form>
           </div>
         </>

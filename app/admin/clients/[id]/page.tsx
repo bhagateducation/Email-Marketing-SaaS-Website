@@ -52,7 +52,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
               <dt className="text-mute">Period ends</dt><dd>{fmtDate(ws.current_period_end, "Asia/Kolkata", true)}{ws.cancel_at_period_end ? " (cancels)" : ""}</dd>
               <dt className="text-mute">Trial ends</dt><dd>{fmtDate(ws.trial_ends_at, "Asia/Kolkata", true)}</dd>
               <dt className="text-mute">Grace ends</dt><dd>{fmtDate(ws.grace_ends_at, "Asia/Kolkata", true)}</dd>
-              <dt className="text-mute">Access override</dt><dd>{ws.override_until ? `until ${fmtDate(ws.override_until, "Asia/Kolkata", true)}: ${ws.override_reason}` : "—"}</dd>
+              <dt className="text-mute">Access override</dt><dd>{ws.override_until && new Date(ws.override_until).getFullYear() >= 2099 ? <><Badge tone="green">Lifetime</Badge> {ws.override_reason}</> : ws.override_until ? `until ${fmtDate(ws.override_until, "Asia/Kolkata", true)}: ${ws.override_reason}` : "—"}</dd>
             </dl>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {can("clients.manage") && (ws.status === "suspended" ? (
@@ -64,6 +64,11 @@ export default async function Client({ params }: { params: Promise<{ id: string 
                 <Modal label="Time-limited access" title="Grant temporary full access" className="btn btn-sm">
                   <ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="override" /><Field label="Full access until" name="until" type="datetime-local" required hint="Up to 90 days. Overrides read-only states, not suspension." /><Reason /><Submit>Grant access</Submit></ActionForm>
                   {ws.override_until && <ActionForm action={act} className="mt-3 space-y-2 border-t border-line pt-3"><input type="hidden" name="intent" value="clear_override" /><Reason /><Submit className="btn">Remove override</Submit></ActionForm>}
+                </Modal>
+              )}
+              {can("clients.manage") && (
+                <Modal label="Lifetime subscription" title="Grant lifetime subscription" className="btn btn-sm">
+                  <ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="lifetime" /><Select label="Plan" name="plan_id" defaultValue={ws.plan_id ?? ""} options={plans} hint="Full access with this plan's limits, with no end date and no further billing. Any running subscription is cancelled. Remove it later with “Remove override”." /><Reason /><Submit>Grant lifetime</Submit></ActionForm>
                 </Modal>
               )}
               {can("billing.manage") && (

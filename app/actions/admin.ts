@@ -61,6 +61,14 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     if (+until - Date.now() > 90 * 864e5) throw new Fail("Overrides are limited to 90 days.");
     await run("UPDATE workspaces SET override_until=?, override_reason=? WHERE id=?", [until, reason, wsId]);
     msg = "Temporary full access granted.";
+  } else if (intent === "lifetime") {
+    const plan = await one("SELECT * FROM plans WHERE id=?", [n(fd, "plan_id")]);
+    if (!plan) throw new Fail("Choose a plan.");
+    // Stop any recurring charge so a lifetime client is never billed again.
+    if (ws.provider_subscription_id && ["active", "past_due", "trialing"].includes(ws.status)) await provider().cancel(ws.provider_subscription_id).catch(() => {});
+    await run("UPDATE workspaces SET status='active', plan_id=?, override_until='2099-12-31 00:00:00', override_reason=?, trial_ends_at=NULL, grace_ends_at=NULL, cancel_at_period_end=0 WHERE id=?", [plan.id, `Lifetime: ${reason}`, wsId]);
+    await logSub(wsId, "lifetime.granted", { plan: plan.code, by: user.email });
+    msg = `Lifetime ${plan.name} access granted.`;
   } else if (intent === "clear_override") {
     await run("UPDATE workspaces SET override_until=NULL, override_reason=NULL WHERE id=?", [wsId]);
   } else if (intent === "extend_trial") {

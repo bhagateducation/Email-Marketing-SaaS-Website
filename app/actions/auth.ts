@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { one, run, tx } from "@/lib/db";
 import { act, audit, clientIp, createSession, currentUser, destroySession, Fail, rateLimit, s, type Result } from "@/lib/auth";
-import { hashPassword, isEmail, randomToken, sha256, slugify, verifyPassword, verifyTotp } from "@/lib/pure";
+import { escapeHtml, hashPassword, isEmail, randomToken, sha256, slugify, verifyPassword, verifyTotp } from "@/lib/pure";
 import { button, sendSystem } from "@/lib/mail";
 import { consumeToken, issueToken } from "@/lib/tokens";
 import { APP_URL } from "@/lib/billing";
@@ -127,4 +127,24 @@ export const mfaVerify = act(async (_p: Result, fd: FormData) => {
   await run("UPDATE sessions SET mfa_ok=1 WHERE id=?", [me.sid]);
   await audit({ actor: me.id, type: "platform", action: u.totp_enabled ? "auth.mfa_passed" : "auth.mfa_enrolled" });
   redirect("/admin");
+});
+
+/** Signed-in password change: needs the current password, signs out every other device and emails a notice. */
+export const changePassword = act(async (_p: Result, fd: FormData) => {
+  const u = await currentUser();
+  if (!u) redirect("/login");
+  await rateLimit(`pwchange:${u.id}`, 5, 900);
+  const row = await one("SELECT password_hash FROM users WHERE id=?", [u.id]);
+  if (!row?.password_hash || !verifyPassword(s(fd, "current"), row.password_hash)) throw new Fail("Your current password is not correct.");
+  const pw = s(fd, "password");
+  checkPassword(pw);
+  if (pw !== s(fd, "confirm")) throw new Fail("The two new passwords do not match.");
+  if (verifyPassword(pw, row.password_hash)) throw new Fail("Choose a password different from your current one.");
+  await run("UPDATE users SET password_hash=? WHERE id=?", [hashPassword(pw), u.id]);
+  await run("DELETE FROM sessions WHERE user_id=? AND id<>?", [u.id, u.sid]); // this device stays signed in
+  await audit({ actor: u.id, action: "auth.password_changed" });
+  await sendSystem(u.email, "Your password was changed",
+    `<p>Hi ${escapeHtml(u.name ? u.name.split(" ")[0] : "there")},</p><p>The password for your account was just changed and every other device was signed out.</p><p>If this was not you, reset your password now:</p>${button(`${APP_URL()}/forgot`, "Reset password")}`,
+  ).catch(() => {}); // the change itself succeeded; a mail hiccup must not undo it
+  return { ok: "Password changed. Other devices have been signed out." };
 });

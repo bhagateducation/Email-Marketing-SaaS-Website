@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow } from "lucide-react";
+import { BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
 import { ROLES, type Perm } from "@/lib/perm";
 import { fmtDate } from "@/lib/pure";
@@ -44,6 +44,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
           <div className="border-t border-line p-2">
             <div className="truncate px-2 text-[12px] font-semibold text-ink">{user.name}</div>
             <div className="truncate px-2 text-[11px] text-mute">{ctx.support ? "Platform support" : ROLES[ctx.role]?.label ?? ctx.role}</div>
+            <Link href="/account" className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-[5px] text-[12.5px] font-medium text-copy hover:bg-gray-50"><KeyRound className="h-[15px] w-[15px]" />My account</Link>
             <form action={logout}><button className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-[5px] text-[12.5px] font-medium text-copy hover:bg-gray-50"><LogOut className="h-[15px] w-[15px]" />Sign out</button></form>
           </div>
         </>
