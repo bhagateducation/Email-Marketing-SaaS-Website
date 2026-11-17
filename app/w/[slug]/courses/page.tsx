@@ -21,7 +21,8 @@ export default async function Courses({ params }: { params: Promise<{ slug: stri
     <ActionForm action={saveCourse.bind(null, slug)} reset={!c} className="space-y-3">
       {c && <input type="hidden" name="id" value={c.id} />}
       <Field label="Course name" name="name" required defaultValue={c?.name} maxLength={160} />
-      <Field label="Fee (₹)" name="fee" type="number" min={0} defaultValue={c?.fee ?? 0} hint="Used for checkout and offer pricing." />
+      <Field label="Fee (₹)" name="fee" type="number" min={0} defaultValue={c?.fee ?? 0} hint="Shown on landing pages and used for offer pricing." />
+      <Field label="Purchase link in your app" name="purchase_url" type="url" defaultValue={c?.purchase_url ?? ""} placeholder="https://" hint="Where students buy this course (your Appx course link). Used by landing pages and the {{purchase_link}} email field." />
       <Area label="Description" name="description" defaultValue={c?.description ?? ""} rows={3} />
       {c && <Check name="active" defaultChecked={!!c.active} label="Active (shown in forms and filters)" />}
       <Submit>{c ? "Save course" : "Add course"}</Submit>
@@ -52,7 +53,7 @@ export default async function Courses({ params }: { params: Promise<{ slug: stri
             <Table head={["Course", "Fee", "Leads", "Enrolled", ""]}>
               {courses.map((c) => (
                 <tr key={c.id}>
-                  <td className="max-w-[220px]"><span className="block truncate font-semibold text-ink" title={c.name}>{c.name}</span>{!c.active && <Badge tone="gray">inactive</Badge>}</td>
+                  <td className="max-w-[220px]"><span className="block truncate font-semibold text-ink" title={c.name}>{c.name}</span>{!c.active && <Badge tone="gray">inactive</Badge>}{c.purchase_url ? <a href={c.purchase_url} target="_blank" rel="noreferrer" className="block truncate text-[11px] text-brand">{c.purchase_url}</a> : <span className="block text-[11px] text-amber-700">No purchase link</span>}</td>
                   <td className="whitespace-nowrap">{money(c.fee)}</td><td>{c.leads}</td><td>{c.enrolled}</td>
                   <td className="text-right"><Modal label="Edit" title="Edit course"><CourseForm c={c} /></Modal></td>
                 </tr>

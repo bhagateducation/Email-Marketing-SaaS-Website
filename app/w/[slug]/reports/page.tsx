@@ -15,15 +15,15 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const since = new Date(Date.now() - days * 864e5);
   // Conversion = of the leads created in the period, how many have an enrollment.
   const by = async (label: string, join: string, group: string) =>
-    (await q(`SELECT ${label} label, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l ${join} LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id WHERE l.workspace_id=? AND l.created_at >= ? GROUP BY ${group} ORDER BY a DESC LIMIT 12`, [id, since]))
+    (await q(`SELECT ${label} label, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l ${join} LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? GROUP BY ${group} ORDER BY a DESC LIMIT 12`, [id, since]))
       .map((r) => ({ label: String(r.label ?? "Not set").replace(/_/g, " "), a: Number(r.a), b: Number(r.b) }));
   const bySource = await by("l.source", "", "l.source");
   const byCourse = await by("c.name", "LEFT JOIN courses c ON c.id=l.course_id", "c.id, c.name");
   const bucket = days <= 30 ? "%d %b" : days <= 90 ? "Week %v" : "%b %Y";
-  const byDate = (await q(`SELECT DATE_FORMAT(l.created_at, ?) label, MIN(l.created_at) t, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l LEFT JOIN enrollments e ON e.lead_id=l.id WHERE l.workspace_id=? AND l.created_at >= ? GROUP BY label ORDER BY t`, [bucket, id, since])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
+  const byDate = (await q(`SELECT DATE_FORMAT(l.created_at, ?) label, MIN(l.created_at) t, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l LEFT JOIN enrollments e ON e.lead_id=l.id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? GROUP BY label ORDER BY t`, [bucket, id, since])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
   const byCampaign = (await q(`SELECT c.name label, (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.status='sent') a, (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id=c.id AND e.created_at >= ?) b FROM campaigns c WHERE c.workspace_id=? AND c.status='sent' ORDER BY c.id DESC LIMIT 10`, [since, id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
   const byOffer = (await q("SELECT name label, claimed_count a, redeemed_count b FROM offers WHERE workspace_id=? AND claimed_count > 0 ORDER BY claimed_count DESC LIMIT 10", [id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
-  const k = (await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ?) enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ?) revenue", [id, since, id, since, id, since]))!;
+  const k = (await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND status='active') enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND status='active') revenue", [id, since, id, since, id, since]))!;
   const Block = ({ title, rows, note }: { title: string; rows: { label: string; a: number; b: number }[]; note: string }) => (
     <Card title={title}>{rows.length === 0 ? <Empty title="No data in this period" /> : <><Bars rows={rows} /><p className="hint mt-2">{note}</p></>}</Card>
   );
@@ -38,7 +38,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
         <Stat label="New leads" value={Number(k.leads).toLocaleString("en-IN")} />
         <Stat label="Enrollments" value={k.enr} />
         <Stat label="Conversion" value={`${k.leads ? Math.round((k.enr / k.leads) * 100) : 0}%`} />
-        <Stat label="Fees recorded" value={money(Number(k.revenue))} />
+        <Stat label="Sales in app (net of refunds)" value={money(Number(k.revenue))} />
       </div>
       <div className="grid gap-3 lg:grid-cols-2">
         <Block title="By date" rows={byDate} note="Light bar: leads created. Dark bar: of those, enrolled." />

@@ -21,7 +21,7 @@ export default async function Enrollments({ params }: { params: Promise<{ slug: 
   const courses = await opt("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name");
   const batches = await opt("SELECT id, name FROM batches WHERE workspace_id=? ORDER BY start_date DESC");
   const offers = await opt("SELECT id, name FROM offers WHERE workspace_id=? ORDER BY name");
-  const total = rows.reduce((a, r) => a + Number(r.amount), 0);
+  const total = rows.filter((r) => r.status !== "refunded").reduce((a, r) => a + Number(r.amount), 0);
 
   return (
     <>
@@ -41,14 +41,14 @@ export default async function Enrollments({ params }: { params: Promise<{ slug: 
         </Modal>
       </PageHeader>
       <Card pad={false}>
-        {rows.length === 0 ? <Empty title="No enrollments yet" desc="Record an enrollment here, or let checkout on a landing page record it when payment is confirmed." /> : (
+        {rows.length === 0 ? <Empty title="No enrollments yet" desc="Purchases in your Appx app appear here automatically once the Successful Purchase webhook is connected. You can also record one by hand." /> : (
           <Table head={["Student", "Course", "Amount", "Recorded by", "Offer", "Campaign", "Date"]}>
             {rows.map((e) => (
               <tr key={e.id}>
                 <td className="max-w-[220px]"><Link href={`/w/${slug}/leads/${e.lead_id}`} className="block truncate font-semibold text-ink hover:text-brand">{e.name || e.email}</Link><span className="block truncate text-[11px] text-mute">{e.email}</span></td>
                 <td className="max-w-[200px]"><span className="block truncate">{e.course}</span>{e.batch && <span className="block truncate text-[11px] text-mute">{e.batch}</span>}</td>
                 <td className="whitespace-nowrap">{money(e.amount)}</td>
-                <td><Badge tone={e.source === "checkout" ? "green" : "blue"}>{e.source === "checkout" ? "verified checkout" : "manual"}</Badge></td>
+                <td>{e.status === "refunded" ? <Badge tone="red">refunded</Badge> : <Badge tone={e.source === "manual" ? "blue" : "green"}>{e.source === "appx" ? "Appx purchase" : e.source === "checkout" ? "verified checkout" : "manual"}</Badge>}</td>
                 <td className="max-w-[140px] truncate">{e.offer ?? "—"}</td><td className="max-w-[160px] truncate">{e.campaign ?? "—"}</td>
                 <td className="whitespace-nowrap">{fmtDate(e.created_at, ctx.ws.timezone)}</td>
               </tr>

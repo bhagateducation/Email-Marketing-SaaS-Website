@@ -14,7 +14,7 @@ export const metadata = { title: "Edit page" };
 export default async function EditPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
   const ctx = await wsPage(slug, "pages.manage");
-  const p = await one("SELECT p.*, c.name course, c.fee, o.name offer FROM pages p LEFT JOIN courses c ON c.id=p.course_id LEFT JOIN offers o ON o.id=p.offer_id WHERE p.id=? AND p.workspace_id=?", [Number(id) || 0, ctx.ws.id]);
+  const p = await one("SELECT p.*, c.name course, c.fee, c.purchase_url, o.name offer FROM pages p LEFT JOIN courses c ON c.id=p.course_id LEFT JOIN offers o ON o.id=p.offer_id WHERE p.id=? AND p.workspace_id=?", [Number(id) || 0, ctx.ws.id]);
   if (!p) notFound();
   const d = pj<PageContent>(p.draft, {} as PageContent);
   const tz = ctx.ws.timezone, live = pageUrl(slug, p.slug);
@@ -44,7 +44,7 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
             <Area label="Consent wording" name="consent" defaultValue={d.consent} rows={2} wrap="sm:col-span-2" hint="Shown next to an unticked checkbox. Leads who do not tick it are saved without marketing consent." />
             <div className="space-y-2 sm:col-span-2">
               <Check name="askPhone" defaultChecked={d.askPhone} label="Ask for phone number" />
-              <Check name="checkout" defaultChecked={d.checkout} label={`Offer online fee payment after the form (hosted checkout${p.fee ? `, course fee ₹${Number(p.fee).toLocaleString("en-IN")}` : ""})`} />
+              <Check name="checkout" defaultChecked={d.checkout} label={p.purchase_url ? "After the form, send the student to the course purchase link in your app" : "After the form, send the student to the course purchase link (add the link on the course first)"} />
             </div>
             <Field label="Search title" name="seoTitle" defaultValue={d.seoTitle} maxLength={70} />
             <Field label="Search description" name="seoDescription" defaultValue={d.seoDescription} maxLength={160} />

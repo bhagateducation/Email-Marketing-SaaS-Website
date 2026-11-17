@@ -3,9 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { CalendarDays, Check, Tag } from "lucide-react";
 import { one, run, pj, type Row } from "@/lib/db";
 import { act, clientIp, Fail, rateLimit, s, type Result } from "@/lib/auth";
-import { money, provider } from "@/lib/billing";
+import { money } from "@/lib/billing";
 import { activity, claimOffer, offerLive, offerPrice, trigger, upsertLead, type PageContent } from "@/lib/domain";
-import { accessFor, fmtDate, isEmail, randomToken } from "@/lib/pure";
+import { accessFor, fmtDate, isEmail } from "@/lib/pure";
 import { ActionForm, Submit } from "@/components/client";
 
 type P = { params: Promise<{ ws: string; page: string }>; searchParams: Promise<Record<string, string>> };
@@ -13,7 +13,7 @@ type P = { params: Promise<{ ws: string; page: string }>; searchParams: Promise<
 async function load(wsSlug: string, pageSlug: string, preview?: string) {
   const row = await one(
     `SELECT p.*, w.name wsname, w.brand, w.timezone, w.status wsstatus, w.trial_ends_at, w.current_period_end, w.cancel_at_period_end, w.grace_ends_at, w.override_until,
-            c.name course, c.fee, b.name batch, b.fee batch_fee
+            c.name course, c.fee, c.purchase_url, b.name batch, b.fee batch_fee
      FROM pages p JOIN workspaces w ON w.id=p.workspace_id LEFT JOIN courses c ON c.id=p.course_id LEFT JOIN batches b ON b.id=p.batch_id WHERE w.slug=? AND p.slug=?`,
     [wsSlug, pageSlug],
   );
@@ -90,16 +90,8 @@ export default async function PublicPage({ params, searchParams }: P) {
       await run("UPDATE leads SET status='demo' WHERE id=? AND status IN ('new','contacted','qualified')", [lead.id]);
       await trigger(wsId, "demo.booked", lead.id, { ...ctx, key: `pg${p.id}` });
     }
-    const baseFee = Number(p.batch_fee ?? p.fee ?? 0);
-    if (now.content.checkout && p.course_id && baseFee > 0 && p.type !== "scholarship") {
-      // The amount is computed here on the server from the course and the claimed offer, never taken from the form.
-      const claimed = now.offer && (await one("SELECT 1 FROM offer_claims WHERE offer_id=? AND lead_id=? AND status<>'expired'", [now.offer.id, lead.id]));
-      const amount = claimed && offerLive(now.offer!) ? offerPrice(baseFee, now.offer) : baseFee;
-      const token = randomToken(24);
-      const pay = await provider().createPayment({ token, amount, currency: "INR", description: `${p.course} · ${p.wsname}`, wsId });
-      await run("INSERT INTO checkout_sessions (token, kind, workspace_id, amount, provider_ref, url, data) VALUES (?, 'student', ?,?,?,?,?)", [token, wsId, amount, pay.ref, pay.url, JSON.stringify({ leadId: lead.id, courseId: p.course_id, batchId: p.batch_id, offerId: claimed ? now.offer!.id : null })]);
-      redirect(pay.url);
-    }
+    // Courses are sold in the institute's Appx app: after capturing the lead, send the student there to pay.
+    if (now.content.checkout && p.purchase_url && p.type !== "scholarship") redirect(p.purchase_url);
     return { ok: `Thank you, ${name.split(" ")[0]}. We have your details and will be in touch.${offerNote}` };
     })();
   }
@@ -142,7 +134,7 @@ export default async function PublicPage({ params, searchParams }: P) {
                 <input type="text" name="company" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
                 {["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"].map((k) => <input key={k} type="hidden" name={k} value={sp[k] ?? ""} />)}
                 {c.consent && <label className="flex items-start gap-2 text-[12.5px]"><input type="checkbox" name="consent" className="mt-0.5 h-4 w-4" /><span>{c.consent}</span></label>}
-                <Submit className="btn btn-lg w-full border-transparent text-white">{c.checkout && fee > 0 && row.type !== "scholarship" ? `${c.cta} and pay ${money(price)}` : c.cta}</Submit>
+                <Submit className="btn btn-lg w-full border-transparent text-white">{c.checkout && row.purchase_url && row.type !== "scholarship" ? `${c.cta} and continue to enroll` : c.cta}</Submit>
                 <style>{`form .btn-lg{background:${color}}`}</style>
               </ActionForm>
             </>

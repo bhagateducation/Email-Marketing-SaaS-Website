@@ -15,7 +15,7 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
   const k = (await one(
     `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) leads,
             (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) new7,
-            (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) enr30,
+            (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) enr30,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) sent30,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) clicks30,
             (SELECT COUNT(*) FROM scholarship_applications WHERE workspace_id=? AND status='pending') pendingApps`,

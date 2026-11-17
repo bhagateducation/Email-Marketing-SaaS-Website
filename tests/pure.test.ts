@@ -54,3 +54,17 @@ test("coupon maths never goes negative", () => {
   assert.equal(discounted(1000, { amount_off: 5000 }), 0);
   assert.equal(discounted(1000, null), 1000);
 });
+
+import { amountOf, normalize, parseBody, pick } from "../lib/appx-map.ts";
+test("appx: JSON and key-value bodies, aliases, unfilled placeholders", () => {
+  assert.equal(parseBody('{"userEmail":"A@B.in","data":{"itemName":"NDA"}}').itemName, "NDA");
+  assert.equal(parseBody("email=a%40b.in&name=Asha", "application/x-www-form-urlencoded").email, "a@b.in");
+  const d = normalize({ userName: "Asha", userEmail: "ASHA@X.IN", itemName: "NDA Foundation", paymentAmount: "₹4,999.00", transactionId: "{{transactionId}}" });
+  assert.equal(d.name, "Asha");
+  assert.equal(d.email, "asha@x.in");
+  assert.equal(d.course, "NDA Foundation");
+  assert.equal(d.amount, 4999);
+  assert.equal(d.txn, ""); // placeholder Appx left unfilled is ignored
+  assert.equal(pick({ Course_Id: "77" }, "courseId"), "77");
+  assert.equal(amountOf("abc"), 0);
+});

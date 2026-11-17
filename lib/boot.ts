@@ -1,10 +1,10 @@
 import { one, q, run, getSetting, setSetting } from "./db";
-import { SCHEMA } from "./schema";
+import { MIGRATIONS, SCHEMA } from "./schema";
 import { hashPassword, randomToken } from "./pure";
 import { ALL_PLATFORM } from "./perm";
 import { WORKFLOW_TEMPLATES, defaultPage } from "./domain";
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const g = globalThis as unknown as { __booted?: boolean };
 
 export async function boot() {
@@ -15,10 +15,11 @@ export async function boot() {
     const v = await getSetting("schema_version", 0).catch(() => 0);
     if (v < SCHEMA_VERSION) {
       for (const sql of SCHEMA) await run(sql);
+      for (let n = Math.max(2, v + 1); n <= SCHEMA_VERSION; n++) for (const sql of MIGRATIONS[n] ?? []) await run(sql);
       await setSetting("schema_version", SCHEMA_VERSION);
     }
     await seedBase();
-    if (process.env.SEED_DEMO === "1") await seedDemo();
+    if (process.env.SEED_DEMO === "1") { await seedDemo(); await demoWorkflows(); }
   } catch (e) {
     console.error("[boot] database setup failed", e);
   }
@@ -50,6 +51,16 @@ async function seedBase() {
   }
 }
 
+/** Demo institute gets every workflow template active, including ones added after it was first seeded. */
+async function demoWorkflows() {
+  const ws = await one("SELECT id FROM workspaces WHERE slug='brightpath'");
+  if (!ws) return;
+  for (const t of WORKFLOW_TEMPLATES) {
+    if (await one("SELECT id FROM workflows WHERE workspace_id=? AND trigger_type=?", [ws.id, t.trigger_type])) continue;
+    await run("INSERT INTO workflows (workspace_id, name, category, trigger_type, trigger_config, steps, draft_steps, status) VALUES (?,?,?,?,?,?,?, 'active')", [ws.id, t.name, t.category, t.trigger_type, JSON.stringify(t.trigger_config ?? {}), JSON.stringify(t.steps), JSON.stringify(t.steps)]);
+  }
+}
+
 async function seedDemo() {
   if (await one("SELECT id FROM workspaces LIMIT 1")) return;
   const plans = Object.fromEntries((await q("SELECT id, code FROM plans")).map((p) => [p.code, p.id]));
@@ -69,7 +80,7 @@ async function seedDemo() {
   for (const [role, name] of [["owner", "Asha Verma"], ["admin", "Rohan Mehta"], ["admissions", "Neha Kapoor"], ["marketing", "Imran Sheikh"], ["billing", "Divya Nair"], ["viewer", "Karan Joshi"]]) {
     await member(a, await user(`${role}@brightpath.test`, name), role);
   }
-  const course = async (ws: number, name: string, fee: number) => (await run("INSERT INTO courses (workspace_id, name, description, fee) VALUES (?,?,?,?)", [ws, name, `${name}: live classes, mock tests and mentoring.`, fee])).insertId;
+  const course = async (ws: number, name: string, fee: number) => (await run("INSERT INTO courses (workspace_id, name, description, fee, purchase_url) VALUES (?,?,?,?,?)", [ws, name, `${name}: live classes, mock tests and mentoring.`, fee, `https://example.test/app/course/${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`])).insertId;
   const c1 = await course(a, "NDA Foundation", 24000), c2 = await course(a, "CDS Crash Course", 12000), c3 = await course(a, "SSB Interview Prep", 18000);
   const b1 = (await run("INSERT INTO batches (workspace_id, course_id, name, start_date, seats, fee) VALUES (?,?,?,?,60,24000)", [a, c1, "NDA Foundation: January Morning", new Date(now + 20 * day)])).insertId;
   await run("INSERT INTO batches (workspace_id, course_id, name, start_date, seats, fee) VALUES (?,?,?,?,40,12000)", [a, c2, "CDS Weekend Batch", new Date(now + 35 * day)]);

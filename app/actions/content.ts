@@ -14,10 +14,11 @@ const owned = async (table: "courses" | "batches" | "offers", id: number | null,
 // ---------------------------------------------------------------- courses & batches
 export const saveCourse = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "courses.manage", "course.save");
-  const id = n(fd, "id"), name = s(fd, "name").slice(0, 160), fee = Math.max(0, n(fd, "fee") ?? 0);
+  const id = n(fd, "id"), name = s(fd, "name").slice(0, 160), fee = Math.max(0, n(fd, "fee") ?? 0), link = s(fd, "purchase_url");
   if (!name) throw new Fail("Enter a course name.");
-  if (id) await run("UPDATE courses SET name=?, description=?, fee=?, active=? WHERE id=? AND workspace_id=?", [name, s(fd, "description").slice(0, 2000), fee, fd.get("active") === "on" ? 1 : 0, id, ctx.ws.id]);
-  else await run("INSERT INTO courses (workspace_id, name, description, fee) VALUES (?,?,?,?)", [ctx.ws.id, name, s(fd, "description").slice(0, 2000), fee]);
+  if (link && !/^https:\/\/\S+$/.test(link)) throw new Fail("The purchase link must start with https://");
+  if (id) await run("UPDATE courses SET name=?, description=?, fee=?, purchase_url=?, active=? WHERE id=? AND workspace_id=?", [name, s(fd, "description").slice(0, 2000), fee, link.slice(0, 500) || null, fd.get("active") === "on" ? 1 : 0, id, ctx.ws.id]);
+  else await run("INSERT INTO courses (workspace_id, name, description, fee, purchase_url) VALUES (?,?,?,?,?)", [ctx.ws.id, name, s(fd, "description").slice(0, 2000), fee, link.slice(0, 500) || null]);
   revalidatePath(`/w/${slug}/courses`);
 });
 export const saveBatch = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -71,7 +72,7 @@ export const savePage = act(async (slug: string, _p: Result, fd: FormData) => {
   const page = await one("SELECT id, status FROM pages WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
   if (!page) throw new Fail("Page not found.");
   const content = readContent(fd, ctx.ws.timezone);
-  if (content.checkout && !(await one("SELECT c.id FROM pages p JOIN courses c ON c.id=p.course_id WHERE p.id=? AND c.fee > 0", [id]))) throw new Fail("Checkout needs a linked course with a fee.");
+  if (content.checkout && !(await one("SELECT c.id FROM pages p JOIN courses c ON c.id=p.course_id WHERE p.id=? AND c.purchase_url IS NOT NULL AND c.purchase_url <> ''", [id]))) throw new Fail("Add the course purchase link (Courses & Batches) before sending students to it.");
   const intent = s(fd, "intent");
   if (intent === "publish") {
     const publish = (c?: import("mysql2/promise").PoolConnection) => run("UPDATE pages SET title=?, draft=?, published=?, status='published', published_at=UTC_TIMESTAMP() WHERE id=? AND workspace_id=?", [s(fd, "title").slice(0, 180) || content.headline, JSON.stringify(content), JSON.stringify(content), id, ctx.ws.id], c);

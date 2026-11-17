@@ -96,7 +96,7 @@ export async function claimOffer(wsId: number, offerId: number, leadId: number):
 }
 
 // ---------------------------------------------------------------- enrollments
-export async function enroll(wsId: number, e: { leadId: number; courseId: number; batchId?: number | null; offerId?: number | null; amount?: number; source: "manual" | "checkout"; paymentRef?: string | null }) {
+export async function enroll(wsId: number, e: { leadId: number; courseId: number; batchId?: number | null; offerId?: number | null; amount?: number; source: "manual" | "checkout" | "appx"; paymentRef?: string | null }) {
   const lead = await one("SELECT id FROM leads WHERE id=? AND workspace_id=?", [e.leadId, wsId]);
   const course = await one("SELECT id, name FROM courses WHERE id=? AND workspace_id=?", [e.courseId, wsId]);
   if (!lead || !course) throw new Fail("Lead or course not found.");
@@ -108,8 +108,12 @@ export async function enroll(wsId: number, e: { leadId: number; courseId: number
       wsId, e.leadId, e.courseId, e.batchId ?? null, e.offerId ?? null, camp?.campaign_id ?? null, e.amount ?? 0, e.source, e.paymentRef ?? null,
     ])).insertId;
   } catch (err) {
-    if (isDup(err)) throw new Fail("This lead is already enrolled in that course.");
-    throw err;
+    if (!isDup(err)) throw err;
+    // A refunded enrollment can be bought again: reactivate it instead of refusing.
+    const old = await one("SELECT id FROM enrollments WHERE workspace_id=? AND lead_id=? AND course_id=? AND status='refunded'", [wsId, e.leadId, e.courseId]);
+    if (!old) throw new Fail("This lead is already enrolled in that course.");
+    await run("UPDATE enrollments SET status='active', refunded_at=NULL, amount=?, source=?, payment_ref=?, created_at=UTC_TIMESTAMP() WHERE id=?", [e.amount ?? 0, e.source, e.paymentRef ?? null, old.id]);
+    id = old.id;
   }
   await run("UPDATE leads SET status='enrolled', course_id=? WHERE id=?", [e.courseId, e.leadId]);
   await activity(wsId, e.leadId, "enrolled", `${course.name} (${e.source})`);
@@ -156,7 +160,9 @@ export const TRIGGERS: Record<string, { label: string; hint: string }> = {
   "demo.booked": { label: "Demo class booked", hint: "A lead registers on a demo page" },
   "batch.launch": { label: "Batch launching soon", hint: "A batch of the lead's course starts within the chosen number of days" },
   "offer.expiring": { label: "Offer about to expire", hint: "A claimed offer ends within 48 hours and the lead has not enrolled" },
-  "enrollment.created": { label: "Enrollment recorded", hint: "A lead enrolls manually or through checkout" },
+  "enrollment.created": { label: "Enrollment recorded", hint: "A lead buys the course in your Appx app, or staff record it" },
+  "payment.cancelled": { label: "Payment cancelled in app", hint: "A student starts paying for a course in your Appx app and cancels" },
+  "test.submitted": { label: "Test submitted", hint: "A student submits a test in your Appx app ({{test_title}}, {{marks}}, {{total_marks}})" },
 };
 
 const p = (s: string) => `<p>${s}</p>`;
@@ -165,7 +171,7 @@ export const WORKFLOW_TEMPLATES: { key: string; name: string; category: string; 
     { type: "email", subject: "Thanks for your interest in {{course|our courses}}", html: p("Hi {{first_name|there}},") + p("Thank you for enquiring with {{institute}}. Our admissions team will reach out shortly. Reply to this email if you have any questions.") },
     { type: "delay", mode: "for", amount: 2, unit: "days" },
     { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
-    { type: "email", subject: "Still deciding, {{first_name|there}}?", html: p("Hi {{first_name|there}},") + p("Seats for {{course|our upcoming batches}} are filling up. Would a quick call with a counsellor help?") },
+    { type: "email", subject: "Still deciding, {{first_name|there}}?", html: p("Hi {{first_name|there}},") + p("Seats for {{course|our upcoming batches}} are filling up. Would a quick call with a counsellor help?") + p('<a href="{{purchase_link}}">See the course and enroll in the app</a>') },
     { type: "delay", mode: "for", amount: 4, unit: "days" },
     { type: "email", subject: "Last note from {{institute}}", html: p("Hi {{first_name|there}},") + p("We will keep your enquiry open. Whenever you are ready, just reply and we will pick it up from there.") },
   ] },
@@ -185,6 +191,17 @@ export const WORKFLOW_TEMPLATES: { key: string; name: string; category: string; 
     { type: "email", subject: "Your offer {{offer}} ends soon", html: p("Hi {{first_name|there}},") + p("The offer you claimed, {{offer}}, ends on {{event_date}}. Complete your enrollment before then to keep it.") },
     { type: "delay", mode: "before_event", hours: 6 },
     { type: "email", subject: "Final hours for {{offer}}", html: p("Hi {{first_name|there}}, this is the last reminder: {{offer}} ends today.") },
+  ] },
+  { key: "recovery", name: "Payment recovery", category: "admissions", trigger_type: "payment.cancelled", steps: [
+    { type: "delay", mode: "for", amount: 30, unit: "minutes" },
+    { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
+    { type: "email", subject: "Your seat in {{course}} is still waiting", html: p("Hi {{first_name|there}},") + p("Your payment for {{course}} did not go through. If something went wrong, you can complete it here:") + p('<a href="{{purchase_link}}">Complete enrollment in the app</a>') + p("Reply to this email if you need help with payment.") },
+    { type: "delay", mode: "for", amount: 1, unit: "days" },
+    { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
+    { type: "email", subject: "Need help enrolling, {{first_name|there}}?", html: p("Hi {{first_name|there}},") + p("Many students pay by UPI or EMI in the app. If you have a question about {{course}}, just reply and our team will call you.") + p('<a href="{{purchase_link}}">Open the course</a>') },
+  ] },
+  { key: "test", name: "Test result follow-up", category: "admissions", trigger_type: "test.submitted", steps: [
+    { type: "email", subject: "Your result: {{test_title|your test}}", html: p("Hi {{first_name|there}},") + p("You scored {{marks}} out of {{total_marks}} in {{test_title|the test}}. Our full course helps you close the gap with live classes and detailed solutions.") + p('<a href="{{purchase_link}}">Explore {{course|the full course}}</a>') },
   ] },
   { key: "welcome", name: "Enrollment welcome", category: "welcome", trigger_type: "enrollment.created", steps: [
     { type: "email", subject: "Welcome to {{course}}", html: p("Hi {{first_name|there}},") + p("Welcome to {{institute}}. You are enrolled in {{course}}. We will share your schedule and joining details shortly.") },
@@ -216,7 +233,7 @@ export function validateSteps(raw: unknown): Step[] {
   });
 }
 
-export type TriggerCtx = { courseId?: number | null; batchId?: number | null; offerId?: number | null; pageId?: number | null; eventAt?: Date | null; key?: string };
+export type TriggerCtx = { courseId?: number | null; batchId?: number | null; offerId?: number | null; pageId?: number | null; eventAt?: Date | null; key?: string; extra?: Record<string, string> };
 export async function trigger(wsId: number, type: string, leadId: number, ctx: TriggerCtx = {}) {
   const flows = await q("SELECT id, trigger_config FROM workflows WHERE workspace_id=? AND trigger_type=? AND status='active'", [wsId, type]);
   for (const f of flows) {
@@ -237,11 +254,12 @@ const fmtWhen = (d: Date | null | undefined, tz: string) => (d ? new Intl.DateTi
 
 export async function mergeVars(ws: Row, lead: Row | null, ctx: TriggerCtx) {
   const courseId = ctx.courseId ?? lead?.course_id;
-  const course = courseId ? await one("SELECT name FROM courses WHERE id=? AND workspace_id=?", [courseId, ws.id]) : null;
+  const course = courseId ? await one("SELECT name, purchase_url FROM courses WHERE id=? AND workspace_id=?", [courseId, ws.id]) : null;
   const batch = ctx.batchId ? await one("SELECT name FROM batches WHERE id=? AND workspace_id=?", [ctx.batchId, ws.id]) : null;
   const offer = ctx.offerId ? await one("SELECT name, code FROM offers WHERE id=? AND workspace_id=?", [ctx.offerId, ws.id]) : null;
   const name = String(lead?.name ?? "");
-  return { first_name: name.split(" ")[0], name, email: lead?.email ?? "", institute: ws.name, course: course?.name ?? "", batch: batch?.name ?? "", offer: offer?.name ?? "", offer_code: offer?.code ?? "", event_date: fmtWhen(ctx.eventAt, ws.timezone) };
+  return { first_name: name.split(" ")[0], name, email: lead?.email ?? "", institute: ws.name, course: course?.name ?? "", batch: batch?.name ?? "", offer: offer?.name ?? "", offer_code: offer?.code ?? "", event_date: fmtWhen(ctx.eventAt, ws.timezone),
+    test_title: "", marks: "", total_marks: "", amount: "", ...ctx.extra, purchase_link: course?.purchase_url || ctx.extra?.purchase_link || "" };
 }
 
 const finish = (id: number, status: string, note = "") => run("UPDATE workflow_runs SET status=?, note=?, finished_at=UTC_TIMESTAMP() WHERE id=? AND status='running'", [status, note, id]);

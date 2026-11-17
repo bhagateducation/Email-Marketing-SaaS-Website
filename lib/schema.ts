@@ -88,3 +88,17 @@ export const SCHEMA: string[] = [
     attempts INT NOT NULL DEFAULT 0, max_attempts INT NOT NULL DEFAULT 4, lock_id CHAR(16) NULL, locked_at DATETIME NULL, last_error VARCHAR(500), dedupe VARCHAR(120) NULL UNIQUE, ${ts},
     KEY (status, run_at), KEY (workspace_id, status)) ${T}`,
 ];
+
+// Version 2: Appx integration. MariaDB's IF NOT EXISTS keeps these safe to re-run.
+export const MIGRATIONS: Record<number, string[]> = {
+  2: [
+    "ALTER TABLE courses ADD COLUMN IF NOT EXISTS purchase_url VARCHAR(500) NULL, ADD COLUMN IF NOT EXISTS appx_course_id VARCHAR(80) NULL, ADD INDEX IF NOT EXISTS appx_course (workspace_id, appx_course_id)",
+    "ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS status VARCHAR(12) NOT NULL DEFAULT 'active', ADD COLUMN IF NOT EXISTS refunded_at DATETIME NULL, ADD UNIQUE INDEX IF NOT EXISTS payment_ref_u (workspace_id, payment_ref)",
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS integration LONGTEXT NULL",
+    `CREATE TABLE IF NOT EXISTS inbound_events (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id BIGINT UNSIGNED NOT NULL, source VARCHAR(20) NOT NULL,
+      event VARCHAR(40) NOT NULL, status VARCHAR(12) NOT NULL, note VARCHAR(500), lead_id BIGINT UNSIGNED NULL, body_hash CHAR(64) NOT NULL, payload LONGTEXT,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY (workspace_id, created_at), KEY (workspace_id, body_hash)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    // demo data only: give the fictional institutes' courses a sample purchase link
+    "UPDATE courses c JOIN workspaces w ON w.id=c.workspace_id SET c.purchase_url=CONCAT('https://example.test/app/course/', c.id) WHERE c.purchase_url IS NULL AND w.slug IN ('brightpath','summit')",
+  ],
+};

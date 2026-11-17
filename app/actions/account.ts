@@ -208,3 +208,41 @@ export const onboardingStep = act(async (slug: string, _p: Result, fd: FormData)
   await run("UPDATE workspaces SET onboarding_step=GREATEST(onboarding_step, ?) WHERE id=?", [to, ctx.ws.id]);
   redirect(to >= 6 ? `/w/${slug}` : `/w/${slug}/onboarding`);
 });
+
+// ---------------------------------------------------------------- Appx integration
+export const saveIntegration = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "integration.save", { allowReadonly: true });
+  const { integrationFor } = await import("@/lib/appx");
+  const cur = await integrationFor(ctx.ws);
+  const intent = s(fd, "intent");
+  const next = { ...cur };
+  if (intent === "rotate_url") next.token = randomToken(16);
+  else if (intent === "rotate_secret") next.secret = randomToken(16);
+  else if (intent === "no_secret") next.secret = "";
+  else next.consent = fd.get("consent") === "on";
+  await run("UPDATE workspaces SET integration=? WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.${intent || "settings"}` });
+  revalidatePath(`/w/${slug}/integrations`);
+  return { ok: intent === "rotate_url" ? "New URLs created. Update every webhook in Appx: the old URLs stop working now." : intent === "rotate_secret" ? "New secret created. Update the header in every Appx webhook." : "Saved" };
+});
+
+/** Sends a realistic sample through the real receiver, so institutes can see the whole path work before going live. */
+export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "integration.test");
+  const { integrationFor, handleAppx } = await import("@/lib/appx");
+  const { APPX_EVENTS } = await import("@/lib/appx-map");
+  const event = s(fd, "event");
+  if (!(event in APPX_EVENTS)) throw new Fail("Choose an event.");
+  const integ = await integrationFor(ctx.ws);
+  const course = await one("SELECT name FROM courses WHERE workspace_id=? ORDER BY id LIMIT 1", [ctx.ws.id]);
+  const sample = {
+    name: "Sample Student", email: `sample.student+${randomToken(3)}@example.test`, phone: "+91 90000 00000", district: "Jaipur",
+    itemName: course?.name ?? "Sample Course", courseName: course?.name ?? "Sample Course", title: course?.name ?? "Sample Course",
+    transactionId: `TEST-${randomToken(4)}`, paymentAmount: "4999", price: "4999", purchaseLink: "https://example.test/course",
+    testTitle: "Weekly Mock Test 1", marksObtained: "62", totalMarks: "100", status: "test",
+  };
+  const r = await handleAppx(integ.token, event, JSON.stringify(sample), "application/json", integ.secret || null);
+  revalidatePath(`/w/${slug}`, "layout");
+  if (r.status === "rejected") throw new Fail(`Sample rejected: ${r.note}`);
+  return { ok: `Sample ${APPX_EVENTS[event as keyof typeof APPX_EVENTS].label}: ${r.note}` };
+});
