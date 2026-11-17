@@ -3,7 +3,8 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["mysql2", "nodemailer", "sanitize-html"],
-  experimental: { serverActions: { bodySizeLimit: "4mb" } },
+  // Shared hosting caps threads per account; a parallel build aborts with EAGAIN.
+  experimental: { serverActions: { bodySizeLimit: "4mb" }, cpus: 1, workerThreads: false },
   async headers() {
     return [{ source: "/(.*)", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },
