@@ -22,7 +22,8 @@
 }
 
 @layer components {
-  .card { @apply bg-white border border-line rounded-[14px] shadow-soft; }
+  /* min-w-0: as a grid/flex item a card must shrink, so wide tables scroll inside it instead of widening the page */
+  .card { @apply min-w-0 bg-white border border-line rounded-[14px] shadow-soft; }
   .btn, .btn-primary, .btn-danger { @apply inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 h-8 text-[12.5px] font-semibold border border-line bg-white text-ink whitespace-nowrap cursor-pointer transition hover:-translate-y-px hover:shadow-soft disabled:opacity-50 disabled:cursor-not-allowed disabled:translate-y-0; }
   .btn-primary { @apply border-transparent bg-brand text-white hover:bg-brand-dark; }
   .btn-danger { @apply border-red-200 text-red-700 hover:bg-red-50; }

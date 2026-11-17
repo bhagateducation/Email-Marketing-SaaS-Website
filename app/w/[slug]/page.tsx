@@ -59,7 +59,7 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
             </Table>
           )}
         </Card>
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <Card title="Plan usage" actions={ctx.can("billing.manage") && <Link href={`${base}/billing`} className="btn btn-sm">Billing</Link>}>
             <div className="space-y-2.5">
               {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((key) => <Meter key={key} label={LIMIT_LABELS[key]} used={usage[key]} limit={limits[key]} sub={key === "sends" ? `Resets ${fmtDate(resetDate(), ws.timezone)}` : undefined} />)}
