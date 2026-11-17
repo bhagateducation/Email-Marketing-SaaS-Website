@@ -86,3 +86,36 @@ test("appx stats: revenue, refunds, recovery, funnel, tests", () => {
   assert.equal(s.byCourse[0].refunds, 1); assert.equal(s.byCoupon[0].label, "SAVE10"); assert.equal(s.byTest[0].avg, 75);
   assert.deepEqual(s.byPlace[0], { label: "Rajasthan", signups: 1, purchases: 1 });
 });
+
+test("appx helpers: links, dates, score bands, range", async () => {
+  const { withScheme, parseWhen, scoreBand } = await import("../lib/appx-map.ts");
+  const { appxRange } = await import("../lib/appx-range.ts");
+  assert.equal(withScheme("armystudy.classx.co.in/quick-pay/3/86"), "https://armystudy.classx.co.in/quick-pay/3/86");
+  assert.equal(withScheme("https://x.in/a"), "https://x.in/a");
+  assert.equal(withScheme("javascript:alert(1)"), "");
+  assert.equal(parseWhen("2026-12-01")?.toISOString(), "2026-11-30T18:30:00.000Z");
+  assert.equal(parseWhen("01-12-2026 10:00")?.toISOString(), "2026-12-01T04:30:00.000Z");
+  assert.equal(parseWhen("1796083200")?.toISOString(), "2026-12-01T00:00:00.000Z");
+  assert.equal(parseWhen("2026-12-01T10:00:00Z")?.toISOString(), "2026-12-01T10:00:00.000Z");
+  assert.equal(parseWhen("soon"), null);
+  assert.deepEqual([scoreBand("30", "100")?.band, scoreBand("50", "100")?.band, scoreBand("35", "50")?.band, scoreBand("5", "")], ["low", "mid", "high", null]);
+  const now = new Date("2026-11-18T06:00:00Z");
+  const r = appxRange({ from: "2026-11-01", to: "2026-11-10" }, "Asia/Kolkata", now);
+  assert.equal(r.from.toISOString(), "2026-10-31T18:30:00.000Z"); assert.equal(r.to.toISOString(), "2026-11-10T18:30:00.000Z");
+  assert.equal(appxRange({ days: "7" }, "Asia/Kolkata", now).days, 7);
+  assert.equal(appxRange({ days: "999" }, "Asia/Kolkata", now).days, 30);
+});
+
+test("appx stats: course filter, heatmap in IST, refunds follow transaction", () => {
+  const rows = [
+    { event: "signup", created_at: new Date("2026-11-16T04:00:00Z"), payload: "email=a@x.in" },
+    { event: "purchase", created_at: new Date("2026-11-16T04:00:00Z"), payload: "email=a@x.in&itemName=A&paymentAmount=100&transactionId=T1" },
+    { event: "purchase", created_at: new Date("2026-11-16T05:00:00Z"), payload: "email=b@x.in&itemName=B&paymentAmount=50" },
+    { event: "refund", created_at: new Date("2026-11-17T05:00:00Z"), payload: "userEmail=a@x.in&amount=100&transactionId=T1" },
+  ];
+  const a = appxStats(rows, { course: "A", tz: "Asia/Kolkata" });
+  assert.deepEqual([a.count.signup, a.count.purchase, a.count.refund, a.net], [undefined, 1, 1, 0]);
+  const all = appxStats(rows, { tz: "Asia/Kolkata" });
+  assert.equal(all.heat[0][9], 1); // Monday 09:30 IST
+  assert.equal(all.buyers.daysToBuy, 0);
+});

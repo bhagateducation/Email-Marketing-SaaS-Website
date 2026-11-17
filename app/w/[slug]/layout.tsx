@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarChart3, BookOpen, ChartPie, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow } from "lucide-react";
+import { BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
 import { ROLES, type Perm } from "@/lib/perm";
 import { fmtDate } from "@/lib/pure";
@@ -12,7 +12,7 @@ const NAV: [string, string, typeof Users, Perm | null][] = [
   ["", "Dashboard", LayoutDashboard, null], ["/leads", "Leads", Users, "leads.view"], ["/courses", "Courses & Batches", BookOpen, "courses.manage"],
   ["/pages", "Landing Pages", LayoutTemplate, "pages.manage"], ["/campaigns", "Campaigns", Mail, "campaigns.manage"], ["/automations", "Automations", Workflow, "automations.manage"],
   ["/offers", "Offers", Tag, "offers.manage"], ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage"], ["/reports", "Reports", BarChart3, "reports.view"],
-  ["/appx-analytics", "Appx analytics", ChartPie, "reports.view"],
+  ["/appx-analytics", "Appx analytics", ChartPie, "reports.view"], ["/appx-marketing", "App marketing", Megaphone, "campaigns.manage"],
   ["/team", "Team", UsersRound, "team.manage"], ["/integrations", "Appx integration", Plug, "settings.manage"], ["/billing", "Billing", CreditCard, "billing.manage"], ["/settings", "Settings", Settings, "settings.manage"],
 ];
 

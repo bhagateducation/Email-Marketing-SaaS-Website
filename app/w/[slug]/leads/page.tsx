@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Download, Upload, UserPlus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj } from "@/lib/db";
-import { LEAD_STATUSES, leadWhere, type LeadFilter } from "@/lib/domain";
+import { LEAD_STATUSES, leadWhere, SMART_SEGMENTS, type LeadFilter } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Field, PageHeader, Select, Table } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
@@ -18,7 +18,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const id = ctx.ws.id, base = `/w/${slug}/leads`;
   const segments = await q("SELECT id, name, filter FROM segments WHERE workspace_id=? ORDER BY name", [id]);
   const seg = sp.segment ? segments.find((x) => String(x.id) === sp.segment) : null;
-  const f: LeadFilter = seg ? pj<LeadFilter>(seg.filter, {}) : { q: sp.q, status: sp.status, source: sp.source, course_id: sp.course_id, tag: sp.tag, consent: sp.consent };
+  const f: LeadFilter = seg ? pj<LeadFilter>(seg.filter, {}) : { q: sp.q, status: sp.status, source: sp.source, course_id: sp.course_id, tag: sp.tag, consent: sp.consent, smart: sp.smart };
   const { where, params: p } = leadWhere(id, f);
   const page = Math.max(1, Number(sp.page) || 1);
   const total = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p))!.n);
@@ -58,6 +58,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
           <select name="source" defaultValue={seg ? "" : sp.source ?? ""} aria-label="Source" className="input w-auto"><option value="">Any source</option>{sources.map((x) => <option key={x} value={x}>{x.replace(/_/g, " ")}</option>)}</select>
           <select name="consent" defaultValue={seg ? "" : sp.consent ?? ""} aria-label="Consent" className="input w-auto"><option value="">Any consent</option><option value="yes">Can email</option><option value="no">Cannot email</option></select>
           <input name="tag" defaultValue={seg ? "" : sp.tag} placeholder="Tag" aria-label="Tag" className="input w-24" />
+          <select name="smart" defaultValue={seg ? "" : sp.smart ?? ""} aria-label="App audience" className="input w-auto max-w-[190px]"><option value="">Any app activity</option>{Object.entries(SMART_SEGMENTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
           <button className="btn">Filter</button>
           {(active.length > 0 || seg) && <Link href={base} className="btn">Clear</Link>}
         </form>

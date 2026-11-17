@@ -1,0 +1,111 @@
+import Link from "next/link";
+import { wsPage } from "@/lib/auth";
+import { one, q } from "@/lib/db";
+import { money } from "@/lib/billing";
+import { APPX_PACK, leadWhere, MAILABLE, SMART_SEGMENTS, TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
+import { Badge, Card, Empty, PageHeader, Table } from "@/components/ui";
+import { ActionButton } from "@/components/client";
+import { appxPack, emailAudience } from "@/app/actions/email";
+
+export const metadata = { title: "App marketing" };
+const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
+const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+
+export default async function AppxMarketing({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const ctx = await wsPage(slug, "campaigns.manage");
+  const wsId = ctx.ws.id, base = `/w/${slug}`;
+  const pack = APPX_PACK.map((k) => WORKFLOW_TEMPLATES.find((t) => t.key === k)!);
+  const installed = new Map((await q("SELECT id, name, status FROM workflows WHERE workspace_id=?", [wsId])).map((w) => [w.name as string, w]));
+  const allOn = pack.every((t) => installed.get(t.name)?.status === "active");
+
+  const audiences = await Promise.all(Object.entries(SMART_SEGMENTS).map(async ([key, def]) => {
+    const { where, params: p } = leadWhere(wsId, { smart: key });
+    const r = await one(`SELECT COUNT(*) total, SUM(${MAILABLE}) mailable FROM leads l WHERE ${where}`, p);
+    return { key, ...def, total: Number(r?.total ?? 0), mailable: Number(r?.mailable ?? 0) };
+  }));
+  const drafts = await q("SELECT id, name, created_at FROM campaigns WHERE workspace_id=? AND status='draft' AND (name LIKE 'New course:%' OR name LIKE 'New test:%') ORDER BY id DESC LIMIT 20", [wsId]);
+  // Results per automation: a run "converts" when its student buys after the run started.
+  const results = await q(
+    `SELECT w.id, w.name, w.status, w.trigger_type,
+       (SELECT COUNT(*) FROM workflow_runs r WHERE r.workflow_id=w.id AND r.is_test=0) runs,
+       (SELECT COUNT(*) FROM messages m JOIN workflow_runs r ON r.id=m.run_id WHERE r.workflow_id=w.id AND r.is_test=0 AND m.status='sent') sent,
+       (SELECT COUNT(*) FROM messages m JOIN workflow_runs r ON r.id=m.run_id WHERE r.workflow_id=w.id AND r.is_test=0 AND m.opened_at IS NOT NULL) opened,
+       (SELECT COUNT(*) FROM messages m JOIN workflow_runs r ON r.id=m.run_id WHERE r.workflow_id=w.id AND r.is_test=0 AND m.clicked_at IS NOT NULL) clicked,
+       (SELECT COUNT(DISTINCT e.lead_id) FROM workflow_runs r JOIN enrollments e ON e.workspace_id=r.workspace_id AND e.lead_id=r.lead_id AND e.status='active' AND e.created_at >= r.created_at WHERE r.workflow_id=w.id AND r.is_test=0) bought,
+       (SELECT COALESCE(SUM(e.amount),0) FROM enrollments e WHERE e.workspace_id=w.workspace_id AND e.status='active' AND EXISTS (SELECT 1 FROM workflow_runs r WHERE r.workflow_id=w.id AND r.is_test=0 AND r.lead_id=e.lead_id AND e.created_at >= r.created_at)) revenue
+     FROM workflows w WHERE w.workspace_id=? ORDER BY runs DESC, w.id`, [wsId]);
+
+  return (
+    <>
+      <PageHeader title="App marketing" desc="Automations and audiences that run on what your Appx app reports: signups, demos, payments, tests and new courses." />
+
+      <Card title="Automations for your app" actions={ctx.can("automations.manage") && !allOn ? <ActionButton action={appxPack.bind(null, slug)} fields={{ intent: "activate" }} className="btn-primary btn-sm" confirm="Turn on every app automation? Students will start receiving these emails when the matching app event arrives.">Turn on all</ActionButton> : undefined} pad={false}>
+        <Table head={["Automation", "Runs when", "First email", "Status", ""]}>
+          {pack.map((t) => {
+            const w = installed.get(t.name);
+            const first = t.steps.find((s) => s.type === "email") as { subject: string } | undefined;
+            return (
+              <tr key={t.key}>
+                <td className="whitespace-nowrap font-semibold text-ink">{t.name}</td>
+                <td>{TRIGGERS[t.trigger_type].label}</td>
+                <td className="max-w-[180px] truncate" title={first?.subject}>{first?.subject}</td>
+                <td>{w ? <Badge tone={w.status === "active" ? "green" : w.status === "paused" ? "orange" : "gray"}>{w.status}</Badge> : <Badge tone="gray">not added</Badge>}</td>
+                <td className="whitespace-nowrap text-right">
+                  {w && <Link href={`${base}/automations/${w.id}`} className="btn btn-sm">Edit</Link>}{" "}
+                  {ctx.can("automations.manage") && w?.status !== "active" && <ActionButton action={appxPack.bind(null, slug)} fields={{ intent: "activate", key: t.key }} confirm={`Turn on “${t.name}”?`}>Turn on</ActionButton>}
+                </td>
+              </tr>
+            );
+          })}
+        </Table>
+        <p className="hint px-3 pb-2.5">Edit any email before turning it on. Waits and “not enrolled” checks stop reminders as soon as the student buys. Students who unsubscribe are never emailed.</p>
+      </Card>
+
+      <h2 className="mb-2 mt-4 text-[14px]">Audiences from your app</h2>
+      <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+        {audiences.map((a) => (
+          <div key={a.key} className="card flex flex-col p-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0"><div className="text-[13px] font-semibold text-ink">{a.label}</div><div className="text-[12px] text-mute">{a.desc}</div></div>
+              <div className="text-right"><div className="text-[18px] font-semibold leading-tight text-ink tabular-nums">{n(a.total)}</div><div className="text-[11px] text-mute">{n(a.mailable)} can be emailed</div></div>
+            </div>
+            <div className="mt-2.5 flex gap-1.5">
+              <Link href={`${base}/leads?smart=${a.key}`} className="btn btn-sm">View</Link>
+              {a.mailable > 0 && <ActionButton action={emailAudience.bind(null, slug)} fields={{ audience: a.key }} className="btn-primary btn-sm">Email them</ActionButton>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="hint mt-1.5">Audiences update automatically as webhooks arrive. “Email them” opens a ready-made draft aimed at that audience; nothing is sent until you press Send.</p>
+
+      <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_360px]">
+        <Card title="Automation results" pad={false}>
+          {results.length === 0 ? <Empty title="No automations yet" desc="Turn on the app automations above to start." /> : (
+            <Table head={["Automation", "Students", "Emails sent", "Opened", "Clicked", "Bought after", "Sales"]}>
+              {results.map((r) => (
+                <tr key={r.id}>
+                  <td className="max-w-[220px] truncate"><Link href={`${base}/automations/${r.id}`} className="text-brand hover:underline">{r.name}</Link> {r.status !== "active" && <Badge tone="gray">{r.status}</Badge>}</td>
+                  <td className="tabular-nums">{n(r.runs)}</td>
+                  <td className="tabular-nums">{n(r.sent)}</td>
+                  <td className="tabular-nums">{n(r.opened)} <span className="text-mute">{pct(Number(r.opened), Number(r.sent))}</span></td>
+                  <td className="tabular-nums">{n(r.clicked)} <span className="text-mute">{pct(Number(r.clicked), Number(r.sent))}</span></td>
+                  <td className="tabular-nums">{n(r.bought)} <span className="text-mute">{pct(Number(r.bought), Number(r.runs))}</span></td>
+                  <td className="tabular-nums">{money(Number(r.revenue))}</td>
+                </tr>
+              ))}
+            </Table>
+          )}
+          <p className="hint px-3 pb-2.5">“Bought after” counts students who purchased in the app after the automation started for them. Opens are approximate because some email apps block tracking images.</p>
+        </Card>
+        <Card title="Ready-to-send announcements" pad={false}>
+          {drafts.length === 0 ? <Empty title="None waiting" desc="When you publish a new course or upload a test in Appx, a draft email announcing it appears here." /> : (
+            <ul className="divide-y divide-line">
+              {drafts.map((d) => <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><span className="min-w-0 truncate text-ink">{d.name}</span><Link href={`${base}/campaigns/${d.id}`} className="btn btn-sm">Review</Link></li>)}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}

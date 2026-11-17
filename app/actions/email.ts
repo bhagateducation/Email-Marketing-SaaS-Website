@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { one, run, pj } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { withLimit, limitsFor, usageFor } from "@/lib/billing";
-import { campaignAudience, mergeVars, TRIGGERS, validateSteps, WORKFLOW_TEMPLATES } from "@/lib/domain";
+import { APPX_PACK, campaignAudience, mergeVars, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
 import { personalize, randomToken, zonedToUtc } from "@/lib/pure";
@@ -73,6 +73,40 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
   return { ok: intent === "send" ? `Sending to ${count.toLocaleString("en-IN")} recipients now.` : `Scheduled for ${count.toLocaleString("en-IN")} recipients.` };
 });
 
+/** One click from an Appx audience: a draft campaign aimed at that audience, opened in the editor. */
+export const emailAudience = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "campaigns.manage", "campaign.create");
+  const key = s(fd, "audience"), def = SMART_SEGMENTS[key];
+  if (!def) throw new Fail("Choose an audience.");
+  const seg = await smartSegmentId(ctx.ws.id, key);
+  const html = `<p>Hi {{first_name|there}},</p><p>${def.body}</p><p>Reply to this email if you have any questions.</p><p>Team {{institute}}</p>`;
+  const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, `${def.label} · ${new Date().toISOString().slice(0, 10)}`, def.subject, html, seg, ctx.user.id]);
+  redirect(`/w/${slug}/campaigns/${r.insertId}`);
+});
+
+/** Installs the Appx automation pack. "activate" also publishes them; existing ones are left as they are. */
+export const appxPack = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "workflow.appx_pack");
+  const only = s(fd, "key"), activate = s(fd, "intent") === "activate";
+  let added = 0, live = 0;
+  for (const key of APPX_PACK.filter((k) => !only || k === only)) {
+    const t = WORKFLOW_TEMPLATES.find((x) => x.key === key)!;
+    const have = await one("SELECT id, status FROM workflows WHERE workspace_id=? AND name=?", [ctx.ws.id, t.name]);
+    if (!have) {
+      const ins = (status: string, c?: import("mysql2/promise").PoolConnection) => run("INSERT INTO workflows (workspace_id, name, category, trigger_type, trigger_config, steps, draft_steps, status) VALUES (?,?,?,?,?,?,?,?)",
+        [ctx.ws.id, t.name, t.category, t.trigger_type, JSON.stringify(t.trigger_config ?? {}), status === "active" ? JSON.stringify(t.steps) : null, JSON.stringify(t.steps), status], c);
+      if (activate) await withLimit(ctx.ws.id, "workflows", 1, (c) => ins("active", c)); else await ins("draft");
+      added++; if (activate) live++;
+    } else if (activate && have.status !== "active") {
+      await withLimit(ctx.ws.id, "workflows", 1, (c) => run("UPDATE workflows SET steps=COALESCE(steps, draft_steps), status='active' WHERE id=?", [have.id], c));
+      live++;
+    }
+  }
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.appx_pack", meta: { added, live } });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: activate ? `${live} automation${live === 1 ? "" : "s"} turned on.` : `${added} automation${added === 1 ? "" : "s"} added as drafts.` };
+});
+
 // ---------------------------------------------------------------- workflows
 export const createWorkflow = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "automations.manage", "workflow.create");
@@ -108,7 +142,7 @@ export const saveWorkflow = act(async (slug: string, _p: Result, fd: FormData) =
   const cid = n(fd, "trigger_course_id");
   if (cid) { if (!(await one("SELECT id FROM courses WHERE id=? AND workspace_id=?", [cid, ctx.ws.id]))) throw new Fail("Course not found."); cfg.course_id = cid; }
   if (trig === "batch.launch") cfg.days_before = Math.min(60, Math.max(1, n(fd, "days_before") ?? 7));
-  const category = trig === "offer.expiring" ? "offer" : trig === "enrollment.created" ? "welcome" : "admissions";
+  const category = trig === "offer.expiring" ? "offer" : WELCOME_TRIGGERS.includes(trig) ? "welcome" : "admissions";
   await run("UPDATE workflows SET name=?, trigger_type=?, trigger_config=?, category=?, draft_steps=? WHERE id=?", [s(fd, "name").slice(0, 160) || wf.name, trig, JSON.stringify(cfg), category, JSON.stringify(steps), id]);
   revalidatePath(path, "layout");
   if (intent === "save") return { ok: "Draft saved. The live version is unchanged until you publish." };

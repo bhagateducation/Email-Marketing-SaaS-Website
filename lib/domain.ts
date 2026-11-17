@@ -9,10 +9,42 @@ import { accessFor, isEmail, nextTimeInZone, personalize } from "./pure";
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 // ---------------------------------------------------------------- leads
-export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string };
+export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string };
+
+const BOUGHT = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active')";
+const TAG = (t: string) => `FIND_IN_SET('${t}', l.tags)`; // constants only, never user input
+/** Audiences built from what the Appx webhooks tell us. Tags are written by lib/appx.ts. */
+export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: string; subject: string; body: string }> = {
+  signup_not_bought: { label: "Signed up, not bought", desc: "Installed your app and signed up but never purchased", sql: `${TAG("app-user")} AND NOT ${BOUGHT}`,
+    subject: "{{first_name|Hi}}, your first course is waiting", body: "You signed up on our app but have not started a course yet. Here is what students are joining this week." },
+  demo_not_bought: { label: "Demo taken, not bought", desc: "Asked for a demo and have not purchased", sql: `${TAG("demo")} AND NOT ${BOUGHT}`,
+    subject: "How was your demo, {{first_name|there}}?", body: "Thanks for trying our demo. Students who join after a demo usually ask about fees and schedule; reply and we will help." },
+  cancelled_not_bought: { label: "Cancelled payment, not bought", desc: "Started paying in the app and stopped", sql: `${TAG("cancelled-payment")} AND NOT ${BOUGHT}`,
+    subject: "Your seat is still available", body: "Your payment did not complete. If something went wrong, you can finish enrolling in the app in under a minute." },
+  hot_not_bought: { label: "Hot leads from app", desc: "Appx marked them hot on a cancelled payment and they have not bought", sql: `${TAG("appx:hot")} AND NOT ${BOUGHT}`,
+    subject: "Quick help with your enrollment", body: "We saw you were about to join. Reply with your phone number and a counsellor will call you." },
+  test_takers_not_bought: { label: "Took a test, not bought", desc: "Attempted a test in the app and never purchased", sql: `${TAG("test-taker")} AND NOT ${BOUGHT}`,
+    subject: "Turn your test score into a selection", body: "You have started practising with us. The full course adds live classes, solutions and a study plan." },
+  low_score: { label: "Low scorers (under 40%)", desc: "Latest test score under 40%", sql: TAG("score:low"),
+    subject: "A simple plan to raise your score", body: "Your last test was tough. Here is a step-by-step plan our toppers follow to improve fast." },
+  high_score_not_bought: { label: "Top scorers (70%+), not bought", desc: "Scored 70% or more and have not purchased", sql: `${TAG("score:high")} AND NOT ${BOUGHT}`,
+    subject: "You are selection material, {{first_name|there}}", body: "Your score puts you ahead of most aspirants. Lock in your preparation with the full course." },
+  buyers: { label: "All buyers", desc: "Have at least one active purchase", sql: BOUGHT,
+    subject: "Something new for our students", body: "As one of our students, you get first access to this." },
+  refunded: { label: "Refunded", desc: "Received a refund", sql: TAG("refunded"),
+    subject: "We would value your feedback", body: "We are sorry the course was not the right fit. Could you tell us what we could do better?" },
+  test_takers: { label: "All test takers", desc: "Attempted at least one test in the app", sql: TAG("test-taker"),
+    subject: "A new test is live", body: "A new test is live in the app. Attempt it this week and see where you stand." },
+  app_users: { label: "All app signups", desc: "Everyone who signed up in your app", sql: TAG("app-user"),
+    subject: "News from {{institute}}", body: "Here is what is new in the app this week." },
+  never_bought: { label: "Everyone who has not bought", desc: "Every lead without an active purchase", sql: `NOT ${BOUGHT}`,
+    subject: "Admissions are open", body: "Here is what is new at our institute this month." },
+};
+
 // One WHERE builder for the list, saved segments, exports and campaign audiences. Always workspace-scoped.
 export function leadWhere(wsId: number, f: LeadFilter = {}) {
   const w = ["l.workspace_id = ?"], p: unknown[] = [wsId];
+  if (f.smart && SMART_SEGMENTS[f.smart]) w.push(`(${SMART_SEGMENTS[f.smart].sql})`);
   if (f.q) { w.push("(l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)"); const s = `%${f.q}%`; p.push(s, s, s); }
   if (f.status) { w.push("l.status = ?"); p.push(f.status); }
   if (f.source) { w.push("l.source = ?"); p.push(f.source); }
@@ -162,8 +194,13 @@ export const TRIGGERS: Record<string, { label: string; hint: string }> = {
   "offer.expiring": { label: "Offer about to expire", hint: "A claimed offer ends within 48 hours and the lead has not enrolled" },
   "enrollment.created": { label: "Enrollment recorded", hint: "A lead buys the course in your Appx app, or staff record it" },
   "payment.cancelled": { label: "Payment cancelled in app", hint: "A student starts paying for a course in your Appx app and cancels" },
-  "test.submitted": { label: "Test submitted", hint: "A student submits a test in your Appx app ({{test_title}}, {{marks}}, {{total_marks}})" },
+  "test.submitted": { label: "Test submitted", hint: "A student submits a test in your Appx app ({{test_title}}, {{marks}}, {{total_marks}}, {{score_percent}})" },
+  "app.signup": { label: "Signed up in app", hint: "A student signs up in your Appx app" },
+  "payment.refunded": { label: "Payment refunded", hint: "Appx reports a refund for a purchase" },
+  "course.expiring": { label: "Course access expiring", hint: "Starts at purchase; use “before event” waits to email before the access expiry date ({{expiry_date}})" },
 };
+/** Triggers whose runs keep going after the student buys (the rest stop for that course on enrollment). */
+export const WELCOME_TRIGGERS = ["enrollment.created", "course.expiring", "payment.refunded"];
 
 const p = (s: string) => `<p>${s}</p>`;
 export const WORKFLOW_TEMPLATES: { key: string; name: string; category: string; trigger_type: string; trigger_config?: Row; steps: Step[] }[] = [
@@ -209,7 +246,46 @@ export const WORKFLOW_TEMPLATES: { key: string; name: string; category: string; 
     { type: "tag", tag: "student" },
     { type: "email", subject: "Getting started", html: p("Hi {{first_name|there}}, here is how to get the most out of your first week at {{institute}}.") },
   ] },
+  // Appx app pack: one automation per webhook event.
+  { key: "app-signup", name: "App signup nurture", category: "admissions", trigger_type: "app.signup", steps: [
+    { type: "email", subject: "Welcome to {{institute}}, {{first_name|there}}", html: p("Hi {{first_name|there}},") + p("Thanks for signing up on the {{institute}} app. You can start with free tests and demo classes right inside the app.") + p("Reply to this email if you want help choosing the right course.") },
+    { type: "delay", mode: "for", amount: 1, unit: "days" },
+    { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
+    { type: "email", subject: "Which exam are you preparing for?", html: p("Hi {{first_name|there}},") + p("Tell us your target exam and we will suggest the best batch, test series and study plan for you. Just reply to this email.") },
+    { type: "delay", mode: "for", amount: 3, unit: "days" },
+    { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
+    { type: "email", subject: "Students are joining this week", html: p("Hi {{first_name|there}},") + p("New students joined {{institute}} this week. Seats in live batches are limited; open the app to see current courses and offers.") },
+  ] },
+  { key: "app-demo", name: "Demo lead follow-up", category: "admissions", trigger_type: "demo.booked", steps: [
+    { type: "email", subject: "Your demo of {{course|our course}}", html: p("Hi {{first_name|there}},") + p("Thanks for taking a demo of {{course|our course}}. When you are ready to join, you can enroll here:") + p('<a href="{{purchase_link}}">Enroll in {{course|the course}}</a>') },
+    { type: "delay", mode: "for", amount: 1, unit: "days" },
+    { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
+    { type: "email", subject: "Any questions about {{course|the course}}?", html: p("Hi {{first_name|there}},") + p("Most students ask about the schedule, fees and study material. Reply with your question and our team will answer personally.") + p('<a href="{{purchase_link}}">See the course</a>') },
+    { type: "delay", mode: "for", amount: 3, unit: "days" },
+    { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
+    { type: "email", subject: "Last reminder: {{course|your course}}", html: p("Hi {{first_name|there}},") + p("This is our last reminder about {{course|the course}} you tried. We would love to have you in the batch.") + p('<a href="{{purchase_link}}">Join now</a>') },
+  ] },
+  { key: "test-low", name: "Low score coaching", category: "admissions", trigger_type: "test.submitted", steps: [
+    { type: "condition", field: "tag", op: "is", value: "score:low" },
+    { type: "email", subject: "{{score_percent}}% in {{test_title|your test}}: here is how to improve", html: p("Hi {{first_name|there}},") + p("You scored {{marks}} out of {{total_marks}} in {{test_title|the test}}. Do not worry: the first few tests are about finding gaps.") + p("Revise the questions you got wrong, then attempt the next test within 3 days. Our full course adds live doubt-solving and detailed solutions.") },
+  ] },
+  { key: "test-high", name: "Top scorer offer", category: "admissions", trigger_type: "test.submitted", steps: [
+    { type: "condition", field: "tag", op: "is", value: "score:high" },
+    { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
+    { type: "email", subject: "{{score_percent}}%! You are ahead of most aspirants", html: p("Hi {{first_name|there}},") + p("Great work: {{marks}} out of {{total_marks}} in {{test_title|the test}}. Students who score like this and join a full course have the best selection chances.") + p("Reply to this email to get the best batch for you.") },
+  ] },
+  { key: "renewal", name: "Renewal reminder", category: "welcome", trigger_type: "course.expiring", steps: [
+    { type: "delay", mode: "before_event", hours: 168 },
+    { type: "email", subject: "Your access to {{course}} ends on {{expiry_date}}", html: p("Hi {{first_name|there}},") + p("Your access to {{course}} ends on {{expiry_date}}. Renew in the app to keep your classes, notes and tests.") + p('<a href="{{purchase_link}}">Renew in the app</a>') },
+    { type: "delay", mode: "before_event", hours: 24 },
+    { type: "email", subject: "Last day of access to {{course}}", html: p("Hi {{first_name|there}},") + p("Your access to {{course}} ends tomorrow. Renew now so your preparation does not stop.") + p('<a href="{{purchase_link}}">Renew now</a>') },
+  ] },
+  { key: "refund", name: "Refund feedback", category: "welcome", trigger_type: "payment.refunded", steps: [
+    { type: "email", subject: "Your refund from {{institute}}", html: p("Hi {{first_name|there}},") + p("Your refund of ₹{{amount}} has been processed. We are sorry the course was not the right fit.") + p("Could you reply with one line on what we could do better? It helps us improve for every student.") },
+  ] },
 ];
+/** Workflow templates that run on Appx webhook events, installed together from the Appx marketing page. */
+export const APPX_PACK = ["app-signup", "app-demo", "recovery", "welcome", "test-low", "test-high", "renewal", "refund", "enquiry"];
 
 export function validateSteps(raw: unknown): Step[] {
   if (!Array.isArray(raw) || raw.length > 40) throw new Fail("A workflow needs between 1 and 40 steps.");
@@ -259,7 +335,7 @@ export async function mergeVars(ws: Row, lead: Row | null, ctx: TriggerCtx) {
   const offer = ctx.offerId ? await one("SELECT name, code FROM offers WHERE id=? AND workspace_id=?", [ctx.offerId, ws.id]) : null;
   const name = String(lead?.name ?? "");
   return { first_name: name.split(" ")[0], name, email: lead?.email ?? "", institute: ws.name, course: course?.name ?? "", batch: batch?.name ?? "", offer: offer?.name ?? "", offer_code: offer?.code ?? "", event_date: fmtWhen(ctx.eventAt, ws.timezone),
-    test_title: "", marks: "", total_marks: "", amount: "", ...ctx.extra, purchase_link: course?.purchase_url || ctx.extra?.purchase_link || "" };
+    test_title: "", marks: "", total_marks: "", score_percent: "", amount: "", expiry_date: "", ...ctx.extra, purchase_link: course?.purchase_url || ctx.extra?.purchase_link || "" };
 }
 
 const finish = (id: number, status: string, note = "") => run("UPDATE workflow_runs SET status=?, note=?, finished_at=UTC_TIMESTAMP() WHERE id=? AND status='running'", [status, note, id]);
@@ -323,6 +399,14 @@ export async function runStep(runId: number) {
 }
 
 // ---------------------------------------------------------------- campaigns
+/** The workspace's saved segment for a smart audience, created on first use so campaigns can point at it. */
+export async function smartSegmentId(wsId: number, key: string) {
+  const def = SMART_SEGMENTS[key];
+  if (!def) throw new Fail("Unknown audience.");
+  const filter = JSON.stringify({ smart: key });
+  const found = await one("SELECT id FROM segments WHERE workspace_id=? AND filter=?", [wsId, filter]);
+  return found ? (found.id as number) : (await run("INSERT INTO segments (workspace_id, name, filter) VALUES (?,?,?)", [wsId, `App: ${def.label}`, filter])).insertId;
+}
 export async function campaignAudience(wsId: number, segmentId: number | null) {
   const seg = segmentId ? await one("SELECT filter FROM segments WHERE id=? AND workspace_id=?", [segmentId, wsId]) : null;
   const { where, params } = leadWhere(wsId, pj<LeadFilter>(seg?.filter, {}));

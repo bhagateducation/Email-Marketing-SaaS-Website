@@ -55,7 +55,31 @@ export function pick(b: Record<string, string>, ...keys: string[]) {
   }
   return "";
 }
-export const amountOf = (s: string) => { const n = Number(s.replace(/[^0-9.]/g, "")); return Number.isFinite(n) ? Math.round(n) : 0; };
+// Appx sends links like "armystudy.classx.co.in/quick-pay/3/86" with no scheme.
+export const withScheme = (s: string) => (!s || /^https?:\/\//i.test(s) ? s : /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(s) ? `https://${s}` : "");
+/** Score band used for tags and segments: under 40% low, under 70% mid, else high. */
+export const scoreBand = (marks: string, total: string) => {
+  const m = Number(marks), t = Number(total);
+  if (!(t > 0) || !Number.isFinite(m)) return null;
+  const pct = Math.round((m / t) * 100);
+  return { pct, band: pct < 40 ? "low" : pct < 70 ? "mid" : "high" };
+};
+/** Appx dates arrive as ISO strings, "YYYY-MM-DD HH:mm:ss" or epoch seconds/ms. */
+export const parseWhen = (raw: string) => {
+  const s = (raw || "").trim();
+  if (!s) return null;
+  let d: Date;
+  if (/^\d{9,13}$/.test(s)) d = new Date(Number(s) < 1e12 ? Number(s) * 1000 : Number(s));
+  else if (/[T ]\d\d:\d\d.*(Z|[+-]\d\d:?\d\d)$/.test(s)) d = new Date(s);
+  else {
+    const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:[ T](\d\d):(\d\d))?/); // Indian DD-MM-YYYY
+    const ymd = s.match(/^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d))?/);
+    const p = dmy ? [dmy[3], dmy[2], dmy[1], dmy[4], dmy[5]] : ymd ? [ymd[1], ymd[2], ymd[3], ymd[4], ymd[5]] : null;
+    d = p ? new Date(`${p[0]}-${p[1].padStart(2, "0")}-${p[2].padStart(2, "0")}T${p[3] ?? "00"}:${p[4] ?? "00"}:00+05:30`) : new Date(s); // no zone given: IST
+  }
+  return isNaN(+d) ? null : d;
+};
+export const amountOf =(s: string) => { const n = Number(s.replace(/[^0-9.]/g, "")); return Number.isFinite(n) ? Math.round(n) : 0; };
 
 export function normalize(b: Record<string, string>) {
   return {
@@ -68,7 +92,10 @@ export function normalize(b: Record<string, string>) {
     txn: pick(b, "transactionId", "orderId", "invoiceNumber", "paymentId"),
     amount: amountOf(pick(b, "paymentAmount", "amount", "price")),
     price: amountOf(pick(b, "price", "mrp")),
-    link: pick(b, "purchaseLink", "link", "url"),
+    link: withScheme(pick(b, "purchaseLink", "link", "url")),
+    mrp: amountOf(pick(b, "mrp")),
+    status: pick(b, "status").toLowerCase().slice(0, 30),
+    expiry: pick(b, "expiryDate", "validTill"),
     when: pick(b, "scheduledAt", "purchaseDate", "submittedAt", "datetime", "timestamp"),
     test: pick(b, "testTitle", "testSeriesName"),
     marks: pick(b, "marksObtained"),
@@ -83,64 +110,96 @@ export function normalize(b: Record<string, string>) {
   };
 }
 
+
 export type EventRow = { event: string; created_at: Date; payload: string };
-const day = (d: Date) => d.toISOString().slice(0, 10);
 const inc = <T extends Record<string, number>>(m: Map<string, T>, k: string, blank: T, add: Partial<T>) => {
   const r = m.get(k) ?? { ...blank };
   for (const [f, v] of Object.entries(add)) (r as Record<string, number>)[f] += v as number;
   m.set(k, r);
 };
 const sorted = <T,>(m: Map<string, T>, by: (v: T) => number, n = 15) => [...m.entries()].sort((a, b) => by(b[1]) - by(a[1])).slice(0, n).map(([label, v]) => ({ label, ...v }));
+const median = (xs: number[]) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const COURSE_EVENTS = new Set(["purchase", "payment-cancelled", "demo-lead", "refund", "course-published"]);
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** Everything the Appx analytics page shows, computed from stored webhook bodies (oldest first). */
-export function appxStats(rows: EventRow[]) {
+/**
+ * Everything the Appx analytics page shows, computed from stored webhook bodies (oldest first).
+ * `course` keeps only events about that course; `tz` buckets days, weekdays and hours in the institute's zone.
+ */
+export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string } = {}) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: opt.tz || "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23", weekday: "short" });
+  const local = (d: Date) => {
+    const p = Object.fromEntries(parts.formatToParts(d).map((x) => [x.type, x.value]));
+    return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24, wd: WEEKDAYS.indexOf(p.weekday) };
+  };
   const count: Record<string, number> = {};
-  const emails: Record<string, Set<string>> = { signup: new Set(), "demo-lead": new Set(), contact: new Set(), purchase: new Set() };
+  const emails: Record<string, Set<string>> = { signup: new Set(), "demo-lead": new Set(), contact: new Set(), purchase: new Set(), "test-submitted": new Set() };
   const C = { purchases: 0, revenue: 0, cancelled: 0, refunds: 0, refunded: 0, demos: 0 };
   const course = new Map<string, typeof C>(), mode = new Map<string, { n: number; amt: number }>(), coupon = new Map<string, { n: number; amt: number }>(), product = new Map<string, { n: number; amt: number }>();
   const place = new Map<string, { signups: number; purchases: number }>();
-  const test = new Map<string, { n: number; pct: number; best: number }>();
-  const series = new Map<string, { signups: number; purchases: number; revenue: number }>();
-  const S = { signups: 0, purchases: 0, revenue: 0 };
+  const test = new Map<string, { n: number; pct: number; best: number; low: number }>();
+  const series = new Map<string, { signups: number; purchases: number; revenue: number; cancelled: number }>();
+  const S = { signups: 0, purchases: 0, revenue: 0, cancelled: 0 };
+  const heat = Array.from({ length: 7 }, () => Array(24).fill(0) as number[]); // purchases by weekday x hour
+  const scoreBuckets = [0, 0, 0, 0, 0]; // 0-19, 20-39, 40-59, 60-79, 80-100
+  const status = new Map<string, number>(); // Appx lead status on cancelled payments, such as "hot"
   let gross = 0, refundAmt = 0;
+  const firstTouch = new Map<string, Date>(), firstBuy = new Map<string, Date>(), buyCount = new Map<string, number>(), spend = new Map<string, number>();
   const bought = new Map<string, Date[]>(); // email|course -> purchase times
   const txnCourse = new Map<string, string>(); // Appx refunds carry only the transaction ID
-  const cancels: { email: string; name: string; phone: string; course: string; link: string; at: Date }[] = [];
+  const cancels: { email: string; name: string; phone: string; course: string; link: string; status: string; at: Date }[] = [];
   const purchases: { email: string; name: string; course: string; amount: number; mode: string; coupon: string; at: Date }[] = [];
   const tests: { email: string; name: string; test: string; marks: string; total: string; at: Date }[] = [];
 
   for (const r of rows) {
     const d = normalize(parseBody(r.payload || ""));
+    const at = new Date(r.created_at);
+    if (r.event === "purchase" && d.txn) txnCourse.set(d.txn, d.course);
+    const courseName = d.course || (r.event === "refund" ? txnCourse.get(d.txn) ?? "" : "");
+    if (opt.course && (!COURSE_EVENTS.has(r.event) || courseName !== opt.course)) continue;
     count[r.event] = (count[r.event] ?? 0) + 1;
     if (d.email && emails[r.event]) emails[r.event].add(d.email);
-    const k = day(new Date(r.created_at));
+    if (d.email && r.event !== "purchase" && r.event !== "refund" && !firstTouch.has(d.email)) firstTouch.set(d.email, at);
+    const L = local(at);
     const loc = d.state || d.district;
-    if (r.event === "signup") { inc(series, k, S, { signups: 1 }); if (loc) inc(place, loc, { signups: 0, purchases: 0 }, { signups: 1 }); }
-    if (r.event === "demo-lead" && d.course) inc(course, d.course, C, { demos: 1 });
+    if (r.event === "signup") { inc(series, L.day, S, { signups: 1 }); if (loc) inc(place, loc, { signups: 0, purchases: 0 }, { signups: 1 }); }
+    if (r.event === "demo-lead" && courseName) inc(course, courseName, C, { demos: 1 });
     if (r.event === "purchase") {
       gross += d.amount;
-      inc(series, k, S, { purchases: 1, revenue: d.amount });
-      inc(course, d.course || "Unknown", C, { purchases: 1, revenue: d.amount });
+      inc(series, L.day, S, { purchases: 1, revenue: d.amount });
+      inc(course, courseName || "Unknown", C, { purchases: 1, revenue: d.amount });
       inc(mode, d.mode || "Not reported", { n: 0, amt: 0 }, { n: 1, amt: d.amount });
       if (d.coupon) inc(coupon, d.coupon.toUpperCase(), { n: 0, amt: 0 }, { n: 1, amt: d.amount });
       if (d.product) inc(product, d.product, { n: 0, amt: 0 }, { n: 1, amt: d.amount });
       if (loc) inc(place, loc, { signups: 0, purchases: 0 }, { purchases: 1 });
-      if (d.txn) txnCourse.set(d.txn, d.course);
-      const key = `${d.email}|${d.course}`;
-      bought.set(key, [...(bought.get(key) ?? []), new Date(r.created_at)]);
-      purchases.push({ email: d.email, name: d.name, course: d.course, amount: d.amount, mode: d.mode, coupon: d.coupon, at: new Date(r.created_at) });
+      if (L.wd >= 0) heat[L.wd][L.hour]++;
+      if (d.email) {
+        if (!firstBuy.has(d.email)) firstBuy.set(d.email, at);
+        buyCount.set(d.email, (buyCount.get(d.email) ?? 0) + 1);
+        spend.set(d.email, (spend.get(d.email) ?? 0) + d.amount);
+      }
+      const key = `${d.email}|${courseName}`;
+      bought.set(key, [...(bought.get(key) ?? []), at]);
+      purchases.push({ email: d.email, name: d.name, course: courseName, amount: d.amount, mode: d.mode, coupon: d.coupon, at });
     }
     if (r.event === "payment-cancelled") {
-      inc(course, d.course || "Unknown", C, { cancelled: 1 });
-      cancels.push({ email: d.email, name: d.name, phone: d.phone, course: d.course, link: d.link, at: new Date(r.created_at) });
+      inc(course, courseName || "Unknown", C, { cancelled: 1 });
+      inc(series, L.day, S, { cancelled: 1 });
+      if (d.status) status.set(d.status, (status.get(d.status) ?? 0) + 1);
+      cancels.push({ email: d.email, name: d.name, phone: d.phone, course: courseName, link: d.link, status: d.status, at });
     }
-    if (r.event === "refund") { refundAmt += d.amount; inc(course, d.course || txnCourse.get(d.txn) || "Unknown", C, { refunds: 1, refunded: d.amount }); }
+    if (r.event === "refund") {
+      refundAmt += d.amount;
+      inc(course, courseName || "Unknown", C, { refunds: 1, refunded: d.amount });
+      if (d.email) spend.set(d.email, (spend.get(d.email) ?? 0) - d.amount);
+    }
     if (r.event === "test-submitted") {
-      const m = Number(d.marks), t = Number(d.total);
-      const pct = t > 0 && Number.isFinite(m) ? Math.round((m / t) * 100) : 0;
-      const cur = test.get(d.test || "Untitled") ?? { n: 0, pct: 0, best: 0 };
-      test.set(d.test || "Untitled", { n: cur.n + 1, pct: cur.pct + pct, best: Math.max(cur.best, pct) });
-      tests.push({ email: d.email, name: d.name, test: d.test, marks: d.marks, total: d.total, at: new Date(r.created_at) });
+      const sb = scoreBand(d.marks, d.total);
+      const pct = sb?.pct ?? 0;
+      if (sb) scoreBuckets[Math.min(4, Math.floor(Math.min(100, Math.max(0, pct)) / 20))]++;
+      const cur = test.get(d.test || "Untitled") ?? { n: 0, pct: 0, best: 0, low: 0 };
+      test.set(d.test || "Untitled", { n: cur.n + 1, pct: cur.pct + pct, best: Math.max(cur.best, pct), low: cur.low + (sb?.band === "low" ? 1 : 0) });
+      tests.push({ email: d.email, name: d.name, test: d.test, marks: d.marks, total: d.total, at });
     }
   }
   // A cancelled payment is recovered when the same student later buys the same course.
@@ -148,15 +207,24 @@ export function appxStats(rows: EventRow[]) {
   const open = cancels.filter((c) => !recovered.includes(c)).reverse();
   const reach = new Set([...emails.signup, ...emails["demo-lead"], ...emails.contact]);
   const demoed = new Set(emails["demo-lead"]);
+  const buyers = emails.purchase, testTakers = emails["test-submitted"];
+  const days = [...firstBuy].filter(([e, t]) => firstTouch.has(e) && firstTouch.get(e)! <= t).map(([e, t]) => (+t - +firstTouch.get(e)!) / 864e5);
   return {
     count, gross, refundAmt, net: gross - refundAmt,
-    funnel: { reached: reach.size, demo: [...reach].filter((e) => demoed.has(e)).length, bought: [...reach].filter((e) => emails.purchase.has(e)).length, buyers: emails.purchase.size },
-    recovery: { cancelled: cancels.length, recovered: recovered.length, open: open.slice(0, 50) },
-    byCourse: sorted(course, (v) => v.revenue + v.purchases + v.cancelled + v.demos),
+    funnel: { reached: reach.size, demo: [...reach].filter((e) => demoed.has(e)).length, bought: [...reach].filter((e) => buyers.has(e)).length, buyers: buyers.size },
+    recovery: { cancelled: cancels.length, recovered: recovered.length, open: open.slice(0, 100) },
+    buyers: {
+      count: buyers.size, repeat: [...buyCount.values()].filter((n) => n > 1).length, perBuyer: buyers.size ? Math.round((gross - refundAmt) / buyers.size) : 0,
+      daysToBuy: median(days), testTakers: testTakers.size, testTakersBought: [...testTakers].filter((e) => buyers.has(e)).length,
+    },
+    topSpenders: [...spend.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([email, amt]) => ({ email, amt, n: buyCount.get(email) ?? 0 })),
+    byCourse: sorted(course, (v) => v.revenue + v.purchases + v.cancelled + v.demos, 50),
     byMode: sorted(mode, (v) => v.amt), byCoupon: sorted(coupon, (v) => v.n), byProduct: sorted(product, (v) => v.amt),
-    byPlace: sorted(place, (v) => v.signups + v.purchases),
-    byTest: sorted(test, (v) => v.n).map((t) => ({ ...t, avg: t.n ? Math.round(t.pct / t.n) : 0 })),
-    series: [...series.entries()].map(([label, v]) => ({ label, ...v })),
-    recentPurchases: purchases.reverse().slice(0, 20), recentTests: tests.reverse().slice(0, 20),
+    byPlace: sorted(place, (v) => v.signups + v.purchases, 20),
+    byTest: sorted(test, (v) => v.n, 30).map((t) => ({ ...t, avg: t.n ? Math.round(t.pct / t.n) : 0 })),
+    byStatus: sorted(new Map([...status].map(([k, n]) => [k, { n }])), (v) => v.n),
+    scoreBuckets, heat,
+    series: [...series.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([label, v]) => ({ label, ...v })),
+    recentPurchases: purchases.reverse().slice(0, 25), recentTests: tests.reverse().slice(0, 25),
   };
 }

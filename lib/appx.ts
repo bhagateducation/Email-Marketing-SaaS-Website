@@ -1,8 +1,8 @@
 import { one, run, pj, isDup, type Row } from "./db";
 import { Fail } from "./auth";
-import { activity, enroll, trigger, upsertLead } from "./domain";
-import { APPX_EVENTS, normalize, parseBody, type AppxEvent } from "./appx-map";
-import { isEmail, randomToken, sha256 } from "./pure";
+import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
+import { APPX_EVENTS, normalize, parseBody, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
+import { escapeHtml, isEmail, randomToken, sha256 } from "./pure";
 
 export type Integration = { token: string; secret: string; consent: boolean };
 export async function integrationFor(ws: Row): Promise<Integration> {
@@ -56,75 +56,123 @@ async function courseFor(wsId: number, d: ReturnType<typeof normalize>, create: 
   return { id: r.insertId, name: d.course };
 }
 
+const slugTag = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+const fmtDay = (d: Date, tz: string) => new Intl.DateTimeFormat("en-IN", { timeZone: tz, dateStyle: "medium" }).format(d);
+
+/** A ready-to-review draft campaign, created once per course or test, so new content can be announced in one click. */
+async function draftAnnouncement(wsId: number, name: string, subject: string, html: string, segmentId: number | null) {
+  if (await one("SELECT id FROM campaigns WHERE workspace_id=? AND name=?", [wsId, name])) return false;
+  await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id) VALUES (?,?,?,?,?)", [wsId, name.slice(0, 160), subject.slice(0, 190), html, segmentId]);
+  return true;
+}
+
 async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnType<typeof normalize>): Promise<Out> {
   const wsId = ws.id as number;
   const ok = (note: string, leadId?: number | null): Out => ({ code: 200, status: "processed", note, leadId });
 
   if (event === "course-published") {
-    if (!d.course) throw new Fail("No course title in payload (map {{title}} or {{courseName}}).");
+    if (!d.course) throw new Fail("No course title in payload (map title).");
     const existing = await courseFor(wsId, d, false);
-    if (existing) {
-      await run("UPDATE courses SET name=?, fee=IF(?>0, ?, fee), purchase_url=COALESCE(?, purchase_url), active=1 WHERE id=?", [d.course.slice(0, 160), d.price, d.price, d.link || null, existing.id]);
-      return ok(`Course updated: ${d.course}`);
-    }
-    await courseFor(wsId, d, true);
-    return ok(`Course added: ${d.course}`);
+    if (existing) await run("UPDATE courses SET name=?, fee=IF(?>0, ?, fee), purchase_url=COALESCE(?, purchase_url), active=1 WHERE id=?", [d.course.slice(0, 160), d.price, d.price, d.link || null, existing.id]);
+    const course = existing ?? (await courseFor(wsId, d, true))!;
+    const link = d.link || (await one("SELECT purchase_url FROM courses WHERE id=?", [course.id]))?.purchase_url || "";
+    const price = d.price ? `<p><b>Fee: ₹${d.price.toLocaleString("en-IN")}</b>${d.mrp > d.price ? ` <s>₹${d.mrp.toLocaleString("en-IN")}</s> (${Math.round((1 - d.price / d.mrp) * 100)}% off)` : ""}</p>` : "";
+    const drafted = await draftAnnouncement(wsId, `New course: ${d.course}`, `New on {{institute}}: ${d.course}`,
+      `<p>Hi {{first_name|there}},</p><p>We have just launched <b>${escapeHtml(d.course)}</b>${d.validity ? ` with ${escapeHtml(d.validity)} access` : ""}.</p>${price}` +
+      (link ? `<p><a href="${escapeHtml(link)}">See the course and enroll in the app</a></p>` : "<p>[Add the course link from your app here before sending]</p>") + "<p>Team {{institute}}</p>",
+      await smartSegmentId(wsId, "never_bought"));
+    return ok(`Course ${existing ? "updated" : "added"}: ${d.course}${drafted ? " · announcement draft created in Campaigns" : ""}`);
   }
-  if (event === "test-uploaded") return { code: 200, status: "logged", note: `Test uploaded: ${d.test || "untitled"}` };
+  if (event === "test-uploaded") {
+    const drafted = d.test ? await draftAnnouncement(wsId, `New test: ${d.test}`, `New test live: ${d.test}`,
+      `<p>Hi {{first_name|there}},</p><p>A new test, <b>${escapeHtml(d.test)}</b>, is now live in the app. Attempt it this week and compare your score with other aspirants.</p><p>Team {{institute}}</p>`,
+      await smartSegmentId(wsId, "test_takers")) : false;
+    return { code: 200, status: "logged", note: `Test uploaded: ${d.test || "untitled"}${drafted ? " · announcement draft created in Campaigns" : ""}` };
+  }
 
-  if (!isEmail(d.email)) throw new Fail("No valid email in payload (map {{email}} or {{userEmail}}).");
-  const course = await courseFor(wsId, d, event === "purchase" || event === "refund");
+  if (!isEmail(d.email)) throw new Fail("No valid email in payload (map email or userEmail).");
+  // Every event that names a course adds it to the catalogue, with the app's purchase link when Appx sends one.
+  const course = await courseFor(wsId, d, ["purchase", "refund", "payment-cancelled", "demo-lead"].includes(event));
   const source = { signup: "appx_signup", "demo-lead": "appx_demo", contact: "website_contact" }[event as string] ?? "appx";
+  const eventTag: Record<string, string> = { signup: "app-user", "demo-lead": "demo", "payment-cancelled": "cancelled-payment", purchase: "buyer", "test-submitted": "test-taker", refund: "refunded", contact: "website-contact" };
+  const tags = [eventTag[event], d.district && `district:${slugTag(d.district)}`, d.state && `state:${slugTag(d.state)}`, d.status && `appx:${slugTag(d.status)}`].filter(Boolean).join(",");
   const lead = await upsertLead(wsId, {
-    email: d.email, name: d.name, phone: d.phone, source, courseId: course?.id ?? null, tags: d.district ? `district:${d.district.toLowerCase()}` : "",
+    email: d.email, name: d.name, phone: d.phone, source, courseId: course?.id ?? null, tags,
     consent: integ.consent, consentText: "Collected in the institute's Appx app (institute confirms students agreed to email)",
   });
   const L = lead.id;
-  const extra = { test_title: d.test, marks: d.marks, total_marks: d.total, amount: d.amount ? String(d.amount) : "", purchase_link: d.link };
+  const extra: Record<string, string> = { test_title: d.test, marks: d.marks, total_marks: d.total, amount: d.amount ? String(d.amount) : "", purchase_link: d.link };
   const key = d.txn || d.when || "";
 
   switch (event) {
-    case "signup":
+    case "signup": {
+      if (d.note) await activity(wsId, L, "appx.signup", d.note);
+      await trigger(wsId, "app.signup", L, { courseId: course?.id, extra });
+      // Institutes that only run the general enquiry flow still greet new app users.
+      if (lead.created && !(await one("SELECT 1 FROM workflows WHERE workspace_id=? AND trigger_type='app.signup' AND status='active'", [wsId]))) await trigger(wsId, "lead.created", L, { courseId: course?.id });
+      return ok(lead.created ? "New lead created" : "Existing lead updated", L);
+    }
     case "contact":
-      if (d.note) await activity(wsId, L, `appx.${event}`, d.note);
+      if (d.note) await activity(wsId, L, "appx.contact", d.note);
       if (lead.created) await trigger(wsId, "lead.created", L, { courseId: course?.id });
       return ok(lead.created ? "New lead created" : "Existing lead updated", L);
     case "demo-lead": {
       await run("UPDATE leads SET status='demo' WHERE id=? AND status IN ('new','contacted','qualified')", [L]);
       await activity(wsId, L, "appx.demo", [d.course, d.note].filter(Boolean).join(" · "));
-      const at = d.when ? new Date(d.when) : null;
-      if (lead.created) await trigger(wsId, "lead.created", L, { courseId: course?.id });
-      await trigger(wsId, "demo.booked", L, { courseId: course?.id, eventAt: at && !isNaN(+at) ? at : null, key: `appx-demo-${key || Date.now()}` });
-      return ok("Demo lead recorded", L);
+      const at = parseWhen(d.when);
+      await trigger(wsId, "demo.booked", L, { courseId: course?.id, eventAt: at && at > new Date() ? at : null, key: `appx-demo-${course?.id ?? ""}-${key || Date.now()}`, extra });
+      return ok(`Demo lead recorded${course ? `: ${course.name}` : ""}`, L);
     }
     case "purchase": {
-      if (!course) throw new Fail("No course in payload (map {{itemName}} or {{courseId}}).");
+      if (!course) throw new Fail("No course in payload (map ItemName).");
+      let note = `Enrolled in ${course.name}${d.amount ? ` · ₹${d.amount}` : ""}`;
       if (d.txn && (await one("SELECT id FROM enrollments WHERE workspace_id=? AND payment_ref=?", [wsId, d.txn]))) return { code: 200, status: "duplicate", note: `Transaction ${d.txn} already recorded`, leadId: L };
+      await activity(wsId, L, "appx.purchase", [course.name, d.amount ? `₹${d.amount}` : "", d.mode, d.coupon && `coupon ${d.coupon}`, d.txn].filter(Boolean).join(" · "));
       try {
         await enroll(wsId, { leadId: L, courseId: course.id, amount: d.amount, source: "appx", paymentRef: d.txn || null });
       } catch (e) {
-        if (e instanceof Fail) return ok("Already enrolled in this course; purchase logged", L); // renewal or second purchase
         if (isDup(e)) return { code: 200, status: "duplicate", note: `Transaction ${d.txn} already recorded`, leadId: L };
-        throw e;
+        if (!(e instanceof Fail)) throw e;
+        note = `Renewal or repeat purchase of ${course.name}${d.amount ? ` · ₹${d.amount}` : ""}`; // already enrolled
       }
-      return ok(`Enrolled in ${course.name}${d.amount ? ` · ₹${d.amount}` : ""}`, L);
+      const exp = parseWhen(d.expiry);
+      if (exp && exp > new Date()) {
+        // A renewal replaces the reminder for the old expiry date.
+        await run(`UPDATE workflow_runs r JOIN workflows w ON w.id=r.workflow_id SET r.status='cancelled', r.note='Course renewed', r.finished_at=UTC_TIMESTAMP()
+          WHERE r.workspace_id=? AND r.lead_id=? AND r.course_id=? AND r.status='running' AND w.trigger_type='course.expiring'`, [wsId, L, course.id]);
+        await trigger(wsId, "course.expiring", L, { courseId: course.id, eventAt: exp, key: `exp-${course.id}-${+exp}`, extra: { ...extra, expiry_date: fmtDay(exp, ws.timezone) } });
+        note += ` · access until ${fmtDay(exp, ws.timezone)}`;
+      }
+      return ok(note, L);
     }
     case "payment-cancelled":
-      await activity(wsId, L, "appx.payment_cancelled", [d.course, d.amount ? `₹${d.amount}` : "", d.txn].filter(Boolean).join(" · "));
+      await activity(wsId, L, "appx.payment_cancelled", [d.course, d.status && `status ${d.status}`, d.amount ? `₹${d.amount}` : "", d.txn].filter(Boolean).join(" · "));
       // Do not chase someone who has since bought this course.
       if (course && (await one("SELECT 1 FROM enrollments WHERE workspace_id=? AND lead_id=? AND course_id=? AND status='active'", [wsId, L, course.id]))) return ok("Cancelled payment logged; lead already enrolled", L);
-      await trigger(wsId, "payment.cancelled", L, { courseId: course?.id, key: `appx-cancel-${key || Date.now()}`, extra });
-      return ok("Cancelled payment logged", L);
-    case "test-submitted":
-      await activity(wsId, L, "appx.test_submitted", `${d.test || "Test"}${d.marks ? `: ${d.marks}${d.total ? `/${d.total}` : ""}` : ""}`);
+      await trigger(wsId, "payment.cancelled", L, { courseId: course?.id, key: `appx-cancel-${course?.id ?? ""}-${key || new Date().toISOString().slice(0, 13)}`, extra });
+      return ok(`Cancelled payment logged${course ? `: ${course.name}` : ""}`, L);
+    case "test-submitted": {
+      const sb = scoreBand(d.marks, d.total);
+      if (sb) {
+        // Keep only the latest score band so segments reflect current performance.
+        const cur = String((await one("SELECT tags FROM leads WHERE id=?", [L]))?.tags ?? "").split(",").filter((t) => t && !t.startsWith("score:"));
+        await run("UPDATE leads SET tags=? WHERE id=?", [[...cur, `score:${sb.band}`].join(",").slice(0, 490), L]);
+        extra.score_percent = String(sb.pct);
+      }
+      await activity(wsId, L, "appx.test_submitted", `${d.test || "Test"}${d.marks ? `: ${d.marks}${d.total ? `/${d.total}` : ""}` : ""}${sb ? ` (${sb.pct}%)` : ""}`);
       await trigger(wsId, "test.submitted", L, { courseId: course?.id, key: `appx-test-${sha256(d.test + key).slice(0, 16)}`, extra });
-      return ok("Test result logged", L);
+      return ok(`Test result logged${sb ? `: ${sb.pct}%` : ""}`, L);
+    }
     case "refund": {
-      const enr = d.txn ? await one("SELECT id FROM enrollments WHERE workspace_id=? AND payment_ref=?", [wsId, d.txn])
-        : course ? await one("SELECT id FROM enrollments WHERE workspace_id=? AND lead_id=? AND course_id=? AND status='active' ORDER BY id DESC LIMIT 1", [wsId, L, course.id]) : null;
+      const enr = d.txn ? await one("SELECT id, course_id FROM enrollments WHERE workspace_id=? AND payment_ref=?", [wsId, d.txn])
+        : course ? await one("SELECT id, course_id FROM enrollments WHERE workspace_id=? AND lead_id=? AND course_id=? AND status='active' ORDER BY id DESC LIMIT 1", [wsId, L, course.id]) : null;
+      await activity(wsId, L, "appx.refund", [d.course, d.amount ? `₹${d.amount}` : "", d.txn].filter(Boolean).join(" · "));
+      await trigger(wsId, "payment.refunded", L, { courseId: enr?.course_id ?? course?.id, key: `refund-${d.txn || key || Date.now()}`, extra });
       if (!enr) return { code: 200, status: "logged", note: "Refund logged; no matching enrollment found", leadId: L };
       await run("UPDATE enrollments SET status='refunded', refunded_at=UTC_TIMESTAMP() WHERE id=?", [enr.id]);
-      await activity(wsId, L, "appx.refund", [d.course, d.amount ? `₹${d.amount}` : "", d.txn].filter(Boolean).join(" · "));
+      // Their renewal reminders no longer apply.
+      await run(`UPDATE workflow_runs r JOIN workflows w ON w.id=r.workflow_id SET r.status='cancelled', r.note='Refunded', r.finished_at=UTC_TIMESTAMP()
+        WHERE r.workspace_id=? AND r.lead_id=? AND r.course_id=? AND r.status='running' AND w.trigger_type='course.expiring'`, [wsId, L, enr.course_id]);
       return ok("Enrollment marked as refunded", L);
     }
   }
