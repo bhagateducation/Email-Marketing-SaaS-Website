@@ -104,7 +104,7 @@ export async function deliver(id: number) {
           headers: { "List-Unsubscribe": `<${APP_URL()}/api/unsub/${m.track}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
         })
       : "simulated";
-    await run("UPDATE messages SET status='sent', provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, id]);
+    await run("UPDATE messages SET status='sent', error=NULL, provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, id]);
     if (m.lead_id) await run("INSERT INTO lead_activities (workspace_id, lead_id, type, detail) VALUES (?,?, 'email.sent', ?)", [ws.id, m.lead_id, m.subject]);
   } catch (e) {
     const err = e as { responseCode?: number; message?: string };

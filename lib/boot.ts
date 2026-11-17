@@ -24,6 +24,8 @@ export async function boot() {
     console.error("[boot] database setup failed", e);
   }
   // In-process ticker. The hosting cron hitting /api/cron is the backstop if the process sleeps.
+  // DISABLE_JOBS=1 keeps a local copy that shares the live database from sending live emails.
+  if (process.env.DISABLE_JOBS === "1") return;
   const { tick } = await import("./jobs");
   setInterval(() => tick().catch((e) => console.error("[jobs]", e)), 30000).unref();
 }
