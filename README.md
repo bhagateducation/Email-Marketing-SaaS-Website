@@ -47,7 +47,7 @@ See `.env.example`. Secrets live in `.env.local` locally and in the hosting pane
 ## Integrations
 
 ### Appx (course app) webhooks
-Institutes sell courses in their own Appx app; this tool never takes course payments. Each workspace has **Appx integration** in its sidebar with one URL per Appx event (User Signup, Successful Purchase, Cancelled Payment, Demo Leads, Test Submitted By Student, New Course Published, Test Uploaded, Website Contact Submission, Payment Refund), the JSON to paste into Appx's *Custom Payload (JSON)* box, and an `X-Webhook-Secret` header value. Purchases become enrollments (deduplicated by transaction ID), refunds mark them refunded, cancelled payments start the *Payment recovery* workflow, and new courses are added with their purchase link, which emails use as `{{purchase_link}}`. Every call is shown in the workspace's event log.
+Institutes sell courses in their own Appx app; this tool never takes course payments. Each workspace has **Appx integration** in its sidebar with one URL per Appx event (User Signup, Successful Purchase, Cancelled Payment, Demo Leads, Test Submitted By Student, New Course Published, Test Uploaded, Website Contact Submission, Payment Refund), the Key-Value rows to enter in Appx (Payload Type *Key-Value Based*), and an `X-Webhook-Secret` header value. Purchases become enrollments (deduplicated by transaction ID), refunds mark them refunded, cancelled payments start the *Payment recovery* workflow, and new courses are added with their purchase link, which emails use as `{{purchase_link}}`. Every call is shown in the workspace's event log.
 
 
 ### Payments (Razorpay)

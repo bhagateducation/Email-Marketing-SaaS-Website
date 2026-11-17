@@ -55,7 +55,7 @@ test("coupon maths never goes negative", () => {
   assert.equal(discounted(1000, null), 1000);
 });
 
-import { amountOf, normalize, parseBody, pick } from "../lib/appx-map.ts";
+import { amountOf, appxStats, normalize, parseBody, pick } from "../lib/appx-map.ts";
 test("appx: JSON and key-value bodies, aliases, unfilled placeholders", () => {
   assert.equal(parseBody('{"userEmail":"A@B.in","data":{"itemName":"NDA"}}').itemName, "NDA");
   assert.equal(parseBody("email=a%40b.in&name=Asha", "application/x-www-form-urlencoded").email, "a@b.in");
@@ -67,4 +67,22 @@ test("appx: JSON and key-value bodies, aliases, unfilled placeholders", () => {
   assert.equal(d.txn, ""); // placeholder Appx left unfilled is ignored
   assert.equal(pick({ Course_Id: "77" }, "courseId"), "77");
   assert.equal(amountOf("abc"), 0);
+});
+
+test("appx stats: revenue, refunds, recovery, funnel, tests", () => {
+  const at = (h: number) => new Date(Date.UTC(2026, 10, 17, h));
+  const s = appxStats([
+    { event: "signup", created_at: at(1), payload: "name=A&email=a@x.in&state=Rajasthan" },
+    { event: "demo-lead", created_at: at(2), payload: "email=a@x.in&itemName=Batch" },
+    { event: "payment-cancelled", created_at: at(3), payload: "email=a@x.in&itemName=Batch" },
+    { event: "payment-cancelled", created_at: at(3), payload: "email=b@x.in&itemName=Batch" },
+    { event: "purchase", created_at: at(4), payload: '{"email":"a@x.in","itemName":"Batch","paymentAmount":"999","paymentMode":"UPI","transactionId":"T1","couponCode":"save10","state":"Rajasthan"}' },
+    { event: "refund", created_at: at(5), payload: "userEmail=a@x.in&amount=499&transactionId=T1" },
+    { event: "test-submitted", created_at: at(6), payload: "userEmail=a@x.in&testTitle=Mock&marksObtained=30&totalMarks=40" },
+  ]);
+  assert.equal(s.gross, 999); assert.equal(s.net, 500);
+  assert.deepEqual([s.recovery.cancelled, s.recovery.recovered, s.recovery.open[0].email], [2, 1, "b@x.in"]);
+  assert.deepEqual(s.funnel, { reached: 1, demo: 1, bought: 1, buyers: 1 });
+  assert.equal(s.byCourse[0].refunds, 1); assert.equal(s.byCoupon[0].label, "SAVE10"); assert.equal(s.byTest[0].avg, 75);
+  assert.deepEqual(s.byPlace[0], { label: "Rajasthan", signups: 1, purchases: 1 });
 });

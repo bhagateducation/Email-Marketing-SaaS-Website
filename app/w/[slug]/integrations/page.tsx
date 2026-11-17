@@ -3,7 +3,7 @@ import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { APP_URL } from "@/lib/billing";
 import { integrationFor } from "@/lib/appx";
-import { APPX_EVENTS, APPX_TEMPLATES, type AppxEvent } from "@/lib/appx-map";
+import { APPX_EVENTS, APPX_KEYS, type AppxEvent } from "@/lib/appx-map";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, PageHeader, Select, Table } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, Submit } from "@/components/client";
@@ -23,14 +23,16 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
 
   return (
     <>
-      <PageHeader title="Appx integration" desc="Connect your Appx app so signups, demo leads, purchases, cancelled payments, tests and new courses flow in automatically." />
+      <PageHeader title="Appx integration" desc="Connect your Appx app so signups, demo leads, purchases, cancelled payments, tests and new courses flow in automatically.">
+        <Link href={`/w/${slug}/appx-analytics`} className="btn btn-sm">View analytics</Link>
+      </PageHeader>
       <div className="grid gap-3 xl:grid-cols-[1fr_360px]">
         <div className="space-y-3">
           <Card title="How to connect">
             <ol className="list-decimal space-y-1 pl-5 text-[12.5px]">
               <li>In your Appx admin, open <b className="text-ink">Webhooks → Add Webhook</b>.</li>
               <li>Pick an event below. Copy its <b className="text-ink">Webhook URL</b> into Appx and choose the same event in <b className="text-ink">Select Event</b>.</li>
-              <li>Set <b className="text-ink">Payload Type</b> to <b className="text-ink">Custom Payload (JSON)</b> and paste the JSON shown for that event.</li>
+              <li>Keep <b className="text-ink">Payload Type</b> on <b className="text-ink">Key-Value Based</b>. For each row shown for that event, type the <b className="text-ink">Key Name</b> and pick the matching Appx field (use <b className="text-ink">Add another field</b> for more rows).</li>
               <li>Under <b className="text-ink">Custom Headers</b>, add Header Key <code className="rounded bg-gray-100 px-1">X-Webhook-Secret</code> with the value shown on the right.</li>
               <li>Save. Repeat for each event you want. Received events appear in the log below within seconds.</li>
             </ol>
@@ -45,8 +47,10 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
                   <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{`${base}/${ev}`}</code>
                 </div>
                 <div>
-                  <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0">Custom JSON Payload</span><CopyButton text={JSON.stringify(APPX_TEMPLATES[ev], null, 2)} label="Copy JSON" /></div>
-                  <pre className="max-h-40 overflow-auto rounded-lg bg-gray-900 p-2 text-[11px] leading-relaxed text-gray-100">{JSON.stringify(APPX_TEMPLATES[ev], null, 2)}</pre>
+                  <span className="label">Keys (Key Name → Appx field)</span>
+                  <div className="flex flex-wrap gap-1">
+                    {APPX_KEYS[ev].map(([k, f]) => <code key={k} className="rounded bg-gray-50 px-1.5 py-0.5 text-[11px] text-ink">{k} → {f}</code>)}
+                  </div>
                 </div>
               </div>
             </Card>
