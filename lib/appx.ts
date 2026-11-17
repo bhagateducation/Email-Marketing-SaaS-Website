@@ -48,7 +48,7 @@ async function courseFor(wsId: number, d: ReturnType<typeof normalize>, create: 
   const byName = found ?? (d.course ? await one("SELECT * FROM courses WHERE workspace_id=? AND name=? ORDER BY id LIMIT 1", [wsId, d.course]) : null);
   if (byName) {
     // Fill in what Appx knows and we do not, without overwriting edits made in the dashboard.
-    await run("UPDATE courses SET appx_course_id=COALESCE(appx_course_id, ?), purchase_url=COALESCE(purchase_url, ?) WHERE id=?", [d.courseId || null, d.link || null, byName.id]);
+    await run("UPDATE courses SET appx_course_id=COALESCE(appx_course_id, ?), purchase_url=COALESCE(purchase_url, ?), fee=IF(fee=0, ?, fee) WHERE id=?", [d.courseId || null, d.link || null, d.price || d.amount || 0, byName.id]);
     return byName;
   }
   if (!create || !d.course) return null;
