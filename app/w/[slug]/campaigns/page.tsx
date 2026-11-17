@@ -1,0 +1,74 @@
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { wsPage } from "@/lib/auth";
+import { q, type Row } from "@/lib/db";
+import { fmtDate } from "@/lib/pure";
+import { Area, Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs } from "@/components/ui";
+import { ActionForm, Modal, Submit } from "@/components/client";
+import { createCampaign, saveTemplate } from "@/app/actions/email";
+
+export const metadata = { title: "Campaigns" };
+const HINT = "Personalise with {{first_name|there}}, {{course}}, {{institute}}. Text after the | is used when the value is missing.";
+
+export default async function Campaigns({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string }> }) {
+  const { slug } = await params;
+  const tab = (await searchParams).tab === "templates" ? "templates" : "campaigns";
+  const ctx = await wsPage(slug, "campaigns.manage");
+  const id = ctx.ws.id, base = `/w/${slug}/campaigns`;
+  const templates = await q("SELECT * FROM templates WHERE workspace_id=? ORDER BY name", [id]);
+  const campaigns = tab === "campaigns" ? await q(
+    `SELECT c.*, s.name segment,
+       (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.status='sent') sent,
+       (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.clicked_at IS NOT NULL) clicks,
+       (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.status IN ('bounced','failed')) bad
+     FROM campaigns c LEFT JOIN segments s ON s.id=c.segment_id WHERE c.workspace_id=? ORDER BY c.id DESC`, [id]) : [];
+
+  const TemplateForm = ({ t }: { t?: Row }) => (
+    <ActionForm action={saveTemplate.bind(null, slug)} reset={!t} className="space-y-3">
+      {t && <input type="hidden" name="id" value={t.id} />}
+      <Field label="Template name" name="name" required defaultValue={t?.name} maxLength={120} />
+      <Field label="Subject" name="subject" required defaultValue={t?.subject} maxLength={190} />
+      <Area label="Content (HTML)" name="html" rows={9} defaultValue={t?.html ?? "<p>Hi {{first_name|there}},</p>\n<p></p>"} hint={HINT} className="font-mono text-[12px]" />
+      <div className="flex gap-2"><Submit>{t ? "Save template" : "Create template"}</Submit>{t && <button name="intent" value="delete" className="btn-danger">Delete</button>}</div>
+    </ActionForm>
+  );
+
+  return (
+    <>
+      <PageHeader title="Campaigns" desc="One-off broadcasts to everyone or to a saved segment.">
+        {tab === "templates"
+          ? <Modal label={<><Plus className="h-3.5 w-3.5" />New template</>} title="New template" className="btn-primary" wide><TemplateForm /></Modal>
+          : (
+            <Modal label={<><Plus className="h-3.5 w-3.5" />New campaign</>} title="New campaign" className="btn-primary">
+              <ActionForm action={createCampaign.bind(null, slug)} className="space-y-3">
+                <Field label="Campaign name" name="name" required maxLength={160} hint="Only your team sees this." />
+                <Select label="Start from" name="template_id" blank="Blank email" options={templates.map((t) => [t.id, t.name] as [number, string])} />
+                <Submit>Create draft</Submit>
+              </ActionForm>
+            </Modal>
+          )}
+      </PageHeader>
+      <Tabs current={tab === "templates" ? `${base}?tab=templates` : base} items={[[base, "Campaigns"], [`${base}?tab=templates`, "Templates"]]} />
+      <Card pad={false}>
+        {tab === "templates" ? (
+          templates.length === 0 ? <Empty title="No templates yet" desc="Save a branded layout once and reuse it for every campaign." /> : (
+            <Table head={["Template", "Subject", ""]}>
+              {templates.map((t) => <tr key={t.id}><td className="max-w-[220px] truncate font-semibold text-ink">{t.name}</td><td className="max-w-[320px] truncate">{t.subject}</td><td className="text-right"><Modal label="Edit" title="Edit template" wide><TemplateForm t={t} /></Modal></td></tr>)}
+            </Table>
+          )
+        ) : campaigns.length === 0 ? <Empty title="No campaigns yet" desc="Create a campaign, preview it, send yourself a test, then send or schedule." /> : (
+          <Table head={["Campaign", "Audience", "Status", "Sent", "Clicks", "Bounced / failed", "When"]}>
+            {campaigns.map((c) => (
+              <tr key={c.id}>
+                <td className="max-w-[260px]"><Link href={`${base}/${c.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={c.name}>{c.name}</Link><span className="block truncate text-[11px] text-mute">{c.subject || "No subject yet"}</span></td>
+                <td className="max-w-[150px] truncate">{c.segment ?? "All mailable leads"}</td><td><Badge>{c.status}</Badge></td>
+                <td>{c.sent}</td><td>{c.clicks}{c.sent > 0 && <span className="text-mute"> ({Math.round((c.clicks / c.sent) * 100)}%)</span>}</td><td>{c.bad}</td>
+                <td className="whitespace-nowrap">{fmtDate(c.sent_at ?? c.scheduled_at ?? c.created_at, ctx.ws.timezone, true)}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
+    </>
+  );
+}

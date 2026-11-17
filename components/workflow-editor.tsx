@@ -1,0 +1,124 @@
+"use client";
+import { useState } from "react";
+import { ArrowDown, ArrowUp, Clock, GitBranch, Mail, Plus, Tag, Trash2, UserCheck, Zap } from "lucide-react";
+import { ActionForm, type Result } from "./client";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Step = Record<string, any>;
+const KINDS: [string, string, typeof Mail, string, Step][] = [
+  ["email", "Send email", Mail, "bg-violet-500", { type: "email", subject: "", html: "<p>Hi {{first_name|there}},</p>" }],
+  ["delay", "Wait", Clock, "bg-amber-500", { type: "delay", mode: "for", amount: 1, unit: "days" }],
+  ["condition", "Continue only if", GitBranch, "bg-teal-500", { type: "condition", field: "enrolled", op: "is_not", value: "yes" }],
+  ["tag", "Add tag", Tag, "bg-pink-500", { type: "tag", tag: "" }],
+  ["status", "Set status", UserCheck, "bg-emerald-500", { type: "status", status: "contacted" }],
+];
+const STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
+
+/** Visual top-to-bottom builder: trigger card, then steps joined by connectors.
+ *  shortcut: conditions gate the rest of the flow rather than branching; upgrade to a tree if "else" paths are needed. */
+export function WorkflowEditor({ action, wf, triggers, courses, canPublish }: {
+  action: (p: Result, fd: FormData) => Promise<Result>;
+  wf: { id: number; name: string; trigger_type: string; status: string; steps: Step[]; course_id: number | ""; days_before: number };
+  triggers: [string, string, string][]; courses: [number, string][]; canPublish: boolean;
+}) {
+  const [steps, setSteps] = useState<Step[]>(wf.steps);
+  const [trig, setTrig] = useState(wf.trigger_type);
+  const set = (i: number, patch: Step) => setSteps(steps.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const move = (i: number, by: number) => { const n = [...steps]; const [x] = n.splice(i, 1); n.splice(i + by, 0, x); setSteps(n); };
+  const add = (i: number, kind: string) => { const n = [...steps]; n.splice(i, 0, { ...KINDS.find((k) => k[0] === kind)![4] }); setSteps(n); };
+
+  const Adder = ({ at }: { at: number }) => (
+    <div className="flex flex-col items-center">
+      <span className="h-3 w-px bg-line" aria-hidden />
+      <details className="group relative">
+        <summary className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded-full border border-line bg-white text-mute hover:border-brand hover:text-brand" aria-label="Add step here"><Plus className="h-3.5 w-3.5" /></summary>
+        <div className="absolute left-1/2 z-10 mt-1 w-44 -translate-x-1/2 rounded-xl border border-line bg-white p-1 shadow-soft">
+          {KINDS.map(([k, label, Icon, bg]) => (
+            <button key={k} type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] text-ink hover:bg-gray-50" onClick={(e) => { add(at, k); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
+              <span className={`flex h-5 w-5 items-center justify-center rounded-full text-white ${bg}`}><Icon className="h-3 w-3" /></span>{label}
+            </button>
+          ))}
+        </div>
+      </details>
+      <span className="h-3 w-px bg-line" aria-hidden />
+    </div>
+  );
+
+  return (
+    <ActionForm action={action} className="space-y-3">
+      <input type="hidden" name="id" value={wf.id} />
+      <input type="hidden" name="steps" value={JSON.stringify(steps)} />
+      <div className="mx-auto max-w-xl">
+        <label className="mb-3 block"><span className="label">Workflow name</span><input name="name" defaultValue={wf.name} maxLength={160} className="input" /></label>
+        <div className="card border-indigo-200 p-3">
+          <div className="mb-2 flex items-center gap-2 text-[12.5px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-500 text-white"><Zap className="h-3.5 w-3.5" /></span>Trigger: when this happens</div>
+          <select name="trigger_type" value={trig} onChange={(e) => setTrig(e.target.value)} className="input" aria-label="Trigger">
+            {triggers.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <p className="hint">{triggers.find((t) => t[0] === trig)?.[2]}</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <label className="block"><span className="label">Only for course</span>
+              <select name="trigger_course_id" defaultValue={wf.course_id} className="input"><option value="">Any course</option>{courses.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
+            </label>
+            {trig === "batch.launch" && <label className="block"><span className="label">Days before batch start</span><input name="days_before" type="number" min={1} max={60} defaultValue={wf.days_before} className="input" /></label>}
+          </div>
+        </div>
+        {steps.map((s, i) => {
+          const [, label, Icon, bg] = KINDS.find((k) => k[0] === s.type) ?? KINDS[0];
+          return (
+            <div key={i}>
+              <Adder at={i} />
+              <div className="card p-3">
+                <div className="mb-2 flex items-center gap-2">
+                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white ${bg}`}><Icon className="h-3.5 w-3.5" /></span>
+                  <span className="text-[12.5px] font-semibold text-ink">{i + 1}. {label}</span>
+                  <span className="ml-auto flex gap-0.5">
+                    <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1 text-mute hover:bg-gray-100 disabled:opacity-30" aria-label="Move step up"><ArrowUp className="h-3.5 w-3.5" /></button>
+                    <button type="button" disabled={i === steps.length - 1} onClick={() => move(i, 1)} className="rounded p-1 text-mute hover:bg-gray-100 disabled:opacity-30" aria-label="Move step down"><ArrowDown className="h-3.5 w-3.5" /></button>
+                    <button type="button" onClick={() => setSteps(steps.filter((_, j) => j !== i))} className="rounded p-1 text-red-600 hover:bg-red-50" aria-label="Remove step"><Trash2 className="h-3.5 w-3.5" /></button>
+                  </span>
+                </div>
+                {s.type === "email" && (
+                  <div className="space-y-2">
+                    <input className="input" placeholder="Subject" aria-label="Email subject" value={s.subject} onChange={(e) => set(i, { subject: e.target.value })} />
+                    <textarea className="input font-mono text-[12px]" rows={4} aria-label="Email content" value={s.html} onChange={(e) => set(i, { html: e.target.value })} />
+                  </div>
+                )}
+                {s.type === "delay" && (
+                  <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                    <select className="input w-auto" aria-label="Wait type" value={s.mode} onChange={(e) => set(i, e.target.value === "for" ? { mode: "for", amount: 1, unit: "days" } : e.target.value === "until_time" ? { mode: "until_time", time: "09:00" } : { mode: "before_event", hours: 24 })}>
+                      <option value="for">for a set time</option><option value="until_time">until a time of day</option><option value="before_event">until before the event date</option>
+                    </select>
+                    {s.mode === "for" && <><input className="input w-20" type="number" min={1} max={365} aria-label="Amount" value={s.amount} onChange={(e) => set(i, { amount: Number(e.target.value) })} /><select className="input w-auto" aria-label="Unit" value={s.unit} onChange={(e) => set(i, { unit: e.target.value })}><option>minutes</option><option>hours</option><option>days</option></select></>}
+                    {s.mode === "until_time" && <><input className="input w-28" type="time" aria-label="Time of day" value={s.time} onChange={(e) => set(i, { time: e.target.value })} /><span className="text-mute">in the workspace timezone</span></>}
+                    {s.mode === "before_event" && <><input className="input w-20" type="number" min={0} max={720} aria-label="Hours before" value={s.hours} onChange={(e) => set(i, { hours: Number(e.target.value) })} /><span className="text-mute">hours before the demo, batch start or offer end</span></>}
+                  </div>
+                )}
+                {s.type === "condition" && (
+                  <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                    <select className="input w-auto" aria-label="Field" value={s.field} onChange={(e) => set(i, { field: e.target.value, value: e.target.value === "enrolled" ? "yes" : e.target.value === "status" ? "new" : "" })}><option value="enrolled">lead is enrolled</option><option value="status">lead status</option><option value="tag">lead has tag</option></select>
+                    <select className="input w-auto" aria-label="Operator" value={s.op} onChange={(e) => set(i, { op: e.target.value })}><option value="is">is</option><option value="is_not">is not</option></select>
+                    {s.field === "status" && <select className="input w-auto" aria-label="Status" value={s.value} onChange={(e) => set(i, { value: e.target.value })}>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select>}
+                    {s.field === "tag" && <input className="input w-32" aria-label="Tag" value={s.value} onChange={(e) => set(i, { value: e.target.value })} />}
+                    {s.field === "enrolled" && <span className="text-mute">true</span>}
+                    <span className="basis-full text-[11.5px] text-mute">If this is not met, the run stops here.</span>
+                  </div>
+                )}
+                {s.type === "tag" && <input className="input" placeholder="Tag to add" aria-label="Tag to add" value={s.tag} onChange={(e) => set(i, { tag: e.target.value })} />}
+                {s.type === "status" && <select className="input" aria-label="New status" value={s.status} onChange={(e) => set(i, { status: e.target.value })}>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select>}
+              </div>
+            </div>
+          );
+        })}
+        <Adder at={steps.length} />
+        <div className="text-center text-[11.5px] text-mute">End of workflow</div>
+      </div>
+      <div className="sticky bottom-0 -mx-3.5 flex flex-wrap items-center gap-2 border-t border-line bg-white px-3.5 py-2.5">
+        <button name="intent" value="save" className="btn">Save draft</button>
+        <button name="intent" value="test" className="btn">Save and send test to me</button>
+        {canPublish && <button name="intent" value="publish" className="btn-primary">{wf.status === "draft" ? "Publish" : "Publish changes"}</button>}
+        <span className="text-[11.5px] text-mute">Merge fields: {"{{first_name|there}} {{course}} {{institute}} {{batch}} {{offer}} {{event_date}}"}</span>
+      </div>
+    </ActionForm>
+  );
+}

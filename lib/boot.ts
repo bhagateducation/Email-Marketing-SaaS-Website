@@ -1,0 +1,128 @@
+import { one, q, run, getSetting, setSetting } from "./db";
+import { SCHEMA } from "./schema";
+import { hashPassword, randomToken } from "./pure";
+import { ALL_PLATFORM } from "./perm";
+import { WORKFLOW_TEMPLATES, defaultPage } from "./domain";
+
+const SCHEMA_VERSION = 1;
+const g = globalThis as unknown as { __booted?: boolean };
+
+export async function boot() {
+  if (g.__booted) return;
+  g.__booted = true;
+  if (!process.env.DATABASE_URL) return console.warn("[boot] DATABASE_URL not set; skipping database setup");
+  try {
+    const v = await getSetting("schema_version", 0).catch(() => 0);
+    if (v < SCHEMA_VERSION) {
+      for (const sql of SCHEMA) await run(sql);
+      await setSetting("schema_version", SCHEMA_VERSION);
+    }
+    await seedBase();
+    if (process.env.SEED_DEMO === "1") await seedDemo();
+  } catch (e) {
+    console.error("[boot] database setup failed", e);
+  }
+  // In-process ticker. The hosting cron hitting /api/cron is the backstop if the process sleeps.
+  const { tick } = await import("./jobs");
+  setInterval(() => tick().catch((e) => console.error("[jobs]", e)), 30000).unref();
+}
+
+async function user(email: string, name: string, extra: Record<string, unknown> = {}) {
+  const pw = process.env.SEED_PASSWORD;
+  if (!pw) throw new Error("SEED_PASSWORD is required to seed accounts");
+  const cols = { email, name, password_hash: hashPassword(pw), email_verified_at: new Date(), ...extra };
+  return (await run(`INSERT INTO users (${Object.keys(cols).join(",")}) VALUES (?)`, [Object.values(cols)])).insertId;
+}
+
+async function seedBase() {
+  if (await one("SELECT id FROM plans LIMIT 1")) return;
+  const plan = (code: string, name: string, description: string, m: number, a: number, trial: number, limits: object, features: string[], sort: number) =>
+    run("INSERT INTO plans (code, name, description, price_monthly, price_annual, trial_days, limits, features, sort) VALUES (?,?,?,?,?,?,?,?,?)", [code, name, description, m, a, trial, JSON.stringify(limits), JSON.stringify(features), sort]);
+  // Placeholder prices: edit in Super Admin > Plans before launch.
+  await plan("starter", "Starter", "For a single-course institute getting started.", 1499, 14990, 14, { contacts: 1000, seats: 2, sends: 5000, pages: 3, workflows: 2 }, ["Landing pages and forms", "Broadcast campaigns", "Enquiry follow-up automation"], 1);
+  await plan("growth", "Growth", "For growing institutes with an admissions team.", 3999, 39990, 14, { contacts: 10000, seats: 6, sends: 50000, pages: 15, workflows: 10 }, ["Everything in Starter", "All automation templates", "Offers and scholarships", "Custom roles"], 2);
+  await plan("pro", "Pro", "For multi-course institutes at scale.", 8999, 89990, 0, { contacts: 50000, seats: 20, sends: 250000, pages: 60, workflows: 40 }, ["Everything in Growth", "Priority support", "Own SMTP sender per institute"], 3);
+  await run("INSERT INTO saas_coupons (code, percent_off, max_redemptions) VALUES ('WELCOME20', 20, 100)");
+  await setSetting("grace_days", 5);
+  await setSetting("seo", { title: "Admissions and email marketing for coaching institutes", description: "Capture enquiries, nurture them with automated email and convert them into enrollments, all in one workspace per institute.", ogImage: "" });
+  if (process.env.SEED_ADMIN_EMAIL && process.env.SEED_PASSWORD) {
+    await user(process.env.SEED_ADMIN_EMAIL.toLowerCase(), "Platform Admin", { is_platform: 1, platform_perms: JSON.stringify(ALL_PLATFORM) });
+  }
+}
+
+async function seedDemo() {
+  if (await one("SELECT id FROM workspaces LIMIT 1")) return;
+  const plans = Object.fromEntries((await q("SELECT id, code FROM plans")).map((p) => [p.code, p.id]));
+  const day = 864e5, now = Date.now();
+  const mkWs = async (name: string, slug: string, color: string, cols: Record<string, unknown>) => {
+    const all = { name, slug, brand: JSON.stringify({ color, tagline: "Admissions open" }), sender: JSON.stringify({ from_name: name }), onboarding_step: 6, ...cols };
+    return (await run(`INSERT INTO workspaces (${Object.keys(all).join(",")}) VALUES (?)`, [Object.values(all)])).insertId;
+  };
+  const member = (ws: number, uid: number, role: string) => run("INSERT INTO memberships (workspace_id, user_id, role) VALUES (?,?,?)", [ws, uid, role]);
+
+  // Institute 1: paid and busy
+  const sub = "sub_sbx_demo" + randomToken(4);
+  const a = await mkWs("Brightpath Academy", "brightpath", "#4f46e5", { status: "active", plan_id: plans.growth, provider_subscription_id: sub, current_period_end: new Date(now + 21 * day) });
+  await run("INSERT INTO sandbox_subscriptions (id, workspace_id, plan_id, billing_interval, status, current_end) VALUES (?,?,?, 'monthly', 'active', ?)", [sub, a, plans.growth, new Date(now + 21 * day)]);
+  await run("INSERT INTO invoices (workspace_id, provider_invoice_id, amount, currency, status, description, paid_at) VALUES (?,?,3999,'INR','paid','Subscription started',?)", [a, "pay_sbx_seed1", new Date(now - 9 * day)]);
+  await run("INSERT INTO subscription_events (workspace_id, type, detail) VALUES (?, 'status.active', '{\"from\":\"pending\"}')", [a]);
+  for (const [role, name] of [["owner", "Asha Verma"], ["admin", "Rohan Mehta"], ["admissions", "Neha Kapoor"], ["marketing", "Imran Sheikh"], ["billing", "Divya Nair"], ["viewer", "Karan Joshi"]]) {
+    await member(a, await user(`${role}@brightpath.test`, name), role);
+  }
+  const course = async (ws: number, name: string, fee: number) => (await run("INSERT INTO courses (workspace_id, name, description, fee) VALUES (?,?,?,?)", [ws, name, `${name}: live classes, mock tests and mentoring.`, fee])).insertId;
+  const c1 = await course(a, "NDA Foundation", 24000), c2 = await course(a, "CDS Crash Course", 12000), c3 = await course(a, "SSB Interview Prep", 18000);
+  const b1 = (await run("INSERT INTO batches (workspace_id, course_id, name, start_date, seats, fee) VALUES (?,?,?,?,60,24000)", [a, c1, "NDA Foundation: January Morning", new Date(now + 20 * day)])).insertId;
+  await run("INSERT INTO batches (workspace_id, course_id, name, start_date, seats, fee) VALUES (?,?,?,?,40,12000)", [a, c2, "CDS Weekend Batch", new Date(now + 35 * day)]);
+  const o1 = (await run("INSERT INTO offers (workspace_id, name, type, value, code, course_id, starts_at, ends_at, max_redemptions, claimed_count, redeemed_count) VALUES (?, 'Early bird 15%', 'early_bird', 15, 'EARLY15', ?, ?, ?, 50, 3, 1)", [a, c1, new Date(now - 5 * day), new Date(now + 10 * day)])).insertId;
+  const o2 = (await run("INSERT INTO offers (workspace_id, name, type, value, code, course_id, max_redemptions, eligibility) VALUES (?, 'Merit scholarship 40%', 'scholarship', 40, NULL, ?, 10, 'Scored 85% or above in Class 12')", [a, c1])).insertId;
+  await run("INSERT INTO offers (workspace_id, name, type, value, code, ends_at, status) VALUES (?, 'Diwali flat 2000 off', 'fixed', 2000, 'DIWALI2K', ?, 'expired')", [a, new Date(now - 3 * day)]);
+
+  const first = ["Aarav", "Vivaan", "Aditya", "Ishaan", "Kabir", "Ananya", "Diya", "Meera", "Saanvi", "Riya", "Arjun", "Dev", "Tara", "Zoya", "Nikhil", "Pooja", "Rahul", "Sneha", "Yash", "Kavya", "Manav", "Isha", "Harsh", "Naina"];
+  const last = ["Sharma", "Patel", "Singh", "Reddy", "Iyer", "Khan", "Das", "Gupta"], sources = ["landing_page", "import", "manual", "referral", "instagram"], statuses = ["new", "new", "contacted", "qualified", "demo", "enrolled", "lost"];
+  const leadIds: number[] = [];
+  for (let i = 0; i < 48; i++) {
+    const fn = first[i % first.length], ln = last[(i * 3) % last.length], st = statuses[i % statuses.length];
+    const r = await run("INSERT INTO leads (workspace_id, email, name, phone, status, source, consent, consent_at, consent_text, course_id, tags, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [
+      a, `${fn}.${ln}${i}@example.test`.toLowerCase(), `${fn} ${ln}`, `+91 90000 ${String(10000 + i * 37).slice(0, 5)}`, st, sources[i % sources.length], i % 9 ? 1 : 0, i % 9 ? new Date(now - i * day) : null, i % 9 ? "Form consent" : null, [c1, c2, c3][i % 3], i % 4 === 0 ? "hot,callback" : i % 5 === 0 ? "scholarship" : "", new Date(now - (i % 30) * day - i * 3600000),
+    ]);
+    leadIds.push(r.insertId);
+    await run("INSERT INTO lead_activities (workspace_id, lead_id, type, detail) VALUES (?,?, 'lead.created', ?)", [a, r.insertId, `Source: ${sources[i % sources.length]}`]);
+  }
+  await run("UPDATE leads SET name='Bhagyalakshmi Venkatanarasimharajuvaripeta Subramaniam-Krishnamurthy', tags='hot,callback,long-name-check' WHERE id=?", [leadIds[1]]);
+  await run("UPDATE leads SET unsubscribed_at=UTC_TIMESTAMP() WHERE id=?", [leadIds[2]]);
+  await run("INSERT INTO suppressions (workspace_id, email, reason) SELECT workspace_id, email, 'unsubscribe' FROM leads WHERE id=?", [leadIds[2]]);
+
+  const camp = (await run("INSERT INTO campaigns (workspace_id, name, subject, html, status, sent_at) VALUES (?, 'January batch announcement', 'New NDA batch starts in January', '<p>Hi {{first_name|there}}, our January batch is open.</p>', 'sent', ?)", [a, new Date(now - 6 * day)])).insertId;
+  await run("INSERT INTO campaigns (workspace_id, name, subject, html, status) VALUES (?, 'Scholarship test invite', 'Win up to 40% scholarship', '<p>Hi {{first_name|there}}, register for our scholarship test.</p>', 'draft')", [a]);
+  for (let i = 0; i < 30; i++) {
+    await run("INSERT INTO messages (workspace_id, lead_id, campaign_id, to_email, subject, status, provider_id, track, sent_at, opened_at, clicked_at) SELECT ?, id, ?, email, 'New NDA batch starts in January', ?, 'simulated', ?, ?, ?, ? FROM leads WHERE id=?", [
+      a, camp, i === 7 ? "bounced" : "sent", randomToken(16), new Date(now - 6 * day), i % 2 ? new Date(now - 6 * day + 3600000) : null, i % 5 === 0 ? new Date(now - 6 * day + 7200000) : null, leadIds[i],
+    ]);
+  }
+  await run("INSERT INTO usage_counters (workspace_id, period, sends) VALUES (?, ?, 30)", [a, new Date().toISOString().slice(0, 7)]);
+  for (const [i, lid] of leadIds.filter((_, i) => statuses[i % statuses.length] === "enrolled").entries()) {
+    await run("INSERT INTO enrollments (workspace_id, lead_id, course_id, batch_id, offer_id, campaign_id, amount, source, created_at) VALUES (?,?,?,?,?,?,?,?,?)", [a, lid, [c1, c2, c3][i % 3], i % 3 === 0 ? b1 : null, i === 0 ? o1 : null, i % 2 ? camp : null, [24000, 12000, 18000][i % 3], i % 2 ? "checkout" : "manual", new Date(now - i * 2 * day)]);
+  }
+  await run("INSERT INTO offer_claims (workspace_id, offer_id, lead_id, status, confirmed_at) VALUES (?,?,?, 'confirmed', UTC_TIMESTAMP()), (?,?,?, 'claimed', NULL), (?,?,?, 'claimed', NULL)", [a, o1, leadIds[5], a, o1, leadIds[8], a, o1, leadIds[9]]);
+  await run("INSERT INTO scholarship_applications (workspace_id, offer_id, lead_id, statement) VALUES (?,?,?, 'I scored 91% in Class 12 and my father is a retired serviceman.'), (?,?,?, 'First-generation aspirant from a farming family, scored 87%.')", [a, o2, leadIds[10], a, o2, leadIds[15]]);
+  await run("INSERT INTO segments (workspace_id, name, filter) VALUES (?, 'Hot leads', '{\"tag\":\"hot\"}'), (?, 'New enquiries with consent', '{\"status\":\"new\",\"consent\":\"yes\"}')", [a, a]);
+  await run("INSERT INTO templates (workspace_id, name, subject, html) VALUES (?, 'Batch announcement', 'New batch of {{course|our course}}', '<h2>New batch announced</h2><p>Hi {{first_name|there}},</p><p>Admissions are open at {{institute}}.</p>')", [a]);
+  const page = { ...defaultPage("batch", "NDA Foundation"), eventAt: new Date(now + 20 * day).toISOString(), checkout: true };
+  await run("INSERT INTO pages (workspace_id, slug, type, title, status, draft, published, course_id, batch_id, offer_id, preview_token, published_at) VALUES (?, 'nda-january', 'batch', 'NDA Foundation: January batch', 'published', ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())", [a, JSON.stringify(page), JSON.stringify(page), c1, b1, o1, randomToken(16)]);
+  const demo = defaultPage("demo", "SSB Interview Prep");
+  await run("INSERT INTO pages (workspace_id, slug, type, title, status, draft, course_id, preview_token) VALUES (?, 'ssb-demo', 'demo', 'SSB demo class', 'draft', ?, ?, ?)", [a, JSON.stringify(demo), c3, randomToken(16)]);
+  for (const t of WORKFLOW_TEMPLATES) {
+    const live = ["enquiry", "welcome", "offer"].includes(t.key);
+    await run("INSERT INTO workflows (workspace_id, name, category, trigger_type, trigger_config, steps, draft_steps, status) VALUES (?,?,?,?,?,?,?,?)", [a, t.name, t.category, t.trigger_type, JSON.stringify(t.trigger_config ?? {}), live ? JSON.stringify(t.steps) : null, JSON.stringify(t.steps), live ? "active" : "draft"]);
+  }
+
+  // Institute 2: brand new, on trial, almost empty (for empty states and cross-tenant checks)
+  const b = await mkWs("Summit Defence Coaching", "summit", "#0d9488", { status: "trialing", plan_id: plans.starter, trial_ends_at: new Date(now + 9 * day), onboarding_step: 6 });
+  await run("INSERT INTO subscription_events (workspace_id, type, detail) VALUES (?, 'trial.started', '{\"plan\":\"starter\"}')", [b]);
+  await member(b, await user("owner@summit.test", "Meenal Rao"), "owner");
+  const sc = await course(b, "AFCAT Complete", 15000);
+  await run("INSERT INTO leads (workspace_id, email, name, status, source, consent, consent_at, course_id) VALUES (?, 'summit.lead@example.test', 'Summit Only Lead', 'new', 'manual', 1, UTC_TIMESTAMP(), ?)", [b, sc]);
+
+  await run("INSERT INTO demo_requests (name, email, phone, institute, message) VALUES ('Sunil Agarwal', 'sunil@example.test', '+91 98888 12345', 'Agarwal Classes', 'We have 3 branches and about 4,000 enquiries a year. Can we import from Excel?')");
+  if (process.env.SEED_PASSWORD) await user("support@admitflow.test", "Support Staff", { is_platform: 1, platform_perms: JSON.stringify(["clients.view", "support.view"]) }).catch(() => {});
+}

@@ -1,0 +1,140 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { one, run, pj } from "@/lib/db";
+import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
+import { withLimit, limitsFor, usageFor } from "@/lib/billing";
+import { campaignAudience, mergeVars, TRIGGERS, validateSteps, WORKFLOW_TEMPLATES } from "@/lib/domain";
+import { cleanHtml, queueMessage } from "@/lib/mail";
+import { enqueue } from "@/lib/jobs";
+import { personalize, randomToken, zonedToUtc } from "@/lib/pure";
+
+// ---------------------------------------------------------------- templates & campaigns
+export const saveTemplate = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "campaigns.manage", "template.save");
+  const id = n(fd, "id"), name = s(fd, "name").slice(0, 120), subject = s(fd, "subject").slice(0, 190);
+  if (!name || !subject) throw new Fail("Enter a name and subject.");
+  if (s(fd, "intent") === "delete") await run("DELETE FROM templates WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
+  else if (id) await run("UPDATE templates SET name=?, subject=?, html=? WHERE id=? AND workspace_id=?", [name, subject, cleanHtml(s(fd, "html")), id, ctx.ws.id]);
+  else await run("INSERT INTO templates (workspace_id, name, subject, html) VALUES (?,?,?,?)", [ctx.ws.id, name, subject, cleanHtml(s(fd, "html"))]);
+  revalidatePath(`/w/${slug}/campaigns`, "layout");
+});
+
+export const createCampaign = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "campaigns.manage", "campaign.create");
+  const name = s(fd, "name").slice(0, 160);
+  if (!name) throw new Fail("Name the campaign.");
+  const tpl = n(fd, "template_id") ? await one("SELECT subject, html FROM templates WHERE id=? AND workspace_id=?", [n(fd, "template_id"), ctx.ws.id]) : null;
+  const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, created_by) VALUES (?,?,?,?,?)", [ctx.ws.id, name, tpl?.subject ?? "", tpl?.html ?? "<p>Hi {{first_name|there}},</p><p>Write your message here.</p>", ctx.user.id]);
+  redirect(`/w/${slug}/campaigns/${r.insertId}`);
+});
+
+async function draftCampaign(wsId: number, id: number | null) {
+  const c = await one("SELECT * FROM campaigns WHERE id=? AND workspace_id=?", [id, wsId]);
+  if (!c) throw new Fail("Campaign not found.");
+  return c;
+}
+
+export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) => {
+  const intent = s(fd, "intent") || "save";
+  const ctx = await wsAction(slug, intent === "save" || intent === "test" ? "campaigns.manage" : "campaigns.send", `campaign.${intent}`);
+  const id = n(fd, "id");
+  const c = await draftCampaign(ctx.ws.id, id);
+  if (intent === "cancel") {
+    const r = await run("UPDATE campaigns SET status='draft', scheduled_at=NULL WHERE id=? AND workspace_id=? AND status='scheduled'", [id, ctx.ws.id]);
+    if (!r.affectedRows) throw new Fail("Only a scheduled campaign can be cancelled.");
+    revalidatePath(`/w/${slug}/campaigns`, "layout");
+    return { ok: "Schedule cancelled. The campaign is a draft again." };
+  }
+  if (c.status !== "draft") throw new Fail("This campaign has already been scheduled or sent and can no longer be edited.");
+  const subject = s(fd, "subject").slice(0, 190), html = cleanHtml(s(fd, "html")), segmentId = n(fd, "segment_id");
+  if (segmentId && !(await one("SELECT id FROM segments WHERE id=? AND workspace_id=?", [segmentId, ctx.ws.id]))) throw new Fail("Segment not found.");
+  await run("UPDATE campaigns SET name=?, subject=?, html=?, segment_id=? WHERE id=? AND workspace_id=?", [s(fd, "name").slice(0, 160) || c.name, subject, html, segmentId, id, ctx.ws.id]);
+  revalidatePath(`/w/${slug}/campaigns`, "layout");
+  if (intent === "save") return { ok: "Draft saved" };
+  if (!subject || !html.replace(/<[^>]+>/g, "").trim()) throw new Fail("Add a subject and some content first.");
+
+  if (intent === "test") {
+    const vars = await mergeVars(ctx.ws, { name: ctx.user.name, email: ctx.user.email }, {});
+    await queueMessage({ wsId: ctx.ws.id, to: ctx.user.email, subject: "[Test] " + personalize(subject, vars, false), html: personalize(html, vars), campaignId: null, dedupe: `test:${id}:${randomToken(4)}` });
+    return { ok: `Test queued to ${ctx.user.email}. It arrives within a minute and counts as one send.` };
+  }
+  const { where, params } = await campaignAudience(ctx.ws.id, segmentId);
+  const count = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, params))!.n);
+  if (!count) throw new Fail("No one in this audience can be emailed. Recipients need marketing consent and must not be unsubscribed or bounced.");
+  const [lim, use] = [await limitsFor(ctx.ws.id), await usageFor(ctx.ws.id)];
+  if (use.sends + count > lim.sends) throw new Fail(`This would send ${count.toLocaleString("en-IN")} emails but only ${Math.max(0, lim.sends - use.sends).toLocaleString("en-IN")} remain this month. Narrow the audience or upgrade.`);
+  const at = intent === "schedule" ? zonedToUtc(s(fd, "scheduled_at"), ctx.ws.timezone) : new Date();
+  if (!at || (intent === "schedule" && at <= new Date())) throw new Fail("Pick a future date and time.");
+  const r = await run("UPDATE campaigns SET status='scheduled', scheduled_at=? WHERE id=? AND workspace_id=? AND status='draft'", [at, id, ctx.ws.id]);
+  if (!r.affectedRows) throw new Fail("This campaign was already scheduled.");
+  if (intent === "send") await enqueue("campaign.send", { id }, { wsId: ctx.ws.id, dedupe: `camp:${id}` });
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `campaign.${intent === "send" ? "sent" : "scheduled"}`, target: `campaign:${id}`, meta: { recipients: count } });
+  return { ok: intent === "send" ? `Sending to ${count.toLocaleString("en-IN")} recipients now.` : `Scheduled for ${count.toLocaleString("en-IN")} recipients.` };
+});
+
+// ---------------------------------------------------------------- workflows
+export const createWorkflow = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "workflow.create");
+  const t = WORKFLOW_TEMPLATES.find((x) => x.key === s(fd, "template"));
+  const name = s(fd, "name").slice(0, 160) || t?.name || "Untitled workflow";
+  const r = await run("INSERT INTO workflows (workspace_id, name, category, trigger_type, trigger_config, draft_steps) VALUES (?,?,?,?,?,?)", [
+    ctx.ws.id, name, t?.category ?? "admissions", t?.trigger_type ?? "lead.created", JSON.stringify(t?.trigger_config ?? {}), JSON.stringify(t?.steps ?? []),
+  ]);
+  redirect(`/w/${slug}/automations/${r.insertId}`);
+});
+
+export const saveWorkflow = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "workflow.save");
+  const id = n(fd, "id"), intent = s(fd, "intent") || "save";
+  const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
+  if (!wf) throw new Fail("Workflow not found.");
+  const path = `/w/${slug}/automations`;
+  if (intent === "pause" || intent === "resume") {
+    if (intent === "resume" && wf.status === "paused") await withLimit(ctx.ws.id, "workflows", 1, (c) => run("UPDATE workflows SET status='active' WHERE id=?", [id], c));
+    else await run("UPDATE workflows SET status='paused' WHERE id=? AND status='active'", [id]);
+    revalidatePath(path, "layout");
+    return { ok: intent === "pause" ? "Paused. Runs in progress wait and continue when you resume." : "Resumed" };
+  }
+  if (intent === "delete") {
+    await run("UPDATE workflow_runs SET status='cancelled', note='Workflow deleted', finished_at=UTC_TIMESTAMP() WHERE workflow_id=? AND status='running'", [id]);
+    await run("DELETE FROM workflows WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
+    redirect(path);
+  }
+  const trig = s(fd, "trigger_type");
+  if (!TRIGGERS[trig]) throw new Fail("Choose a trigger.");
+  const steps = validateSteps(pj(s(fd, "steps"), null));
+  const cfg: Record<string, number> = {};
+  const cid = n(fd, "trigger_course_id");
+  if (cid) { if (!(await one("SELECT id FROM courses WHERE id=? AND workspace_id=?", [cid, ctx.ws.id]))) throw new Fail("Course not found."); cfg.course_id = cid; }
+  if (trig === "batch.launch") cfg.days_before = Math.min(60, Math.max(1, n(fd, "days_before") ?? 7));
+  const category = trig === "offer.expiring" ? "offer" : trig === "enrollment.created" ? "welcome" : "admissions";
+  await run("UPDATE workflows SET name=?, trigger_type=?, trigger_config=?, category=?, draft_steps=? WHERE id=?", [s(fd, "name").slice(0, 160) || wf.name, trig, JSON.stringify(cfg), category, JSON.stringify(steps), id]);
+  revalidatePath(path, "layout");
+  if (intent === "save") return { ok: "Draft saved. The live version is unchanged until you publish." };
+  if (!steps.some((x) => x.type === "email")) throw new Fail("Add at least one email step before publishing or testing.");
+
+  if (intent === "test") {
+    const r = await run("INSERT INTO workflow_runs (workspace_id, workflow_id, lead_id, context, is_test) VALUES (?,?,0,?,1)", [ctx.ws.id, id, JSON.stringify({ testTo: ctx.user.email, eventAt: new Date(Date.now() + 3 * 864e5) })]);
+    await enqueue("workflow.step", { runId: r.insertId }, { wsId: ctx.ws.id, dedupe: `run:${r.insertId}:0` });
+    return { ok: `Test run started. Every email in this draft is sent to ${ctx.user.email} without the waits.` };
+  }
+  // publish
+  const go = (c?: import("mysql2/promise").PoolConnection) => run("UPDATE workflows SET steps=draft_steps, status='active' WHERE id=?", [id], c);
+  if (wf.status === "active") await go();
+  else await withLimit(ctx.ws.id, "workflows", 1, (c) => go(c));
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.published", target: `workflow:${id}` });
+  return { ok: "Published and active. New triggers use this version." };
+});
+
+export const retryJob = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "job.retry");
+  const intent = s(fd, "intent");
+  const sql = intent === "dismiss" ? "UPDATE jobs SET status='cancelled' WHERE id=? AND workspace_id=? AND status='failed'" : "UPDATE jobs SET status='pending', attempts=0, run_at=UTC_TIMESTAMP() WHERE id=? AND workspace_id=? AND status='failed'";
+  const job = await one("SELECT type, payload FROM jobs WHERE id=? AND workspace_id=? AND status='failed'", [n(fd, "id"), ctx.ws.id]);
+  if (!job) throw new Fail("That job is no longer in the failed list.");
+  await run(sql, [n(fd, "id"), ctx.ws.id]);
+  if (intent !== "dismiss" && job.type === "message.send") await run("UPDATE messages SET status='queued', error=NULL WHERE id=? AND workspace_id=? AND status='failed'", [pj<{ id?: number }>(job.payload, {}).id, ctx.ws.id]);
+  revalidatePath(`/w/${slug}/automations`, "layout");
+  return { ok: intent === "dismiss" ? "Dismissed" : "Queued to retry" };
+});

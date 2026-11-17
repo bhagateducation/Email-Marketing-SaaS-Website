@@ -1,0 +1,138 @@
+import nodemailer from "nodemailer";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import sanitizeHtml from "sanitize-html";
+import { one, run, pj, isDup, type Row } from "./db";
+import { APP_URL, takeSend } from "./billing";
+import { accessFor, escapeHtml, hmac, randomToken } from "./pure";
+
+const key = () => createHash("sha256").update(process.env.APP_SECRET || "dev").digest();
+export function encrypt(text: string) {
+  const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", key(), iv);
+  const enc = Buffer.concat([c.update(text, "utf8"), c.final()]);
+  return [iv, c.getAuthTag(), enc].map((b) => b.toString("base64url")).join(".");
+}
+export function decrypt(blob: string) {
+  const [iv, tag, enc] = blob.split(".").map((b) => Buffer.from(b, "base64url"));
+  const d = createDecipheriv("aes-256-gcm", key(), iv);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(enc), d.final()]).toString("utf8");
+}
+
+// Rich content from editors is stored and rendered only after this.
+export const cleanHtml = (html: string) =>
+  sanitizeHtml(html, {
+    allowedTags: [...sanitizeHtml.defaults.allowedTags, "img", "h1", "h2", "span", "center"],
+    allowedAttributes: { "*": ["style", "align"], a: ["href", "target", "rel"], img: ["src", "alt", "width", "height"], td: ["colspan", "width"], table: ["width", "cellpadding", "cellspacing", "border"] },
+    allowedSchemes: ["http", "https", "mailto", "tel"],
+    allowedStyles: { "*": { color: [/.*/], "background-color": [/.*/], "text-align": [/.*/], "font-size": [/.*/], "font-weight": [/.*/], padding: [/.*/], margin: [/.*/], "border-radius": [/.*/], border: [/.*/], display: [/^(block|inline-block|inline)$/], "text-decoration": [/.*/], width: [/.*/], "max-width": [/.*/], "line-height": [/.*/] } },
+  });
+
+export const smtpConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+const platformFrom = () => process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@example.test";
+
+type Transport = { send: (m: { from: string; to: string; replyTo?: string; subject: string; html: string; headers?: Record<string, string> }) => Promise<string>; from: string };
+function transportFor(sender: Row | null): Transport | null {
+  const own = sender?.smtp_host && sender?.smtp_user && sender?.smtp_pass;
+  if (!own && !smtpConfigured()) return null;
+  const port = Number(own ? sender!.smtp_port : process.env.SMTP_PORT) || 465;
+  const t = nodemailer.createTransport({
+    host: own ? sender!.smtp_host : process.env.SMTP_HOST, port, secure: port === 465,
+    auth: { user: own ? sender!.smtp_user : process.env.SMTP_USER, pass: own ? decrypt(sender!.smtp_pass) : process.env.SMTP_PASS },
+  });
+  return { from: own ? sender!.from_email || sender!.smtp_user : platformFrom(), send: async (m) => (await t.sendMail(m)).messageId };
+}
+
+const sign = (s: string) => hmac(process.env.APP_SECRET || "dev", s).slice(0, 20);
+export const clickUrl = (track: string, url: string) => `${APP_URL()}/t/c/${track}?u=${Buffer.from(url).toString("base64url")}&s=${sign(track + url)}`;
+export const validClick = (track: string, url: string, s: string | null) => s === sign(track + url);
+
+function shell(body: string, ws: Row | null, track: string, marketing: boolean) {
+  const brand = pj<Row>(ws?.brand, {});
+  const tracked = marketing ? body.replace(/href="(https?:\/\/[^"]+)"/g, (_, u: string) => `href="${clickUrl(track, u.replace(/&amp;/g, "&"))}"`) : body;
+  const footer = marketing
+    ? `<p style="font-size:12px;color:#6b7280;margin:24px 0 0">You are receiving this because you asked ${escapeHtml(ws?.name ?? "us")} for information.
+       <a href="${APP_URL()}/u/${track}" style="color:#6b7280">Unsubscribe</a></p><img src="${APP_URL()}/t/o/${track}" width="1" height="1" alt="">`
+    : "";
+  return `<div style="background:#f7f8fc;padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #e6e9f2;border-radius:14px;padding:28px;color:#111827;font-size:15px;line-height:1.6">
+    <div style="font-weight:700;font-size:17px;color:${brand.color || "#4f46e5"};margin-bottom:16px">${escapeHtml(ws?.name ?? process.env.NEXT_PUBLIC_PRODUCT_NAME ?? "AdmitFlow")}</div>${tracked}${footer}</div></div>`;
+}
+
+export async function queueMessage(m: { wsId: number; leadId?: number | null; campaignId?: number | null; runId?: number | null; to: string; subject: string; html: string; dedupe?: string }) {
+  try {
+    const r = await run("INSERT INTO messages (workspace_id, lead_id, campaign_id, run_id, to_email, subject, html, track, dedupe) VALUES (?,?,?,?,?,?,?,?,?)", [
+      m.wsId, m.leadId ?? null, m.campaignId ?? null, m.runId ?? null, m.to, m.subject.slice(0, 250), m.html, randomToken(16), m.dedupe ?? null,
+    ]);
+    const { enqueue } = await import("./jobs");
+    await enqueue("message.send", { id: r.insertId }, { wsId: m.wsId, dedupe: `msg:${r.insertId}` });
+    return r.insertId;
+  } catch (e) {
+    if (isDup(e)) return null; // already queued once: never send twice
+    throw e;
+  }
+}
+
+const skip = (id: number, why: string) => run("UPDATE messages SET status='skipped', error=? WHERE id=?", [why, id]);
+
+/** Job handler. Everything that decides whether an email may go out is re-read here, at send time. */
+export async function deliver(id: number) {
+  const m = await one("SELECT * FROM messages WHERE id=?", [id]);
+  if (!m || m.status !== "queued") return;
+  const ws = await one("SELECT * FROM workspaces WHERE id=?", [m.workspace_id]);
+  if (!ws) return skip(id, "Workspace missing");
+  if (accessFor(ws as never) !== "full") return skip(id, "Sending is paused for this workspace");
+  if (m.lead_id) {
+    const lead = await one("SELECT consent, unsubscribed_at, bounced_at FROM leads WHERE id=? AND workspace_id=?", [m.lead_id, ws.id]);
+    if (!lead) return skip(id, "Lead removed");
+    if (!lead.consent) return skip(id, "No marketing consent");
+    if (lead.unsubscribed_at) return skip(id, "Unsubscribed");
+    if (lead.bounced_at) return skip(id, "Address bounced");
+  }
+  if (await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email=?", [ws.id, m.to_email])) return skip(id, "Suppressed address");
+  if (m.run_id && (await one("SELECT 1 FROM workflow_runs WHERE id=? AND status='cancelled'", [m.run_id]))) return skip(id, "Automation run cancelled");
+  // Claim before sending so a retry after a crash cannot send a second copy.
+  const claim = await run("UPDATE messages SET status='sending' WHERE id=? AND status='queued'", [id]);
+  if (!claim.affectedRows) return;
+  if (!(await takeSend(ws.id))) return run("UPDATE messages SET status='skipped', error='Monthly send limit reached' WHERE id=?", [id]);
+
+  const sender = pj<Row>(ws.sender, {});
+  const t = transportFor(sender);
+  const html = shell(m.html ?? "", ws, m.track, true);
+  try {
+    const pid = t
+      ? await t.send({
+          from: `"${String(sender.from_name || ws.name).replace(/"/g, "")}" <${t.from}>`, to: m.to_email, replyTo: sender.reply_to || undefined, subject: m.subject, html,
+          headers: { "List-Unsubscribe": `<${APP_URL()}/api/unsub/${m.track}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+        })
+      : "simulated";
+    await run("UPDATE messages SET status='sent', provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, id]);
+    if (m.lead_id) await run("INSERT INTO lead_activities (workspace_id, lead_id, type, detail) VALUES (?,?, 'email.sent', ?)", [ws.id, m.lead_id, m.subject]);
+  } catch (e) {
+    const err = e as { responseCode?: number; message?: string };
+    await run("UPDATE usage_counters SET sends = GREATEST(sends - 1, 0) WHERE workspace_id=? AND period=?", [ws.id, new Date().toISOString().slice(0, 7)]);
+    if (err.responseCode && err.responseCode >= 550 && err.responseCode < 560) {
+      // The receiving server refused the address: record a bounce and stop mailing it.
+      await run("UPDATE messages SET status='bounced', error=? WHERE id=?", [String(err.message).slice(0, 480), id]);
+      await run("INSERT IGNORE INTO suppressions (workspace_id, email, reason) VALUES (?,?, 'bounce')", [ws.id, m.to_email]);
+      if (m.lead_id) await run("UPDATE leads SET bounced_at=UTC_TIMESTAMP() WHERE id=?", [m.lead_id]);
+      return;
+    }
+    await run("UPDATE messages SET status='queued', error=? WHERE id=?", [String(err.message).slice(0, 480), id]);
+    throw e; // job queue retries with backoff, then marks the job failed
+  }
+}
+export const failMessage = (id: number, error: string) => run("UPDATE messages SET status='failed', error=? WHERE id=? AND status IN ('queued','sending')", [error.slice(0, 480), id]);
+
+/** Account emails (verification, recovery, invitations). Not marketing: no consent check, no quota, no tracking. */
+export async function sendSystem(to: string, subject: string, body: string) {
+  const track = randomToken(16);
+  const r = await run("INSERT INTO messages (to_email, subject, html, track) VALUES (?,?,?,?)", [to, subject, body, track]);
+  const t = transportFor(null);
+  try {
+    const pid = t ? await t.send({ from: `"${process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow"}" <${t.from}>`, to, subject, html: shell(body, null, track, false) }) : "simulated";
+    await run("UPDATE messages SET status='sent', provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, r.insertId]);
+  } catch (e) {
+    await run("UPDATE messages SET status='failed', error=? WHERE id=?", [String((e as Error).message).slice(0, 480), r.insertId]);
+  }
+}
+export const button = (href: string, label: string) =>
+  `<p style="margin:20px 0"><a href="${href}" style="background:#4f46e5;color:#fff;padding:11px 20px;border-radius:999px;text-decoration:none;font-weight:600;display:inline-block">${escapeHtml(label)}</a></p>`;

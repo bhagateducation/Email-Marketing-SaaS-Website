@@ -1,0 +1,43 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { wsPage } from "@/lib/auth";
+import { one, q, pj } from "@/lib/db";
+import { TRIGGERS } from "@/lib/domain";
+import { Badge, Card, PageHeader } from "@/components/ui";
+import { ActionButton } from "@/components/client";
+import { WorkflowEditor } from "@/components/workflow-editor";
+import { saveWorkflow } from "@/app/actions/email";
+
+export const metadata = { title: "Workflow editor" };
+
+export default async function Workflow({ params }: { params: Promise<{ slug: string; id: string }> }) {
+  const { slug, id } = await params;
+  const ctx = await wsPage(slug, "automations.manage");
+  const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [Number(id) || 0, ctx.ws.id]);
+  if (!wf) notFound();
+  const cfg = pj<{ course_id?: number; days_before?: number }>(wf.trigger_config, {});
+  const courses = (await q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [ctx.ws.id])).map((c) => [c.id, c.name] as [number, string]);
+  const action = saveWorkflow.bind(null, slug);
+  return (
+    <>
+      <Link href={`/w/${slug}/automations`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All workflows</Link>
+      <PageHeader title={wf.name} desc={wf.category === "welcome" ? "Welcome flow: keeps running after enrollment." : "Admissions flow: stops for a lead as soon as they enroll in the course."}>
+        <Badge>{wf.status}</Badge>
+        {wf.status !== "draft" && wf.steps !== wf.draft_steps && <Badge tone="orange">unpublished changes</Badge>}
+        {wf.status === "active" && <ActionButton action={action} fields={{ id: wf.id, intent: "pause" }} className="btn">Pause</ActionButton>}
+        {wf.status === "paused" && <ActionButton action={action} fields={{ id: wf.id, intent: "resume" }} className="btn">Resume</ActionButton>}
+        <ActionButton action={action} fields={{ id: wf.id, intent: "delete" }} confirm="Delete this workflow? Runs in progress are cancelled." className="btn-danger">Delete</ActionButton>
+      </PageHeader>
+      <Card>
+        <WorkflowEditor
+          action={action}
+          canPublish={ctx.access === "full"}
+          triggers={Object.entries(TRIGGERS).map(([k, v]) => [k, v.label, v.hint] as [string, string, string])}
+          courses={courses}
+          wf={{ id: wf.id, name: wf.name, trigger_type: wf.trigger_type, status: wf.status, steps: pj(wf.draft_steps, []), course_id: cfg.course_id ?? "", days_before: cfg.days_before ?? 7 }}
+        />
+      </Card>
+    </>
+  );
+}

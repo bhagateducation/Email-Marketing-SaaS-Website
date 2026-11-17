@@ -1,0 +1,299 @@
+import type { PoolConnection } from "mysql2/promise";
+import { one, q, run, tx, pj, isDup, getSetting, type Row } from "./db";
+import { Fail, audit } from "./auth";
+import { discounted, hmac, randomToken, sha256, verifyHmac } from "./pure";
+
+export type Limits = { contacts: number; seats: number; sends: number; pages: number; workflows: number };
+export const LIMIT_LABELS: Record<keyof Limits, string> = { contacts: "Contacts", seats: "Team seats", sends: "Emails this month", pages: "Published pages", workflows: "Active workflows" };
+const ZERO: Limits = { contacts: 0, seats: 0, sends: 0, pages: 0, workflows: 0 };
+export const APP_URL = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+export const period = (d = new Date()) => d.toISOString().slice(0, 7);
+export const money = (amount: number, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
+
+export async function limitsFor(wsId: number, c?: PoolConnection): Promise<Limits> {
+  const r = await one("SELECT p.limits FROM workspaces w LEFT JOIN plans p ON p.id = w.plan_id WHERE w.id=?", [wsId], c);
+  return { ...ZERO, ...pj<Partial<Limits>>(r?.limits, {}) };
+}
+export async function usageFor(wsId: number, c?: PoolConnection): Promise<Limits> {
+  const r = await one(
+    `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) contacts,
+            (SELECT COUNT(*) FROM memberships WHERE workspace_id=? AND status IN ('active','invited')) seats,
+            (SELECT COALESCE(SUM(sends),0) FROM usage_counters WHERE workspace_id=? AND period=?) sends,
+            (SELECT COUNT(*) FROM pages WHERE workspace_id=? AND status='published') pages,
+            (SELECT COUNT(*) FROM workflows WHERE workspace_id=? AND status='active') workflows`,
+    [wsId, wsId, wsId, period(), wsId, wsId], c,
+  );
+  return { contacts: +r!.contacts, seats: +r!.seats, sends: +r!.sends, pages: +r!.pages, workflows: +r!.workflows };
+}
+export const resetDate = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); };
+
+// Runs `fn` while holding the workspace row lock, so two concurrent requests cannot both pass the same limit.
+export async function withLimit<T>(wsId: number, kind: Exclude<keyof Limits, "sends">, add: number, fn: (c: PoolConnection) => Promise<T>): Promise<T> {
+  return tx(async (c) => {
+    await c.query("SELECT id FROM workspaces WHERE id=? FOR UPDATE", [wsId]);
+    const [lim, use] = [await limitsFor(wsId, c), await usageFor(wsId, c)];
+    if (use[kind] + add > lim[kind]) throw new Fail(`${LIMIT_LABELS[kind]} limit reached (${use[kind]} of ${lim[kind]}). Upgrade your plan to add more.`);
+    return fn(c);
+  });
+}
+// Atomic send-quota reservation; safe from many job workers at once.
+export async function takeSend(wsId: number): Promise<boolean> {
+  const lim = await limitsFor(wsId);
+  await run("INSERT IGNORE INTO usage_counters (workspace_id, period, sends) VALUES (?, ?, 0)", [wsId, period()]);
+  const r = await run("UPDATE usage_counters SET sends = sends + 1 WHERE workspace_id=? AND period=? AND sends < ?", [wsId, period(), lim.sends]);
+  return r.affectedRows === 1;
+}
+
+// ---------------------------------------------------------------- providers
+type SubState = { status: string; currentEnd: Date | null; cancelAtCycleEnd: boolean; planId: number | null; interval: string | null };
+type Provider = {
+  name: "razorpay" | "sandbox";
+  createSubscription(a: { ws: Row; plan: Row; interval: string; token: string; firstAmount: number; offerId?: string | null }): Promise<{ ref: string; url: string }>;
+  getSubscription(ref: string): Promise<SubState | null>;
+  cancel(ref: string): Promise<void>;
+  resume(ref: string): Promise<void>;
+  changePlan(ref: string, plan: Row, interval: string, when: "now" | "cycle_end"): Promise<void>;
+  createPayment(a: { token: string; amount: number; currency: string; description: string; wsId: number }): Promise<{ ref: string; url: string }>;
+  manageUrl(ref: string, token: string): Promise<string>;
+};
+
+const rzpKey = () => process.env.RAZORPAY_KEY_ID || "";
+export const webhookSecret = () => process.env.RAZORPAY_WEBHOOK_SECRET || process.env.APP_SECRET || "";
+export const providerName = () => (rzpKey() ? "razorpay" : "sandbox");
+
+async function rzp(method: string, path: string, body?: unknown) {
+  const res = await fetch(`https://api.razorpay.com/v1${path}`, {
+    method, body: body ? JSON.stringify(body) : undefined,
+    headers: { "content-type": "application/json", authorization: "Basic " + Buffer.from(`${rzpKey()}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64") },
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Fail(`Payment provider error: ${json?.error?.description ?? res.status}`);
+  return json;
+}
+async function rzpPlanId(plan: Row, interval: string) {
+  const col = interval === "annual" ? "provider_plan_annual" : "provider_plan_monthly";
+  if (plan[col]) return plan[col] as string;
+  const p = await rzp("POST", "/plans", {
+    period: interval === "annual" ? "yearly" : "monthly", interval: 1,
+    item: { name: `${plan.name} (${interval})`, amount: (interval === "annual" ? plan.price_annual : plan.price_monthly) * 100, currency: plan.currency },
+  });
+  await run(`UPDATE plans SET ${col}=? WHERE id=?`, [p.id, plan.id]);
+  return p.id as string;
+}
+
+const razorpay: Provider = {
+  name: "razorpay",
+  async createSubscription({ ws, plan, interval, token, offerId }) {
+    const sub = await rzp("POST", "/subscriptions", {
+      plan_id: await rzpPlanId(plan, interval), total_count: interval === "annual" ? 10 : 120, customer_notify: 1,
+      notes: { workspace_id: String(ws.id), session: token }, ...(offerId ? { offer_id: offerId } : {}),
+    });
+    return { ref: sub.id, url: sub.short_url };
+  },
+  async getSubscription(ref) {
+    const s = await rzp("GET", `/subscriptions/${ref}`);
+    const p = await one("SELECT id, IF(provider_plan_annual=?, 'annual', 'monthly') iv FROM plans WHERE provider_plan_monthly=? OR provider_plan_annual=?", [s.plan_id, s.plan_id, s.plan_id]);
+    return { status: s.status, currentEnd: s.current_end ? new Date(s.current_end * 1000) : null, cancelAtCycleEnd: !!s.has_scheduled_changes && s.remaining_count === 0, planId: p?.id ?? null, interval: p?.iv ?? null };
+  },
+  async cancel(ref) { await rzp("POST", `/subscriptions/${ref}/cancel`, { cancel_at_cycle_end: 1 }); },
+  async resume() { throw new Fail("Razorpay cannot undo a scheduled cancellation. Resubscribe from this page when the current period ends."); },
+  async changePlan(ref, plan, interval, when) { await rzp("PATCH", `/subscriptions/${ref}`, { plan_id: await rzpPlanId(plan, interval), schedule_change_at: when }); },
+  async createPayment({ token, amount, currency, description, wsId }) {
+    const l = await rzp("POST", "/payment_links", {
+      amount: amount * 100, currency, description, reference_id: token, notes: { workspace_id: String(wsId), session: token },
+      callback_url: `${APP_URL()}/checkout/return?session=${token}`, callback_method: "get",
+    });
+    return { ref: l.id, url: l.short_url };
+  },
+  async manageUrl(ref) { return (await rzp("GET", `/subscriptions/${ref}`)).short_url; },
+};
+
+// Built-in stand-in for the hosted checkout, used until Razorpay keys are configured. It keeps its own
+// "provider side" state and talks to the app only through signed webhooks, exactly like the real thing.
+const sandbox: Provider = {
+  name: "sandbox",
+  async createSubscription({ ws, plan, interval, token }) {
+    const ref = "sub_sbx_" + randomToken(8);
+    await run("INSERT INTO sandbox_subscriptions (id, workspace_id, plan_id, billing_interval, status) VALUES (?,?,?,?, 'created')", [ref, ws.id, plan.id, interval]);
+    return { ref, url: `${APP_URL()}/sandbox/checkout/${token}` };
+  },
+  async getSubscription(ref) {
+    const s = await one("SELECT * FROM sandbox_subscriptions WHERE id=?", [ref]);
+    return s && { status: s.status, currentEnd: s.current_end, cancelAtCycleEnd: !!s.cancel_at_cycle_end, planId: s.plan_id, interval: s.billing_interval };
+  },
+  async cancel(ref) { await run("UPDATE sandbox_subscriptions SET cancel_at_cycle_end=1 WHERE id=?", [ref]); },
+  async resume(ref) { await run("UPDATE sandbox_subscriptions SET cancel_at_cycle_end=0 WHERE id=? AND status='active'", [ref]); },
+  async changePlan(ref, plan, interval, when) {
+    if (when === "now") await run("UPDATE sandbox_subscriptions SET plan_id=?, billing_interval=? WHERE id=?", [plan.id, interval, ref]);
+  },
+  async createPayment({ token }) { return { ref: "plink_sbx_" + randomToken(8), url: `${APP_URL()}/sandbox/checkout/${token}` }; },
+  async manageUrl(_ref, token) { return `${APP_URL()}/sandbox/checkout/${token}?manage=1`; },
+};
+export const provider = (): Provider => (rzpKey() ? razorpay : sandbox);
+
+// ---------------------------------------------------------------- checkout
+export async function findCoupon(code: string) {
+  if (!code) return null;
+  const c = await one("SELECT * FROM saas_coupons WHERE code=? AND active=1 AND (expires_at IS NULL OR expires_at > UTC_TIMESTAMP()) AND (max_redemptions IS NULL OR redeemed < max_redemptions)", [code.toUpperCase()]);
+  if (!c) throw new Fail("That coupon is not valid or has expired.");
+  return c;
+}
+
+export async function startSubscriptionCheckout(ws: Row, planId: number, interval: string, couponCode = "") {
+  const plan = await one("SELECT * FROM plans WHERE id=? AND active=1", [planId]);
+  if (!plan) throw new Fail("That plan is not available.");
+  interval = interval === "annual" ? "annual" : "monthly";
+  const coupon = await findCoupon(couponCode);
+  const base = interval === "annual" ? plan.price_annual : plan.price_monthly;
+  const token = randomToken(24);
+  const sub = await provider().createSubscription({ ws, plan, interval, token, firstAmount: discounted(base, coupon), offerId: coupon?.provider_offer_id });
+  await run("UPDATE checkout_sessions SET status='cancelled' WHERE workspace_id=? AND kind='saas' AND status='pending'", [ws.id]);
+  await run("INSERT INTO checkout_sessions (token, kind, workspace_id, plan_id, billing_interval, coupon_id, amount, currency, provider_ref, url) VALUES (?, 'saas', ?,?,?,?,?,?,?,?)", [
+    token, ws.id, plan.id, interval, coupon?.id ?? null, discounted(base, coupon), plan.currency, sub.ref, sub.url,
+  ]);
+  return sub.url;
+}
+
+export async function startTrial(ws: Row, planId: number) {
+  const plan = await one("SELECT * FROM plans WHERE id=? AND active=1 AND trial_days > 0", [planId]);
+  if (!plan) throw new Fail("This plan has no trial.");
+  const used = await one("SELECT id FROM subscription_events WHERE workspace_id=? AND type='trial.started'", [ws.id]);
+  if (used) throw new Fail("This workspace has already used its trial.");
+  await run("UPDATE workspaces SET status='trialing', plan_id=?, trial_ends_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY) WHERE id=?", [plan.id, plan.trial_days, ws.id]);
+  await logSub(ws.id, "trial.started", { plan: plan.code, days: plan.trial_days });
+}
+
+export const logSub = (wsId: number, type: string, detail: unknown = {}) =>
+  run("INSERT INTO subscription_events (workspace_id, type, detail) VALUES (?,?,?)", [wsId, type, JSON.stringify(detail)]);
+
+// Pulls the provider's current state and makes the workspace match it. Events only ever trigger this,
+// so a late or repeated event cannot move a workspace backwards.
+export async function reconcile(wsId: number, subRef?: string) {
+  const ws = await one("SELECT * FROM workspaces WHERE id=?", [wsId]);
+  const ref = subRef ?? ws?.provider_subscription_id;
+  if (!ws || !ref) return;
+  const s = await provider().getSubscription(ref);
+  if (!s) return;
+  // A superseded subscription must not overwrite the one the workspace is bound to.
+  if (ws.provider_subscription_id && ws.provider_subscription_id !== ref && !["active", "authenticated"].includes(s.status)) return;
+  const graceDays = await getSetting("grace_days", 5);
+  let status = ws.status as string;
+  const set: Record<string, unknown> = {};
+  if (s.status === "active") {
+    status = "active";
+    Object.assign(set, { provider_subscription_id: ref, plan_id: s.planId ?? ws.plan_id, billing_interval: s.interval ?? ws.billing_interval, current_period_end: s.currentEnd, cancel_at_period_end: s.cancelAtCycleEnd ? 1 : 0, grace_ends_at: null });
+    if (ws.pending_plan_id && ws.pending_plan_id === s.planId) set.pending_plan_id = null;
+  } else if (s.status === "pending" || s.status === "halted") {
+    status = "past_due";
+    set.grace_ends_at = ws.grace_ends_at ?? new Date(Date.now() + graceDays * 864e5);
+    if (ws.grace_ends_at && ws.grace_ends_at < new Date()) status = "expired";
+  } else if (["cancelled", "completed", "expired"].includes(s.status) && ws.provider_subscription_id === ref) {
+    status = "cancelled";
+    set.cancel_at_period_end = 0;
+  } else return;
+  // A staff suspension is never lifted by a billing event; billing fields still update underneath it.
+  if (ws.status === "suspended") status = "suspended";
+  set.status = status;
+  const keys = Object.keys(set);
+  await run(`UPDATE workspaces SET ${keys.map((k) => `${k}=?`).join(", ")} WHERE id=?`, [...keys.map((k) => set[k]), wsId]);
+  if (status !== ws.status) await logSub(wsId, `status.${status}`, { from: ws.status, provider: s.status });
+}
+
+// ---------------------------------------------------------------- webhooks
+export type HookResult = { code: number; note: string };
+export async function handleWebhook(raw: string, signature: string | null, eventIdHeader: string | null): Promise<HookResult> {
+  if (!verifyHmac(webhookSecret(), raw, signature)) return { code: 400, note: "bad signature" };
+  const ev = pj<Row>(raw, {});
+  const type = String(ev.event ?? "");
+  const eventId = eventIdHeader || sha256(raw);
+  try {
+    await run("INSERT INTO webhook_events (provider, event_id, type, payload) VALUES (?,?,?,?)", [providerName(), eventId, type, raw.slice(0, 60000)]);
+  } catch (e) {
+    if (isDup(e)) return { code: 200, note: "duplicate" };
+    throw e;
+  }
+  const done = (status: string, note: string, wsId: number | null = null) =>
+    run("UPDATE webhook_events SET status=?, note=?, workspace_id=? WHERE provider=? AND event_id=?", [status, note, wsId, providerName(), eventId]).then(() => ({ code: 200, note }));
+
+  const sub = ev.payload?.subscription?.entity, pay = ev.payload?.payment?.entity, link = ev.payload?.payment_link?.entity;
+  if (type.startsWith("subscription.") && sub?.id) {
+    // Bind by our own records, never by what the payload claims.
+    const ws = (await one("SELECT id FROM workspaces WHERE provider_subscription_id=?", [sub.id])) ??
+      (await one("SELECT workspace_id id, id sid, coupon_id FROM checkout_sessions WHERE provider_ref=? AND kind='saas'", [sub.id]));
+    if (!ws) return done("rejected", "unknown subscription");
+    if (sub.notes?.workspace_id && String(sub.notes.workspace_id) !== String(ws.id)) return done("rejected", "workspace mismatch", ws.id);
+    if (ws.sid && ["subscription.activated", "subscription.charged", "subscription.authenticated"].includes(type)) {
+      const r = await run("UPDATE checkout_sessions SET status='paid' WHERE id=? AND status IN ('pending','failed')", [ws.sid]);
+      if (r.affectedRows && ws.coupon_id) await run("UPDATE saas_coupons SET redeemed = redeemed + 1 WHERE id=?", [ws.coupon_id]);
+    }
+    if (type === "subscription.charged" && pay?.id) {
+      await run("INSERT IGNORE INTO invoices (workspace_id, provider_invoice_id, amount, currency, status, description, paid_at) VALUES (?,?,?,?, 'paid', ?, UTC_TIMESTAMP())", [
+        ws.id, pay.id, Math.round((pay.amount ?? 0) / 100), pay.currency ?? "INR", pay.description ?? "Subscription",
+      ]);
+    }
+    await reconcile(ws.id, sub.id);
+    return done("processed", type, ws.id);
+  }
+  if (type === "payment.failed" && pay?.notes?.session) {
+    const cs = await one("SELECT * FROM checkout_sessions WHERE token=?", [pay.notes.session]);
+    if (!cs) return done("rejected", "unknown session");
+    await run("UPDATE checkout_sessions SET status='failed' WHERE id=? AND status='pending'", [cs.id]);
+    return done("processed", type, cs.workspace_id);
+  }
+  if (type === "payment_link.paid" && link?.id) {
+    const cs = await one("SELECT * FROM checkout_sessions WHERE provider_ref=? AND kind='student'", [link.id]);
+    if (!cs) return done("rejected", "unknown payment link");
+    const r = await run("UPDATE checkout_sessions SET status='paid' WHERE id=? AND status IN ('pending','failed')", [cs.id]);
+    if (r.affectedRows) {
+      const { enrollFromCheckout } = await import("./domain");
+      await enrollFromCheckout(cs, pay?.id ?? link.id);
+    }
+    return done("processed", type, cs.workspace_id);
+  }
+  return done("ignored", type);
+}
+
+// Sandbox only: the fake provider changes its own state, then notifies the app with a signed event.
+export async function sandboxEmit(type: string, payload: Row) {
+  const raw = JSON.stringify({ event: type, payload, created_at: Date.now(), nonce: randomToken(6) });
+  return handleWebhook(raw, hmac(webhookSecret(), raw), "evt_sbx_" + randomToken(8));
+}
+export async function sandboxCharge(subRef: string, ok: boolean, sessionToken?: string) {
+  const s = await one("SELECT s.*, p.price_monthly, p.price_annual, p.currency FROM sandbox_subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.id=?", [subRef]);
+  if (!s) throw new Fail("Unknown sandbox subscription.");
+  const cs = sessionToken ? await one("SELECT amount FROM checkout_sessions WHERE token=?", [sessionToken]) : null;
+  const entity = { id: subRef, notes: { workspace_id: String(s.workspace_id) } };
+  if (!ok) {
+    if (s.status === "created") return sandboxEmit("payment.failed", { payment: { entity: { id: "pay_sbx_" + randomToken(6), notes: { session: sessionToken } } } });
+    await run("UPDATE sandbox_subscriptions SET status='pending' WHERE id=?", [subRef]);
+    return sandboxEmit("subscription.pending", { subscription: { entity } });
+  }
+  const days = s.billing_interval === "annual" ? 365 : 30;
+  const from = s.current_end && s.current_end > new Date() ? s.current_end : new Date();
+  const first = s.status === "created";
+  if (s.cancel_at_cycle_end && !first) {
+    await run("UPDATE sandbox_subscriptions SET status='cancelled' WHERE id=?", [subRef]);
+    return sandboxEmit("subscription.cancelled", { subscription: { entity } });
+  }
+  await run("UPDATE sandbox_subscriptions SET status='active', current_end=? WHERE id=?", [new Date(+from + days * 864e5), subRef]);
+  const amount = cs?.amount ?? (s.billing_interval === "annual" ? s.price_annual : s.price_monthly);
+  const payment = { entity: { id: "pay_sbx_" + randomToken(6), amount: amount * 100, currency: s.currency, description: first ? "Subscription started" : "Subscription renewal" } };
+  if (first) await sandboxEmit("subscription.activated", { subscription: { entity } });
+  return sandboxEmit("subscription.charged", { subscription: { entity }, payment });
+}
+
+// Daily housekeeping: trials and grace periods that ran out, scheduled cancellations that reached period end.
+export async function billingSweep() {
+  const expired = await q(
+    `SELECT id, status FROM workspaces WHERE (status='trialing' AND trial_ends_at < UTC_TIMESTAMP())
+       OR (status='past_due' AND grace_ends_at < UTC_TIMESTAMP())`,
+  );
+  for (const w of expired) {
+    await run("UPDATE workspaces SET status='expired' WHERE id=? AND status=?", [w.id, w.status]);
+    await logSub(w.id, "status.expired", { from: w.status });
+    await audit({ type: "system", ws: w.id, action: "billing.expired", meta: { from: w.status } });
+  }
+  for (const w of await q("SELECT id FROM workspaces WHERE provider_subscription_id IS NOT NULL AND status IN ('active','past_due') AND current_period_end < UTC_TIMESTAMP()")) {
+    await reconcile(w.id).catch(() => {});
+  }
+}

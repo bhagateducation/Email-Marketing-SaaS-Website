@@ -1,0 +1,130 @@
+"use server";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { one, run, tx } from "@/lib/db";
+import { act, audit, clientIp, createSession, currentUser, destroySession, Fail, rateLimit, s, type Result } from "@/lib/auth";
+import { hashPassword, isEmail, randomToken, sha256, slugify, verifyPassword, verifyTotp } from "@/lib/pure";
+import { button, sendSystem } from "@/lib/mail";
+import { consumeToken, issueToken } from "@/lib/tokens";
+import { APP_URL } from "@/lib/billing";
+
+const checkPassword = (pw: string) => {
+  if (pw.length < 10 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) throw new Fail("Use at least 10 characters with letters and numbers.");
+};
+
+const rememberEmail = async (email: string) => (await cookies()).set("pending_email", email, { httpOnly: true, sameSite: "lax", maxAge: 900, path: "/" });
+
+export const signup = act(async (_p: Result, fd: FormData) => {
+  await rateLimit(`signup:${await clientIp()}`, 8, 3600);
+  const name = s(fd, "name"), email = s(fd, "email").toLowerCase(), institute = s(fd, "institute"), pw = s(fd, "password");
+  if (!name || !institute) throw new Fail("Enter your name and institute name.");
+  if (!isEmail(email)) throw new Fail("Enter a valid email address.");
+  checkPassword(pw);
+  if (fd.get("terms") !== "on") throw new Fail("Please accept the terms to continue.");
+  if (await one("SELECT id FROM users WHERE email=?", [email])) throw new Fail("An account with this email already exists. Sign in instead.");
+  let slug = slugify(institute) || "institute";
+  if (await one("SELECT id FROM workspaces WHERE slug=?", [slug])) slug = `${slug.slice(0, 50)}-${randomToken(2)}`;
+  await tx(async (c) => {
+    const [u] = (await c.query("INSERT INTO users (email, name, password_hash) VALUES (?,?,?)", [email, name, hashPassword(pw)])) as unknown as [{ insertId: number }];
+    const [w] = (await c.query("INSERT INTO workspaces (name, slug, sender) VALUES (?,?,?)", [institute, slug, JSON.stringify({ from_name: institute })])) as unknown as [{ insertId: number }];
+    await c.query("INSERT INTO memberships (workspace_id, user_id, role) VALUES (?,?, 'owner')", [w.insertId, u.insertId]);
+  });
+  const token = await issueToken("verify", email, { slug, plan: s(fd, "plan"), interval: s(fd, "interval") }, 48);
+  await sendSystem(email, "Confirm your email", `<p>Hi ${name.replace(/[<>&]/g, "")},</p><p>Confirm your email address to finish setting up ${institute.replace(/[<>&]/g, "")}.</p>${button(`${APP_URL()}/verify/${token}`, "Confirm email")}<p>This link works once and expires in 48 hours.</p>`);
+  await rememberEmail(email);
+  redirect("/check-email");
+});
+
+export const resendVerification = act(async () => {
+  const email = (await cookies()).get("pending_email")?.value;
+  if (!email) throw new Fail("Sign in again to request a new link.");
+  await rateLimit(`resend:${email}`, 3, 900);
+  const u = await one("SELECT id, email_verified_at FROM users WHERE email=?", [email]);
+  if (u && !u.email_verified_at) {
+    const w = await one("SELECT w.slug FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=? LIMIT 1", [u.id]);
+    const token = await issueToken("verify", email, { slug: w?.slug }, 48);
+    await sendSystem(email, "Confirm your email", `<p>Here is your new confirmation link.</p>${button(`${APP_URL()}/verify/${token}`, "Confirm email")}`);
+  }
+  return { ok: "If that account needs confirming, a new link is on its way." };
+});
+
+export const login = act(async (_p: Result, fd: FormData) => {
+  const email = s(fd, "email").toLowerCase(), pw = s(fd, "password");
+  await rateLimit(`login:${await clientIp()}`, 20, 900);
+  await rateLimit(`login:${email}`, 8, 900);
+  const u = await one("SELECT * FROM users WHERE email=?", [email]);
+  if (!u || u.disabled || !verifyPassword(pw, u.password_hash)) throw new Fail("Email or password is incorrect.");
+  if (!u.email_verified_at) {
+    await rememberEmail(email);
+    redirect("/check-email");
+  }
+  await createSession(u.id, !!u.is_platform);
+  redirect(u.is_platform ? "/admin/mfa" : "/app");
+});
+
+export async function logout() {
+  await destroySession();
+  redirect("/login");
+}
+
+export const forgot = act(async (_p: Result, fd: FormData) => {
+  const email = s(fd, "email").toLowerCase();
+  await rateLimit(`forgot:${await clientIp()}`, 6, 900);
+  const u = isEmail(email) ? await one("SELECT id FROM users WHERE email=? AND disabled=0", [email]) : null;
+  if (u) {
+    const token = await issueToken("reset", email, {}, 1);
+    await sendSystem(email, "Reset your password", `<p>Use the button below to choose a new password. The link works once and expires in 1 hour.</p>${button(`${APP_URL()}/reset/${token}`, "Choose a new password")}<p>If you did not ask for this, you can ignore this email.</p>`);
+    await rememberEmail(email);
+  }
+  // Same answer whether or not the account exists.
+  return { ok: "If an account exists for that email, a reset link has been sent." };
+});
+
+export const resetPassword = act(async (token: string, _p: Result, fd: FormData) => {
+  const pw = s(fd, "password");
+  checkPassword(pw);
+  if (pw !== s(fd, "confirm")) throw new Fail("The two passwords do not match.");
+  const t = await consumeToken("reset", token);
+  if (!t) throw new Fail("This reset link has expired or was already used. Request a new one.");
+  const u = await one("SELECT id FROM users WHERE email=?", [t.email]);
+  if (!u) throw new Fail("Account not found.");
+  await run("UPDATE users SET password_hash=?, email_verified_at=COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id=?", [hashPassword(pw), u.id]);
+  await run("DELETE FROM sessions WHERE user_id=?", [u.id]); // sign out everywhere
+  await audit({ actor: u.id, action: "auth.password_reset" });
+  redirect("/login?reset=1");
+});
+
+export const acceptInvite = act(async (token: string, _p: Result, fd: FormData) => {
+  const t = await one("SELECT * FROM tokens WHERE token_hash=? AND kind='invite' AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [sha256(token)]);
+  if (!t) throw new Fail("This invitation has expired or was withdrawn. Ask for a new one.");
+  const data = JSON.parse(t.data || "{}");
+  let u = await one("SELECT id, is_platform FROM users WHERE email=?", [t.email]);
+  if (!u) {
+    const name = s(fd, "name"), pw = s(fd, "password");
+    if (!name) throw new Fail("Enter your name.");
+    checkPassword(pw);
+    const r = await run("INSERT INTO users (email, name, password_hash, email_verified_at) VALUES (?,?,?, UTC_TIMESTAMP())", [t.email, name, hashPassword(pw)]);
+    u = { id: r.insertId, is_platform: 0 };
+  } else {
+    const me = await currentUser();
+    if (!me || me.id !== u.id) throw new Fail("Sign in as " + t.email + " first, then open this invitation again.");
+  }
+  if (!(await consumeToken("invite", token))) throw new Fail("This invitation was already used.");
+  const r = await run("UPDATE memberships SET status='active', user_id=? WHERE id=? AND status='invited'", [u.id, data.membershipId]);
+  if (!r.affectedRows) throw new Fail("This invitation was withdrawn.");
+  await createSession(u.id, false);
+  redirect(`/w/${data.slug}`);
+});
+
+// ---- platform MFA
+export const mfaVerify = act(async (_p: Result, fd: FormData) => {
+  const me = await currentUser();
+  if (!me?.is_platform) throw new Fail("Not allowed.");
+  await rateLimit(`mfa:${me.id}`, 8, 600);
+  const u = await one("SELECT totp_secret, totp_enabled FROM users WHERE id=?", [me.id]);
+  if (!u?.totp_secret || !verifyTotp(u.totp_secret, s(fd, "code"))) throw new Fail("That code is not correct. Check the time on your phone and try again.");
+  if (!u.totp_enabled) await run("UPDATE users SET totp_enabled=1 WHERE id=?", [me.id]);
+  await run("UPDATE sessions SET mfa_ok=1 WHERE id=?", [me.sid]);
+  await audit({ actor: me.id, type: "platform", action: u.totp_enabled ? "auth.mfa_passed" : "auth.mfa_enrolled" });
+  redirect("/admin");
+});

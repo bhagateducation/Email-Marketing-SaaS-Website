@@ -1,0 +1,210 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { resolveTxt } from "node:dns/promises";
+import { one, run, type Row } from "@/lib/db";
+import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
+import { APP_URL, logSub, provider, reconcile, startSubscriptionCheckout, startTrial, withLimit } from "@/lib/billing";
+import { button, encrypt, sendSystem } from "@/lib/mail";
+import { issueToken } from "@/lib/tokens";
+import { PERMS, ROLES } from "@/lib/perm";
+import { escapeHtml, isEmail, randomToken } from "@/lib/pure";
+import { defaultPage, WORKFLOW_TEMPLATES } from "@/lib/domain";
+
+// ---------------------------------------------------------------- team
+async function assertRole(ctx: { role: string; ws: Row }, role: string, groupId: number | null) {
+  if (!ROLES[role]) throw new Fail("Choose a role.");
+  if (role === "owner" && ctx.role !== "owner") throw new Fail("Only an owner can make someone else an owner.");
+  if (role === "custom" && !(await one("SELECT id FROM permission_groups WHERE id=? AND workspace_id=?", [groupId, ctx.ws.id]))) throw new Fail("Choose a permission group for the custom role.");
+}
+const lastOwner = async (wsId: number, membershipId: number) =>
+  !(await one("SELECT id FROM memberships WHERE workspace_id=? AND role='owner' AND status='active' AND id<>?", [wsId, membershipId]));
+
+export const inviteMember = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "team.manage", "team.invite");
+  const email = s(fd, "email").toLowerCase(), role = s(fd, "role"), groupId = role === "custom" ? n(fd, "group_id") : null;
+  if (!isEmail(email)) throw new Fail("Enter a valid email address.");
+  await assertRole(ctx, role, groupId);
+  const user = await one("SELECT id FROM users WHERE email=?", [email]);
+  if (await one("SELECT id FROM memberships WHERE workspace_id=? AND status IN ('active','invited') AND (invited_email=? OR user_id=?)", [ctx.ws.id, email, user?.id ?? 0])) throw new Fail("This person is already a member or has a pending invitation.");
+  const id = await withLimit(ctx.ws.id, "seats", 1, async (c) => {
+    // A revoked membership for the same user is reused, because (workspace, user) is unique.
+    await c.query("DELETE FROM memberships WHERE workspace_id=? AND status='revoked' AND (invited_email=? OR user_id=?)", [ctx.ws.id, email, user?.id ?? 0]);
+    return (await run("INSERT INTO memberships (workspace_id, user_id, invited_email, role, group_id, status) VALUES (?,?,?,?,?, 'invited')", [ctx.ws.id, user?.id ?? null, email, role, groupId], c)).insertId;
+  });
+  const token = await issueToken("invite", email, { membershipId: id, slug, wsName: ctx.ws.name, role }, 24 * 7);
+  await sendSystem(email, `You are invited to ${ctx.ws.name}`, `<p>${escapeHtml(ctx.user.name)} invited you to join <b>${escapeHtml(ctx.ws.name)}</b> as ${ROLES[role].label}.</p>${button(`${APP_URL()}/invite/${token}`, "Accept invitation")}<p>This invitation expires in 7 days.</p>`);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "team.invited", target: email, meta: { role } });
+  revalidatePath(`/w/${slug}/team`);
+  return { ok: `Invitation sent to ${email}. It expires in 7 days.` };
+});
+
+export const updateMember = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "team.manage", "team.update");
+  const id = n(fd, "id")!, intent = s(fd, "intent");
+  const m = await one("SELECT * FROM memberships WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
+  if (!m) throw new Fail("Member not found.");
+  if (m.role === "owner" && ctx.role !== "owner") throw new Fail("Only an owner can change another owner.");
+  if (intent === "remove") {
+    if (m.role === "owner" && m.status === "active" && (await lastOwner(ctx.ws.id, id))) throw new Fail("A workspace needs at least one owner.");
+    // Access is checked against this row on every request, so the change is immediate. Pending invites die with it.
+    await run("UPDATE memberships SET status='revoked' WHERE id=?", [id]);
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: m.status === "invited" ? "team.invite_revoked" : "team.removed", target: m.invited_email ?? `user:${m.user_id}` });
+    revalidatePath(`/w/${slug}/team`);
+    return { ok: m.status === "invited" ? "Invitation withdrawn" : "Access removed immediately" };
+  }
+  const role = s(fd, "role"), groupId = role === "custom" ? n(fd, "group_id") : null;
+  await assertRole(ctx, role, groupId);
+  if (m.role === "owner" && role !== "owner" && (await lastOwner(ctx.ws.id, id))) throw new Fail("A workspace needs at least one owner.");
+  await run("UPDATE memberships SET role=?, group_id=? WHERE id=?", [role, groupId, id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "team.role_changed", target: m.invited_email ?? `user:${m.user_id}`, meta: { from: m.role, to: role } });
+  revalidatePath(`/w/${slug}/team`);
+  return { ok: "Role updated" };
+});
+
+export const saveGroup = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "team.manage", "team.group");
+  const id = n(fd, "id"), name = s(fd, "name").slice(0, 80);
+  if (s(fd, "intent") === "delete") {
+    if (await one("SELECT id FROM memberships WHERE group_id=? AND workspace_id=? AND status<>'revoked'", [id, ctx.ws.id])) throw new Fail("Move members out of this group before deleting it.");
+    await run("DELETE FROM permission_groups WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
+  } else {
+    if (!name) throw new Fail("Name the group.");
+    const perms = Object.keys(PERMS).filter((p) => fd.get(`perm:${p}`) === "on" && (p !== "billing.manage" || ctx.role === "owner"));
+    if (id) await run("UPDATE permission_groups SET name=?, permissions=? WHERE id=? AND workspace_id=?", [name, JSON.stringify(perms), id, ctx.ws.id]);
+    else await run("INSERT INTO permission_groups (workspace_id, name, permissions) VALUES (?,?,?)", [ctx.ws.id, name, JSON.stringify(perms)]);
+  }
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "team.group_saved", target: name || `group:${id}` });
+  revalidatePath(`/w/${slug}/team`);
+});
+
+// ---------------------------------------------------------------- billing (allowed while read-only: this is how a workspace recovers)
+const RO = { allowReadonly: true };
+export const choosePlan = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "billing.manage", "billing.checkout", RO);
+  const planId = n(fd, "plan_id")!, interval = s(fd, "interval"), intent = s(fd, "intent");
+  if (intent === "trial") {
+    await startTrial(ctx.ws, planId);
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "billing.trial_started" });
+    redirect(`/w/${slug}/onboarding`);
+  }
+  const live = ctx.ws.provider_subscription_id && ["active", "past_due"].includes(ctx.ws.status);
+  if (live) {
+    // Existing subscription: change it at the provider instead of opening a second one.
+    const [cur, next] = [await one("SELECT * FROM plans WHERE id=?", [ctx.ws.plan_id]), await one("SELECT * FROM plans WHERE id=? AND active=1", [planId])];
+    if (!next) throw new Fail("That plan is not available.");
+    const price = (p: Row, iv: string) => (iv === "annual" ? p.price_annual / 12 : p.price_monthly);
+    const upgrade = price(next, interval) >= price(cur!, ctx.ws.billing_interval);
+    await provider().changePlan(ctx.ws.provider_subscription_id, next, interval === "annual" ? "annual" : "monthly", upgrade ? "now" : "cycle_end");
+    if (upgrade) await reconcile(ctx.ws.id);
+    else await run("UPDATE workspaces SET pending_plan_id=? WHERE id=?", [next.id, ctx.ws.id]);
+    await logSub(ctx.ws.id, upgrade ? "plan.upgraded" : "plan.downgrade_scheduled", { from: cur?.code, to: next.code, interval });
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "billing.plan_changed", meta: { to: next.code, when: upgrade ? "now" : "period_end" } });
+    revalidatePath(`/w/${slug}`, "layout");
+    return { ok: upgrade ? `You are now on ${next.name}.` : `Your plan changes to ${next.name} at the end of the current period. Nothing is deleted; limits apply to new items only.` };
+  }
+  redirect(await startSubscriptionCheckout(ctx.ws, planId, interval, s(fd, "coupon")));
+});
+
+export const subscriptionAction = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "billing.manage", "billing.subscription", RO);
+  const ref = ctx.ws.provider_subscription_id, intent = s(fd, "intent");
+  if (!ref) throw new Fail("There is no active subscription.");
+  if (intent === "cancel") {
+    await provider().cancel(ref);
+    await run("UPDATE workspaces SET cancel_at_period_end=1, pending_plan_id=NULL WHERE id=?", [ctx.ws.id]);
+    await logSub(ctx.ws.id, "cancel.scheduled", { at: ctx.ws.current_period_end });
+  } else if (intent === "resume") {
+    await provider().resume(ref);
+    await run("UPDATE workspaces SET cancel_at_period_end=0 WHERE id=?", [ctx.ws.id]);
+    await logSub(ctx.ws.id, "cancel.reversed");
+  } else if (intent === "payment") {
+    const token = randomToken(24);
+    const plan = await one("SELECT * FROM plans WHERE id=?", [ctx.ws.plan_id]);
+    const url = await provider().manageUrl(ref, token);
+    // The recovery page is a checkout session too, so the return page and resume link work the same way.
+    await run("INSERT INTO checkout_sessions (token, kind, workspace_id, plan_id, billing_interval, amount, currency, provider_ref, url) VALUES (?, 'saas', ?,?,?,?,?,?,?)", [token, ctx.ws.id, ctx.ws.plan_id, ctx.ws.billing_interval, ctx.ws.billing_interval === "annual" ? plan?.price_annual : plan?.price_monthly, plan?.currency ?? "INR", ref, url]);
+    redirect(url);
+  }
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `billing.${intent}` });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: intent === "cancel" ? "Cancellation scheduled. You keep full access until the period ends." : "Your subscription will continue." };
+});
+
+// ---------------------------------------------------------------- settings
+export const saveSettings = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "settings.save");
+  const name = s(fd, "name").slice(0, 120), tz = s(fd, "timezone"), color = s(fd, "color");
+  if (!name) throw new Fail("Enter the institute name.");
+  try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { throw new Fail("Choose a valid timezone."); }
+  if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Fail("Choose a brand colour.");
+  const logo = s(fd, "logo");
+  if (logo && !/^https:\/\/\S+$/.test(logo)) throw new Fail("Logo must be an https:// image link.");
+  await run("UPDATE workspaces SET name=?, timezone=?, brand=?, onboarding_step=GREATEST(onboarding_step, 1) WHERE id=?", [name, tz, JSON.stringify({ color, logo, tagline: s(fd, "tagline").slice(0, 120) }), ctx.ws.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.branding_saved" });
+  revalidatePath(`/w/${slug}`, "layout");
+});
+
+export const saveSender = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "settings.sender");
+  const prev = ctx.sender, fromEmail = s(fd, "from_email").toLowerCase(), replyTo = s(fd, "reply_to").toLowerCase();
+  if (fromEmail && !isEmail(fromEmail)) throw new Fail("Sender email is not valid.");
+  if (replyTo && !isEmail(replyTo)) throw new Fail("Reply-to email is not valid.");
+  const pass = s(fd, "smtp_pass");
+  const next: Row = {
+    from_name: s(fd, "from_name").slice(0, 80) || ctx.ws.name, from_email: fromEmail, reply_to: replyTo,
+    smtp_host: s(fd, "smtp_host").slice(0, 120), smtp_port: n(fd, "smtp_port") ?? 465, smtp_user: s(fd, "smtp_user").slice(0, 190),
+    smtp_pass: pass ? encrypt(pass) : prev.smtp_pass ?? "", // stored encrypted, never shown again
+    verified: prev.from_email === fromEmail ? prev.verified : false, checks: prev.from_email === fromEmail ? prev.checks : undefined,
+  };
+  if (fd.get("clear_smtp") === "on") Object.assign(next, { smtp_host: "", smtp_user: "", smtp_pass: "" });
+  await run("UPDATE workspaces SET sender=?, onboarding_step=GREATEST(onboarding_step, 3) WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.sender_saved", meta: { from: fromEmail, ownSmtp: !!next.smtp_host } });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: "Sender saved" };
+});
+
+/** Looks up the sender domain's public DNS: SPF must authorise the mail service and DMARC must exist. */
+export const verifyDomain = act(async (slug: string) => {
+  const ctx = await wsAction(slug, "settings.manage", "settings.verify_domain");
+  const domain = String(ctx.sender.from_email ?? "").split("@")[1];
+  if (!domain) throw new Fail("Save a sender email first.");
+  const txt = async (host: string) => (await resolveTxt(host).catch(() => [])).map((r) => r.join(""));
+  const spf = (await txt(domain)).find((r) => r.toLowerCase().startsWith("v=spf1")) ?? "";
+  const dmarc = (await txt(`_dmarc.${domain}`)).find((r) => r.toLowerCase().startsWith("v=dmarc1")) ?? "";
+  const host = String(ctx.sender.smtp_host || process.env.SMTP_HOST || "");
+  const spfOk = !!spf && (!host.includes("hostinger") || spf.includes("hostinger"));
+  const checks = { spf: spfOk, dmarc: !!dmarc, checkedAt: new Date().toISOString(), domain };
+  await run("UPDATE workspaces SET sender=? WHERE id=?", [JSON.stringify({ ...ctx.sender, verified: spfOk && !!dmarc, checks }), ctx.ws.id]);
+  revalidatePath(`/w/${slug}/settings`);
+  if (!spfOk) throw new Fail(spf ? `SPF for ${domain} does not include your mail service yet.` : `No SPF record found for ${domain}. Add the TXT record shown below.`);
+  if (!dmarc) throw new Fail(`SPF is fine, but ${domain} has no DMARC record. Add the _dmarc TXT record shown below.`);
+  return { ok: `${domain} is verified: SPF and DMARC are in place.` };
+});
+
+// ---------------------------------------------------------------- onboarding shortcuts
+export const onboardingStep = act(async (slug: string, _p: Result, fd: FormData) => {
+  const intent = s(fd, "intent");
+  if (intent === "page") {
+    const ctx = await wsAction(slug, "pages.manage", "onboarding.page");
+    const courseName = s(fd, "course").slice(0, 160);
+    if (!courseName) throw new Fail("Enter the name of a course you offer.");
+    const course = (await one("SELECT id FROM courses WHERE workspace_id=? AND name=?", [ctx.ws.id, courseName])) ?? { id: (await run("INSERT INTO courses (workspace_id, name, fee) VALUES (?,?,?)", [ctx.ws.id, courseName, Math.max(0, n(fd, "fee") ?? 0)])).insertId };
+    const r = await run("INSERT INTO pages (workspace_id, slug, type, title, draft, course_id, preview_token) VALUES (?,?, 'course', ?,?,?,?)", [ctx.ws.id, `course-${randomToken(3)}`, courseName, JSON.stringify(defaultPage("course", courseName)), course.id, randomToken(16)]);
+    await run("UPDATE workspaces SET onboarding_step=GREATEST(onboarding_step, 4) WHERE id=?", [ctx.ws.id]);
+    redirect(`/w/${slug}/onboarding?page=${r.insertId}`);
+  }
+  if (intent === "workflow") {
+    const ctx = await wsAction(slug, "automations.manage", "onboarding.workflow");
+    const t = WORKFLOW_TEMPLATES.find((x) => x.key === "enquiry")!;
+    if (!(await one("SELECT id FROM workflows WHERE workspace_id=? AND trigger_type='lead.created'", [ctx.ws.id]))) {
+      await withLimit(ctx.ws.id, "workflows", 1, (c) => run("INSERT INTO workflows (workspace_id, name, category, trigger_type, trigger_config, steps, draft_steps, status) VALUES (?,?,?,?, '{}', ?,?, 'active')", [ctx.ws.id, t.name, t.category, t.trigger_type, JSON.stringify(t.steps), JSON.stringify(t.steps)], c));
+    }
+    await run("UPDATE workspaces SET onboarding_step=6 WHERE id=?", [ctx.ws.id]);
+    redirect(`/w/${slug}`);
+  }
+  const ctx = await wsAction(slug, "settings.manage", "onboarding.skip");
+  const to = Math.min(6, Math.max(0, n(fd, "to") ?? 0));
+  await run("UPDATE workspaces SET onboarding_step=GREATEST(onboarding_step, ?) WHERE id=?", [to, ctx.ws.id]);
+  redirect(to >= 6 ? `/w/${slug}` : `/w/${slug}/onboarding`);
+});

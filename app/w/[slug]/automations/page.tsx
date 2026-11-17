@@ -1,0 +1,71 @@
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { wsPage } from "@/lib/auth";
+import { q } from "@/lib/db";
+import { limitsFor, usageFor } from "@/lib/billing";
+import { TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
+import { fmtDate } from "@/lib/pure";
+import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs } from "@/components/ui";
+import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
+import { createWorkflow, retryJob } from "@/app/actions/email";
+
+export const metadata = { title: "Automations" };
+
+export default async function Automations({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string }> }) {
+  const { slug } = await params;
+  const tab = (await searchParams).tab ?? "";
+  const ctx = await wsPage(slug, "automations.manage");
+  const id = ctx.ws.id, base = `/w/${slug}/automations`, tz = ctx.ws.timezone;
+  const flows = await q(
+    `SELECT w.*, (SELECT COUNT(*) FROM workflow_runs r WHERE r.workflow_id=w.id AND r.is_test=0) runs,
+       (SELECT COUNT(*) FROM workflow_runs r WHERE r.workflow_id=w.id AND r.status='running' AND r.is_test=0) running
+     FROM workflows w WHERE w.workspace_id=? ORDER BY w.id`, [id]);
+  const failed = await q("SELECT * FROM jobs WHERE workspace_id=? AND status='failed' ORDER BY id DESC LIMIT 50", [id]);
+  const runs = tab === "runs" ? await q("SELECT r.*, w.name wf, l.email FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id LEFT JOIN leads l ON l.id=r.lead_id WHERE r.workspace_id=? ORDER BY r.id DESC LIMIT 100", [id]) : [];
+  const [lim, use] = [await limitsFor(id), await usageFor(id)];
+
+  return (
+    <>
+      <PageHeader title="Automations" desc={`${use.workflows} of ${lim.workflows} active workflows used`}>
+        <Modal label={<><Plus className="h-3.5 w-3.5" />New workflow</>} title="New workflow" className="btn-primary">
+          <ActionForm action={createWorkflow.bind(null, slug)} className="space-y-3">
+            <Select label="Start from" name="template" blank="Blank workflow" options={WORKFLOW_TEMPLATES.map((t) => [t.key, `${t.name} (${TRIGGERS[t.trigger_type].label})`] as [string, string])} />
+            <Field label="Name" name="name" maxLength={160} hint="Leave empty to use the template name." />
+            <Submit>Create draft</Submit>
+          </ActionForm>
+        </Modal>
+      </PageHeader>
+      <Tabs current={tab ? `${base}?tab=${tab}` : base} items={[[base, "Workflows"], [`${base}?tab=runs`, "Run history"], [`${base}?tab=failed`, `Failed jobs (${failed.length})`]]} />
+      <Card pad={false}>
+        {tab === "runs" ? (
+          runs.length === 0 ? <Empty title="No runs yet" desc="Runs appear here when a trigger fires for a lead." /> : (
+            <Table head={["Workflow", "Lead", "Status", "Step", "Note", "Started"]}>
+              {runs.map((r) => (
+                <tr key={r.id}><td className="max-w-[200px] truncate font-semibold text-ink">{r.wf}</td><td className="max-w-[200px] truncate">{r.is_test ? "Test run" : r.email ?? "(removed)"}</td><td><Badge>{r.status}</Badge></td><td>{r.step_index}</td><td className="max-w-[240px] truncate" title={r.note}>{r.note || "—"}</td><td className="whitespace-nowrap">{fmtDate(r.created_at, tz, true)}</td></tr>
+              ))}
+            </Table>
+          )
+        ) : tab === "failed" ? (
+          failed.length === 0 ? <Empty title="No failed jobs" desc="Jobs that still fail after 4 attempts are listed here for review." /> : (
+            <Table head={["Job", "Attempts", "Last error", "When", ""]}>
+              {failed.map((j) => (
+                <tr key={j.id}><td className="font-semibold text-ink">{String(j.type).replace(".", " ")}</td><td>{j.attempts}</td><td className="max-w-[320px] truncate" title={j.last_error}>{j.last_error}</td><td className="whitespace-nowrap">{fmtDate(j.created_at, tz, true)}</td>
+                  <td><div className="flex justify-end gap-1.5"><ActionButton action={retryJob.bind(null, slug)} fields={{ id: j.id, intent: "retry" }}>Retry</ActionButton><ActionButton action={retryJob.bind(null, slug)} fields={{ id: j.id, intent: "dismiss" }}>Dismiss</ActionButton></div></td></tr>
+              ))}
+            </Table>
+          )
+        ) : flows.length === 0 ? <Empty title="No workflows yet" desc="Start from a template: enquiry follow-up, demo reminders, batch launch, offer expiry or enrollment welcome." /> : (
+          <Table head={["Workflow", "Trigger", "Status", "Runs", "In progress", ""]}>
+            {flows.map((w) => (
+              <tr key={w.id}>
+                <td className="max-w-[260px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand">{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-[11px] text-amber-700">unpublished changes</span>}</td>
+                <td>{TRIGGERS[w.trigger_type]?.label}</td><td><Badge>{w.status}</Badge></td><td>{w.runs}</td><td>{w.running}</td>
+                <td className="text-right"><Link href={`${base}/${w.id}`} className="btn btn-sm">Open editor</Link></td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
+    </>
+  );
+}

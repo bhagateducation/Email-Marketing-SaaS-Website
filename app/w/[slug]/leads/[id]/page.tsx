@@ -1,0 +1,106 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { wsPage } from "@/lib/auth";
+import { one, q, pj, type Row } from "@/lib/db";
+import { LEAD_STATUSES } from "@/lib/domain";
+import { fmtDate } from "@/lib/pure";
+import { Area, Badge, Card, Empty, Field, PageHeader, Select } from "@/components/ui";
+import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
+import { addNote, deleteLead, recordEnrollment, saveLead } from "@/app/actions/leads";
+
+export const metadata = { title: "Lead" };
+
+export default async function Lead({ params }: { params: Promise<{ slug: string; id: string }> }) {
+  const { slug, id } = await params;
+  const ctx = await wsPage(slug, "leads.view");
+  const ws = ctx.ws.id, tz = ctx.ws.timezone;
+  // Workspace id is part of every lookup: an id from another institute simply does not exist here.
+  const lead = await one("SELECT l.*, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.id=? AND l.workspace_id=?", [Number(id) || 0, ws]);
+  if (!lead) notFound();
+  const acts = await q("SELECT type, detail, created_at FROM lead_activities WHERE lead_id=? AND workspace_id=? ORDER BY id DESC LIMIT 100", [lead.id, ws]);
+  const courses = await q("SELECT id, name, fee FROM courses WHERE workspace_id=? ORDER BY name", [ws]);
+  const batches = await q("SELECT id, name FROM batches WHERE workspace_id=? ORDER BY start_date DESC", [ws]);
+  const offers = await q("SELECT id, name FROM offers WHERE workspace_id=? AND status='active' ORDER BY name", [ws]);
+  const enrollments = await q("SELECT e.created_at, e.amount, e.source, c.name course FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=? AND e.workspace_id=?", [lead.id, ws]);
+  const runs = await q("SELECT r.status, r.note, r.created_at, w.name FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.lead_id=? AND r.workspace_id=? AND r.is_test=0 ORDER BY r.id DESC LIMIT 10", [lead.id, ws]);
+  const utm = pj<Record<string, string>>(lead.utm, {});
+  const canEdit = ctx.can("leads.edit");
+  const opts = (rows: Row[]) => rows.map((r) => [r.id, r.name] as [number, string]);
+
+  return (
+    <>
+      <Link href={`/w/${slug}/leads`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All leads</Link>
+      <PageHeader title={lead.name || lead.email} desc={lead.email}>
+        <Badge>{lead.status}</Badge>
+        {ctx.can("enrollments.manage") && (
+          <Modal label="Record enrollment" title="Record enrollment" className="btn-primary">
+            <ActionForm action={recordEnrollment.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
+              <input type="hidden" name="lead_id" value={lead.id} />
+              <Select label="Course" name="course_id" required defaultValue={lead.course_id ?? ""} options={opts(courses)} wrap="sm:col-span-2" />
+              <Select label="Batch" name="batch_id" blank="None" options={opts(batches)} />
+              <Select label="Offer applied" name="offer_id" blank="None" options={opts(offers)} />
+              <Field label="Amount paid (₹)" name="amount" type="number" min={0} defaultValue={courses.find((c) => c.id === lead.course_id)?.fee ?? 0} />
+              <div className="sm:col-span-2"><Submit>Record enrollment</Submit></div>
+            </ActionForm>
+          </Modal>
+        )}
+        {canEdit && <ActionButton action={deleteLead.bind(null, slug)} fields={{ id: lead.id }} confirm="Delete this lead and its history? Opt-out records are kept." className="btn-danger">Delete</ActionButton>}
+      </PageHeader>
+      <div className="grid gap-3 lg:grid-cols-[340px_1fr]">
+        <div className="space-y-3">
+          <Card title="Details">
+            <ActionForm action={saveLead.bind(null, slug)} className="space-y-2.5">
+              <input type="hidden" name="id" value={lead.id} />
+              <Field label="Name" name="name" defaultValue={lead.name} disabled={!canEdit} maxLength={120} />
+              <Field label="Phone" name="phone" defaultValue={lead.phone ?? ""} disabled={!canEdit} maxLength={30} />
+              <Select label="Course interest" name="course_id" blank="None" defaultValue={lead.course_id ?? ""} disabled={!canEdit} options={opts(courses)} />
+              <Select label="Status" name="status" defaultValue={lead.status} disabled={!canEdit} options={LEAD_STATUSES} />
+              <Field label="Tags" name="tags" defaultValue={lead.tags} disabled={!canEdit} hint="Comma separated" />
+              {canEdit && <Submit>Save changes</Submit>}
+            </ActionForm>
+          </Card>
+          <Card title="Consent and source">
+            <dl className="grid grid-cols-[92px_1fr] gap-y-1.5 text-[12.5px]">
+              <dt className="text-mute">Email</dt><dd>{lead.unsubscribed_at ? <Badge tone="red">unsubscribed {fmtDate(lead.unsubscribed_at, tz)}</Badge> : lead.bounced_at ? <Badge tone="red">bounced</Badge> : lead.consent ? <Badge tone="green">consented</Badge> : <Badge tone="orange">no consent</Badge>}</dd>
+              <dt className="text-mute">Recorded</dt><dd>{lead.consent_at ? `${fmtDate(lead.consent_at, tz, true)}` : "—"}</dd>
+              <dt className="text-mute">Wording</dt><dd className="break-words">{lead.consent_text ?? "—"}</dd>
+              <dt className="text-mute">Source</dt><dd>{String(lead.source).replace(/_/g, " ")}</dd>
+              {Object.entries(utm).filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-mute">{k.replace("utm_", "UTM ")}</dt><dd className="break-all">{v}</dd></div>)}
+              <dt className="text-mute">Added</dt><dd>{fmtDate(lead.created_at, tz, true)}</dd>
+            </dl>
+          </Card>
+          {(enrollments.length > 0 || runs.length > 0) && (
+            <Card title="Enrollments and automations">
+              <ul className="space-y-1.5 text-[12.5px]">
+                {enrollments.map((e, i) => <li key={`e${i}`} className="flex justify-between gap-2"><span className="truncate"><b className="text-ink">{e.course}</b> · ₹{Number(e.amount).toLocaleString("en-IN")}</span><Badge tone="green">{e.source}</Badge></li>)}
+                {runs.map((r, i) => <li key={`r${i}`} className="flex justify-between gap-2"><span className="min-w-0 truncate" title={r.note ?? ""}>{r.name}{r.note ? ` · ${r.note}` : ""}</span><Badge>{r.status}</Badge></li>)}
+              </ul>
+            </Card>
+          )}
+        </div>
+        <Card title="Activity">
+          {canEdit && (
+            <ActionForm action={addNote.bind(null, slug)} reset className="mb-3 space-y-2">
+              <input type="hidden" name="id" value={lead.id} />
+              <Area label="Add a note" name="note" rows={2} maxLength={400} placeholder="Called, asked to ring back on Friday" />
+              <Submit className="btn btn-sm">Add note</Submit>
+            </ActionForm>
+          )}
+          {acts.length === 0 ? <Empty title="No activity yet" /> : (
+            <ol className="space-y-2.5 border-l border-line pl-3.5">
+              {acts.map((a, i) => (
+                <li key={i} className="relative text-[12.5px]">
+                  <span className="absolute -left-[18.5px] top-1.5 h-2 w-2 rounded-full bg-brand" aria-hidden />
+                  <div className="font-semibold text-ink">{String(a.type).replace(/[._]/g, " ")}</div>
+                  {a.detail && <div className="break-words">{a.detail}</div>}
+                  <div className="text-[11px] text-mute">{fmtDate(a.created_at, tz, true)}</div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}

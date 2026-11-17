@@ -1,0 +1,114 @@
+import Link from "next/link";
+import { Download, Upload, UserPlus } from "lucide-react";
+import { wsPage } from "@/lib/auth";
+import { one, q, pj } from "@/lib/db";
+import { LEAD_STATUSES, leadWhere, type LeadFilter } from "@/lib/domain";
+import { fmtDate } from "@/lib/pure";
+import { Badge, Card, Check, Empty, Field, PageHeader, Select, Table } from "@/components/ui";
+import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
+import { deleteSegment, saveLead, saveSegment } from "@/app/actions/leads";
+
+export const metadata = { title: "Leads" };
+const PER = 50;
+
+export default async function Leads({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
+  const { slug } = await params;
+  const sp = await searchParams;
+  const ctx = await wsPage(slug, "leads.view");
+  const id = ctx.ws.id, base = `/w/${slug}/leads`;
+  const segments = await q("SELECT id, name, filter FROM segments WHERE workspace_id=? ORDER BY name", [id]);
+  const seg = sp.segment ? segments.find((x) => String(x.id) === sp.segment) : null;
+  const f: LeadFilter = seg ? pj<LeadFilter>(seg.filter, {}) : { q: sp.q, status: sp.status, source: sp.source, course_id: sp.course_id, tag: sp.tag, consent: sp.consent };
+  const { where, params: p } = leadWhere(id, f);
+  const page = Math.max(1, Number(sp.page) || 1);
+  const total = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p))!.n);
+  const rows = await q(`SELECT l.*, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
+  const courses = await q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [id]);
+  const sources = (await q("SELECT DISTINCT source FROM leads WHERE workspace_id=? ORDER BY source", [id])).map((r) => r.source as string);
+  const active = Object.entries(f).filter(([, v]) => v) as [string, string][];
+  const qs = (extra: Record<string, string | number>) => "?" + new URLSearchParams({ ...(seg ? { segment: String(seg.id) } : Object.fromEntries(active)), ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
+  const canEdit = ctx.can("leads.edit");
+
+  return (
+    <>
+      <PageHeader title="Leads" desc={`${total.toLocaleString("en-IN")} ${active.length ? "matching" : "total"}`}>
+        {ctx.can("leads.export") && <a href={`${base}/export${qs({})}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
+        {canEdit && <Link href={`${base}/import`} className="btn"><Upload className="h-3.5 w-3.5" />Import</Link>}
+        {canEdit && (
+          <Modal label={<><UserPlus className="h-3.5 w-3.5" />Add lead</>} title="Add lead" className="btn-primary">
+            <ActionForm action={saveLead.bind(null, slug)} reset className="grid gap-3 sm:grid-cols-2">
+              <Field label="Email" name="email" type="email" required wrap="sm:col-span-2" />
+              <Field label="Name" name="name" maxLength={120} />
+              <Field label="Phone" name="phone" maxLength={30} />
+              <Select label="Course interest" name="course_id" blank="None" options={courses.map((c) => [c.id, c.name] as [number, string])} />
+              <Select label="Status" name="status" options={LEAD_STATUSES} />
+              <Field label="Tags" name="tags" hint="Comma separated" wrap="sm:col-span-2" />
+              <div className="sm:col-span-2"><Check name="consent" label="This person agreed to receive marketing email from us." /></div>
+              <div className="sm:col-span-2"><Submit>Add lead</Submit></div>
+            </ActionForm>
+          </Modal>
+        )}
+      </PageHeader>
+
+      <Card pad={false}>
+        <form className="flex flex-wrap items-end gap-2 border-b border-line p-2.5" role="search">
+          <label className="min-w-[160px] flex-1"><span className="sr-only">Search</span><input name="q" defaultValue={seg ? "" : sp.q} placeholder="Search name, email or phone" className="input" /></label>
+          <select name="status" defaultValue={seg ? "" : sp.status ?? ""} aria-label="Status" className="input w-auto"><option value="">Any status</option>{LEAD_STATUSES.map((x) => <option key={x}>{x}</option>)}</select>
+          <select name="course_id" defaultValue={seg ? "" : sp.course_id ?? ""} aria-label="Course" className="input w-auto max-w-[150px]"><option value="">Any course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+          <select name="source" defaultValue={seg ? "" : sp.source ?? ""} aria-label="Source" className="input w-auto"><option value="">Any source</option>{sources.map((x) => <option key={x} value={x}>{x.replace(/_/g, " ")}</option>)}</select>
+          <select name="consent" defaultValue={seg ? "" : sp.consent ?? ""} aria-label="Consent" className="input w-auto"><option value="">Any consent</option><option value="yes">Can email</option><option value="no">Cannot email</option></select>
+          <input name="tag" defaultValue={seg ? "" : sp.tag} placeholder="Tag" aria-label="Tag" className="input w-24" />
+          <button className="btn">Filter</button>
+          {(active.length > 0 || seg) && <Link href={base} className="btn">Clear</Link>}
+        </form>
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2 text-[12px]">
+          <span className="text-mute">Segments:</span>
+          {segments.length === 0 && <span className="text-mute">none saved yet</span>}
+          {segments.map((x) => (
+            <span key={x.id} className="inline-flex items-center gap-1">
+              <Link href={`${base}?segment=${x.id}`} className={`chip ${seg?.id === x.id ? "bg-ink text-white" : "border border-line bg-white text-copy"}`}>{x.name}</Link>
+              {seg?.id === x.id && canEdit && <ActionButton action={deleteSegment.bind(null, slug)} fields={{ id: x.id }} confirm="Delete this segment?" className="text-[11px] text-red-700 underline">delete</ActionButton>}
+            </span>
+          ))}
+          {canEdit && active.length > 0 && !seg && (
+            <Modal label="Save current filter as segment" title="Save segment" className="chip border border-dashed border-brand text-brand">
+              <ActionForm action={saveSegment.bind(null, slug)} className="space-y-3">
+                <input type="hidden" name="filter" value={JSON.stringify(f)} />
+                <Field label="Segment name" name="name" required maxLength={120} />
+                <p className="hint">Filters: {active.map(([k, v]) => `${k.replace("_id", "")}=${v}`).join(", ")}</p>
+                <Submit>Save segment</Submit>
+              </ActionForm>
+            </Modal>
+          )}
+        </div>
+        {rows.length === 0 ? (
+          <Empty title={active.length || seg ? "No leads match these filters" : "No leads yet"} desc={active.length || seg ? "Try removing a filter." : "Add a lead, import a CSV or publish a landing page to capture enquiries."} />
+        ) : (
+          <Table head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Status", "Added"]}>
+            {rows.map((l) => (
+              <tr key={l.id}>
+                <td className="max-w-[230px]"><Link href={`${base}/${l.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={l.name}>{l.name || "(no name)"}</Link><span className="block truncate text-[11px] text-mute">{l.email}</span></td>
+                <td className="whitespace-nowrap">{l.phone ?? "—"}</td>
+                <td className="max-w-[150px] truncate">{l.course ?? "—"}</td>
+                <td className="whitespace-nowrap">{String(l.source).replace(/_/g, " ")}</td>
+                <td className="max-w-[150px]"><div className="flex flex-wrap gap-1">{String(l.tags).split(",").filter(Boolean).slice(0, 3).map((t) => <Badge key={t} tone="gray">{t}</Badge>)}</div></td>
+                <td>{l.unsubscribed_at ? <Badge tone="red">unsubscribed</Badge> : l.bounced_at ? <Badge tone="red">bounced</Badge> : l.consent ? <Badge tone="green">can email</Badge> : <Badge tone="orange">no consent</Badge>}</td>
+                <td><Badge>{l.status}</Badge></td>
+                <td className="whitespace-nowrap">{fmtDate(l.created_at, ctx.ws.timezone)}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+        {total > PER && (
+          <div className="flex items-center justify-between border-t border-line px-3 py-2 text-[12px]">
+            <span>Page {page} of {Math.ceil(total / PER)}</span>
+            <span className="flex gap-1.5">
+              {page > 1 && <Link href={base + qs({ page: page - 1 })} className="btn btn-sm">Previous</Link>}
+              {page * PER < total && <Link href={base + qs({ page: page + 1 })} className="btn btn-sm">Next</Link>}
+            </span>
+          </div>
+        )}
+      </Card>
+    </>
+  );
+}

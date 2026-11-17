@@ -1,0 +1,185 @@
+import Link from "next/link";
+import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { Inbox, Lock } from "lucide-react";
+
+export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
+export const PRODUCT = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow";
+
+const TONES: Record<string, string> = {
+  gray: "bg-gray-100 text-gray-700", blue: "bg-blue-50 text-blue-700", green: "bg-emerald-50 text-emerald-700", purple: "bg-violet-50 text-violet-700",
+  orange: "bg-amber-50 text-amber-800", red: "bg-red-50 text-red-700", pink: "bg-pink-50 text-pink-700", teal: "bg-teal-50 text-teal-700",
+};
+const STATUS_TONE: Record<string, string> = {
+  active: "green", published: "green", sent: "green", paid: "green", enrolled: "green", confirmed: "green", approved: "green", completed: "green", done: "green", processed: "green",
+  trialing: "blue", scheduled: "blue", sending: "blue", running: "blue", new: "blue", claimed: "blue", invited: "blue", upcoming: "blue", queued: "blue",
+  draft: "gray", pending: "orange", paused: "orange", past_due: "orange", contacted: "purple", qualified: "teal", demo: "pink", skipped: "gray", ignored: "gray",
+  expired: "red", suspended: "red", cancelled: "red", failed: "red", bounced: "red", lost: "red", rejected: "red", revoked: "red",
+};
+export function Badge({ children, tone }: { children: ReactNode; tone?: string }) {
+  const t = tone ?? STATUS_TONE[String(children)] ?? "gray";
+  return <span className={cx("chip", TONES[t])}>{typeof children === "string" ? children.replace(/_/g, " ") : children}</span>;
+}
+
+export function PageHeader({ title, desc, children }: { title: string; desc?: string; children?: ReactNode }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+      <div className="min-w-0">
+        <h1 className="text-[17px] leading-tight">{title}</h1>
+        {desc && <p className="mt-0.5 text-[12.5px] text-mute">{desc}</p>}
+      </div>
+      {children && <div className="flex flex-wrap items-center gap-1.5">{children}</div>}
+    </div>
+  );
+}
+
+export function Card({ title, actions, children, className, pad = true }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
+  return (
+    <section className={cx("card", className)}>
+      {(title || actions) && (
+        <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2">
+          <h2 className="text-[13px]">{title}</h2>
+          <div className="flex items-center gap-1.5">{actions}</div>
+        </div>
+      )}
+      <div className={pad ? "p-3.5" : ""}>{children}</div>
+    </section>
+  );
+}
+
+export function Stat({ label, value, sub, icon, tone = "blue" }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: string }) {
+  const bg: Record<string, string> = { blue: "bg-blue-500", green: "bg-emerald-500", purple: "bg-violet-500", orange: "bg-amber-500", pink: "bg-pink-500", teal: "bg-teal-500" };
+  return (
+    <div className="card lift flex items-center gap-2.5 px-3 py-2.5">
+      {icon && <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white [&>svg]:h-4 [&>svg]:w-4", bg[tone])}>{icon}</span>}
+      <div className="min-w-0">
+        <div className="truncate text-[11.5px] text-mute">{label}</div>
+        <div className="text-[17px] font-semibold leading-tight text-ink">{value}</div>
+        {sub && <div className="truncate text-[11px] text-mute">{sub}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Empty({ title, desc, children }: { title: string; desc?: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center px-4 py-9 text-center">
+      <span className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 text-brand"><Inbox className="h-4 w-4" /></span>
+      <div className="text-[13px] font-semibold text-ink">{title}</div>
+      {desc && <p className="mt-0.5 max-w-sm text-[12.5px] text-mute">{desc}</p>}
+      {children && <div className="mt-3 flex gap-2">{children}</div>}
+    </div>
+  );
+}
+
+export function Restricted({ what = "this area" }: { what?: string }) {
+  return (
+    <div className="card mx-auto mt-10 max-w-md px-6 py-9 text-center">
+      <span className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-amber-50 text-amber-700"><Lock className="h-4 w-4" /></span>
+      <h1 className="text-[15px]">You do not have access to {what}</h1>
+      <p className="mt-1 text-[12.5px] text-mute">Ask a workspace owner or admin to change your role if you need it.</p>
+    </div>
+  );
+}
+
+/** Tables scroll inside their own box so wide data never breaks the page on mobile. */
+export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="tbl">
+        <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
+        <tbody>{children}</tbody>
+      </table>
+      {empty}
+    </div>
+  );
+}
+
+type FieldBase = { label: string; hint?: string; wrap?: string };
+export function Field({ label, hint, wrap, ...p }: FieldBase & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label className={cx("block", wrap)}>
+      <span className="label">{label}{p.required && <span className="text-red-600"> *</span>}</span>
+      <input {...p} className={cx("input", p.className)} />
+      {hint && <span className="hint block">{hint}</span>}
+    </label>
+  );
+}
+export function Area({ label, hint, wrap, ...p }: FieldBase & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <label className={cx("block", wrap)}>
+      <span className="label">{label}</span>
+      <textarea rows={4} {...p} className={cx("input", p.className)} />
+      {hint && <span className="hint block">{hint}</span>}
+    </label>
+  );
+}
+export function Select({ label, hint, wrap, options, blank, ...p }: FieldBase & SelectHTMLAttributes<HTMLSelectElement> & { options: (string | [string | number, string])[]; blank?: string }) {
+  return (
+    <label className={cx("block", wrap)}>
+      <span className="label">{label}</span>
+      <select {...p} className={cx("input", p.className)}>
+        {blank !== undefined && <option value="">{blank}</option>}
+        {options.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o.replace(/_/g, " ")]; return <option key={v} value={v}>{l}</option>; })}
+      </select>
+      {hint && <span className="hint block">{hint}</span>}
+    </label>
+  );
+}
+export function Check({ label, ...p }: { label: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label className="flex items-start gap-2 text-[12.5px] text-copy">
+      <input type="checkbox" {...p} className="mt-0.5 h-3.5 w-3.5 rounded border-line accent-indigo-600" />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+export function Meter({ label, used, limit, sub }: { label: string; used: number; limit: number; sub?: string }) {
+  const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : used ? 100 : 0;
+  return (
+    <div>
+      <div className="flex justify-between text-[12px]"><span className="font-semibold text-ink">{label}</span><span>{used.toLocaleString("en-IN")} / {limit.toLocaleString("en-IN")}</span></div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div className={cx("h-full rounded-full", pct >= 100 ? "bg-red-500" : pct >= 80 ? "bg-amber-500" : "bg-brand")} style={{ width: `${pct}%` }} />
+      </div>
+      {sub && <div className="hint">{sub}</div>}
+    </div>
+  );
+}
+
+export function Bars({ rows }: { rows: { label: string; a: number; b: number }[] }) {
+  const max = Math.max(1, ...rows.map((r) => r.a));
+  return (
+    <div className="space-y-1.5">
+      {rows.map((r) => (
+        <div key={r.label} className="grid grid-cols-[minmax(90px,30%)_1fr_auto] items-center gap-2 text-[12px]">
+          <span className="truncate text-ink" title={r.label}>{r.label}</span>
+          <span className="relative h-3.5 overflow-hidden rounded-full bg-gray-100">
+            <span className="absolute inset-y-0 left-0 rounded-full bg-indigo-200" style={{ width: `${(r.a / max) * 100}%` }} />
+            <span className="absolute inset-y-0 left-0 rounded-full bg-brand" style={{ width: `${(r.b / max) * 100}%` }} />
+          </span>
+          <span className="tabular-nums">{r.b}/{r.a} <span className="text-mute">({r.a ? Math.round((r.b / r.a) * 100) : 0}%)</span></span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Tabs({ items, current }: { items: [string, string][]; current: string }) {
+  return (
+    <nav className="mb-3 flex gap-1 overflow-x-auto" aria-label="Sections">
+      {items.map(([href, label]) => (
+        <Link key={href} href={href} aria-current={href === current ? "page" : undefined} className={cx("chip h-7 px-3 text-[12px]", href === current ? "bg-ink text-white" : "border border-line bg-white text-copy hover:text-ink")}>{label}</Link>
+      ))}
+    </nav>
+  );
+}
+
+export function Logo({ name = PRODUCT, color = "#4f46e5" }: { name?: string; color?: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[13px] font-bold text-white" style={{ background: color }}>{name.slice(0, 1).toUpperCase()}</span>
+      <span className="truncate text-[14px] font-bold text-ink">{name}</span>
+    </span>
+  );
+}

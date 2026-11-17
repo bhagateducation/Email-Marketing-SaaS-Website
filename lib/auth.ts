@@ -1,0 +1,145 @@
+import { cache } from "react";
+import { cookies, headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { one, q, run, pj, type Row } from "./db";
+import { accessFor, randomToken, sha256, type Access } from "./pure";
+import { ROLES, supportPerms, type Perm, type PlatformPerm } from "./perm";
+
+const COOKIE = "sid";
+export class Fail extends Error {}
+export type Result = { ok?: string; error?: string } | undefined;
+
+// Wraps a server action: expected failures become a message, everything else (including redirects) propagates.
+export function act<A extends unknown[]>(fn: (...a: A) => Promise<Result | void>) {
+  return async (...a: A): Promise<Result> => {
+    try {
+      return (await fn(...a)) ?? { ok: "Saved" };
+    } catch (e) {
+      if (e instanceof Fail) return { error: e.message };
+      throw e;
+    }
+  };
+}
+
+export async function clientIp() {
+  const h = await headers();
+  return (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
+}
+
+export async function rateLimit(key: string, max: number, windowSec: number) {
+  await run(
+    `INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? SECOND))
+     ON DUPLICATE KEY UPDATE n = IF(reset_at < UTC_TIMESTAMP(), 1, n + 1), reset_at = IF(reset_at < UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? SECOND), reset_at)`,
+    [key, windowSec, windowSec],
+  );
+  const r = await one("SELECT n FROM rate_limits WHERE k=?", [key]);
+  if (r && r.n > max) throw new Fail("Too many attempts. Please wait a few minutes and try again.");
+}
+
+export async function audit(a: { actor?: number | null; type?: "user" | "platform" | "system"; ws?: number | null; action: string; target?: string; reason?: string; meta?: unknown }) {
+  let ip = "system";
+  try { ip = await clientIp(); } catch { /* outside a request (jobs) */ }
+  await run("INSERT INTO audit_logs (actor_id, actor_type, workspace_id, action, target, reason, meta, ip) VALUES (?,?,?,?,?,?,?,?)", [
+    a.actor ?? null, a.type ?? "user", a.ws ?? null, a.action, a.target ?? null, a.reason ?? null, a.meta ? JSON.stringify(a.meta) : null, ip,
+  ]);
+}
+
+export async function createSession(userId: number, platform: boolean) {
+  const token = randomToken(32);
+  const hours = platform ? 12 : 24 * 30;
+  await run("INSERT INTO sessions (id, user_id, expires_at, ip) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? HOUR), ?)", [sha256(token), userId, hours, await clientIp()]);
+  (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: hours * 3600 });
+}
+export async function destroySession() {
+  const jar = await cookies();
+  const t = jar.get(COOKIE)?.value;
+  if (t) await run("DELETE FROM sessions WHERE id=?", [sha256(t)]);
+  jar.delete(COOKIE);
+}
+
+export type User = { id: number; email: string; name: string; is_platform: number; platform_perms: string[]; totp_enabled: number; mfa_ok: number; sid: string };
+
+export const currentUser = cache(async (): Promise<User | null> => {
+  const t = (await cookies()).get(COOKIE)?.value;
+  if (!t) return null;
+  const r = await one(
+    `SELECT u.id, u.email, u.name, u.is_platform, u.platform_perms, u.totp_enabled, s.mfa_ok, s.id sid
+     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id=? AND s.expires_at > UTC_TIMESTAMP() AND u.disabled = 0`,
+    [sha256(t)],
+  );
+  return r ? ({ ...r, platform_perms: pj<string[]>(r.platform_perms, []) } as User) : null;
+});
+
+export async function requireUser() {
+  const u = await currentUser();
+  if (!u) redirect("/login");
+  return u;
+}
+
+// Platform staff must have completed TOTP in this session before any Super Admin access.
+export async function adminCtx(perm?: PlatformPerm) {
+  const user = await requireUser();
+  if (!user.is_platform) notFound();
+  if (!user.mfa_ok) redirect("/admin/mfa");
+  const can = (p: PlatformPerm) => user.platform_perms.includes(p);
+  if (perm && !can(perm)) redirect("/admin/restricted");
+  return { user, can };
+}
+
+export type Ws = Row & { id: number; slug: string; name: string; timezone: string; status: string };
+export type WsCtx = {
+  user: User; ws: Ws; role: string; access: Access; support: Row | null;
+  can: (p: Perm) => boolean; brand: { color?: string; logo?: string; tagline?: string }; sender: Row;
+};
+
+// Every workspace page and action goes through here: membership (or an open support session) is re-read on each
+// request, so revoking a member or ending support takes effect immediately.
+export const wsCtx = cache(async (slug: string): Promise<WsCtx> => {
+  const user = await requireUser();
+  const ws = (await one("SELECT * FROM workspaces WHERE slug=?", [slug])) as Ws | null;
+  if (!ws) notFound();
+  const m = await one("SELECT role, group_id FROM memberships WHERE workspace_id=? AND user_id=? AND status='active'", [ws.id, user.id]);
+  let perms: Perm[] = [], role = "", support: Row | null = null;
+  if (m) {
+    role = m.role;
+    perms = ROLES[m.role]?.perms ?? [];
+    if (m.role === "custom" && m.group_id) {
+      const g = await one("SELECT permissions FROM permission_groups WHERE id=? AND workspace_id=?", [m.group_id, ws.id]);
+      perms = pj<Perm[]>(g?.permissions, []);
+    }
+  } else if (user.is_platform && user.mfa_ok) {
+    support = await one("SELECT * FROM support_sessions WHERE staff_id=? AND workspace_id=? AND ended_at IS NULL AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1", [user.id, ws.id]);
+    if (!support) notFound();
+    role = "support";
+    perms = supportPerms(user.platform_perms);
+  } else notFound();
+  const access = accessFor(ws as never);
+  if (access === "blocked" && !support) redirect("/suspended");
+  return { user, ws, role, access, support, can: (p) => perms.includes(p), brand: pj(ws.brand, {}), sender: pj(ws.sender, {}) };
+});
+
+/** Page guard. */
+export async function wsPage(slug: string, perm?: Perm) {
+  const ctx = await wsCtx(slug);
+  if (perm && !ctx.can(perm)) redirect(`/w/${slug}/restricted`);
+  if (ctx.support) await audit({ actor: ctx.user.id, type: "platform", ws: ctx.ws.id, action: "support.view", target: perm ?? "workspace", reason: ctx.support.reason });
+  return ctx;
+}
+
+/** Action guard: permission, plus write access unless the action is part of billing recovery. */
+export async function wsAction(slug: string, perm: Perm, action: string, opts: { allowReadonly?: boolean; target?: string } = {}) {
+  const ctx = await wsCtx(slug);
+  if (!ctx.can(perm)) throw new Fail("You do not have permission to do this.");
+  if (ctx.access !== "full" && !opts.allowReadonly) throw new Fail("This workspace is read-only. Update billing to continue.");
+  if (ctx.support) await audit({ actor: ctx.user.id, type: "platform", ws: ctx.ws.id, action: `support.${action}`, target: opts.target, reason: ctx.support.reason });
+  return ctx;
+}
+
+export async function myWorkspaces(userId: number) {
+  return q("SELECT w.id, w.slug, w.name, w.status, m.role FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=? AND m.status='active' ORDER BY w.name", [userId]);
+}
+
+// Form helpers
+export const s = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+export const n = (fd: FormData, k: string) => { const v = s(fd, k); return v === "" ? null : Number.isFinite(Number(v)) ? Math.round(Number(v)) : null; };
+export const d = (fd: FormData, k: string) => { const v = s(fd, k); const t = v ? new Date(v) : null; return t && !isNaN(+t) ? t : null; };

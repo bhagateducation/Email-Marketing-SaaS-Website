@@ -1,0 +1,210 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { one, run, setSetting, isDup } from "@/lib/db";
+import { act, adminCtx, audit, Fail, n, d, s, type Result } from "@/lib/auth";
+import { APP_URL, logSub, provider, providerName, reconcile, sandboxCharge } from "@/lib/billing";
+import { button, sendSystem } from "@/lib/mail";
+import { issueToken } from "@/lib/tokens";
+import { ALL_PLATFORM } from "@/lib/perm";
+import { escapeHtml, hashPassword, isEmail, randomToken, slugify } from "@/lib/pure";
+
+const reasonOf = (fd: FormData) => {
+  const r = s(fd, "reason").slice(0, 250);
+  if (r.length < 5) throw new Fail("Enter a reason (at least 5 characters). It is stored in the audit log.");
+  return r;
+};
+
+// ---------------------------------------------------------------- support view
+export const startSupport = act(async (wsId: number, _p: Result, fd: FormData) => {
+  const { user } = await adminCtx("support.view");
+  const reason = reasonOf(fd);
+  const ws = await one("SELECT slug FROM workspaces WHERE id=?", [wsId]);
+  if (!ws) throw new Fail("Client not found.");
+  const minutes = Math.min(240, Math.max(15, n(fd, "minutes") ?? 60));
+  await run("UPDATE support_sessions SET ended_at=UTC_TIMESTAMP() WHERE staff_id=? AND workspace_id=? AND ended_at IS NULL", [user.id, wsId]);
+  await run("INSERT INTO support_sessions (staff_id, workspace_id, reason, expires_at) VALUES (?,?,?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))", [user.id, wsId, reason, minutes]);
+  await audit({ actor: user.id, type: "platform", ws: wsId, action: "support.started", reason, meta: { minutes } });
+  redirect(`/w/${ws.slug}`);
+});
+export async function endSupport(wsId: number) {
+  const { user } = await adminCtx();
+  const r = await run("UPDATE support_sessions SET ended_at=UTC_TIMESTAMP() WHERE staff_id=? AND workspace_id=? AND ended_at IS NULL", [user.id, wsId]);
+  if (r.affectedRows) await audit({ actor: user.id, type: "platform", ws: wsId, action: "support.ended" });
+  redirect(`/admin/clients/${wsId}`);
+}
+
+// ---------------------------------------------------------------- clients
+export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) => {
+  const intent = s(fd, "intent");
+  const billing = ["extend_trial", "change_plan", "cancel", "sim_fail", "sim_renew", "reconcile"].includes(intent);
+  const { user } = await adminCtx(billing ? "billing.manage" : "clients.manage");
+  const reason = reasonOf(fd);
+  const ws = await one("SELECT * FROM workspaces WHERE id=?", [wsId]);
+  if (!ws) throw new Fail("Client not found.");
+  let msg = "Done";
+  if (intent === "suspend") {
+    await run("UPDATE workspaces SET status='suspended' WHERE id=?", [wsId]);
+    await logSub(wsId, "status.suspended", { from: ws.status, by: user.email });
+    msg = "Workspace suspended. Members are locked out and sending is stopped.";
+  } else if (intent === "reactivate") {
+    if (ws.status !== "suspended") throw new Fail("This workspace is not suspended.");
+    // Fall back to what billing says: a live subscription, an unexpired trial, or read-only.
+    const fallback = ws.trial_ends_at && ws.trial_ends_at > new Date() ? "trialing" : ws.current_period_end && ws.current_period_end > new Date() ? "cancelled" : ws.plan_id ? "expired" : "pending";
+    await run("UPDATE workspaces SET status=? WHERE id=?", [fallback, wsId]);
+    if (ws.provider_subscription_id) await reconcile(wsId);
+    await logSub(wsId, "status.reactivated", { by: user.email });
+    msg = "Workspace reactivated.";
+  } else if (intent === "override") {
+    const until = d(fd, "until");
+    if (!until || until <= new Date()) throw new Fail("Pick a future end date for the override.");
+    if (+until - Date.now() > 90 * 864e5) throw new Fail("Overrides are limited to 90 days.");
+    await run("UPDATE workspaces SET override_until=?, override_reason=? WHERE id=?", [until, reason, wsId]);
+    msg = "Temporary full access granted.";
+  } else if (intent === "clear_override") {
+    await run("UPDATE workspaces SET override_until=NULL, override_reason=NULL WHERE id=?", [wsId]);
+  } else if (intent === "extend_trial") {
+    const days = Math.min(60, Math.max(1, n(fd, "days") ?? 7));
+    if (ws.provider_subscription_id && ws.status === "active") throw new Fail("This client already has a paid subscription.");
+    const planId = ws.plan_id ?? n(fd, "plan_id");
+    if (!planId) throw new Fail("Choose a plan for the trial.");
+    await run("UPDATE workspaces SET status='trialing', plan_id=?, trial_ends_at=DATE_ADD(GREATEST(COALESCE(trial_ends_at, UTC_TIMESTAMP()), UTC_TIMESTAMP()), INTERVAL ? DAY) WHERE id=?", [planId, days, wsId]);
+    await logSub(wsId, "trial.extended", { days, by: user.email });
+    msg = `Trial extended by ${days} days.`;
+  } else if (intent === "change_plan") {
+    const plan = await one("SELECT * FROM plans WHERE id=?", [n(fd, "plan_id")]);
+    if (!plan) throw new Fail("Choose a plan.");
+    // With a live subscription the change goes through the payment provider, so billing and access stay in step.
+    if (ws.provider_subscription_id && ["active", "past_due"].includes(ws.status)) {
+      await provider().changePlan(ws.provider_subscription_id, plan, ws.billing_interval, "now");
+      await reconcile(wsId);
+    } else await run("UPDATE workspaces SET plan_id=? WHERE id=?", [plan.id, wsId]);
+    await logSub(wsId, "plan.changed_by_staff", { to: plan.code, by: user.email });
+    msg = `Plan changed to ${plan.name}.`;
+  } else if (intent === "cancel") {
+    if (!ws.provider_subscription_id) throw new Fail("There is no subscription to cancel.");
+    await provider().cancel(ws.provider_subscription_id);
+    await run("UPDATE workspaces SET cancel_at_period_end=1 WHERE id=?", [wsId]);
+    await logSub(wsId, "cancel.scheduled", { by: user.email });
+    msg = "Cancellation scheduled for the end of the period.";
+  } else if (intent === "reconcile") {
+    await reconcile(wsId);
+    msg = "Re-read the subscription from the payment provider.";
+  } else if (intent === "sim_fail" || intent === "sim_renew") {
+    if (providerName() !== "sandbox" || !ws.provider_subscription_id) throw new Fail("Only available for sandbox subscriptions.");
+    await sandboxCharge(ws.provider_subscription_id, intent === "sim_renew");
+    msg = intent === "sim_renew" ? "Sandbox: renewal payment succeeded." : "Sandbox: renewal payment failed. Grace period started.";
+  } else throw new Fail("Unknown action.");
+  await audit({ actor: user.id, type: "platform", ws: wsId, action: `client.${intent}`, reason });
+  revalidatePath(`/admin/clients/${wsId}`);
+  return { ok: msg };
+});
+
+export const onboardClient = act(async (_p: Result, fd: FormData) => {
+  const { user } = await adminCtx("clients.manage");
+  const name = s(fd, "name").slice(0, 120), email = s(fd, "email").toLowerCase(), planId = n(fd, "plan_id"), days = Math.min(90, Math.max(0, n(fd, "trial_days") ?? 14));
+  if (!name) throw new Fail("Enter the institute name.");
+  if (!isEmail(email)) throw new Fail("Enter the owner's email address.");
+  if (!(await one("SELECT id FROM plans WHERE id=?", [planId]))) throw new Fail("Choose a plan.");
+  let slug = slugify(name) || "institute";
+  if (await one("SELECT id FROM workspaces WHERE slug=?", [slug])) slug = `${slug.slice(0, 50)}-${randomToken(2)}`;
+  const ws = await run("INSERT INTO workspaces (name, slug, sender, plan_id, status, trial_ends_at) VALUES (?,?,?,?,?, IF(?>0, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY), NULL))", [name, slug, JSON.stringify({ from_name: name }), planId, days > 0 ? "trialing" : "pending", days, days]);
+  const owner = await one("SELECT id FROM users WHERE email=?", [email]);
+  const m = await run("INSERT INTO memberships (workspace_id, user_id, invited_email, role, status) VALUES (?,?,?, 'owner', 'invited')", [ws.insertId, owner?.id ?? null, email]);
+  const token = await issueToken("invite", email, { membershipId: m.insertId, slug, wsName: name, role: "owner" }, 24 * 7);
+  await sendSystem(email, `Your ${name} workspace is ready`, `<p>A workspace for <b>${escapeHtml(name)}</b> has been set up for you.</p>${button(`${APP_URL()}/invite/${token}`, "Accept and sign in")}<p>This invitation expires in 7 days.</p>`);
+  if (days > 0) await logSub(ws.insertId, "trial.started", { days, by: user.email });
+  await audit({ actor: user.id, type: "platform", ws: ws.insertId, action: "client.onboarded", target: email, reason: s(fd, "reason").slice(0, 250) || "Manual onboarding" });
+  redirect(`/admin/clients/${ws.insertId}`);
+});
+
+// ---------------------------------------------------------------- catalog
+export const savePlan = act(async (_p: Result, fd: FormData) => {
+  const { user } = await adminCtx("plans.manage");
+  const id = n(fd, "id"), code = slugify(s(fd, "code")), name = s(fd, "name").slice(0, 80);
+  if (!code || !name) throw new Fail("Enter a code and a name.");
+  const num = (k: string) => Math.max(0, n(fd, k) ?? 0);
+  const limits = JSON.stringify({ contacts: num("contacts"), seats: num("seats"), sends: num("sends"), pages: num("pages"), workflows: num("workflows") });
+  const features = JSON.stringify(s(fd, "features").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12));
+  const vals = [name, s(fd, "description").slice(0, 250), s(fd, "currency").toUpperCase().slice(0, 3) || "INR", num("price_monthly"), num("price_annual"), num("trial_days"), limits, features, fd.get("is_public") === "on" ? 1 : 0, fd.get("active") === "on" ? 1 : 0, num("sort")];
+  try {
+    if (id) {
+      const old = await one("SELECT price_monthly, price_annual, currency FROM plans WHERE id=?", [id]);
+      // A price change needs a new provider-side plan; existing subscribers stay on the price they signed up at.
+      const repriced = old && (old.price_monthly !== vals[3] || old.price_annual !== vals[4] || old.currency !== vals[2]);
+      await run(`UPDATE plans SET name=?, description=?, currency=?, price_monthly=?, price_annual=?, trial_days=?, limits=?, features=?, is_public=?, active=?, sort=?${repriced ? ", provider_plan_monthly=NULL, provider_plan_annual=NULL" : ""} WHERE id=?`, [...vals, id]);
+    } else await run("INSERT INTO plans (name, description, currency, price_monthly, price_annual, trial_days, limits, features, is_public, active, sort, code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [...vals, code]);
+  } catch (e) {
+    if (isDup(e)) throw new Fail("A plan with that code already exists.");
+    throw e;
+  }
+  await audit({ actor: user.id, type: "platform", action: "plan.saved", target: code });
+  revalidatePath("/admin/plans");
+});
+
+export const saveCoupon = act(async (_p: Result, fd: FormData) => {
+  const { user } = await adminCtx("billing.manage");
+  const id = n(fd, "id"), code = s(fd, "code").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
+  const pct = Math.min(100, Math.max(0, n(fd, "percent_off") ?? 0)), amt = Math.max(0, n(fd, "amount_off") ?? 0);
+  if (!code) throw new Fail("Enter a coupon code.");
+  if (!pct && !amt) throw new Fail("Enter a percentage or an amount off.");
+  const vals = [pct, amt, n(fd, "max_redemptions"), d(fd, "expires_at"), fd.get("active") === "on" ? 1 : 0, s(fd, "provider_offer_id").slice(0, 80) || null];
+  try {
+    if (id) await run("UPDATE saas_coupons SET percent_off=?, amount_off=?, max_redemptions=?, expires_at=?, active=?, provider_offer_id=? WHERE id=?", [...vals, id]);
+    else await run("INSERT INTO saas_coupons (percent_off, amount_off, max_redemptions, expires_at, active, provider_offer_id, code) VALUES (?,?,?,?,?,?,?)", [...vals, code]);
+  } catch (e) {
+    if (isDup(e)) throw new Fail("That coupon code already exists.");
+    throw e;
+  }
+  await audit({ actor: user.id, type: "platform", action: "coupon.saved", target: code });
+  revalidatePath("/admin/coupons");
+});
+
+// ---------------------------------------------------------------- site, demo requests, staff
+export const setDemoStatus = act(async (_p: Result, fd: FormData) => {
+  await adminCtx("site.manage");
+  const status = s(fd, "status");
+  if (!["new", "contacted", "closed"].includes(status)) throw new Fail("Unknown status.");
+  await run("UPDATE demo_requests SET status=? WHERE id=?", [status, n(fd, "id")]);
+  revalidatePath("/admin/demo-requests");
+});
+
+export const saveSite = act(async (_p: Result, fd: FormData) => {
+  const { user } = await adminCtx("site.manage");
+  const og = s(fd, "ogImage");
+  if (og && !/^https:\/\/\S+$/.test(og)) throw new Fail("Social image must be an https:// link.");
+  await setSetting("seo", { title: s(fd, "title").slice(0, 70), description: s(fd, "description").slice(0, 200), ogImage: og });
+  await setSetting("grace_days", Math.min(30, Math.max(0, n(fd, "grace_days") ?? 5)));
+  await audit({ actor: user.id, type: "platform", action: "site.settings_saved" });
+  revalidatePath("/", "layout");
+});
+
+export const saveStaff = act(async (_p: Result, fd: FormData) => {
+  const { user } = await adminCtx("staff.manage");
+  const id = n(fd, "id"), intent = s(fd, "intent");
+  const perms = ALL_PLATFORM.filter((p) => fd.get(`perm:${p}`) === "on");
+  if (id) {
+    const target = await one("SELECT id, email FROM users WHERE id=? AND is_platform=1", [id]);
+    if (!target) throw new Fail("Staff member not found.");
+    if (id === user.id && (intent === "disable" || !perms.includes("staff.manage"))) throw new Fail("You cannot remove your own staff-management access.");
+    if (intent === "disable" || intent === "enable") {
+      await run("UPDATE users SET disabled=? WHERE id=?", [intent === "disable" ? 1 : 0, id]);
+      if (intent === "disable") await run("DELETE FROM sessions WHERE user_id=?", [id]); // immediate
+    } else if (intent === "reset_mfa") {
+      await run("UPDATE users SET totp_secret=NULL, totp_enabled=0 WHERE id=?", [id]);
+      await run("DELETE FROM sessions WHERE user_id=?", [id]);
+    } else await run("UPDATE users SET platform_perms=? WHERE id=?", [JSON.stringify(perms), id]);
+    await audit({ actor: user.id, type: "platform", action: `staff.${intent || "permissions_changed"}`, target: target.email, meta: { perms } });
+  } else {
+    const email = s(fd, "email").toLowerCase(), name = s(fd, "name").slice(0, 120);
+    if (!isEmail(email) || !name) throw new Fail("Enter a name and a valid email.");
+    if (await one("SELECT id FROM users WHERE email=?", [email])) throw new Fail("An account with that email already exists.");
+    // No usable password is set: the new staff member chooses one through the reset link, then enrols MFA on first sign-in.
+    await run("INSERT INTO users (email, name, password_hash, email_verified_at, is_platform, platform_perms) VALUES (?,?,?, UTC_TIMESTAMP(), 1, ?)", [email, name, hashPassword(randomToken(24)), JSON.stringify(perms)]);
+    const token = await issueToken("reset", email, {}, 48);
+    await sendSystem(email, "Your staff account", `<p>${escapeHtml(user.name)} created a platform staff account for you.</p>${button(`${APP_URL()}/reset/${token}`, "Set your password")}<p>You will be asked to set up an authenticator app when you first sign in.</p>`);
+    await audit({ actor: user.id, type: "platform", action: "staff.created", target: email, meta: { perms } });
+  }
+  revalidatePath("/admin/staff");
+  return { ok: id ? "Saved" : "Staff account created. A set-password link was emailed." };
+});

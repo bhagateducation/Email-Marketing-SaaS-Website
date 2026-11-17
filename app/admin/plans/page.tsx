@@ -1,0 +1,58 @@
+import { Plus } from "lucide-react";
+import { adminCtx } from "@/lib/auth";
+import { q, pj, type Row } from "@/lib/db";
+import { LIMIT_LABELS, money, type Limits } from "@/lib/billing";
+import { Area, Badge, Card, Check, Field, PageHeader, Table } from "@/components/ui";
+import { ActionForm, Modal, Submit } from "@/components/client";
+import { savePlan } from "@/app/actions/admin";
+
+export const metadata = { title: "Plans" };
+
+export default async function Plans() {
+  await adminCtx("plans.manage");
+  const plans = await q("SELECT p.*, (SELECT COUNT(*) FROM workspaces w WHERE w.plan_id=p.id) clients FROM plans p ORDER BY sort, id");
+  const PlanForm = ({ p }: { p?: Row }) => {
+    const l = pj<Limits>(p?.limits, { contacts: 1000, seats: 2, sends: 5000, pages: 3, workflows: 2 });
+    return (
+      <ActionForm action={savePlan} reset={!p} className="grid gap-3 sm:grid-cols-3">
+        {p && <input type="hidden" name="id" value={p.id} />}
+        <Field label="Code" name="code" required defaultValue={p?.code} disabled={!!p} maxLength={40} hint="Used in links. Cannot change." />
+        <Field label="Name" name="name" required defaultValue={p?.name} maxLength={80} />
+        <Field label="Currency" name="currency" defaultValue={p?.currency ?? "INR"} maxLength={3} />
+        <Field label="Description" name="description" defaultValue={p?.description} maxLength={250} wrap="sm:col-span-3" />
+        <Field label="Monthly price" name="price_monthly" type="number" min={0} defaultValue={p?.price_monthly ?? 0} />
+        <Field label="Yearly price" name="price_annual" type="number" min={0} defaultValue={p?.price_annual ?? 0} />
+        <Field label="Trial days" name="trial_days" type="number" min={0} defaultValue={p?.trial_days ?? 0} hint="0 = no trial" />
+        {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <Field key={k} label={LIMIT_LABELS[k]} name={k} type="number" min={0} defaultValue={l[k]} />)}
+        <Field label="Sort order" name="sort" type="number" defaultValue={p?.sort ?? 0} />
+        <Area label="Feature bullets" name="features" rows={4} defaultValue={pj<string[]>(p?.features, []).join("\n")} wrap="sm:col-span-3" hint="One per line. Shown on pricing pages." />
+        <div className="flex gap-4 sm:col-span-3"><Check name="is_public" defaultChecked={p ? !!p.is_public : true} label="Shown on public pricing" /><Check name="active" defaultChecked={p ? !!p.active : true} label="Available for new subscriptions" /></div>
+        <p className="hint sm:col-span-3">Changing a price creates a new price at the payment provider for new sign-ups. Existing subscribers keep their current price.</p>
+        <div className="sm:col-span-3"><Submit>{p ? "Save plan" : "Create plan"}</Submit></div>
+      </ActionForm>
+    );
+  };
+  return (
+    <>
+      <PageHeader title="Plan catalog" desc="The public site, signup and billing pages read prices and limits from here.">
+        <Modal label={<><Plus className="h-3.5 w-3.5" />New plan</>} title="New plan" className="btn-primary" wide><PlanForm /></Modal>
+      </PageHeader>
+      <Card pad={false}>
+        <Table head={["Plan", "Monthly", "Yearly", "Trial", "Limits", "Clients", "Status", ""]}>
+          {plans.map((p) => {
+            const l = pj<Limits>(p.limits, {} as Limits);
+            return (
+              <tr key={p.id}>
+                <td><span className="font-semibold text-ink">{p.name}</span><span className="block text-[11px] text-mute">{p.code}</span></td>
+                <td className="whitespace-nowrap">{money(p.price_monthly, p.currency)}</td><td className="whitespace-nowrap">{money(p.price_annual, p.currency)}</td><td>{p.trial_days ? `${p.trial_days} days` : "—"}</td>
+                <td className="text-[11.5px]">{l.contacts?.toLocaleString("en-IN")} contacts · {l.seats} seats · {l.sends?.toLocaleString("en-IN")} sends · {l.pages} pages · {l.workflows} workflows</td>
+                <td>{p.clients}</td><td>{p.active ? <Badge tone="green">{p.is_public ? "public" : "hidden"}</Badge> : <Badge tone="gray">retired</Badge>}</td>
+                <td className="text-right"><Modal label="Edit" title={`Edit ${p.name}`} wide><PlanForm p={p} /></Modal></td>
+              </tr>
+            );
+          })}
+        </Table>
+      </Card>
+    </>
+  );
+}

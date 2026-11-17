@@ -1,0 +1,107 @@
+// Pure logic with no framework or database imports, so `npm test` can run it directly.
+import { createHmac, timingSafeEqual, randomBytes, scryptSync, createHash } from "node:crypto";
+
+export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+export const randomToken = (bytes = 24) => randomBytes(bytes).toString("hex");
+
+export function hashPassword(pw: string) {
+  const salt = randomBytes(16).toString("hex");
+  return `${salt}:${scryptSync(pw, salt, 64).toString("hex")}`;
+}
+export function verifyPassword(pw: string, stored: string | null) {
+  if (!stored || !stored.includes(":")) return false;
+  const [salt, hash] = stored.split(":");
+  const a = Buffer.from(hash, "hex"), b = scryptSync(pw, salt, 64);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export const hmac = (secret: string, body: string) => createHmac("sha256", secret).update(body).digest("hex");
+export function verifyHmac(secret: string, body: string, signature: string | null) {
+  if (!secret || !signature) return false;
+  const a = Buffer.from(hmac(secret, body)), b = Buffer.from(signature);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// RFC 6238 TOTP (SHA-1, 30s, 6 digits) so platform MFA works with any authenticator app.
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+export function newTotpSecret() {
+  return Array.from(randomBytes(20), (b) => B32[b % 32]).join("");
+}
+function b32decode(s: string) {
+  let bits = "";
+  for (const c of s.replace(/=+$/, "").toUpperCase()) bits += B32.indexOf(c).toString(2).padStart(5, "0");
+  return Buffer.from(bits.match(/.{8}/g)?.map((b) => parseInt(b, 2)) ?? []);
+}
+export function totp(secret: string, at = Date.now()) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30000)));
+  const h = createHmac("sha1", b32decode(secret)).update(counter).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, "0");
+}
+export const verifyTotp = (secret: string, code: string, at = Date.now()) =>
+  [-1, 0, 1].some((w) => totp(secret, at + w * 30000) === code.trim());
+
+export { parseCsv, csvCell, toCsv } from "./csv.ts";
+
+export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s) && s.length <= 190;
+export const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+// {{first_name|there}} -> value, or the fallback after the pipe, or empty.
+export function personalize(tpl: string, vars: Record<string, string | null | undefined>, html = true) {
+  return tpl.replace(/\{\{\s*([a-z_]+)\s*(?:\|([^}]*))?\}\}/gi, (_, key: string, fb?: string) => {
+    const v = (vars[key.toLowerCase()] ?? "").toString().trim() || (fb ?? "").trim();
+    return html ? escapeHtml(v) : v;
+  });
+}
+
+export type Access = "full" | "readonly" | "blocked";
+export type WsBilling = {
+  status: string; trial_ends_at: Date | null; current_period_end: Date | null; cancel_at_period_end: number | boolean;
+  grace_ends_at: Date | null; override_until: Date | null;
+};
+// Single source of truth for what a workspace may do, from verified billing state only.
+export function accessFor(w: WsBilling, now = new Date()): Access {
+  if (w.status === "suspended") return "blocked";
+  if (w.override_until && w.override_until > now) return "full";
+  // A scheduled cancellation keeps paid access until the period ends, even if the provider's final event never arrives.
+  if (w.status === "active") return w.cancel_at_period_end && w.current_period_end && w.current_period_end < now ? "readonly" : "full";
+  if (w.status === "trialing") return w.trial_ends_at && w.trial_ends_at > now ? "full" : "readonly";
+  if (w.status === "cancelled") return w.current_period_end && w.current_period_end > now ? "full" : "readonly";
+  if (w.status === "past_due") return w.grace_ends_at && w.grace_ends_at > now ? "full" : "readonly";
+  return "readonly";
+}
+
+// Next time the wall clock reads HH:MM in an IANA timezone, as a UTC Date.
+export function nextTimeInZone(hhmm: string, timeZone: string, from = new Date()) {
+  const [h, m] = hhmm.split(":").map(Number);
+  const fmt = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false });
+  const [ch, cm] = fmt.format(from).split(":").map(Number);
+  let diff = (h * 60 + m) - ((ch % 24) * 60 + cm);
+  if (diff <= 0) diff += 1440;
+  const d = new Date(from.getTime() + diff * 60000);
+  d.setSeconds(0, 0);
+  return d;
+}
+
+export function discounted(amount: number, c: { percent_off?: number; amount_off?: number } | null) {
+  if (!c) return amount;
+  return Math.max(0, Math.round(amount * (1 - (c.percent_off || 0) / 100)) - (c.amount_off || 0));
+}
+
+// "2026-12-01T09:30" typed as wall-clock time in an IANA zone -> UTC Date (the server itself runs in UTC).
+export function zonedToUtc(local: string, timeZone: string): Date | null {
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(local)) return null;
+  const guess = new Date(local.slice(0, 16) + ":00Z");
+  const shown = new Date(guess.toLocaleString("en-US", { timeZone }) + " UTC");
+  return new Date(+guess - (+shown - +guess));
+}
+// UTC Date -> value for <input type="datetime-local"> in the given zone.
+export function toLocalInput(d: Date | string | null | undefined, timeZone: string) {
+  if (!d) return "";
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date(d)).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour === "24" ? "00" : p.hour}:${p.minute}`;
+}
+export const fmtDate = (d: Date | string | null | undefined, timeZone = "Asia/Kolkata", time = false) =>
+  d ? new Intl.DateTimeFormat("en-IN", { timeZone, dateStyle: "medium", ...(time ? { timeStyle: "short" } : {}) }).format(new Date(d)) : "—";
