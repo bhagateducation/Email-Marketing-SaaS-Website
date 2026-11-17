@@ -16,6 +16,12 @@ export function verifyPassword(pw: string, stored: string | null) {
 }
 
 export const hmac = (secret: string, body: string) => createHmac("sha256", secret).update(body).digest("hex");
+/** Constant-time string comparison for secrets. */
+export function safeEqual(a: string, b: string | null) {
+  if (!a || !b) return false;
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
 export function verifyHmac(secret: string, body: string, signature: string | null) {
   if (!secret || !signature) return false;
   const a = Buffer.from(hmac(secret, body)), b = Buffer.from(signature);

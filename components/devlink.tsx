@@ -4,7 +4,8 @@ import { smtpConfigured } from "@/lib/mail";
 
 /** Demo mode only, and only while no mail server is configured: shows the link the email would have carried. */
 export async function DevLink({ kind }: { kind: "verify" | "reset" }) {
-  if (process.env.DEMO_MODE !== "1" || smtpConfigured()) return null;
+  // Never in production: the cookie is client-controlled, so this would reveal anyone's reset link.
+  if (process.env.DEMO_MODE !== "1" || process.env.NODE_ENV === "production" || smtpConfigured()) return null;
   const email = (await cookies()).get("pending_email")?.value;
   if (!email) return null;
   const m = await one("SELECT html FROM messages WHERE workspace_id IS NULL AND to_email=? AND html LIKE ? ORDER BY id DESC LIMIT 1", [email, `%/${kind}/%`]);

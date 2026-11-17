@@ -19,7 +19,7 @@ export default async function AdminHome() {
   const recent = can("clients.view") ? await q("SELECT w.id, w.name, w.status, w.created_at, p.name plan FROM workspaces w LEFT JOIN plans p ON p.id=w.plan_id ORDER BY w.id DESC LIMIT 8") : [];
   return (
     <>
-      <PageHeader title="Platform overview" desc={`Payments: ${providerName() === "sandbox" ? "sandbox (no Razorpay keys set)" : "Razorpay"} · Email: ${smtpConfigured() ? "SMTP connected" : "simulated (no SMTP set)"}`} />
+      <PageHeader title="Platform overview" desc={`Payments: ${{ razorpay: "Razorpay", sandbox: "sandbox (test only)", none: "off (add Razorpay keys)" }[providerName()]} · Email: ${smtpConfigured() ? "SMTP connected" : "simulated (no SMTP set)"}`} />
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Stat label="Clients" value={k.clients} sub={`${k.active} paying · ${k.trials} on trial`} icon={<Building2 />} tone="blue" />
         <Stat label="Past due or expired" value={k.atrisk} icon={<TriangleAlert />} tone="orange" />

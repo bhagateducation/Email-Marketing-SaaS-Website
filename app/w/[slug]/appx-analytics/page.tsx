@@ -41,7 +41,9 @@ export default async function AppxAnalytics({ params, searchParams }: { params: 
   const courses = (await q("SELECT name FROM courses WHERE workspace_id=? ORDER BY name", [ctx.ws.id])).map((r) => r.name as string);
   const emails = [...new Set([...s.recovery.open, ...s.recentPurchases, ...s.recentTests, ...s.topSpenders].map((r) => r.email).filter(Boolean))];
   const leadId = new Map<string, number>(emails.length ? (await q("SELECT email, id FROM leads WHERE workspace_id=? AND email IN (?)", [ctx.ws.id, emails])).map((r) => [r.email, r.id]) : []);
-  const who = (email: string, name = "") => leadId.has(email) ? <Link href={`/w/${slug}/leads/${leadId.get(email)}`} className="text-brand hover:underline">{name || email}</Link> : (name || email || "—");
+  // Student contact details need leads.view; report-only roles see the numbers without the people.
+  const pii = ctx.can("leads.view");
+  const who = (email: string, name = "") => !pii ? "Student" : leadId.has(email) ? <Link href={`/w/${slug}/leads/${leadId.get(email)}`} className="text-brand hover:underline">{name || email}</Link> : (name || email || "—");
   const maxRev = Math.max(1, ...s.series.map((d) => d.revenue)), maxSign = Math.max(1, ...s.series.map((d) => d.signups));
   const maxCourse = Math.max(1, ...s.byCourse.map((r) => r.revenue));
   const maxHeat = Math.max(1, ...s.heat.flat());
@@ -209,7 +211,7 @@ export default async function AppxAnalytics({ params, searchParams }: { params: 
                   <tr key={i}>
                     <td className="whitespace-nowrap">{fmtDate(r.at, tz, true)}</td>
                     <td className="max-w-[200px] truncate">{who(r.email, r.name)}</td>
-                    <td className="whitespace-nowrap">{r.phone ? <a href={`tel:${r.phone}`} className="text-brand hover:underline">{r.phone}</a> : "—"}</td>
+                    <td className="whitespace-nowrap">{r.phone && pii ? <a href={`tel:${r.phone}`} className="text-brand hover:underline">{r.phone}</a> : "—"}</td>
                     <td className="max-w-[220px] truncate" title={r.course}>{r.course || "—"}</td>
                     <td className="capitalize">{r.status || "—"}</td>
                     <td>{r.link ? <a href={r.link} target="_blank" rel="noreferrer" className="text-brand hover:underline">Open</a> : "—"}</td>

@@ -10,6 +10,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   } catch {
     return NextResponse.json({ status: "rate_limited" }, { status: 429 });
   }
+  if (Number(req.headers.get("content-length") ?? 0) > 64000) return NextResponse.json({ status: "rejected", message: "payload too large" }, { status: 413 });
   const raw = await req.text();
   const r = await handleAppx(token, event, raw, req.headers.get("content-type") ?? "", req.headers.get("x-webhook-secret"));
   return NextResponse.json({ status: r.status, message: r.note }, { status: r.code });

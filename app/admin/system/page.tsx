@@ -26,7 +26,7 @@ export default async function System() {
       </div>
       <Card title="Integrations" className="mb-3">
         <div className="flex flex-wrap gap-2 text-[12.5px]">
-          <span>Payments: <Badge tone={providerName() === "razorpay" ? "green" : "orange"}>{providerName() === "razorpay" ? "Razorpay connected" : "sandbox"}</Badge></span>
+          <span>Payments: <Badge tone={providerName() === "razorpay" ? "green" : "orange"}>{{ razorpay: "Razorpay connected", sandbox: "sandbox (test only)", none: "off: add Razorpay keys" }[providerName()]}</Badge></span>
           <span>Email: <Badge tone={smtpConfigured() ? "green" : "orange"}>{smtpConfigured() ? "SMTP connected" : "simulated"}</Badge></span>
           <span>Cron backstop: <Badge tone={process.env.CRON_SECRET ? "green" : "red"}>{process.env.CRON_SECRET ? "secret set" : "CRON_SECRET missing"}</Badge></span>
         </div>

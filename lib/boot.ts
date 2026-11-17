@@ -19,7 +19,8 @@ export async function boot() {
       await setSetting("schema_version", SCHEMA_VERSION);
     }
     await seedBase();
-    if (process.env.SEED_DEMO === "1") { await seedDemo(); await demoWorkflows(); }
+    // Fictional institutes are for local development only, never a live database.
+    if (process.env.SEED_DEMO === "1" && process.env.NODE_ENV !== "production") { await seedDemo(); await demoWorkflows(); }
   } catch (e) {
     console.error("[boot] database setup failed", e);
   }

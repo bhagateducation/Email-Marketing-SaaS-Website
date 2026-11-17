@@ -9,7 +9,7 @@ The product name is a placeholder. Change `NEXT_PUBLIC_PRODUCT_NAME` to rename i
 - Next.js 16 (App Router, server actions), TypeScript, Tailwind CSS 4
 - MySQL / MariaDB (Hostinger) through `mysql2`
 - Durable background jobs stored in the `jobs` table, run by an in-process ticker every 30 s plus a cron backstop (`/api/cron`)
-- Payments: Razorpay hosted checkout (subscriptions + payment links). A built-in **sandbox** provider is used until Razorpay keys are set.
+- Payments: Razorpay hosted checkout (subscriptions + payment links). Without Razorpay keys, paid checkout is off (free trials still work); `ALLOW_SANDBOX=1` enables a test-only sandbox.
 - Email: any SMTP mailbox (Hostinger Mail by default) through `nodemailer`. Without SMTP settings, sends are **simulated** and recorded.
 
 ## Run locally

@@ -2,7 +2,8 @@ import { one, run, pj, isDup, type Row } from "./db";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
 import { APPX_EVENTS, normalize, parseBody, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
-import { escapeHtml, isEmail, randomToken, sha256 } from "./pure";
+import { escapeHtml, isEmail, randomToken, safeEqual, sha256 } from "./pure";
+import { cleanHtml } from "./mail";
 
 export type Integration = { token: string; secret: string; consent: boolean };
 export async function integrationFor(ws: Row): Promise<Integration> {
@@ -26,7 +27,7 @@ export async function handleAppx(token: string, event: string, raw: string, cont
     await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?, 'appx', ?,?,?,?,?,?)", [ws.id, event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload.slice(0, 20000)]);
     return o;
   };
-  if (integ.secret && secretHeader !== integ.secret) return log({ code: 401, status: "rejected", note: "missing or wrong X-Webhook-Secret header" }, "");
+  if (integ.secret && !safeEqual(integ.secret, secretHeader)) return log({ code: 401, status: "rejected", note: "missing or wrong X-Webhook-Secret header" }, "");
   if (ws.status === "suspended") return log({ code: 403, status: "rejected", note: "workspace suspended" });
   if (raw.length > 64000) return log({ code: 413, status: "rejected", note: "payload too large" }, "");
   // Appx resends the same body on retry: treat an identical body within 24 hours as already handled.
@@ -62,7 +63,7 @@ const fmtDay = (d: Date, tz: string) => new Intl.DateTimeFormat("en-IN", { timeZ
 /** A ready-to-review draft campaign, created once per course or test, so new content can be announced in one click. */
 async function draftAnnouncement(wsId: number, name: string, subject: string, html: string, segmentId: number | null) {
   if (await one("SELECT id FROM campaigns WHERE workspace_id=? AND name=?", [wsId, name])) return false;
-  await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id) VALUES (?,?,?,?,?)", [wsId, name.slice(0, 160), subject.slice(0, 190), html, segmentId]);
+  await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id) VALUES (?,?,?,?,?)", [wsId, name.slice(0, 160), subject.slice(0, 190), cleanHtml(html), segmentId]);
   return true;
 }
 

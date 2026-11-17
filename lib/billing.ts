@@ -59,7 +59,9 @@ type Provider = {
 
 const rzpKey = () => process.env.RAZORPAY_KEY_ID || "";
 export const webhookSecret = () => process.env.RAZORPAY_WEBHOOK_SECRET || process.env.APP_SECRET || "";
-export const providerName = () => (rzpKey() ? "razorpay" : "sandbox");
+// The sandbox grants paid access without money, so production only gets it when explicitly allowed.
+const sandboxAllowed = () => process.env.ALLOW_SANDBOX === "1";
+export const providerName = () => (rzpKey() ? "razorpay" : sandboxAllowed() ? "sandbox" : "none");
 
 async function rzp(method: string, path: string, body?: unknown) {
   const res = await fetch(`https://api.razorpay.com/v1${path}`, {
@@ -129,7 +131,11 @@ const sandbox: Provider = {
   async createPayment({ token }) { return { ref: "plink_sbx_" + randomToken(8), url: `${APP_URL()}/sandbox/checkout/${token}` }; },
   async manageUrl(_ref, token) { return `${APP_URL()}/sandbox/checkout/${token}?manage=1`; },
 };
-export const provider = (): Provider => (rzpKey() ? razorpay : sandbox);
+export const provider = (): Provider => {
+  if (rzpKey()) return razorpay;
+  if (sandboxAllowed()) return sandbox;
+  throw new Fail("Online payments are not switched on yet. Please contact us to activate your plan.");
+};
 
 // ---------------------------------------------------------------- checkout
 export async function findCoupon(code: string) {
