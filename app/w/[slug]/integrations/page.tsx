@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Plug as PlugIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { APP_URL } from "@/lib/billing";
@@ -23,7 +24,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
 
   return (
     <>
-      <PageHeader title="Appx integration" desc="Connect your Appx app so signups, demo leads, purchases, cancelled payments, tests and new courses flow in automatically.">
+      <PageHeader icon={<PlugIcon />} tone="teal" title="Appx integration" desc="Connect your Appx app so signups, demo leads, purchases, cancelled payments, tests and new courses flow in automatically.">
         <Link href={`/w/${slug}/appx-analytics`} className="btn btn-sm">View analytics</Link>
       </PageHeader>
       <div className="grid gap-3 xl:grid-cols-[1fr_360px]">

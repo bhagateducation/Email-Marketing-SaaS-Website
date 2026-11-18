@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Rocket as RocketIcon } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Check } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -25,7 +26,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader title="Set up your workspace" desc="Five short steps. You can change everything later in Settings." />
+      <PageHeader icon={<RocketIcon />} tone="purple" title="Set up your workspace" desc="Five short steps. You can change everything later in Settings." />
       <ol className="mb-3 flex gap-1.5 overflow-x-auto" aria-label="Setup progress">
         {STEPS.map((s, i) => (
           <li key={s} aria-current={i === step ? "step" : undefined} className={cx("chip h-7 shrink-0 px-2.5", i < step ? "bg-emerald-50 text-emerald-700" : i === step ? "bg-ink text-white" : "border border-line bg-white text-mute")}>

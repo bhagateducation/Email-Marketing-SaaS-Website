@@ -1,4 +1,5 @@
 import { adminCtx } from "@/lib/auth";
+import { Settings as SettingsIcon } from "lucide-react";
 import { getSetting } from "@/lib/db";
 import { Area, Card, Field, PageHeader } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/client";
@@ -12,7 +13,7 @@ export default async function SiteSettings() {
   const grace = await getSetting("grace_days", 5);
   return (
     <>
-      <PageHeader title="Site settings" desc="Search and social sharing for the public website, and billing policy." />
+      <PageHeader icon={<SettingsIcon />} tone="gray" title="Site settings" desc="Search and social sharing for the public website, and billing policy." />
       <Card className="max-w-2xl">
         <ActionForm action={saveSite} className="space-y-3">
           <Field label="Search title" name="title" defaultValue={seo.title} maxLength={70} hint="Shown after the product name in browser tabs and search results." />

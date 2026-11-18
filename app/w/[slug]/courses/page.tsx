@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { BookOpen as BookOpenIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { money } from "@/lib/billing";
@@ -43,7 +44,7 @@ export default async function Courses({ params }: { params: Promise<{ slug: stri
 
   return (
     <>
-      <PageHeader title="Courses & Batches" desc="Courses are what leads are interested in. Batches are dated intakes of a course.">
+      <PageHeader icon={<BookOpenIcon />} tone="orange" title="Courses & Batches" desc="Courses are what leads are interested in. Batches are dated intakes of a course.">
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add batch</>} title="Add batch" className="btn">{courseOpts.length ? <BatchForm /> : <p className="text-[13px]">Add a course first.</p>}</Modal>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm /></Modal>
       </PageHeader>

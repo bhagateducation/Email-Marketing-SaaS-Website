@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Upload as UploadIcon } from "lucide-react";
 import { ArrowLeft } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
@@ -21,7 +22,7 @@ export default async function Import({ params, searchParams }: { params: Promise
   return (
     <>
       <Link href={base} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All leads</Link>
-      <PageHeader title="Import leads" desc="Upload a CSV, match the columns, check the preview, then import." />
+      <PageHeader icon={<UploadIcon />} tone="blue" title="Import leads" desc="Upload a CSV, match the columns, check the preview, then import." />
       {last && (
         <div className="mb-3 space-y-1.5">
           <Notice r={{ ok: `Import finished: ${last.created_n} new, ${last.updated_n} updated, ${last.invalid_n} skipped.` }} />

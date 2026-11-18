@@ -1,19 +1,34 @@
 import Link from "next/link";
-import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow } from "lucide-react";
+import { cookies } from "next/headers";
+import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
 import { ROLES, type Perm } from "@/lib/perm";
 import { fmtDate } from "@/lib/pure";
-import { Logo } from "@/components/ui";
-import { JumpSelect, NavLink, Shell } from "@/components/client";
+import { Logo, LogoMark } from "@/components/ui";
+import { JumpSelect, Shell, type NavItem } from "@/components/client";
 import { logout } from "@/app/actions/auth";
 import { endSupport } from "@/app/actions/admin";
 
-const NAV: [string, string, typeof Users, Perm | null][] = [
-  ["", "Dashboard", LayoutDashboard, null], ["/leads", "Leads", Users, "leads.view"], ["/courses", "Courses & Batches", BookOpen, "courses.manage"],
-  ["/pages", "Landing Pages", LayoutTemplate, "pages.manage"], ["/campaigns", "Campaigns", Mail, "campaigns.manage"], ["/automations", "Automations", Workflow, "automations.manage"], ["/email-automation", "Email automation", ToggleRight, "automations.manage"],
-  ["/offers", "Offers", Tag, "offers.manage"], ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage"], ["/reports", "Reports", BarChart3, "reports.view"],
-  ["/appx-analytics", "Appx analytics", ChartPie, "reports.view"], ["/appx-marketing", "App marketing", Megaphone, "campaigns.manage"],
-  ["/team", "Team", UsersRound, "team.manage"], ["/integrations", "Appx integration", Plug, "settings.manage"], ["/billing", "Billing", CreditCard, "billing.manage"], ["/settings", "Settings", Settings, "settings.manage"],
+// [href, label, icon, permission, colour, section, new]
+const NAV: [string, string, typeof Users, Perm | null, string, string, boolean?][] = [
+  ["", "Dashboard", LayoutDashboard, null, "indigo", "Overview"],
+  ["/appx-analytics", "Analytics", ChartPie, "reports.view", "violet", "Overview", true],
+  ["/growth", "Growth plan", Rocket, "reports.view", "pink", "Overview", true],
+  ["/reports", "Email reports", BarChart3, "reports.view", "sky", "Overview"],
+  ["/leads", "Leads", Users, "leads.view", "sky", "Students"],
+  ["/customers", "Customers & emails", Contact, "leads.view", "emerald", "Students", true],
+  ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage", "teal", "Students"],
+  ["/courses", "Courses & Batches", BookOpen, "courses.manage", "amber", "Students"],
+  ["/campaigns", "Campaigns", Mail, "campaigns.manage", "rose", "Marketing"],
+  ["/appx-marketing", "App marketing", Megaphone, "campaigns.manage", "orange", "Marketing"],
+  ["/automations", "Automations", Workflow, "automations.manage", "violet", "Marketing"],
+  ["/email-automation", "Email automation", ToggleRight, "automations.manage", "emerald", "Marketing"],
+  ["/offers", "Offers", Tag, "offers.manage", "pink", "Marketing"],
+  ["/pages", "Landing Pages", LayoutTemplate, "pages.manage", "indigo", "Marketing"],
+  ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],
+  ["/integrations", "Appx integration", Plug, "settings.manage", "teal", "Workspace"],
+  ["/billing", "Billing", CreditCard, "billing.manage", "amber", "Workspace"],
+  ["/settings", "Settings", Settings, "settings.manage", "slate", "Workspace"],
 ];
 
 export default async function WorkspaceLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
@@ -25,6 +40,9 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const tz = ws.timezone;
   // Scholarship reviewers without offers.manage still need the Offers page.
   const visible = NAV.filter(([href, , , perm]) => !perm || ctx.can(perm) || (href === "/offers" && ctx.can("scholarships.review")));
+  const nav: NavItem[] = visible.map(([href, label, Icon, , tone, group, isNew]) => ({ href: base + href, label, icon: <Icon />, tone, group, isNew, exact: !href }));
+  const jar = await cookies();
+  const order = (jar.get("nav_order_ws")?.value ?? "").split(",").filter(Boolean).map((h) => h.replace(/^\/w\/[^/]+/, base));
 
   const billingNote =
     ws.status === "pending" ? "Choose a plan to activate this workspace."
@@ -35,18 +53,17 @@ export default async function WorkspaceLayout({ children, params }: { children: 
 
   return (
     <Shell
-      sidebar={
+      scope="ws" nav={nav} initialPinned={jar.get("nav_pin")?.value === "1"} initialOrder={order}
+      brand={<Link href={base} className="block min-w-0"><Logo name={ws.name} color={ctx.brand.color} logo={ctx.brand.logo} /></Link>}
+      mark={<Link href={base} aria-label={ws.name}><LogoMark name={ws.name} color={ctx.brand.color} logo={ctx.brand.logo} /></Link>}
+      footer={
         <>
-          <div className="flex h-11 items-center border-b border-line px-3"><Link href={base} className="min-w-0"><Logo name={ws.name} color={ctx.brand.color} /></Link></div>
-          <nav className="flex-1 space-y-px overflow-y-auto p-2" aria-label="Workspace">
-            {visible.map(([href, label, Icon]) => <NavLink key={href} href={base + href} exact={!href}><Icon />{label}</NavLink>)}
-          </nav>
-          <div className="border-t border-line p-2">
-            <div className="truncate px-2 text-[12px] font-semibold text-ink">{user.name}</div>
-            <div className="truncate px-2 text-[11px] text-mute">{ctx.support ? "Platform support" : ROLES[ctx.role]?.label ?? ctx.role}</div>
-            <Link href="/account" className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-[5px] text-[12.5px] font-medium text-copy hover:bg-gray-50"><KeyRound className="h-[15px] w-[15px]" />My account</Link>
-            <form action={logout}><button className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-[5px] text-[12.5px] font-medium text-copy hover:bg-gray-50"><LogOut className="h-[15px] w-[15px]" />Sign out</button></form>
+          <div className="nav-label flex items-center gap-2 rounded-xl bg-white/70 px-2 py-1.5 ring-1 ring-line">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-pink-500 text-[11px] font-bold text-white">{user.name.slice(0, 1).toUpperCase()}</span>
+            <div className="min-w-0"><div className="truncate text-[12px] font-semibold text-ink">{user.name}</div><div className="truncate text-[11px] text-mute">{ctx.support ? "Platform support" : ROLES[ctx.role]?.label ?? ctx.role}</div></div>
           </div>
+          <Link href="/account" title="My account" className="nav-link mt-1 flex h-8 items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-white"><KeyRound className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">My account</span></Link>
+          <form action={logout}><button title="Sign out" className="nav-link flex h-8 w-full items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-white"><LogOut className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">Sign out</span></button></form>
         </>
       }
       top={

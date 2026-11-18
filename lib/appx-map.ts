@@ -126,8 +126,9 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
  * Everything the Appx analytics page shows, computed from stored webhook bodies (oldest first).
  * `course` keeps only events about that course; `tz` buckets days, weekdays and hours in the institute's zone.
  */
-export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string } = {}) {
+export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string; category?: string; categoryOf?: Record<string, string> } = {}) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: opt.tz || "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23", weekday: "short" });
+  const catOf = (c: string) => (c && opt.categoryOf?.[c.toLowerCase()]) || "Uncategorised";
   const local = (d: Date) => {
     const p = Object.fromEntries(parts.formatToParts(d).map((x) => [x.type, x.value]));
     return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24, wd: WEEKDAYS.indexOf(p.weekday) };
@@ -135,6 +136,9 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string 
   const count: Record<string, number> = {};
   const emails: Record<string, Set<string>> = { signup: new Set(), "demo-lead": new Set(), contact: new Set(), purchase: new Set(), "test-submitted": new Set() };
   const C = { purchases: 0, revenue: 0, cancelled: 0, refunds: 0, refunded: 0, demos: 0 };
+  const category = new Map<string, typeof C & { courses: number }>(), month = new Map<string, { revenue: number; refunded: number; purchases: number }>();
+  const courseBuyers = new Map<string, Set<string>>(), catBuyers = new Map<string, Set<string>>(), catCourses = new Map<string, Set<string>>();
+  const published: { title: string; price: number; mrp: number; category: string; at: Date }[] = [];
   const course = new Map<string, typeof C>(), mode = new Map<string, { n: number; amt: number }>(), coupon = new Map<string, { n: number; amt: number }>(), product = new Map<string, { n: number; amt: number }>();
   const place = new Map<string, { signups: number; purchases: number }>();
   const test = new Map<string, { n: number; pct: number; best: number; low: number }>();
@@ -157,17 +161,25 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string 
     if (r.event === "purchase" && d.txn) txnCourse.set(d.txn, d.course);
     const courseName = d.course || (r.event === "refund" ? txnCourse.get(d.txn) ?? "" : "");
     if (opt.course && (!COURSE_EVENTS.has(r.event) || courseName !== opt.course)) continue;
+    const cat = catOf(courseName);
+    if (opt.category && (!COURSE_EVENTS.has(r.event) || cat !== opt.category)) continue;
+    const CB = { purchases: 0, revenue: 0, cancelled: 0, refunds: 0, refunded: 0, demos: 0, courses: 0 };
+    if (COURSE_EVENTS.has(r.event) && courseName) { catCourses.set(cat, (catCourses.get(cat) ?? new Set()).add(courseName)); }
     count[r.event] = (count[r.event] ?? 0) + 1;
     if (d.email && emails[r.event]) emails[r.event].add(d.email);
     if (d.email && r.event !== "purchase" && r.event !== "refund" && !firstTouch.has(d.email)) firstTouch.set(d.email, at);
     const L = local(at);
     const loc = d.state || d.district;
     if (r.event === "signup") { inc(series, L.day, S, { signups: 1 }); if (loc) inc(place, loc, { signups: 0, purchases: 0 }, { signups: 1 }); }
-    if (r.event === "demo-lead" && courseName) inc(course, courseName, C, { demos: 1 });
+    if (r.event === "demo-lead" && courseName) { inc(course, courseName, C, { demos: 1 }); inc(category, cat, CB, { demos: 1 }); }
+    if (r.event === "course-published") published.push({ title: d.course, price: d.price, mrp: d.mrp, category: d.category || cat, at });
     if (r.event === "purchase") {
       gross += d.amount;
       inc(series, L.day, S, { purchases: 1, revenue: d.amount });
       inc(course, courseName || "Unknown", C, { purchases: 1, revenue: d.amount });
+      inc(category, cat, CB, { purchases: 1, revenue: d.amount });
+      inc(month, L.day.slice(0, 7), { revenue: 0, refunded: 0, purchases: 0 }, { revenue: d.amount, purchases: 1 });
+      if (d.email) { courseBuyers.set(courseName || "Unknown", (courseBuyers.get(courseName || "Unknown") ?? new Set()).add(d.email)); catBuyers.set(cat, (catBuyers.get(cat) ?? new Set()).add(d.email)); }
       inc(mode, d.mode || "Not reported", { n: 0, amt: 0 }, { n: 1, amt: d.amount });
       if (d.coupon) inc(coupon, d.coupon.toUpperCase(), { n: 0, amt: 0 }, { n: 1, amt: d.amount });
       if (d.product) inc(product, d.product, { n: 0, amt: 0 }, { n: 1, amt: d.amount });
@@ -184,6 +196,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string 
     }
     if (r.event === "payment-cancelled") {
       inc(course, courseName || "Unknown", C, { cancelled: 1 });
+      inc(category, cat, CB, { cancelled: 1 });
       inc(series, L.day, S, { cancelled: 1 });
       if (d.status) status.set(d.status, (status.get(d.status) ?? 0) + 1);
       cancels.push({ email: d.email, name: d.name, phone: d.phone, course: courseName, link: d.link, status: d.status, at });
@@ -191,6 +204,8 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string 
     if (r.event === "refund") {
       refundAmt += d.amount;
       inc(course, courseName || "Unknown", C, { refunds: 1, refunded: d.amount });
+      inc(category, cat, CB, { refunds: 1, refunded: d.amount });
+      inc(month, L.day.slice(0, 7), { revenue: 0, refunded: 0, purchases: 0 }, { refunded: d.amount });
       if (d.email) spend.set(d.email, (spend.get(d.email) ?? 0) - d.amount);
     }
     if (r.event === "test-submitted") {
@@ -218,7 +233,10 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string 
       daysToBuy: median(days), testTakers: testTakers.size, testTakersBought: [...testTakers].filter((e) => buyers.has(e)).length,
     },
     topSpenders: [...spend.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([email, amt]) => ({ email, amt, n: buyCount.get(email) ?? 0 })),
-    byCourse: sorted(course, (v) => v.revenue + v.purchases + v.cancelled + v.demos, 50),
+    byCourse: sorted(course, (v) => v.revenue + v.purchases + v.cancelled + v.demos, 50).map((c) => ({ ...c, buyers: courseBuyers.get(c.label)?.size ?? 0, category: catOf(c.label) })),
+    byCategory: sorted(category, (v) => v.revenue + v.purchases + v.demos, 30).map((c) => ({ ...c, buyers: catBuyers.get(c.label)?.size ?? 0, courses: catCourses.get(c.label)?.size ?? 0 })),
+    months: [...month.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([label, v]) => ({ label, ...v, net: v.revenue - v.refunded })),
+    published: published.reverse(),
     byMode: sorted(mode, (v) => v.amt), byCoupon: sorted(coupon, (v) => v.n), byProduct: sorted(product, (v) => v.amt),
     byPlace: sorted(place, (v) => v.signups + v.purchases, 20),
     byTest: sorted(test, (v) => v.n, 30).map((t) => ({ ...t, avg: t.n ? Math.round(t.pct / t.n) : 0 })),

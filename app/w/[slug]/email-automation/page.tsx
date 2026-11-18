@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ToggleRight as ToggleRightIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { TRIGGERS } from "@/lib/domain";
@@ -21,7 +22,7 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
 
   return (
     <>
-      <PageHeader title="Email automation" desc="Choose which emails go out automatically. Nothing is sent automatically until you switch it on here." />
+      <PageHeader icon={<ToggleRightIcon />} tone="green" title="Email automation" desc="Choose which emails go out automatically. Nothing is sent automatically until you switch it on here." />
       <div className={`mb-3 rounded-lg px-3 py-2 text-[12.5px] font-medium ${live ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`} role="status">
         {live ? "Automatic emails are ON for the types ticked below." : "Automatic emails are OFF. No student receives an automatic email until you turn them on and tick a type."}
       </div>

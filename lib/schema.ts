@@ -103,4 +103,11 @@ export const MIGRATIONS: Record<number, string[]> = {
   ],
   // Automatic email switches per workspace. NULL means everything is off until the institute turns it on.
   3: ["ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS automail LONGTEXT NULL"],
+  // Ad spend for ROI analytics, and the institute's revenue goals.
+  4: [
+    `CREATE TABLE IF NOT EXISTS ad_spend (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id BIGINT UNSIGNED NOT NULL, spent_on DATE NOT NULL,
+      channel VARCHAR(40) NOT NULL, course VARCHAR(160) NOT NULL DEFAULT '', amount INT NOT NULL, leads INT NULL, note VARCHAR(255), created_by BIGINT UNSIGNED NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY (workspace_id, spent_on)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS goals LONGTEXT NULL",
+  ],
 };

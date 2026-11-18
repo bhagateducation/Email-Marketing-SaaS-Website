@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { UserRound as UserRoundIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -31,7 +32,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
   return (
     <>
       <Link href={`/w/${slug}/leads`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All leads</Link>
-      <PageHeader title={lead.name || lead.email} desc={lead.email}>
+      <PageHeader icon={<UserRoundIcon />} tone="blue" title={lead.name || lead.email} desc={lead.email}>
         <Badge>{lead.status}</Badge>
         {ctx.can("enrollments.manage") && (
           <Modal label="Record enrollment" title="Record enrollment" className="btn-primary">

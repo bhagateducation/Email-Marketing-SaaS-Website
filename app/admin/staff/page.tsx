@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { ShieldCheck as ShieldCheckIcon } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { q, pj, type Row } from "@/lib/db";
 import { PLATFORM_PERMS } from "@/lib/perm";
@@ -17,7 +18,7 @@ export default async function Staff() {
   };
   return (
     <>
-      <PageHeader title="Platform staff" desc="Every staff account must use an authenticator app. Billing, client management, plans, support, exports and audit are separate permissions.">
+      <PageHeader icon={<ShieldCheckIcon />} tone="purple" title="Platform staff" desc="Every staff account must use an authenticator app. Billing, client management, plans, support, exports and audit are separate permissions.">
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add staff</>} title="Add staff member" className="btn-primary" wide>
           <ActionForm action={saveStaff} reset className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2"><Field label="Name" name="name" required /><Field label="Email" name="email" type="email" required /></div>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Workflow as WorkflowIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -22,7 +23,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
   return (
     <>
       <Link href={`/w/${slug}/automations`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All workflows</Link>
-      <PageHeader title={wf.name} desc={wf.category === "welcome" ? "Welcome flow: keeps running after enrollment." : "Admissions flow: stops for a lead as soon as they enroll in the course."}>
+      <PageHeader icon={<WorkflowIcon />} tone="purple" title={wf.name} desc={wf.category === "welcome" ? "Welcome flow: keeps running after enrollment." : "Admissions flow: stops for a lead as soon as they enroll in the course."}>
         <Badge>{wf.status}</Badge>
         {wf.status !== "draft" && wf.steps !== wf.draft_steps && <Badge tone="orange">unpublished changes</Badge>}
         {wf.status === "active" && <ActionButton action={action} fields={{ id: wf.id, intent: "pause" }} className="btn">Pause</ActionButton>}

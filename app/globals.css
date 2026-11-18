@@ -6,7 +6,7 @@
   --color-copy: #4b5563;
   --color-mute: #6b7280;
   --color-line: #e6e9f2;
-  --color-page: #f7f8fc;
+  --color-page: #f5f6fb;
   --color-brand: #4f46e5;
   --color-brand-dark: #4338ca;
   --shadow-soft: 0 10px 30px -12px rgba(30, 41, 99, 0.14), 0 2px 6px -2px rgba(30, 41, 99, 0.05);
@@ -14,16 +14,19 @@
 }
 
 @layer base {
-  body { @apply bg-page text-copy text-[13px] leading-normal antialiased; }
+  html { scroll-behavior: smooth; scrollbar-gutter: stable; }
+  body { @apply bg-page text-copy text-[13px] leading-normal antialiased; background-image: radial-gradient(1200px 500px at 100% -10%, rgba(99,102,241,.07), transparent 60%), radial-gradient(900px 400px at -10% 110%, rgba(236,72,153,.05), transparent 60%); background-attachment: fixed; }
+  * { scrollbar-width: thin; scrollbar-color: #d5d9e6 transparent; }
   h1, h2, h3, h4 { @apply text-ink font-semibold; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; border-radius: 6px; }
   a { @apply text-inherit; }
-  dialog::backdrop { background: rgba(17, 24, 39, 0.45); }
+  dialog::backdrop { background: rgba(17, 24, 39, 0.45); backdrop-filter: blur(3px); }
+  dialog[open] { animation: pop 0.22s cubic-bezier(.2,.9,.3,1.2) both; }
 }
 
 @layer components {
   /* min-w-0: as a grid/flex item a card must shrink, so wide tables scroll inside it instead of widening the page */
-  .card { @apply min-w-0 bg-white border border-line rounded-[14px] shadow-soft; }
+  .card { @apply min-w-0 bg-white/95 border border-line/80 rounded-[16px] shadow-soft; }
   .btn, .btn-primary, .btn-danger { @apply inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 h-8 text-[12.5px] font-semibold border border-line bg-white text-ink whitespace-nowrap cursor-pointer transition hover:-translate-y-px hover:shadow-soft disabled:opacity-50 disabled:cursor-not-allowed disabled:translate-y-0; }
   .btn-primary { @apply border-transparent bg-brand text-white hover:bg-brand-dark; }
   .btn-danger { @apply border-red-200 text-red-700 hover:bg-red-50; }
@@ -35,7 +38,9 @@
   .hint { @apply text-[11.5px] text-mute mt-1; }
   .tbl { @apply w-full text-left text-[12.5px]; }
   .tbl th { @apply px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-mute bg-gray-50/70 border-b border-line whitespace-nowrap; }
-  .tbl td { @apply px-3 py-2 border-b border-line align-middle text-copy; }
+  .tbl td { @apply px-3 py-2.5 border-b border-line/70 align-middle text-copy; }
+  .tbl-dense td { @apply py-1.5; }
+  .col-grip { @apply absolute inset-y-1 -right-px w-1.5 cursor-col-resize rounded-full opacity-0 transition hover:bg-indigo-300 group-hover/h:opacity-100; }
   .tbl tr:last-child td { @apply border-b-0; }
   .tbl tbody tr:hover td { @apply bg-indigo-50/30; }
   .chip { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap; }
@@ -43,13 +48,54 @@
   .hero-grid { background-image: linear-gradient(#e6e9f2 1px, transparent 1px), linear-gradient(90deg, #e6e9f2 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at 50% 20%, #000 20%, transparent 72%); }
   .lift { @apply transition hover:-translate-y-0.5 hover:shadow-soft; }
   .fade-in { animation: fade 0.35s ease-out both; }
+  .page-in { animation: fade 0.38s cubic-bezier(.2,.7,.2,1) both; }
+  /* Children appear one after another: cards, stat grids and table rows. */
+  .page-in > *, .stagger > * { animation: rise 0.45s cubic-bezier(.2,.7,.2,1) both; }
+  .page-in > *:nth-child(2), .stagger > *:nth-child(2) { animation-delay: 40ms; }
+  .page-in > *:nth-child(3), .stagger > *:nth-child(3) { animation-delay: 80ms; }
+  .page-in > *:nth-child(4), .stagger > *:nth-child(4) { animation-delay: 120ms; }
+  .page-in > *:nth-child(5), .stagger > *:nth-child(5) { animation-delay: 160ms; }
+  .page-in > *:nth-child(n+6), .stagger > *:nth-child(n+6) { animation-delay: 200ms; }
+  .rows-in > tr { animation: fade 0.3s ease-out both; }
+  .pop-in { animation: pop 0.16s ease-out both; transform-origin: top right; }
+  .nav-progress { animation: progress 8s cubic-bezier(.1,.7,.2,1) forwards; }
+  .chart-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1s cubic-bezier(.4,0,.2,1) forwards; }
+  .chart-fade { animation: fade 0.7s ease-out both; }
+  .chart-grow { transform-origin: bottom; animation: grow 0.6s cubic-bezier(.2,.8,.2,1) both; }
+  .chart-bar { transform-origin: left; animation: growx 0.7s cubic-bezier(.2,.8,.2,1) both; }
+  .skeleton { @apply rounded-[16px] bg-gradient-to-r from-gray-100 via-gray-50 to-gray-100 bg-[length:200%_100%]; animation: shimmer 1.2s linear infinite; }
+  .seg-tabs { @apply mb-4 flex gap-1 overflow-x-auto rounded-2xl border border-line/80 bg-white/80 p-1 shadow-soft; }
+  .seg-tab { @apply inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-semibold text-copy transition hover:bg-gray-50 hover:text-ink [&>svg]:h-3.5 [&>svg]:w-3.5; }
+  .seg-tab[aria-current] { @apply bg-ink text-white shadow-sm hover:bg-ink hover:text-white; }
   .prose-lite p { @apply mb-3; }
   .prose-lite ul { @apply list-disc pl-5 mb-3; }
   .prose-lite a { @apply text-brand underline; }
   .prose-lite h2 { @apply text-lg mt-4 mb-2; }
 }
 
+@utility menu-item { @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-ink hover:bg-gray-50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-mute; }
+
+/* Sidebar rail: on desktop, labels show only when the sidebar is pinned, hovered or focused. */
+.nav-mark, .nav-dot { display: none; }
+@media (min-width: 1024px) {
+  .sidebar:not([data-wide]):not(:hover):not(:focus-within) .nav-label,
+  .sidebar:not([data-wide]):not(:hover):not(:focus-within) .nav-full { display: none; }
+  .sidebar:not([data-wide]):not(:hover):not(:focus-within) .nav-mark,
+  .sidebar:not([data-wide]):not(:hover):not(:focus-within) .nav-dot { display: block; }
+  .sidebar:not([data-wide]):not(:hover):not(:focus-within) .nav-link { justify-content: center; }
+}
+.nav-scroll { scrollbar-width: none; }
+
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(.96) translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes progress { from { width: 0; } to { width: 85%; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes grow { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes growx { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  html { scroll-behavior: auto; }
+  .chart-draw { stroke-dashoffset: 0; }
 }

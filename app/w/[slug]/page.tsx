@@ -1,10 +1,15 @@
 import Link from "next/link";
+import { LayoutDashboard as LayoutDashboardIcon } from "lucide-react";
 import { GraduationCap, Mail, MousePointerClick, Rocket, UserPlus, Users } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { LIMIT_LABELS, limitsFor, resetDate, usageFor, type Limits } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, Meter, PageHeader, Stat, Table } from "@/components/ui";
+import { Badge, Card, Empty, Meter, NewBadge, PageHeader, Stat, Table } from "@/components/ui";
+import { AreaChart } from "@/components/charts";
+import { appxStats, type EventRow } from "@/lib/appx-map";
+import { money } from "@/lib/billing";
+import { ChartPie, Contact, Megaphone, Rocket as RocketI, ShoppingCart, BadgeIndianRupee, XCircle } from "lucide-react";
 
 export const metadata = { title: "Dashboard" };
 
@@ -24,11 +29,18 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
   const [limits, usage] = [await limitsFor(id), await usageFor(id)];
   const canLeads = ctx.can("leads.view");
   const recent = canLeads ? await q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? ORDER BY l.id DESC LIMIT 6", [id]) : [];
+  // Last 14 days of app activity for the trend chart and today's numbers.
+  const ev = ctx.can("reports.view") ? (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY) ORDER BY id LIMIT 50000", [id])) as EventRow[] : [];
+  const st = appxStats(ev, { tz: ws.timezone });
+  const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: ws.timezone }).format(new Date());
+  const today = st.series.find((d) => d.label === todayKey);
+  const days = Array.from({ length: 14 }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: ws.timezone }).format(new Date(Date.now() - (13 - i) * 864e5)));
+  const byDay = new Map(st.series.map((d) => [d.label, d]));
   const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full";
 
   return (
     <>
-      <PageHeader title={`Welcome, ${ctx.user.name.split(" ")[0]}`} desc={`${ws.name} · ${ws.timezone}`}>
+      <PageHeader icon={<LayoutDashboardIcon />} tone="blue" title={`Welcome, ${ctx.user.name.split(" ")[0]}`} desc={`${ws.name} · ${ws.timezone}`}>
         {ctx.can("leads.edit") && <Link href={`${base}/leads?new=1`} className="btn-primary"><UserPlus className="h-3.5 w-3.5" />Add lead</Link>}
       </PageHeader>
       {setupLeft && (
@@ -38,11 +50,31 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
           <Link href={`${base}/onboarding`} className="btn-primary btn-sm">Continue setup</Link>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Total leads" value={Number(k.leads).toLocaleString("en-IN")} sub={`${k.new7} new in 7 days`} icon={<Users />} tone="blue" />
         <Stat label="Enrollments (30 days)" value={k.enr30} sub={k.leads ? `${Math.round((k.enr30 / k.leads) * 100)}% of all leads` : "No leads yet"} icon={<GraduationCap />} tone="green" />
         <Stat label="Emails sent (30 days)" value={Number(k.sent30).toLocaleString("en-IN")} icon={<Mail />} tone="purple" />
         <Stat label="Email clicks (30 days)" value={k.clicks30} sub={k.sent30 ? `${Math.round((k.clicks30 / k.sent30) * 100)}% click rate` : undefined} icon={<MousePointerClick />} tone="orange" />
+      </div>
+      {ctx.can("reports.view") && (
+        <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
+          <Card title="Your app, last 14 days" icon={<ChartPie />} actions={<Link href={`${base}/appx-analytics`} className="btn btn-sm">Analytics</Link>}>
+            {ev.length === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart independent height={160} labels={days.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: days.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#6366f1", values: days.map((d) => byDay.get(d)?.signups ?? 0) }]} />}
+          </Card>
+          <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-1">
+            <Stat label="Sales today" value={money(today?.revenue ?? 0)} sub={`${today?.purchases ?? 0} orders`} icon={<BadgeIndianRupee />} tone="green" />
+            <Stat label="Signups today" value={String(today?.signups ?? 0)} icon={<ShoppingCart />} tone="blue" />
+            <Stat label="Cancelled today" value={String(today?.cancelled ?? 0)} sub="Payment recovery follows up" icon={<XCircle />} tone="orange" />
+          </div>
+        </div>
+      )}
+      <div className="stagger mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {([["/growth", "Growth plan", "Ranked next steps", RocketI, "from-pink-500 to-rose-500", true], ["/customers", "Customers", "Lifetime value and emails", Contact, "from-emerald-500 to-teal-500", true], ["/campaigns", "New campaign", "Email a non-paid batch", Megaphone, "from-indigo-500 to-violet-500", false], ["/appx-analytics?tab=ads", "Ads & ROI", "See what ads return", ChartPie, "from-amber-500 to-orange-500", true]] as const).map(([href, l, d, Icon, g, isNew]) => (
+          <Link key={href} href={base + href} className="card lift group flex items-center gap-3 p-3">
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm transition group-hover:scale-105 ${g}`}><Icon className="h-[18px] w-[18px]" /></span>
+            <span className="min-w-0"><span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">{l}{isNew && <NewBadge />}</span><span className="block truncate text-[11.5px] text-mute">{d}</span></span>
+          </Link>
+        ))}
       </div>
       <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
         <Card title="Recent leads" pad={false} actions={canLeads && <Link href={`${base}/leads`} className="btn btn-sm">View all</Link>}>

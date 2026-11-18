@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LayoutTemplate as LayoutTemplateIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Eye } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -22,7 +23,7 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
   return (
     <>
       <Link href={`/w/${slug}/pages`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All pages</Link>
-      <PageHeader title={p.title} desc={`${PAGE_TYPES[p.type]} page${p.course ? ` · ${p.course}` : ""}${p.offer ? ` · ${p.offer}` : ""}`}>
+      <PageHeader icon={<LayoutTemplateIcon />} tone="blue" title={p.title} desc={`${PAGE_TYPES[p.type]} page${p.course ? ` · ${p.course}` : ""}${p.offer ? ` · ${p.offer}` : ""}`}>
         <Badge>{p.status}</Badge>
         {dirty && <Badge tone="orange">unpublished changes</Badge>}
         <a href={`${live}?preview=${p.preview_token}`} target="_blank" rel="noreferrer" className="btn"><Eye className="h-3.5 w-3.5" />Preview draft</a>

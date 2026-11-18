@@ -1,4 +1,5 @@
 import { wsPage } from "@/lib/auth";
+import { BarChart3 as BarChart3Icon } from "lucide-react";
 import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { Bars, Card, Empty, PageHeader, Stat } from "@/components/ui";
@@ -29,7 +30,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
   );
   return (
     <>
-      <PageHeader title="Reports" desc="Enquiry-to-enrollment conversion">
+      <PageHeader icon={<BarChart3Icon />} tone="teal" title="Reports" desc="Enquiry-to-enrollment conversion">
         <div className="inline-flex rounded-full border border-line bg-white p-0.5" role="group" aria-label="Date range">
           {RANGES.map(([d, l]) => <a key={d} href={`?days=${d}`} aria-current={Number(d) === days ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold ${Number(d) === days ? "bg-ink text-white" : "text-copy"}`}>{l}</a>)}
         </div>

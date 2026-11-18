@@ -9,7 +9,7 @@ import { accessFor, autoMailAllowed, isEmail, nextTimeInZone, personalize } from
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 // ---------------------------------------------------------------- leads
-export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string };
+export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string };
 
 const BOUGHT = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active')";
 const TAG = (t: string) => `FIND_IN_SET('${t}', l.tags)`; // constants only, never user input
@@ -50,6 +50,9 @@ export function leadWhere(wsId: number, f: LeadFilter = {}) {
   if (f.source) { w.push("l.source = ?"); p.push(f.source); }
   if (f.course_id) { w.push("l.course_id = ?"); p.push(Number(f.course_id)); }
   if (f.tag) { w.push("FIND_IN_SET(?, l.tags)"); p.push(f.tag); }
+  // "Non-paid batch": leads who have (or have not) bought one course, or any course.
+  const boughtSql = f.bought_course ? "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active' AND e.course_id = ?)" : BOUGHT;
+  if (f.bought === "yes" || f.bought === "no") { w.push(f.bought === "no" ? `NOT ${boughtSql}` : boughtSql); if (f.bought_course) p.push(Number(f.bought_course)); }
   if (f.consent === "yes") w.push("l.consent = 1 AND l.unsubscribed_at IS NULL");
   if (f.consent === "no") w.push("(l.consent = 0 OR l.unsubscribed_at IS NOT NULL)");
   return { where: w.join(" AND "), params: p };
@@ -407,9 +410,27 @@ export async function runStep(runId: number) {
 export async function smartSegmentId(wsId: number, key: string) {
   const def = SMART_SEGMENTS[key];
   if (!def) throw new Fail("Unknown audience.");
-  const filter = JSON.stringify({ smart: key });
+  return segmentFor(wsId, `App: ${def.label}`, { smart: key });
+}
+/** Reuses the saved segment with exactly this filter, or creates it. */
+export async function segmentFor(wsId: number, name: string, f: LeadFilter) {
+  const filter = JSON.stringify(f);
   const found = await one("SELECT id FROM segments WHERE workspace_id=? AND filter=?", [wsId, filter]);
-  return found ? (found.id as number) : (await run("INSERT INTO segments (workspace_id, name, filter) VALUES (?,?,?)", [wsId, `App: ${def.label}`, filter])).insertId;
+  return found ? (found.id as number) : (await run("INSERT INTO segments (workspace_id, name, filter) VALUES (?,?,?)", [wsId, name.slice(0, 120), filter])).insertId;
+}
+/** Campaign audience picker value -> segment id (null = everyone mailable). Values: smart:key, seg:id, course_open:id, course_not:id, course_yes:id. */
+export async function audienceSegment(wsId: number, value: string) {
+  const [kind, raw] = value.split(":");
+  if (!kind) return null;
+  if (kind === "smart") return smartSegmentId(wsId, raw);
+  const id = Number(raw);
+  if (kind === "seg") { if (!(await one("SELECT id FROM segments WHERE id=? AND workspace_id=?", [id, wsId]))) throw new Fail("Segment not found."); return id; }
+  const c = await one("SELECT id, name FROM courses WHERE id=? AND workspace_id=?", [id, wsId]);
+  if (!c) throw new Fail("Course not found.");
+  if (kind === "course_open") return segmentFor(wsId, `${c.name}: interested, not paid`, { course_id: String(id), bought: "no", bought_course: String(id) });
+  if (kind === "course_not") return segmentFor(wsId, `${c.name}: everyone not enrolled`, { bought: "no", bought_course: String(id) });
+  if (kind === "course_yes") return segmentFor(wsId, `${c.name}: enrolled students`, { bought: "yes", bought_course: String(id) });
+  throw new Fail("Choose an audience.");
 }
 export async function campaignAudience(wsId: number, segmentId: number | null) {
   const seg = segmentId ? await one("SELECT filter FROM segments WHERE id=? AND workspace_id=?", [segmentId, wsId]) : null;

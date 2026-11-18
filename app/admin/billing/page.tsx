@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CreditCard as CreditCardIcon } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
@@ -14,7 +15,7 @@ export default async function AdminBilling() {
   const events = await q("SELECT e.*, w.name ws FROM webhook_events e LEFT JOIN workspaces w ON w.id=e.workspace_id ORDER BY e.id DESC LIMIT 50");
   return (
     <>
-      <PageHeader title="Revenue & invoices" desc="Totals are kept separate per currency." />
+      <PageHeader icon={<CreditCardIcon />} tone="green" title="Revenue & invoices" desc="Totals are kept separate per currency." />
       <div className="mb-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         {byCurrency.length === 0 ? <Stat label="Revenue" value="—" sub="No paid invoices yet" /> : byCurrency.map((c) => <Stat key={c.currency} label={`Total ${c.currency}`} value={money(Number(c.total), c.currency)} sub={`${money(Number(c.last30), c.currency)} in last 30 days · ${c.n} invoices`} />)}
       </div>

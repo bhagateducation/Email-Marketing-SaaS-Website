@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ScrollText as ScrollTextIcon } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { fmtDate } from "@/lib/pure";
@@ -15,7 +16,7 @@ export default async function Audit({ searchParams }: { searchParams: Promise<{ 
   const rows = await q(`SELECT a.*, u.email actor, ws.name wsname FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id LEFT JOIN workspaces ws ON ws.id=a.workspace_id ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY a.id DESC LIMIT 300`, p);
   return (
     <>
-      <PageHeader title="Audit log" desc="Sensitive actions by institute users, platform staff and the system. Entries cannot be edited." />
+      <PageHeader icon={<ScrollTextIcon />} tone="gray" title="Audit log" desc="Sensitive actions by institute users, platform staff and the system. Entries cannot be edited." />
       <Card pad={false}>
         <form className="flex flex-wrap gap-2 border-b border-line p-2.5">
           <input name="action" defaultValue={sp.action} placeholder="Action starts with, e.g. support." aria-label="Action" className="input max-w-[260px]" />

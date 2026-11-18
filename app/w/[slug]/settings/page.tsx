@@ -1,4 +1,5 @@
 import { wsPage } from "@/lib/auth";
+import { Settings as SettingsIcon } from "lucide-react";
 import { smtpConfigured } from "@/lib/mail";
 import { TIMEZONES } from "@/lib/perm";
 import { Badge, Card, Check, Field, PageHeader, Select } from "@/components/ui";
@@ -15,7 +16,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
   const ownSmtp = !!sender.smtp_host;
   return (
     <>
-      <PageHeader title="Settings" desc="Branding, timezone and how your emails are sent." />
+      <PageHeader icon={<SettingsIcon />} tone="gray" title="Settings" desc="Branding, timezone and how your emails are sent." />
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Institute and branding">
           <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">

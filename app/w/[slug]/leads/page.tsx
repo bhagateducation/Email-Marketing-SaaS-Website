@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { Users as UsersIcon } from "lucide-react";
 import { Download, Upload, UserPlus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj } from "@/lib/db";
 import { LEAD_STATUSES, leadWhere, SMART_SEGMENTS, type LeadFilter } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Check, Empty, Field, PageHeader, Select, Table } from "@/components/ui";
-import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
+import { Badge, Card, Check, Empty, Field, NewBadge, PageHeader, Select, Table } from "@/components/ui";
+import { ActionButton, ActionForm, Modal, MoreMenu, Submit } from "@/components/client";
 import { deleteSegment, saveLead, saveSegment } from "@/app/actions/leads";
 
 export const metadata = { title: "Leads" };
@@ -18,7 +19,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const id = ctx.ws.id, base = `/w/${slug}/leads`;
   const segments = await q("SELECT id, name, filter FROM segments WHERE workspace_id=? ORDER BY name", [id]);
   const seg = sp.segment ? segments.find((x) => String(x.id) === sp.segment) : null;
-  const f: LeadFilter = seg ? pj<LeadFilter>(seg.filter, {}) : { q: sp.q, status: sp.status, source: sp.source, course_id: sp.course_id, tag: sp.tag, consent: sp.consent, smart: sp.smart };
+  const f: LeadFilter = seg ? pj<LeadFilter>(seg.filter, {}) : { q: sp.q, status: sp.status, source: sp.source, course_id: sp.course_id, tag: sp.tag, consent: sp.consent, smart: sp.smart, bought: sp.bought, bought_course: sp.bought_course };
   const { where, params: p } = leadWhere(id, f);
   const page = Math.max(1, Number(sp.page) || 1);
   const total = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p))!.n);
@@ -31,7 +32,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
 
   return (
     <>
-      <PageHeader title="Leads" desc={`${total.toLocaleString("en-IN")} ${active.length ? "matching" : "total"}`}>
+      <PageHeader icon={<UsersIcon />} tone="blue" title="Leads" desc={`${total.toLocaleString("en-IN")} ${active.length ? "matching" : "total"}`}>
         {ctx.can("leads.export") && <a href={`${base}/export${qs({})}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
         {canEdit && <Link href={`${base}/import`} className="btn"><Upload className="h-3.5 w-3.5" />Import</Link>}
         {canEdit && (
@@ -85,17 +86,18 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         {rows.length === 0 ? (
           <Empty title={active.length || seg ? "No leads match these filters" : "No leads yet"} desc={active.length || seg ? "Try removing a filter." : "Add a lead, import a CSV or publish a landing page to capture enquiries."} />
         ) : (
-          <Table head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Status", "Added"]}>
+          <Table head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Status", "Added", ""]}>
             {rows.map((l) => (
               <tr key={l.id}>
                 <td className="max-w-[230px]"><Link href={`${base}/${l.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={l.name}>{l.name || "(no name)"}</Link><span className="block truncate text-[11px] text-mute">{l.email}</span></td>
                 <td className="whitespace-nowrap">{l.phone ?? "—"}</td>
                 <td className="max-w-[150px] truncate">{l.course ?? "—"}</td>
                 <td className="whitespace-nowrap">{String(l.source).replace(/_/g, " ")}</td>
-                <td className="max-w-[150px]"><div className="flex flex-wrap gap-1">{String(l.tags).split(",").filter(Boolean).slice(0, 3).map((t) => <Badge key={t} tone="gray">{t}</Badge>)}</div></td>
+                <td className="max-w-[150px]"><div className="flex flex-wrap items-center gap-1">{String(l.tags).split(",").filter(Boolean).slice(0, 2).map((t) => <Badge key={t} tone="gray">{t}</Badge>)}{String(l.tags).split(",").filter(Boolean).length > 2 && <MoreMenu label="All tags" icon={<span className="chip bg-gray-100 text-gray-700">+{String(l.tags).split(",").filter(Boolean).length - 2}</span>}><div className="flex max-w-[260px] flex-wrap gap-1 p-2">{String(l.tags).split(",").filter(Boolean).map((t) => <Link key={t} href={`${base}?tag=${encodeURIComponent(t)}`} className="chip bg-gray-100 text-gray-700 hover:bg-indigo-50">{t}</Link>)}</div></MoreMenu>}</div></td>
                 <td>{l.unsubscribed_at ? <Badge tone="red">unsubscribed</Badge> : l.bounced_at ? <Badge tone="red">bounced</Badge> : l.consent ? <Badge tone="green">can email</Badge> : <Badge tone="orange">no consent</Badge>}</td>
                 <td><Badge>{l.status}</Badge></td>
-                <td className="whitespace-nowrap">{fmtDate(l.created_at, ctx.ws.timezone)}</td>
+                <td className="whitespace-nowrap">{fmtDate(l.created_at, ctx.ws.timezone)}{Date.now() - +new Date(l.created_at) < 864e5 && <> <NewBadge /></>}</td>
+                <td className="text-right"><MoreMenu><Link href={`${base}/${l.id}`}>Open profile</Link>{l.phone && <a href={`tel:${l.phone}`}>Call</a>}{l.phone && <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer">WhatsApp</a>}<a href={`mailto:${l.email}`}>Write an email</a>{l.course_id && <Link href={`${base}?course_id=${l.course_id}`}>Same course leads</Link>}</MoreMenu></td>
               </tr>
             ))}
           </Table>

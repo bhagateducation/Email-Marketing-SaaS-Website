@@ -1,9 +1,9 @@
 export default function Loading() {
   return (
-    <div aria-busy="true" aria-label="Loading" className="animate-pulse space-y-3">
-      <div className="h-6 w-48 rounded bg-gray-200" />
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="card h-16" />)}</div>
-      <div className="card h-72" />
+    <div aria-busy="true" aria-label="Loading" className="space-y-3">
+      <div className="flex items-center gap-3"><div className="skeleton h-10 w-10" /><div className="space-y-1.5"><div className="skeleton h-4 w-44" /><div className="skeleton h-3 w-64" /></div></div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-[76px]" />)}</div>
+      <div className="grid gap-3 lg:grid-cols-2"><div className="skeleton h-64" /><div className="skeleton h-64" /></div>
     </div>
   );
 }

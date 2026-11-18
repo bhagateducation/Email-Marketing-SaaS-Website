@@ -1,4 +1,5 @@
 import { wsPage } from "@/lib/auth";
+import { CreditCard as CreditCardIcon } from "lucide-react";
 import { one, q, pj } from "@/lib/db";
 import { LIMIT_LABELS, limitsFor, money, providerName, resetDate, usageFor, type Limits } from "@/lib/billing";
 import { getPlans } from "@/components/site";
@@ -29,7 +30,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
 
   return (
     <>
-      <PageHeader title="Billing" desc={providerName() === "sandbox" ? "Payments run in sandbox mode: no real money moves." : providerName() === "none" ? "Online payments are not switched on yet. Contact us to activate a paid plan." : "Payments are handled by Razorpay's hosted checkout. Card details never reach this app."} />
+      <PageHeader icon={<CreditCardIcon />} tone="orange" title="Billing" desc={providerName() === "sandbox" ? "Payments run in sandbox mode: no real money moves." : providerName() === "none" ? "Online payments are not switched on yet. Contact us to activate a paid plan." : "Payments are handled by Razorpay's hosted checkout. Card details never reach this app."} />
       <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
         <div className="space-y-3">
           <Card title="Subscription">

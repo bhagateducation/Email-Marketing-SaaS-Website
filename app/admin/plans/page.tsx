@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { Tag as TagIcon } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { q, pj, type Row } from "@/lib/db";
 import { LIMIT_LABELS, money, type Limits } from "@/lib/billing";
@@ -34,7 +35,7 @@ export default async function Plans() {
   };
   return (
     <>
-      <PageHeader title="Plan catalog" desc="The public site, signup and billing pages read prices and limits from here.">
+      <PageHeader icon={<TagIcon />} tone="orange" title="Plan catalog" desc="The public site, signup and billing pages read prices and limits from here.">
         <Modal label={<><Plus className="h-3.5 w-3.5" />New plan</>} title="New plan" className="btn-primary" wide><PlanForm /></Modal>
       </PageHeader>
       <Card pad={false}>

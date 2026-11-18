@@ -1,4 +1,5 @@
 import { adminCtx } from "@/lib/auth";
+import { Activity as ActivityIcon } from "lucide-react";
 import { one, q } from "@/lib/db";
 import { providerName } from "@/lib/billing";
 import { smtpConfigured } from "@/lib/mail";
@@ -17,7 +18,7 @@ export default async function System() {
   const stale = !lastTick || Date.now() - +lastTick > 5 * 60000;
   return (
     <>
-      <PageHeader title="System health" desc="Background jobs, email delivery and integrations." />
+      <PageHeader icon={<ActivityIcon />} tone="teal" title="System health" desc="Background jobs, email delivery and integrations." />
       <div className="mb-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Stat label="Job runner" value={stale ? "Stalled" : "Running"} sub={`Last scan ${lastTick ? fmtDate(lastTick, "Asia/Kolkata", true) : "never"}`} tone={stale ? "orange" : "green"} />
         <Stat label="Jobs waiting" value={Number(j.pending ?? 0)} sub={j.oldest ? `Oldest due ${fmtDate(j.oldest, "Asia/Kolkata", true)}` : "None due"} />

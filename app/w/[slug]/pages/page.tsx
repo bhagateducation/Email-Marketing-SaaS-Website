@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LayoutTemplate as LayoutTemplateIcon } from "lucide-react";
 import { ExternalLink, Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -22,7 +23,7 @@ export default async function Pages({ params }: { params: Promise<{ slug: string
 
   return (
     <>
-      <PageHeader title="Landing Pages" desc={`${use.pages} of ${lim.pages} published pages used`}>
+      <PageHeader icon={<LayoutTemplateIcon />} tone="blue" title="Landing Pages" desc={`${use.pages} of ${lim.pages} published pages used`}>
         <Modal label={<><Plus className="h-3.5 w-3.5" />New page</>} title="New landing page" className="btn-primary">
           <ActionForm action={createPage.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
             <Select label="Page type" name="type" options={Object.entries(PAGE_TYPES)} />

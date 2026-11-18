@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { one, run, pj } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { withLimit, limitsFor, usageFor } from "@/lib/billing";
-import { APPX_PACK, campaignAudience, mergeVars, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
+import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
 import { personalize, randomToken, zonedToUtc } from "@/lib/pure";
@@ -25,7 +25,8 @@ export const createCampaign = act(async (slug: string, _p: Result, fd: FormData)
   const name = s(fd, "name").slice(0, 160);
   if (!name) throw new Fail("Name the campaign.");
   const tpl = n(fd, "template_id") ? await one("SELECT subject, html FROM templates WHERE id=? AND workspace_id=?", [n(fd, "template_id"), ctx.ws.id]) : null;
-  const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, created_by) VALUES (?,?,?,?,?)", [ctx.ws.id, name, tpl?.subject ?? "", tpl?.html ?? "<p>Hi {{first_name|there}},</p><p>Write your message here.</p>", ctx.user.id]);
+  const seg = await audienceSegment(ctx.ws.id, s(fd, "audience"));
+  const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, name, tpl?.subject ?? "", tpl?.html ?? "<p>Hi {{first_name|there}},</p><p>Write your message here.</p>", seg, ctx.user.id]);
   redirect(`/w/${slug}/campaigns/${r.insertId}`);
 });
 

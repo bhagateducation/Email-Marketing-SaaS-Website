@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Building2 as Building2Icon } from "lucide-react";
 import { Plus } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -24,7 +25,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
   const plans = (await q("SELECT id, name FROM plans WHERE active=1 ORDER BY sort")).map((x) => [x.id, x.name] as [number, string]);
   return (
     <>
-      <PageHeader title="Clients" desc={`${rows.length} shown`}>
+      <PageHeader icon={<Building2Icon />} tone="blue" title="Clients" desc={`${rows.length} shown`}>
         {can("clients.manage") && (
           <Modal label={<><Plus className="h-3.5 w-3.5" />Onboard client</>} title="Onboard a client" className="btn-primary">
             <ActionForm action={onboardClient} className="space-y-3">

@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { Mail as MailIcon } from "lucide-react";
 import { Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
+import { SMART_SEGMENTS } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
 import { Area, Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
@@ -16,6 +18,8 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
   const ctx = await wsPage(slug, "campaigns.manage");
   const id = ctx.ws.id, base = `/w/${slug}/campaigns`;
   const templates = await q("SELECT * FROM templates WHERE workspace_id=? ORDER BY name", [id]);
+  const courses = await q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id]);
+  const segs = await q("SELECT id, name FROM segments WHERE workspace_id=? ORDER BY name", [id]);
   const campaigns = tab === "campaigns" ? await q(
     `SELECT c.*, s.name segment,
        (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.status='sent') sent,
@@ -35,13 +39,31 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <PageHeader title="Campaigns" desc="One-off broadcasts to everyone or to a saved segment.">
+      <PageHeader icon={<MailIcon />} tone="pink" title="Campaigns" desc="Manual broadcasts: pick a course’s non-paid batch, paid students, an app audience or any saved segment.">
         {tab === "templates"
           ? <Modal label={<><Plus className="h-3.5 w-3.5" />New template</>} title="New template" className="btn-primary" wide><TemplateForm /></Modal>
           : (
             <Modal label={<><Plus className="h-3.5 w-3.5" />New campaign</>} title="New campaign" className="btn-primary">
               <ActionForm action={createCampaign.bind(null, slug)} className="space-y-3">
                 <Field label="Campaign name" name="name" required maxLength={160} hint="Only your team sees this." />
+                <label className="block">
+                  <span className="label">Send to</span>
+                  <select name="audience" className="input" defaultValue="">
+                    <option value="">Everyone who can be emailed</option>
+                    <optgroup label="Non-paid batch for a course">
+                      {courses.map((c) => <option key={`o${c.id}`} value={`course_open:${c.id}`}>{c.name}: interested, not paid</option>)}
+                      {courses.map((c) => <option key={`n${c.id}`} value={`course_not:${c.id}`}>{c.name}: everyone not enrolled</option>)}
+                    </optgroup>
+                    <optgroup label="Paid students">
+                      {courses.map((c) => <option key={`y${c.id}`} value={`course_yes:${c.id}`}>{c.name}: enrolled students</option>)}
+                    </optgroup>
+                    <optgroup label="App audiences">
+                      {Object.entries(SMART_SEGMENTS).map(([k, d]) => <option key={k} value={`smart:${k}`}>{d.label}</option>)}
+                    </optgroup>
+                    {segs.length > 0 && <optgroup label="Saved segments">{segs.map((g) => <option key={g.id} value={`seg:${g.id}`}>{g.name}</option>)}</optgroup>}
+                  </select>
+                  <span className="hint block">Only leads with marketing consent who have not unsubscribed or bounced receive it. You see the exact count before sending.</span>
+                </label>
                 <Select label="Start from" name="template_id" blank="Blank email" options={templates.map((t) => [t.id, t.name] as [number, string])} />
                 <Submit>Create draft</Submit>
               </ActionForm>

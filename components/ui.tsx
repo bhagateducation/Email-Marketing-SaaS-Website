@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
-import { Inbox, Lock } from "lucide-react";
+import { Inbox, Lock, TrendingDown, TrendingUp } from "lucide-react";
+import { CountUp, DataTable } from "./client";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export const PRODUCT = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow";
@@ -20,45 +21,69 @@ export function Badge({ children, tone }: { children: ReactNode; tone?: string }
   return <span className={cx("chip", TONES[t])}>{typeof children === "string" ? children.replace(/_/g, " ") : children}</span>;
 }
 
-export function PageHeader({ title, desc, children }: { title: string; desc?: string; children?: ReactNode }) {
+const ICON_TONE: Record<string, string> = {
+  blue: "from-blue-500 to-indigo-500", green: "from-emerald-500 to-teal-500", purple: "from-[#7c3a6e] to-[#7c3a6e]", orange: "from-amber-500 to-orange-500",
+  pink: "from-pink-500 to-rose-500", teal: "from-teal-500 to-cyan-500", red: "from-red-500 to-rose-500", gray: "from-slate-500 to-slate-600",
+};
+
+export function PageHeader({ title, desc, children, icon, tone = "blue" }: { title: string; desc?: string; children?: ReactNode; icon?: ReactNode; tone?: string }) {
   return (
-    <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-      <div className="min-w-0">
-        <h1 className="text-[17px] leading-tight">{title}</h1>
-        {desc && <p className="mt-0.5 text-[12.5px] text-mute">{desc}</p>}
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3">
+        {icon && <span className={cx("flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft [&>svg]:h-5 [&>svg]:w-5", ICON_TONE[tone])}>{icon}</span>}
+        <div className="min-w-0">
+          <h1 className="text-[18px] leading-tight tracking-tight">{title}</h1>
+          {desc && <p className="mt-0.5 text-[12.5px] text-mute">{desc}</p>}
+        </div>
       </div>
       {children && <div className="flex flex-wrap items-center gap-1.5">{children}</div>}
     </div>
   );
 }
 
-export function Card({ title, actions, children, className, pad = true }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
+export function Card({ title, actions, children, className, pad = true, icon, sub }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean; icon?: ReactNode; sub?: ReactNode }) {
   return (
     <section className={cx("card", className)}>
       {(title || actions) && (
-        <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2">
-          <h2 className="text-[13px]">{title}</h2>
-          <div className="flex items-center gap-1.5">{actions}</div>
+        <div className="flex items-center justify-between gap-2 border-b border-line/80 px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            {icon && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-brand [&>svg]:h-3.5 [&>svg]:w-3.5">{icon}</span>}
+            <div className="min-w-0"><h2 className="truncate text-[13px]">{title}</h2>{sub && <div className="truncate text-[11px] text-mute">{sub}</div>}</div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
         </div>
       )}
-      <div className={pad ? "p-3.5" : ""}>{children}</div>
+      <div className={pad ? "p-4" : ""}>{children}</div>
     </section>
   );
 }
 
-export function Stat({ label, value, sub, icon, tone = "blue" }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: string }) {
-  const bg: Record<string, string> = { blue: "bg-blue-500", green: "bg-emerald-500", purple: "bg-violet-500", orange: "bg-amber-500", pink: "bg-pink-500", teal: "bg-teal-500" };
+/** KPI tile: gradient icon, animated number, optional change vs the previous period and a sparkline. */
+export function Stat({ label, value, sub, icon, tone = "blue", change, spark, isNew }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: string; change?: number | null; spark?: ReactNode; isNew?: boolean }) {
   return (
-    <div className="card lift flex items-center gap-2.5 px-3 py-2.5">
-      {icon && <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white [&>svg]:h-4 [&>svg]:w-4", bg[tone])}>{icon}</span>}
-      <div className="min-w-0">
-        <div className="truncate text-[11.5px] text-mute">{label}</div>
-        <div className="text-[17px] font-semibold leading-tight text-ink">{value}</div>
-        {sub && <div className="truncate text-[11px] text-mute">{sub}</div>}
+    <div className="card lift relative flex items-start gap-3 overflow-hidden px-3.5 py-3">
+      <span className={cx("pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br opacity-[0.08]", ICON_TONE[tone])} />
+      {icon && <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm [&>svg]:h-[17px] [&>svg]:w-[17px]", ICON_TONE[tone])}>{icon}</span>}
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-mute"><span className="truncate">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
+        <div className="mt-0.5 flex items-end justify-between gap-2">
+          <div className="text-[19px] font-bold leading-tight tracking-tight text-ink tabular-nums">{typeof value === "string" || typeof value === "number" ? <CountUp value={value} /> : value}</div>
+          {spark}
+        </div>
+        {(sub || change != null) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-mute">
+            {change != null && <span className={cx("inline-flex items-center gap-0.5 rounded-full px-1.5 font-semibold", change >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span>}
+            {sub && <span className="min-w-0 truncate">{sub}</span>}
+          </div>
+        )}
       </div>
     </div>
   );
 }
+
+export const NewBadge = ({ children = "NEW" }: { children?: ReactNode }) => <span className="chip bg-gradient-to-r from-pink-500 to-orange-400 px-1.5 py-0 text-[9.5px] text-white">{children}</span>;
+/** Percentage change, or null when there is nothing to compare with. */
+export const change = (now: number, before: number) => (before ? Math.round(((now - before) / Math.abs(before)) * 100) : null);
 
 export function Empty({ title, desc, children }: { title: string; desc?: string; children?: ReactNode }) {
   return (
@@ -81,17 +106,9 @@ export function Restricted({ what = "this area" }: { what?: string }) {
   );
 }
 
-/** Tables scroll inside their own box so wide data never breaks the page on mobile. */
+/** Tables scroll inside their own box so wide data never breaks the page on mobile. Columns can be resized, hidden and made compact. */
 export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="tbl">
-        <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
-        <tbody>{children}</tbody>
-      </table>
-      {empty}
-    </div>
-  );
+  return <DataTable head={head} empty={empty}>{children}</DataTable>;
 }
 
 type FieldBase = { label: string; hint?: string; wrap?: string };
@@ -175,11 +192,16 @@ export function Tabs({ items, current }: { items: [string, string][]; current: s
   );
 }
 
-export function Logo({ name = PRODUCT, color = "#4f46e5" }: { name?: string; color?: string }) {
+export function Logo({ name = PRODUCT, color = "#4f46e5", logo }: { name?: string; color?: string; logo?: string }) {
   return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[13px] font-bold text-white" style={{ background: color }}>{name.slice(0, 1).toUpperCase()}</span>
-      <span className="truncate text-[14px] font-bold text-ink">{name}</span>
+    <span className="flex min-w-0 items-center gap-2.5">
+      <LogoMark name={name} color={color} logo={logo} />
+      <span className="truncate text-[14px] font-bold tracking-tight text-ink">{name}</span>
     </span>
   );
+}
+export function LogoMark({ name = PRODUCT, color = "#4f46e5", logo }: { name?: string; color?: string; logo?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  if (logo) return <img src={logo} alt="" className="h-8 w-8 shrink-0 rounded-xl bg-white object-contain ring-1 ring-line" />;
+  return <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[14px] font-bold text-white shadow-sm" style={{ background: `linear-gradient(135deg, ${color}, ${color}cc 60%, #ec4899)` }}>{name.slice(0, 1).toUpperCase()}</span>;
 }

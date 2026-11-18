@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { Ticket as TicketIcon } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { money } from "@/lib/billing";
@@ -27,7 +28,7 @@ export default async function Coupons() {
   );
   return (
     <>
-      <PageHeader title="SaaS coupons" desc="Discounts on institute subscriptions. Student offers are managed inside each workspace.">
+      <PageHeader icon={<TicketIcon />} tone="pink" title="SaaS coupons" desc="Discounts on institute subscriptions. Student offers are managed inside each workspace.">
         <Modal label={<><Plus className="h-3.5 w-3.5" />New coupon</>} title="New coupon" className="btn-primary"><Form /></Modal>
       </PageHeader>
       <Card pad={false}>

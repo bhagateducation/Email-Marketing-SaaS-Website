@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Building2 as Building2Icon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
@@ -30,7 +31,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
   return (
     <>
       <Link href="/admin/clients" className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All clients</Link>
-      <PageHeader title={ws.name} desc={`/w/${ws.slug} · joined ${fmtDate(ws.created_at)}`}>
+      <PageHeader icon={<Building2Icon />} tone="blue" title={ws.name} desc={`/w/${ws.slug} · joined ${fmtDate(ws.created_at)}`}>
         <Badge>{ws.status}</Badge>
         {can("support.view") && (
           <Modal label="Open support view" title="Open scoped support view" className="btn-primary">

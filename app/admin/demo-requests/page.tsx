@@ -1,4 +1,5 @@
 import { adminCtx } from "@/lib/auth";
+import { Inbox as InboxIcon } from "lucide-react";
 import { q } from "@/lib/db";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, PageHeader, Table } from "@/components/ui";
@@ -12,7 +13,7 @@ export default async function Demos() {
   const rows = await q("SELECT * FROM demo_requests ORDER BY status='new' DESC, id DESC LIMIT 300");
   return (
     <>
-      <PageHeader title="Demo requests" desc="Submitted from the public Book a demo page." />
+      <PageHeader icon={<InboxIcon />} tone="teal" title="Demo requests" desc="Submitted from the public Book a demo page." />
       <Card pad={false}>
         {rows.length === 0 ? <Empty title="No demo requests yet" /> : (
           <Table head={["Contact", "Institute", "Message", "Received", "Status", ""]}>
