@@ -128,9 +128,9 @@ export default async function Emails({ params, searchParams }: { params: Promise
     const pages = Math.max(1, Math.ceil(total / PER));
     body = (
       <Card pad={false}>
-        <form className="flex flex-wrap items-end gap-2 border-b border-line/80 p-3" role="search">
+        <form className="filters border-b border-line/80 p-3" role="search">
           <input type="hidden" name="tab" value={tab} />
-          <label className="min-w-[200px] flex-1"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search email address or subject" className="input pl-8" /></span></label>
+          <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search email address or subject" className="input pl-8" /></span></label>
           <select name="status" defaultValue={sp.status ?? ""} className="input w-auto" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select>
           <button className="btn">Apply</button>
           <span className="ml-auto text-[12px] text-mute">{n(total)} emails</span>

@@ -53,14 +53,19 @@ export default async function Leads({ params, searchParams }: { params: Promise<
       </PageHeader>
 
       <Card pad={false}>
-        <form className="flex flex-wrap items-end gap-2 border-b border-line p-2.5" role="search">
-          <label className="min-w-[160px] flex-1"><span className="sr-only">Search</span><input name="q" defaultValue={seg ? "" : sp.q} placeholder="Search name, email or phone" className="input" /></label>
+        <form className="filters border-b border-line p-2.5" role="search">
+          <label className="grow-field"><span className="sr-only">Search</span><input name="q" defaultValue={seg ? "" : sp.q} placeholder="Search name, email or phone" className="input" /></label>
           <select name="status" defaultValue={seg ? "" : sp.status ?? ""} aria-label="Status" className="input w-auto"><option value="">Any status</option>{LEAD_STATUSES.map((x) => <option key={x}>{x}</option>)}</select>
           <select name="course_id" defaultValue={seg ? "" : sp.course_id ?? ""} aria-label="Course" className="input w-auto max-w-[150px]"><option value="">Any course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-          <select name="source" defaultValue={seg ? "" : sp.source ?? ""} aria-label="Source" className="input w-auto"><option value="">Any source</option>{sources.map((x) => <option key={x} value={x}>{x.replace(/_/g, " ")}</option>)}</select>
-          <select name="consent" defaultValue={seg ? "" : sp.consent ?? ""} aria-label="Consent" className="input w-auto"><option value="">Any consent</option><option value="yes">Can email</option><option value="no">Cannot email</option></select>
-          <input name="tag" defaultValue={seg ? "" : sp.tag} placeholder="Tag" aria-label="Tag" className="input w-24" />
-          <select name="smart" defaultValue={seg ? "" : sp.smart ?? ""} aria-label="App audience" className="input w-auto max-w-[190px]"><option value="">Any app activity</option>{Object.entries(SMART_SEGMENTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+          <details className="relative">
+            <summary className="btn cursor-pointer list-none">More filters{[sp.source, sp.consent, sp.tag, sp.smart].filter(Boolean).length ? ` (${[sp.source, sp.consent, sp.tag, sp.smart].filter(Boolean).length})` : ""}</summary>
+            <div className="pop-in absolute right-0 top-10 z-30 w-[260px] space-y-2 rounded-xl border border-line bg-white p-3 shadow-xl">
+          <select name="source" defaultValue={seg ? "" : sp.source ?? ""} aria-label="Source" className="input w-full"><option value="">Any source</option>{sources.map((x) => <option key={x} value={x}>{x.replace(/_/g, " ")}</option>)}</select>
+          <select name="consent" defaultValue={seg ? "" : sp.consent ?? ""} aria-label="Consent" className="input w-full"><option value="">Any consent</option><option value="yes">Can email</option><option value="no">Cannot email</option></select>
+          <input name="tag" defaultValue={seg ? "" : sp.tag} placeholder="Tag" aria-label="Tag" className="input w-full" />
+          <select name="smart" defaultValue={seg ? "" : sp.smart ?? ""} aria-label="App audience" className="input w-full"><option value="">Any app activity</option>{Object.entries(SMART_SEGMENTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+            </div>
+          </details>
           <button className="btn">Filter</button>
           {(active.length > 0 || seg) && <Link href={base} className="btn">Clear</Link>}
         </form>

@@ -1,11 +1,14 @@
 // Ad platform sync: Meta (pulled with a System User token) and Google Ads (pushed by a Google Ads Script).
 // Every row lands in ad_spend, one per day and campaign, so Analytics → Ads & ROI shows the real return.
+import { createHash } from "node:crypto";
 import { one, pj, q, run, type Row } from "./db";
 import { decrypt, encrypt } from "./mail";
 import { randomToken } from "./pure";
 
 export type AdsConfig = {
-  meta?: { account: string; token: string; name?: string; currency?: string; lastSync?: string; lastError?: string; rows?: number };
+  meta?: { account: string; token: string; name?: string; currency?: string; lastSync?: string; lastError?: string; rows?: number;
+    pixel?: string; capi?: boolean; capiSent?: number; capiLast?: string; capiError?: string | null;
+    sync?: string[]; aud?: Record<string, { id?: string; count?: number; at?: string; error?: string }>; audSync?: string };
   google?: { token: string; account?: string; currency?: string; lastSync?: string; rows?: number };
 };
 export const readAds = (raw: unknown): AdsConfig => pj<AdsConfig>(raw as string, {});
@@ -84,8 +87,10 @@ export async function metaSync(wsId: number) {
 export async function adsSync() {
   for (const ws of await q("SELECT id, ads FROM workspaces WHERE ads LIKE '%\"meta\"%' AND status <> 'suspended'")) {
     const m = readAds(ws.ads).meta;
-    if (!m || (m.lastSync && Date.now() - Date.parse(m.lastSync) < 6 * 3600_000)) continue;
-    try { await metaSync(ws.id); } catch { /* error is stored on the config and shown in the panel */ }
+    if (!m) continue;
+    if (!m.lastSync || Date.now() - Date.parse(m.lastSync) >= 6 * 3600_000) { try { await metaSync(ws.id); } catch { /* stored on the config and shown in the panel */ } }
+    // Audiences once a day.
+    if (m.sync?.length && (!m.audSync || Date.now() - Date.parse(m.audSync) >= 24 * 3600_000)) { try { await metaAudienceSync(ws.id); } catch { /* per-audience errors are stored */ } }
   }
 }
 
@@ -132,3 +137,87 @@ function main() {
   Logger.log('Panel replied ' + res.getResponseCode() + ': ' + res.getContentText());
 }
 `;
+
+// ---------------------------------------------------------------- Meta Conversions API and audiences
+const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+const hashEmail = (e: string) => (e ? sha(e.trim().toLowerCase()) : "");
+const hashPhone = (p: string) => { const d = (p || "").replace(/\D/g, "").replace(/^0+/, ""); return d.length >= 10 ? sha(d.length === 10 ? `91${d}` : d) : ""; };
+async function graphPost(path: string, token: string, body: unknown) {
+  const res = await fetch(`${GRAPH()}${path}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) });
+  const out = (await res.json().catch(() => ({}))) as Row;
+  if (!res.ok || out.error) throw new Error(out.error?.error_user_msg || out.error?.message || `Meta returned ${res.status}`);
+  return out;
+}
+
+/** Which Appx events become which Meta standard events. Purchases teach Meta who buys; leads and checkouts help it find more people like them. */
+const CAPI_EVENTS: Record<string, string> = { purchase: "Purchase", signup: "CompleteRegistration", "demo-lead": "Lead", contact: "Lead", "payment-cancelled": "InitiateCheckout" };
+
+/** Queues one Conversions API event for an Appx webhook, when the institute switched it on. Never blocks or fails the webhook. */
+export async function queueMetaEvent(ws: Row, event: string, d: { email: string; phone: string; name: string; amount: number; course: string; txn: string }, raw: string) {
+  const name = CAPI_EVENTS[event], m = readAds(ws.ads).meta;
+  if (!name || !m?.capi || !m.pixel || (!d.email && !d.phone)) return;
+  const eventId = `${event}-${d.txn || sha(raw).slice(0, 24)}`;
+  const { enqueue } = await import("./jobs");
+  await enqueue("meta.event", { wsId: ws.id, event: name, eventId, time: Math.floor(Date.now() / 1000), em: hashEmail(d.email), ph: hashPhone(d.phone), fn: d.name ? sha(d.name.split(" ")[0].toLowerCase()) : "", value: d.amount || 0, course: d.course }, { wsId: ws.id, dedupe: `capi:${ws.id}:${eventId}`.slice(0, 120) });
+}
+
+/** Job handler: sends one event. Meta also de-duplicates by event_id, so a retry never counts twice. */
+export async function sendMetaEvent(p: Row) {
+  const ws = await one("SELECT ads FROM workspaces WHERE id=?", [p.wsId]);
+  const cfg = readAds(ws?.ads), m = cfg.meta;
+  if (!m?.capi || !m.pixel) return;
+  const user_data: Row = {};
+  if (p.em) user_data.em = [p.em];
+  if (p.ph) user_data.ph = [p.ph];
+  if (p.fn) user_data.fn = [p.fn];
+  const custom_data: Row = { content_name: p.course || undefined, content_type: "product" };
+  if (p.event === "Purchase" || p.event === "InitiateCheckout") Object.assign(custom_data, { currency: "INR", value: Number(p.value) || 0 });
+  try {
+    await graphPost(`/${m.pixel}/events`, decrypt(m.token), { data: [{ event_name: p.event, event_time: p.time, event_id: p.eventId, action_source: "system_generated", user_data, custom_data }] });
+    await run("UPDATE workspaces SET ads = JSON_SET(ads, '$.meta.capiSent', COALESCE(JSON_VALUE(ads, '$.meta.capiSent'), 0) + 1, '$.meta.capiLast', ?, '$.meta.capiError', NULL) WHERE id=?", [new Date().toISOString(), p.wsId]);
+  } catch (e) {
+    await run("UPDATE workspaces SET ads = JSON_SET(ads, '$.meta.capiError', ?) WHERE id=?", [String((e as Error).message).slice(0, 300), p.wsId]);
+    throw e; // retried by the job queue
+  }
+}
+
+/** Panel audiences that can be copied to Meta, with what each is for in ads. */
+export const META_AUDIENCES: Record<string, string> = {
+  hot_score_not_bought: "Retarget: most likely to buy soon",
+  signup_not_bought: "Retarget: signed up in the app, not bought",
+  cancelled_not_bought: "Retarget: started paying, stopped",
+  demo_not_bought: "Retarget: took a demo, not bought",
+  buyers: "Exclude from prospecting ads (already paid) and base for lookalikes",
+};
+
+/** Replaces each chosen Meta Custom Audience with the panel audience's current members (hashed email and phone). */
+export async function metaAudienceSync(wsId: number) {
+  const ws = await one("SELECT name, ads FROM workspaces WHERE id=?", [wsId]);
+  const cfg = readAds(ws?.ads), m = cfg.meta;
+  if (!m?.sync?.length) return {};
+  const token = decrypt(m.token);
+  const { leadWhere, SMART_SEGMENTS } = await import("./domain");
+  const aud = { ...(m.aud ?? {}) };
+  for (const key of m.sync.filter((k) => META_AUDIENCES[k] && SMART_SEGMENTS[k])) {
+    const { where, params } = leadWhere(wsId, { smart: key });
+    const people = await q(`SELECT l.email, l.phone FROM leads l WHERE ${where} AND l.unsubscribed_at IS NULL LIMIT 200000`, params);
+    const data = people.map((r) => [hashEmail(String(r.email)), hashPhone(String(r.phone ?? ""))]).filter(([e, p]) => e || p);
+    try {
+      let id = aud[key]?.id;
+      if (!id) {
+        const made = await graphPost(`/${m.account}/customaudiences`, token, { name: `${ws?.name}: ${SMART_SEGMENTS[key].label}`.slice(0, 200), subtype: "CUSTOM", customer_file_source: "USER_PROVIDED_ONLY", description: `Synced daily from your marketing panel. ${META_AUDIENCES[key]}` });
+        id = String(made.id);
+      }
+      const sessionId = Math.floor(Math.random() * 1e15), size = 10_000, batches = Math.max(1, Math.ceil(data.length / size));
+      for (let i = 0; i < batches; i++) {
+        await graphPost(`/${id}/usersreplace`, token, { session: { session_id: sessionId, batch_seq: i + 1, last_batch_flag: i === batches - 1, estimated_num_total: data.length }, payload: { schema: ["EMAIL_SHA256", "PHONE_SHA256"], data: data.slice(i * size, (i + 1) * size) } });
+      }
+      aud[key] = { id, count: data.length, at: new Date().toISOString() };
+    } catch (e) {
+      aud[key] = { ...aud[key], error: String((e as Error).message).slice(0, 300), at: new Date().toISOString() };
+    }
+  }
+  const fresh = readAds((await one("SELECT ads FROM workspaces WHERE id=?", [wsId]))?.ads);
+  if (fresh.meta) { fresh.meta.aud = aud; fresh.meta.audSync = new Date().toISOString(); await saveAds(wsId, fresh); }
+  return aud;
+}

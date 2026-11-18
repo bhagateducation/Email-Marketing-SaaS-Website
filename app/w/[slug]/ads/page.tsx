@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { BadgeIndianRupee, CircleCheck, CircleAlert, ExternalLink, RefreshCw, Unplug } from "lucide-react";
+import { BadgeIndianRupee, CircleCheck, CircleAlert, ExternalLink, RefreshCw, Rocket, Unplug, UsersRound } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money, APP_URL } from "@/lib/billing";
-import { googleScript, readAds } from "@/lib/ads";
+import { googleScript, META_AUDIENCES, readAds } from "@/lib/ads";
+import { SMART_SEGMENTS } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, PageHeader, Stat, Table } from "@/components/ui";
+import { Badge, Card, Check, Empty, PageHeader, Stat, Table } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, Submit } from "@/components/client";
 import { adsAction } from "@/app/actions/growth";
 
@@ -62,15 +63,15 @@ export default async function Ads({ params }: { params: Promise<{ slug: string }
             <>
               <ol className="space-y-2 text-[12.5px]">
                 <Step i={1}>Open <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand underline">Business settings → System users <ExternalLink className="h-3 w-3" /></a> and add a system user (role: Employee is enough).</Step>
-                <Step i={2}>Press <b>Assign assets</b> → Ad accounts → pick your ad account → turn on <b>View performance</b>.</Step>
-                <Step i={3}>Press <b>Generate new token</b>, choose any app, tick <b>ads_read</b>, set expiry to <b>Never</b>, and copy the token.</Step>
+                <Step i={2}>Press <b>Assign assets</b>: your <b>Ad account</b> with <b>Manage campaigns</b>, and your <b>Pixel / Dataset</b> (Data sources → Datasets) with <b>Manage</b>.</Step>
+                <Step i={3}>Press <b>Generate new token</b>, choose any app, tick <b>ads_read</b> and <b>ads_management</b>, set expiry to <b>Never</b>, and copy the token.</Step>
                 <Step i={4}>Copy your ad account ID from <a href="https://adsmanager.facebook.com" target="_blank" rel="noreferrer" className="text-brand underline">Ads Manager</a> (the number in the top account menu, or after <code>act=</code> in the address bar).</Step>
                 <Step i={5}>Paste both below and press Connect. The last 30 days come in straight away.</Step>
               </ol>
               <ActionForm action={act} className="mt-3 space-y-2.5">
                 <input type="hidden" name="intent" value="meta_connect" />
                 <label className="block"><span className="label">Ad account ID</span><input name="account" required placeholder="act_1234567890 or 1234567890" className="input" autoComplete="off" /></label>
-                <label className="block"><span className="label">System User access token</span><input name="token" required type="password" placeholder="EAAG…" className="input" autoComplete="off" /><span className="hint block">Stored encrypted and never shown again. It can only read ad results.</span></label>
+                <label className="block"><span className="label">System User access token</span><input name="token" required type="password" placeholder="EAAG…" className="input" autoComplete="off" /><span className="hint block">Stored encrypted and never shown again. Used only to read results, send sales events and update audiences.</span></label>
                 <Submit>Connect Meta</Submit>
               </ActionForm>
             </>
@@ -103,6 +104,38 @@ export default async function Ads({ params }: { params: Promise<{ slug: string }
           )}
         </Card>
       </div>
+
+      {cfg.meta && (
+        <Card title="Boost Meta results" icon={<Rocket />} className="mt-3"
+          info={<><p><b>Send sales to Meta</b> (Conversions API): every purchase, signup, demo and cancelled payment from your app is sent to your Pixel, so Meta learns who actually buys and finds more people like them. Optimise your campaigns for “Purchase”.</p><p><b>Audiences</b>: panel audiences are copied to Meta every day as Custom Audiences (hashed email and phone, never in plain text). Use them to retarget students who have not paid, to exclude buyers, and as a base for lookalike audiences.</p></>}>
+          <ActionForm action={act} className="space-y-3">
+            <input type="hidden" name="intent" value="meta_boost" />
+            <div className="grid gap-3 lg:grid-cols-2">
+              <div className="space-y-2.5 rounded-xl border border-line p-3">
+                <Check toggle name="capi" value="1" defaultChecked={cfg.meta.capi} label={<b className="text-ink">Send purchases and leads to Meta</b>} />
+                <label className="block"><span className="label">Pixel (dataset) ID</span><input name="pixel" defaultValue={cfg.meta.pixel ?? ""} placeholder="1234567890123456" inputMode="numeric" className="input" /><span className="hint block">Events Manager → Data sources → your pixel → the ID under its name.</span></label>
+                <p className="text-[12px] text-mute">{cfg.meta.capiSent ? `${n(cfg.meta.capiSent)} events sent${cfg.meta.capiLast ? `, last ${fmtDate(cfg.meta.capiLast, tz, true)}` : ""}.` : "No events sent yet."}</p>
+                {cfg.meta.capiError && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-[12px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{cfg.meta.capiError}</p>}
+              </div>
+              <div className="space-y-2 rounded-xl border border-line p-3">
+                <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink"><UsersRound className="h-4 w-4 text-brand" />Copy these audiences to Meta daily</div>
+                {Object.entries(META_AUDIENCES).map(([k, use]) => {
+                  const a = cfg.meta?.aud?.[k];
+                  return (
+                    <div key={k} className="flex items-start justify-between gap-2">
+                      <Check name={`aud:${k}`} value="1" defaultChecked={cfg.meta?.sync?.includes(k)} label={<><b className="text-ink">{SMART_SEGMENTS[k]?.label}</b><span className="block text-[11.5px] text-mute">{use}</span></>} />
+                      {a && <span className="shrink-0 text-right text-[11px]">{a.error ? <Badge tone="red">failed</Badge> : <Badge tone="green">{n(a.count)} people</Badge>}</span>}
+                    </div>
+                  );
+                })}
+                {cfg.meta.audSync && <p className="text-[11.5px] text-mute">Last copied {fmtDate(cfg.meta.audSync, tz, true)}. Students who unsubscribed are left out.</p>}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2"><Submit>Save</Submit></div>
+          </ActionForm>
+          {cfg.meta.sync?.length ? <div className="mt-2"><ActionButton action={act} fields={{ intent: "meta_audiences" }} className="btn btn-sm"><RefreshCw className="h-3.5 w-3.5" />Sync audiences now</ActionButton></div> : null}
+        </Card>
+      )}
 
       <Card title="Campaigns in the last 30 days" icon={<BadgeIndianRupee />} pad={false} className="mt-3" sub="Course is found from the campaign name; edit names in your ad account to match a course">
         {recent.length === 0 ? <Empty title="No ad campaigns synced yet" desc="Connect Meta or Google above. You can still add spend by hand in Analytics → Ads & ROI." /> : (

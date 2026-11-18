@@ -17,6 +17,7 @@ async function handle(job: Row) {
     case "message.send": return (await import("./mail")).deliver(p.id);
     case "campaign.send": return (await import("./domain")).sendCampaignChunk(p.id);
     case "workflow.step": return (await import("./domain")).runStep(p.runId);
+    case "meta.event": return (await import("./ads")).sendMetaEvent(p);
     default: throw new Error(`Unknown job type ${job.type}`);
   }
 }

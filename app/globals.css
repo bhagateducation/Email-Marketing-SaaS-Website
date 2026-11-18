@@ -56,6 +56,14 @@
   .tbl th { @apply px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-mute bg-gray-50/70 border-b border-line whitespace-nowrap; }
   .tbl td { @apply px-3 py-2.5 border-b border-line/70 align-middle text-copy; }
   .tbl-dense td { @apply py-1.5; }
+  /* One line per row on wider screens: long text is cut with … (each cell sets its own max width) instead of wrapping. */
+  @media (min-width: 640px) { .tbl th, .tbl td { white-space: nowrap; } }
+  /* Filter bars: compact controls that fit one line on desktop; rarely used filters go in "More filters". */
+  .filters { @apply flex flex-wrap items-center gap-2; }
+  .filters .input { @apply w-auto; }
+  .filters .grow-field { @apply min-w-[180px] flex-1; }
+
+  .inline-label { @apply flex items-center gap-1.5 text-[12px] text-mute; }
   .col-grip { @apply absolute inset-y-1 -right-px w-1.5 cursor-col-resize rounded-full opacity-0 transition hover:bg-indigo-300 group-hover/h:opacity-100; }
   .tbl tr:last-child td { @apply border-b-0; }
   .tbl tbody tr:hover td { @apply bg-indigo-50/30; }

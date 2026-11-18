@@ -103,9 +103,9 @@ export default async function Customers({ params, searchParams }: { params: Prom
       </nav>
 
       <Card pad={false}>
-        <form className="flex flex-wrap items-end gap-2 border-b border-line/80 p-3" role="search">
+        <form className="filters border-b border-line/80 p-3" role="search">
           <input type="hidden" name="tab" value={tab} />
-          <label className="min-w-[200px] flex-1"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
+          <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
           {tab === "all" ? <><select name="bought" defaultValue={sp.bought ?? ""} className="input w-auto" aria-label="Paid or not"><option value="">Paid and not paid</option><option value="hot">Hot leads, not paid</option><option value="yes">Paid students</option><option value="no">Not paid yet</option></select>
               <select name="sort" defaultValue={sp.sort ?? ""} className="input w-auto" aria-label="Sort"><option value="">Newest first</option><option value="score">Highest lead score</option></select></>
             : tab === "customers"

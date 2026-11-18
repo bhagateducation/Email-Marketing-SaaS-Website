@@ -76,16 +76,16 @@ export default async function Analytics({ params, searchParams }: { params: Prom
       </PageHeader>
 
       <Card className="mb-3">
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="filters">
           <div className="inline-flex rounded-full border border-line bg-gray-50 p-0.5" role="group" aria-label="Date range">
             {RANGES.map(([d, l]) => { const on = !range.custom && Number(d) === range.days; return <Link key={d} href={qs({ days: d, from: "", to: "" })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
           </div>
-          <form className="flex flex-wrap items-end gap-2" role="search">
+          <form className="filters" role="search">
             <input type="hidden" name="tab" value={tab} />
-            <label><span className="label">From</span><input type="date" name="from" defaultValue={toInput(range.from)} className="input w-auto" /></label>
-            <label><span className="label">To</span><input type="date" name="to" defaultValue={toInput(new Date(+range.to - 1))} className="input w-auto" /></label>
-            {A.categories.length > 0 && <label><span className="label">Category</span><select name="category" defaultValue={A.opt.category} className="input w-auto max-w-[200px]"><option value="">All categories</option>{A.categories.map((x) => <option key={x}>{x}</option>)}</select></label>}
-            <label><span className="label">Course</span><select name="course" defaultValue={A.opt.course} className="input w-auto max-w-[220px]"><option value="">All courses</option>{A.courses.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
+            <label className="inline-label">From<input type="date" name="from" defaultValue={toInput(range.from)} className="input" /></label>
+            <label className="inline-label">To<input type="date" name="to" defaultValue={toInput(new Date(+range.to - 1))} className="input" /></label>
+            {A.categories.length > 0 && <label className="inline-label"><span className="sr-only">Category</span><select name="category" defaultValue={A.opt.category} className="input max-w-[170px]"><option value="">All categories</option>{A.categories.map((x) => <option key={x}>{x}</option>)}</select></label>}
+            <label className="inline-label"><span className="sr-only">Course</span><select name="course" defaultValue={A.opt.course} className="input max-w-[190px]"><option value="">All courses</option>{A.courses.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
             <button className="btn">Apply</button>
             {(range.custom || A.opt.course || A.opt.category) && <Link href={`${base}/appx-analytics?tab=${tab}`} className="btn">Reset</Link>}
           </form>
