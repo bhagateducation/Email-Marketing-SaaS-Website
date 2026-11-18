@@ -41,7 +41,7 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
                   <td><div className="font-semibold text-ink">{t.label}</div><div className="text-[11.5px] text-mute">{t.hint}</div></td>
                   <td className="min-w-[160px]">
                     {mine.length === 0 ? <span className="text-mute">None set up</span> : mine.map((f) => (
-                      <div key={f.id} className="flex items-center gap-1.5"><Link href={`/w/${slug}/automations/${f.id}`} className="truncate text-brand hover:underline">{f.name}</Link><Badge tone={f.status === "active" ? "green" : "gray"}>{f.status}</Badge></div>
+                      <div key={f.id} className="flex items-center gap-1.5"><Link href={`/w/${slug}/automations/${f.id}`} className="truncate text-brand hover:underline">{f.name}</Link><Badge tone={f.status === "active" && am.on && am.types[key] ? "green" : "gray"}>{f.status === "active" && !(am.on && am.types[key]) ? "paused: type off" : f.status}</Badge></div>
                     ))}
                   </td>
                   <td className="tabular-nums">{(sent.get(key) ?? 0).toLocaleString("en-IN")}</td>

@@ -203,7 +203,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
               ))}
             </div>
           )}
-          <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
+          <div className="grid gap-3">
             <Card title={A.opt.category ? `Courses in ${A.opt.category}` : "Courses"} icon={<BookOpen />} pad={false}>
               {s.byCourse.length === 0 ? <Empty title="No course activity yet" /> : (
                 <Table head={["Course", "Category", "Demo leads", "Orders", "Sales", "Cancelled", "Demo → buy", ""]}>
@@ -217,6 +217,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
                 </Table>
               )}
             </Card>
+            <div className="grid gap-3 lg:grid-cols-2">
             <CrossSell wsId={ctx.ws.id} slug={slug} canEdit={canEdit} />
             <Card title="Catalogue from Appx" icon={<Package />} sub={`Courses published in this period · NEW = last ${NEW_DAYS} days`} pad={false}>
               {s.published.length === 0 ? <Empty title="No courses published in this period" desc="New courses you publish in Appx appear here with price and category." /> : (
@@ -225,6 +226,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
                 </Table>
               )}
             </Card>
+            </div>
           </div>
         </>
       ) : tab === "students" ? (

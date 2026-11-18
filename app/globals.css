@@ -57,14 +57,16 @@
   .tbl td { @apply px-3 py-2.5 border-b border-line/70 align-middle text-copy; }
   .tbl-dense td { @apply py-1.5; }
   /* One line per row on wider screens: long text is cut with … (each cell sets its own max width) instead of wrapping. */
-  @media (min-width: 640px) { .tbl th, .tbl td { white-space: nowrap; } }
+  /* Headers stay on one line; long cell text wraps or is cut by the cell itself. */
+  .tbl th { white-space: nowrap; }
   /* Filter bars: compact controls that fit one line on desktop; rarely used filters go in "More filters". */
   .filters { @apply flex flex-wrap items-center gap-2; }
   .filters .input { @apply w-auto; }
   .filters .grow-field { @apply min-w-[180px] flex-1; }
 
   .inline-label { @apply flex items-center gap-1.5 text-[12px] text-mute; }
-  .col-grip { @apply absolute inset-y-1 -right-px w-1.5 cursor-col-resize rounded-full opacity-0 transition hover:bg-indigo-300 group-hover/h:opacity-100; }
+  
+  .col-grip { @apply absolute inset-y-1 right-0 w-1.5 cursor-col-resize rounded-full opacity-0 transition hover:bg-indigo-300 group-hover/h:opacity-100; }
   .tbl tr:last-child td { @apply border-b-0; }
   .tbl tbody tr:hover td { @apply bg-indigo-50/30; }
   .chip { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap; }
@@ -101,11 +103,11 @@
 
 @utility menu-item { @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-ink hover:bg-gray-50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-mute; }
 
-/* Sidebar rail: labels show only when the sidebar is pinned or opened by hover/keyboard (data-wide). */
-.nav-mark, .nav-dot { display: none; }
-.sidebar:not([data-wide]) .nav-label, .sidebar:not([data-wide]) .nav-full { display: none; }
-.sidebar:not([data-wide]) .nav-mark, .sidebar:not([data-wide]) .nav-dot { display: block; }
-.sidebar:not([data-wide]) .nav-link { justify-content: center; }
+/* Sidebar rail: icons never move; labels fade in and out and are clipped by the narrow rail, so nothing jumps. */
+.sidebar .nav-label { transition: opacity .15s ease; white-space: nowrap; }
+.sidebar:not([data-wide]) .nav-label { opacity: 0; pointer-events: none; }
+.sidebar .nav-dot { display: none; }
+.sidebar:not([data-wide]) .nav-dot { display: block; }
 /* Popups become bottom sheets on phones; the "i" card too. */
 .info-pop { position: fixed; display: block; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; }
 @media (max-width: 639px) {
@@ -146,3 +148,4 @@
   html { scroll-behavior: auto; }
   .chart-draw { stroke-dashoffset: 0; }
 }
+.sidebar:not([data-wide]) .sub-links { display: none; }

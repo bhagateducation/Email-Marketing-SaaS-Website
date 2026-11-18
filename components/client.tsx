@@ -255,7 +255,7 @@ const setCookie = (k: string, v: string) => { document.cookie = `${k}=${encodeUR
 function SubLinks({ items }: { items: { href: string; label: string }[] }) {
   const path = usePathname(), sp = useSearchParams();
   return (
-    <div className="nav-label relative ml-[22px] mt-0.5 space-y-px border-l border-line pl-3">
+    <div className="sub-links nav-label relative ml-[22px] mt-0.5 space-y-px border-l border-line pl-3">
       {items.map((c, i) => {
         const u = new URL(c.href, "http://x"), tab = u.searchParams.get("tab");
         const on = u.pathname === path && (tab ? sp.get("tab") === tab : !sp.get("tab") || i === 0 && !items.some((x) => new URL(x.href, "http://x").searchParams.get("tab") === sp.get("tab")));
@@ -357,18 +357,18 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
   const pin = (v: boolean) => { setPinned(v); setHover(false); setCookie("nav_pin", v ? "1" : "0"); };
   const wide = pinned || hover;
   // Hover intent: open after the pointer rests 180 ms, close as soon as it leaves. The page shrinks beside it instead of being covered.
-  const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 180); };
-  const leave = () => { clearTimeout(timer.current); if (!editing) setHover(false); };
+  const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 150); };
+  const leave = () => { clearTimeout(timer.current); if (!editing) timer.current = setTimeout(() => setHover(false), 250); };
 
   return (
-    <div className={cx("min-h-screen pb-[76px] transition-[padding] duration-300 ease-out lg:pb-0", wide ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
+    <div className={cx("min-h-screen pb-[76px] lg:pb-0", wide ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
       <NavProgress />
       <Toaster />
       <aside data-wide={wide || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setHover(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !editing) setHover(false); }}
-        className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-[#f6f7fc] transition-[width] duration-300 ease-out lg:flex", wide ? "w-[248px]" : "w-[76px]")}>
+        className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-[#f6f7fc] transition-[width] duration-200 ease-out will-change-[width] lg:flex", wide ? "w-[248px]" : "w-[76px]")}>
         <div className="flex h-14 shrink-0 items-center gap-2 px-[18px]">
-          <div className="min-w-0 flex-1"><span className="nav-full">{brand}</span><span className="nav-mark">{mark}</span></div>
+          <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap">{brand}</div>
           <button type="button" onClick={() => pin(!pinned)} className="nav-label rounded-lg p-1.5 text-mute hover:bg-white hover:text-ink" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
             {pinned ? <PanelLeftClose className="h-[18px] w-[18px]" /> : <PanelLeftOpen className="h-[18px] w-[18px]" />}
           </button>
@@ -377,7 +377,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
           {sorted.map(([g, items]) => (
             <div key={g} className="space-y-0.5">
               {g && <div className="nav-label h-5 truncate px-2 pt-1 text-[11px] font-semibold text-mute/80">{g}</div>}
-              {!wide && g && <div className="mx-auto my-1 h-px w-6 bg-line" />}
+              
               {items.map((item) => <NavLink key={item.href} item={item} editing={editing} onMove={(d) => move(item.href, d)} />)}
             </div>
           ))}
@@ -548,7 +548,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
                       {h}<span className={cx("text-[9px]", sort?.col === i ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sort?.col === i && sort.dir === -1 ? "▼" : "▲"}</span>
                     </button>
                   ) : h}
-                  <span aria-hidden onPointerDown={(e) => drag(i, e)} className="col-grip" />
+                  {i < head.length - 1 && <span aria-hidden onPointerDown={(e) => drag(i, e)} className="col-grip" />}
                 </th>
               ))}
             </tr>
