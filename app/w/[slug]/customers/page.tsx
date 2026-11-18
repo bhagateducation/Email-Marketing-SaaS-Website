@@ -4,10 +4,10 @@ import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, NewBadge, PageHeader, Stat, Table } from "@/components/ui";
-import { MoreMenu } from "@/components/client";
+import { Badge, Card, Empty, NewBadge, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
+import { LinkSpinner, MoreMenu } from "@/components/client";
 import { bulkLeads } from "@/app/actions/leads";
-import { LEAD_STATUSES } from "@/lib/domain";
+import { LEAD_STATUSES, SCORE_SQL } from "@/lib/domain";
 
 export const metadata = { title: "Student database" };
 const PER = 50;
@@ -41,15 +41,16 @@ export default async function Customers({ params, searchParams }: { params: Prom
 
   let rows: Record<string, unknown>[] = [], total = 0;
   if (tab === "all") {
+    const hot = sp.bought === "hot" ? ` AND ${SCORE_SQL} >= 50 AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')` : "";
     const bought = sp.bought === "yes" ? " AND EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : sp.bought === "no" ? " AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : "";
-    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${bought}`;
+    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${bought}${hot}`;
     const p = search ? [id, like, like, like] : [id];
     total = Number((await one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p))?.t ?? 0);
     rows = await q(
-      `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.tags, l.created_at, ${STATUS_SQL} mail,
+      `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.tags, l.created_at, ${STATUS_SQL} mail, ${SCORE_SQL} score,
          (SELECT COALESCE(SUM(e.amount),0) FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') spent,
          (SELECT GROUP_CONCAT(c.name SEPARATOR ' · ') FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') courses
-       FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
+       FROM leads l WHERE ${where} ORDER BY ${sp.sort === "score" || sp.bought === "hot" ? "score DESC, l.id DESC" : "l.id DESC"} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
   } else if (tab === "customers") {
     const sort = sp.sort === "recent" ? "last_at DESC" : sp.sort === "orders" ? "orders DESC, spent DESC" : "spent DESC";
     const where = `l.workspace_id=? AND e.status='active'${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}`;
@@ -96,16 +97,17 @@ export default async function Customers({ params, searchParams }: { params: Prom
       </div>
 
       <nav className="seg-tabs" aria-label="Sections">
-        <Link href={`${base}/customers`} aria-current={tab === "all" ? "page" : undefined} className="seg-tab"><Users />All students</Link>
-        <Link href={`${base}/customers?tab=customers`} aria-current={tab === "customers" ? "page" : undefined} className="seg-tab"><Crown />Paid customers</Link>
-        <Link href={`${base}/customers?tab=emails`} aria-current={tab === "emails" ? "page" : undefined} className="seg-tab"><MailOpen />Email database</Link>
+        <Link href={`${base}/customers`} aria-current={tab === "all" ? "page" : undefined} className="seg-tab"><Users />All students<LinkSpinner /></Link>
+        <Link href={`${base}/customers?tab=customers`} aria-current={tab === "customers" ? "page" : undefined} className="seg-tab"><Crown />Paid customers<LinkSpinner /></Link>
+        <Link href={`${base}/customers?tab=emails`} aria-current={tab === "emails" ? "page" : undefined} className="seg-tab"><MailOpen />Email database<LinkSpinner /></Link>
       </nav>
 
       <Card pad={false}>
         <form className="flex flex-wrap items-end gap-2 border-b border-line/80 p-3" role="search">
           <input type="hidden" name="tab" value={tab} />
           <label className="min-w-[200px] flex-1"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
-          {tab === "all" ? <select name="bought" defaultValue={sp.bought ?? ""} className="input w-auto" aria-label="Paid or not"><option value="">Paid and not paid</option><option value="yes">Paid students</option><option value="no">Not paid yet</option></select>
+          {tab === "all" ? <><select name="bought" defaultValue={sp.bought ?? ""} className="input w-auto" aria-label="Paid or not"><option value="">Paid and not paid</option><option value="hot">Hot leads, not paid</option><option value="yes">Paid students</option><option value="no">Not paid yet</option></select>
+              <select name="sort" defaultValue={sp.sort ?? ""} className="input w-auto" aria-label="Sort"><option value="">Newest first</option><option value="score">Highest lead score</option></select></>
             : tab === "customers"
             ? <select name="sort" defaultValue={sp.sort ?? ""} className="input w-auto" aria-label="Sort"><option value="">Highest spend</option><option value="recent">Latest purchase</option><option value="orders">Most orders</option></select>
             : <select name="status" defaultValue={sp.status ?? ""} className="input w-auto" aria-label="Mail status"><option value="">Every status</option>{Object.entries(MAIL_STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}</select>}
@@ -114,12 +116,13 @@ export default async function Customers({ params, searchParams }: { params: Prom
         </form>
         {rows.length === 0 ? <Empty title={tab === "customers" ? "No paying customers yet" : tab === "all" ? "No students found" : "No email addresses yet"} desc={tab === "customers" ? "Purchases from your Appx app appear here automatically." : "Signups, demos and imports add students here."} /> : tab === "all" ? (
           <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students selected", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${x}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined}
-            head={["Student", "Phone", "Courses bought", "Paid", "Status", "Mail", "Source", "Joined", ""]}>
+            head={["Student", "Score", "Phone", "Courses bought", "Paid", "Status", "Mail", "Source", "Joined", ""]}>
             {rows.map((r) => {
               const [ml, mt] = MAIL_STATUS[String(r.mail)] ?? ["—", "gray"];
               return (
                 <tr key={String(r.id)} data-id={String(r.id)}>
                   <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 truncate font-semibold text-ink hover:text-brand">{String(r.name || r.email)}{fresh(r.created_at) ? <NewBadge /> : null}</Link><span className="block truncate text-[11px] text-mute">{String(r.email)}</span></td>
+                  <td><ScoreBadge score={Number(r.score)} /></td>
                   <td className="whitespace-nowrap">{r.phone ? String(r.phone) : "—"}</td>
                   <td className="max-w-[240px] truncate" title={String(r.courses ?? "")}>{r.courses ? String(r.courses) : <span className="text-mute">Not paid yet</span>}</td>
                   <td className="tabular-nums font-semibold text-ink">{Number(r.spent) ? money(Number(r.spent)) : "—"}</td>

@@ -128,4 +128,10 @@ export const MIGRATIONS: Record<number, string[]> = {
        AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = s.workspace_id AND m.to_email = s.email AND m.status = 'bounced' AND m.error NOT LIKE '%sending is disabled%')`,
     "UPDATE messages SET status = 'failed' WHERE status = 'bounced' AND error LIKE '%sending is disabled%'",
   ],
+  // Ad platform sync: where each spend row came from, campaign-level numbers, and a key so re-syncs update instead of duplicating.
+  7: [
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS ads LONGTEXT NULL",
+    `ALTER TABLE ad_spend ADD COLUMN IF NOT EXISTS source VARCHAR(12) NOT NULL DEFAULT 'manual', ADD COLUMN IF NOT EXISTS campaign VARCHAR(190) NOT NULL DEFAULT '',
+       ADD COLUMN IF NOT EXISTS impressions INT NULL, ADD COLUMN IF NOT EXISTS clicks INT NULL, ADD COLUMN IF NOT EXISTS ext_key VARCHAR(190) NULL, ADD UNIQUE INDEX IF NOT EXISTS ext_key_u (workspace_id, ext_key)`,
+  ],
 };

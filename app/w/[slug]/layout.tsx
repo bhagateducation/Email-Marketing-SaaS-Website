@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket, Smartphone } from "lucide-react";
+import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket, Smartphone, BadgeIndianRupee } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
 import { one, pj } from "@/lib/db";
 import { ROLES, type Perm } from "@/lib/perm";
@@ -26,6 +26,7 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/email-automation", "Email on/off", ToggleRight, "automations.manage", "emerald", "Email & marketing"],
   ["/appx-marketing", "App marketing", Smartphone, "campaigns.manage", "sky", "Email & marketing"],
   ["/offers", "Offers", Tag, "offers.manage", "pink", "Email & marketing"],
+  ["/ads", "Ads: Meta & Google", BadgeIndianRupee, "settings.manage", "amber", "Email & marketing"],
   ["/pages", "Landing Pages", LayoutTemplate, "pages.manage", "indigo", "Email & marketing"],
   ["/reports", "Email reports", BarChart3, "reports.view", "teal", "Email & marketing"],
   ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],

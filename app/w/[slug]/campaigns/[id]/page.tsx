@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { zoneOffset } from "@/lib/pure";
 import { Mail as MailIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -25,6 +26,10 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
   const audience = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p))!.n);
   const excluded = Number((await one("SELECT COUNT(*) n FROM leads l WHERE l.workspace_id=? AND (l.consent=0 OR l.unsubscribed_at IS NOT NULL OR l.bounced_at IS NOT NULL)", [ws.id]))!.n);
   const [lim, use] = [await limitsFor(ws.id), await usageFor(ws.id)];
+  // Best time to send: the weekday and hour your students bought most in the last 90 days; schedule about an hour before it.
+  const peak = await one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ?)) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ?)) h, COUNT(*) n FROM inbound_events
+    WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [zoneOffset(tz), zoneOffset(tz), ws.id]);
+  const bestTime = peak ? `${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][Number(peak.wd) - 1]} around ${String((Number(peak.h) + 23) % 24).padStart(2, "0")}:00` : "";
   const sample = await one(`SELECT l.* FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT 1`, p);
   const vars = await mergeVars(ws, sample ?? { name: ctx.user.name, email: ctx.user.email }, {});
   const st = (await one(
@@ -69,6 +74,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
                   <div className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
                     <Field label={`Or schedule (${tz})`} name="scheduled_at" type="datetime-local" min={toLocalInput(new Date(), tz)} wrap="flex-1 min-w-[190px]" />
                     <button name="intent" value="schedule" className="btn">Schedule</button>
+                    {bestTime && <p className="w-full rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[12px] text-indigo-900">Best time to send: <b>{bestTime}</b>, an hour before your students usually buy (last 90 days).</p>}
                   </div>
                 )}
                 <p className="hint">{Math.max(0, lim.sends - use.sends).toLocaleString("en-IN")} of {lim.sends.toLocaleString("en-IN")} sends left this month.{!canSend && " Your role can prepare campaigns but not send them."}</p>

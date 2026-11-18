@@ -6,7 +6,9 @@ import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { LIMIT_LABELS, limitsFor, resetDate, usageFor, type Limits } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, Meter, NewBadge, PageHeader, Stat, Table } from "@/components/ui";
+import { Badge, Card, Empty, Meter, NewBadge, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
+import { SCORE_SQL } from "@/lib/domain";
+import { Phone } from "lucide-react";
 import { AreaChart } from "@/components/charts";
 import { appxStats, type EventRow } from "@/lib/appx-map";
 import { money } from "@/lib/billing";
@@ -37,6 +39,10 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
   const today = st.series.find((d) => d.label === todayKey);
   const days = Array.from({ length: 14 }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: ws.timezone }).format(new Date(Date.now() - (13 - i) * 864e5)));
   const byDay = new Map(st.series.map((d) => [d.label, d]));
+  // Who to call today: unpaid students most likely to buy, with a phone number.
+  const callList = canLeads ? await q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
+      AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
+      ORDER BY score DESC, l.id DESC LIMIT 6`, [id]) : [];
   const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full";
 
   return (
@@ -93,6 +99,20 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
           )}
         </Card>
         <div className="min-w-0 space-y-3">
+          {callList.length > 0 && (
+            <Card title="Call these students today" icon={<Phone />} info={<p>Unpaid students from the last 60 days with the highest lead score: demos, cancelled payments, top test scores and recent email clicks. A call within a day converts far better than email alone.</p>} pad={false}
+              actions={<Link href={`${base}/customers?bought=hot`} className="btn btn-sm">All hot</Link>}>
+              <ul className="divide-y divide-line/70">
+                {callList.map((l) => (
+                  <li key={l.id} className="flex items-center gap-2 px-4 py-2.5">
+                    <div className="min-w-0 flex-1"><Link href={`${base}/leads/${l.id}`} className="block truncate text-[12.5px] font-semibold text-ink hover:text-brand">{l.name || l.email}</Link><ScoreBadge score={Number(l.score)} /></div>
+                    <a href={`tel:${l.phone}`} aria-label={`Call ${l.name || l.email}`} className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"><Phone className="h-4 w-4" /></a>
+                    <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${l.name || l.email}`} className="flex h-8 w-8 items-center justify-center rounded-full bg-green-50 text-[11px] font-bold text-green-700 hover:bg-green-100">WA</a>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
           <Card title="Plan usage" actions={ctx.can("billing.manage") && <Link href={`${base}/billing`} className="btn btn-sm">Billing</Link>}>
             <div className="space-y-2.5">
               {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((key) => <Meter key={key} label={LIMIT_LABELS[key]} used={usage[key]} limit={limits[key]} sub={key === "sends" ? `Resets ${fmtDate(resetDate(), ws.timezone)}` : undefined} />)}

@@ -10,8 +10,10 @@ import { AD_CHANNELS, growthInsights } from "@/lib/insights";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, change, Empty, NewBadge, PageHeader, Stat, Table } from "@/components/ui";
 import { AreaChart, Columns, Donut, RankBars, Ring, Spark } from "@/components/charts";
-import { ActionButton, ActionForm, MoreMenu, Submit } from "@/components/client";
+import { ActionButton, ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
 import { saveAdSpend, saveGoal } from "@/app/actions/growth";
+import { draftFor } from "@/app/actions/email";
+import { CalendarClock, Shuffle } from "lucide-react";
 
 export const metadata = { title: "Analytics" };
 const n = (v: number) => v.toLocaleString("en-IN");
@@ -92,7 +94,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
       </Card>
 
       <nav className="seg-tabs" aria-label="Analytics sections">
-        {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}</Link>)}
+        {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
       </nav>
 
       {A.cur.length === 0 && tab !== "ads" ? (
@@ -157,6 +159,22 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Card title="Product types" icon={<Package />}>{s.byProduct.length === 0 ? <Empty title="Nothing reported yet" desc="Appx sends productType with purchases." /> : <Donut money data={s.byProduct.map((r) => ({ label: r.label, value: r.amt }))} />}</Card>
             <Card title="Coupons" icon={<Percent />} pad={false}>{s.byCoupon.length === 0 ? <Empty title="No coupons used" /> : <Table head={["Coupon", "Orders", "Sales"]}>{s.byCoupon.map((r) => <tr key={r.label}><td className="font-semibold text-ink">{r.label}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{money(r.amt)}</td></tr>)}</Table>}</Card>
           </div>
+          <Card title={`Renewals due in 30 days (${n(A.renewals.length)})`} icon={<CalendarClock />} className="mt-3" pad={false}
+            sub={A.renewals.length ? `${money(A.renewals.reduce((a, r) => a + r.amount, 0))} at last price · the “Renewal reminder” automation emails them before expiry` : undefined}
+            info={<p>Students whose course access ends in the next 30 days, from the expiry date Appx sends with each purchase. Renewals are the cheapest sale you can make: remind them before access ends and call the high-value ones.</p>}>
+            {A.renewals.length === 0 ? <Empty title="No access ends in the next 30 days" desc="Appx must send the expiry date with purchases for renewals to appear here." /> : (
+              <Table head={["Student", "Course", "Access ends", "Last paid", ""]}>
+                {A.renewals.slice(0, 100).map((r, i) => (
+                  <tr key={i}>
+                    <td className="max-w-[200px] truncate">{who(r.email, r.name)}</td><td className="max-w-[240px] truncate" title={r.course}>{r.course || "—"}</td>
+                    <td className="whitespace-nowrap"><Badge tone={+r.expires - Date.now() < 7 * 864e5 ? "red" : "orange"}>{fmtDate(r.expires, tz)}</Badge></td>
+                    <td className="tabular-nums font-semibold text-ink">{money(r.amount)}</td>
+                    <td className="text-right">{pii && r.phone ? <MoreMenu><a href={`tel:${r.phone}`}>Call student</a><a href={`https://wa.me/${r.phone.replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer">WhatsApp student</a></MoreMenu> : null}</td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </Card>
           <Card title="Revenue by course" icon={<BookOpen />} pad={false} className="mt-3">
             {s.byCourse.length === 0 ? <Empty title="No course activity yet" /> : (
               <Table head={["Course", "Category", "Orders", "Buyers", "Gross", "Refunded", "Net", "Average order", "Refund rate"]}>
@@ -199,6 +217,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
                 </Table>
               )}
             </Card>
+            <CrossSell wsId={ctx.ws.id} slug={slug} canEdit={canEdit} />
             <Card title="Catalogue from Appx" icon={<Package />} sub={`Courses published in this period · NEW = last ${NEW_DAYS} days`} pad={false}>
               {s.published.length === 0 ? <Empty title="No courses published in this period" desc="New courses you publish in Appx appear here with price and category." /> : (
                 <Table head={["Course", "Category", "Price", "MRP", "Off"]}>
@@ -312,5 +331,31 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         </>
       )}
     </>
+  );
+}
+
+/** Which course students buy next, and how many buyers of the first do not own the second yet: a ready cross-sell list. */
+async function CrossSell({ wsId, slug, canEdit }: { wsId: number; slug: string; canEdit: boolean }) {
+  const pairs = await q(
+    `SELECT a.course_id ca, b.course_id cb, ca_.name an, cb_.name bn, COUNT(DISTINCT a.lead_id) n,
+       (SELECT COUNT(DISTINCT x.lead_id) FROM enrollments x WHERE x.workspace_id=a.workspace_id AND x.course_id=a.course_id AND x.status='active'
+          AND NOT EXISTS (SELECT 1 FROM enrollments y WHERE y.workspace_id=x.workspace_id AND y.lead_id=x.lead_id AND y.course_id=b.course_id AND y.status='active')) open_
+     FROM enrollments a JOIN enrollments b ON b.workspace_id=a.workspace_id AND b.lead_id=a.lead_id AND b.course_id<>a.course_id AND b.created_at > a.created_at AND b.status='active'
+       JOIN courses ca_ ON ca_.id=a.course_id JOIN courses cb_ ON cb_.id=b.course_id
+     WHERE a.workspace_id=? AND a.status='active' GROUP BY a.course_id, b.course_id ORDER BY n DESC LIMIT 6`, [wsId]);
+  return (
+    <Card title="What buyers take next" icon={<Shuffle />} pad={false} info={<p>Pairs of courses where students who bought the first later bought the second. “Not yet” counts buyers of the first who do not own the second: your easiest next sale. Press Email to open a ready campaign for exactly them.</p>}>
+      {pairs.length === 0 ? <Empty title="Not enough repeat purchases yet" desc="Pairs appear once some students buy a second course." /> : (
+        <Table numbered={false} head={["Bought", "Then bought", "Students", "Not yet", ""]}>
+          {pairs.map((r) => (
+            <tr key={`${r.ca}-${r.cb}`}>
+              <td className="max-w-[170px] truncate font-semibold text-ink" title={r.an}>{r.an}</td><td className="max-w-[170px] truncate" title={r.bn}>{r.bn}</td>
+              <td className="tabular-nums">{n(Number(r.n))}</td><td className="tabular-nums font-semibold text-emerald-700">{n(Number(r.open_))}</td>
+              <td className="text-right">{canEdit && Number(r.open_) > 0 && <ActionButton action={draftFor.bind(null, slug)} className="btn-primary btn-sm" fields={{ audience: `cross:${r.ca}:${r.cb}`, name: `Cross-sell ${r.bn}`, subject: `Next step after ${r.an}: ${r.bn}`, body: `Students who finished ${r.an} usually join ${r.bn} next. Here is why it helps, and a special price for you.` }}>Email</ActionButton>}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
+    </Card>
   );
 }

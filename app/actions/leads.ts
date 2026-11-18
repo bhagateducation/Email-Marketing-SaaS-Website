@@ -57,7 +57,7 @@ export const saveSegment = act(async (slug: string, _p: Result, fd: FormData) =>
   const name = s(fd, "name");
   if (!name) throw new Fail("Name the segment.");
   const f = pj<LeadFilter>(s(fd, "filter"), {});
-  const filter: LeadFilter = { q: f.q, status: f.status, source: f.source, course_id: f.course_id, tag: f.tag, consent: f.consent, smart: f.smart, bought: f.bought, bought_course: f.bought_course };
+  const filter: LeadFilter = { q: f.q, status: f.status, source: f.source, course_id: f.course_id, tag: f.tag, consent: f.consent, smart: f.smart, bought: f.bought, bought_course: f.bought_course, not_course: f.not_course };
   await run("INSERT INTO segments (workspace_id, name, filter) VALUES (?,?,?)", [ctx.ws.id, name.slice(0, 120), JSON.stringify(filter)]);
   revalidatePath(`/w/${slug}/leads`);
   return { ok: "Segment saved" };

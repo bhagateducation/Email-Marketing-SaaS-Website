@@ -130,5 +130,11 @@ export function toLocalInput(d: Date | string | null | undefined, timeZone: stri
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date(d)).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}T${p.hour === "24" ? "00" : p.hour}:${p.minute}`;
 }
+/** "+05:30" style offset of a zone right now, for MySQL CONVERT_TZ without timezone tables. */
+export function zoneOffset(tz: string) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+  const m = String(p.timeZoneName ?? "").match(/([+-])(\d\d):?(\d\d)?/);
+  return m ? `${m[1]}${m[2]}:${m[3] ?? "00"}` : "+00:00";
+}
 export const fmtDate = (d: Date | string | null | undefined, timeZone = "Asia/Kolkata", time = false) =>
   d ? new Intl.DateTimeFormat("en-IN", { timeZone, dateStyle: "medium", ...(time ? { timeStyle: "short" } : {}) }).format(new Date(d)) : "—";

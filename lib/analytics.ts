@@ -1,5 +1,5 @@
 import { q, pj } from "./db";
-import { appxStats, normalize, parseBody, type EventRow } from "./appx-map";
+import { appxStats, normalize, parseBody, parseWhen, type EventRow } from "./appx-map";
 import { appxRange } from "./appx-range";
 import type { WsCtx } from "./auth";
 
@@ -56,5 +56,13 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
   const goals = pj<{ monthly?: number }>(ctx.ws.goals, {});
   const courses = (await q("SELECT name FROM courses WHERE workspace_id=? ORDER BY name", [wsId])).map((r) => r.name as string);
   const categories = [...new Set(Object.values(categoryOf))].sort();
-  return { range, s, p, cur, opt, spend, spendTotal, prevSpend, goals, courses, categories, categoryOf, month: { net: month?.net ?? 0, start: monthStart, dayOfMonth, daysInMonth } };
+  // Renewals due: the latest access expiry per student and course (a renewal replaces the older one), ending in the next 30 days.
+  const latest = new Map<string, { email: string; name: string; phone: string; course: string; amount: number; expires: Date }>();
+  for (const r of await q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND event='purchase' AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 800 DAY) ORDER BY id LIMIT 60000", [wsId])) {
+    const d = normalize(parseBody(r.payload || "")), exp = parseWhen(d.expiry);
+    if (d.email && exp) latest.set(`${d.email}|${d.course}`, { email: d.email, name: d.name, phone: d.phone, course: d.course, amount: d.amount, expires: exp });
+  }
+  const soon = Date.now() + 30 * 864e5;
+  const renewals = [...latest.values()].filter((x) => +x.expires > Date.now() && +x.expires <= soon).sort((a, b) => +a.expires - +b.expires);
+  return { renewals, range, s, p, cur, opt, spend, spendTotal, prevSpend, goals, courses, categories, categoryOf, month: { net: month?.net ?? 0, start: monthStart, dayOfMonth, daysInMonth } };
 }

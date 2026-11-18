@@ -36,3 +36,35 @@ export const saveGoal = act(async (slug: string, _p: Result, fd: FormData) => {
   revalidatePath(`/w/${slug}/growth`);
   return { ok: monthly ? "Monthly goal saved" : "Goal cleared" };
 });
+
+/** Connect, test, sync or disconnect Meta Ads and Google Ads. */
+export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "ads.connect");
+  const { readAds, saveAds, metaAccountId, metaTest, metaSync, newGoogleToken, encrypt } = await import("@/lib/ads");
+  const cfg = readAds(ctx.ws.ads), intent = s(fd, "intent");
+  if (intent === "meta_connect") {
+    const account = metaAccountId(s(fd, "account")), token = s(fd, "token");
+    if (!account) throw new Fail("Enter your ad account ID (the number after act_ in Ads Manager).");
+    if (token.length < 30) throw new Fail("Paste the System User access token.");
+    let info;
+    try { info = await metaTest(account, token); } catch (e) { throw new Fail(`Meta did not accept this: ${(e as Error).message}`); }
+    cfg.meta = { account, token: encrypt(token), name: info.name, currency: info.currency };
+    await saveAds(ctx.ws.id, cfg);
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "ads.meta_connected", target: account });
+    let rows = 0;
+    try { rows = await metaSync(ctx.ws.id); } catch (e) { throw new Fail(`Connected to ${info.name}, but the first sync failed: ${(e as Error).message}`); }
+    revalidatePath(`/w/${slug}/ads`);
+    return { ok: `Connected to ${info.name}. Imported ${rows} days of campaign spend.` };
+  }
+  if (intent === "meta_sync") {
+    if (!cfg.meta) throw new Fail("Connect Meta first.");
+    let rows = 0;
+    try { rows = await metaSync(ctx.ws.id); } catch (e) { throw new Fail(`Sync failed: ${(e as Error).message}`); }
+    revalidatePath(`/w/${slug}/ads`);
+    return { ok: `Synced ${rows} rows from Meta.` };
+  }
+  if (intent === "meta_disconnect") { delete cfg.meta; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}/ads`); return { ok: "Meta disconnected. Imported spend is kept." }; }
+  if (intent === "google_link") { cfg.google = { token: newGoogleToken() }; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}/ads`); return { ok: "Your Google Ads script is ready to copy." }; }
+  if (intent === "google_disconnect") { delete cfg.google; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}/ads`); return { ok: "Google Ads link removed. The old script will stop working." }; }
+  throw new Fail("Unknown action.");
+});

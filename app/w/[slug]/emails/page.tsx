@@ -4,10 +4,10 @@ import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { limitsFor, money, resetDate, usageFor } from "@/lib/billing";
 import { dayNumbers, startOfDay } from "@/lib/reports";
-import { fmtDate, readMailPrefs } from "@/lib/pure";
+import { fmtDate, readMailPrefs, zoneOffset } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table } from "@/components/ui";
 import { AreaChart, Donut } from "@/components/charts";
-import { ActionForm, MoreMenu, Submit } from "@/components/client";
+import { ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
 import { saveMailPrefs } from "@/app/actions/email";
 
 export const metadata = { title: "Email hub" };
@@ -35,7 +35,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
   if (tab === "overview") {
     const days = (await q(
       `SELECT DATE(CONVERT_TZ(created_at, '+00:00', ?)) d, SUM(status='sent') sent, SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked, SUM(status IN ('failed','bounced')) failed
-       FROM messages WHERE workspace_id=? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY) GROUP BY d ORDER BY d`, [offsetOf(tz), id]));
+       FROM messages WHERE workspace_id=? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY) GROUP BY d ORDER BY d`, [zoneOffset(tz), id]));
     const bySource = await q(
       `SELECT COALESCE(c.name, w.name, 'Other') name, IF(m.campaign_id IS NULL, 'auto', 'campaign') kind, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened,
               SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status='sent' AND ${BOUGHT_AFTER}) bought
@@ -180,16 +180,9 @@ export default async function Emails({ params, searchParams }: { params: Promise
         <Stat icon={<CalendarClock />} tone="purple" label="Sends left" value={n(left)} sub={`of ${n(lim.sends)} this month`} />
       </div>
       <nav className="seg-tabs" aria-label="Email sections">
-        {TABS.map(([k, l, Icon]) => <Link key={k} href={`${base}?tab=${k}`} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}</Link>)}
+        {TABS.map(([k, l, Icon]) => <Link key={k} href={`${base}?tab=${k}`} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
       </nav>
       {body}
     </>
   );
-}
-
-/** "+05:30" style offset of a zone right now, for MySQL CONVERT_TZ without timezone tables. */
-function offsetOf(tz: string) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
-  const m = String(p.timeZoneName ?? "").match(/([+-])(\d\d):?(\d\d)?/);
-  return m ? `${m[1]}${m[2]}:${m[3] ?? "00"}` : "+00:00";
 }

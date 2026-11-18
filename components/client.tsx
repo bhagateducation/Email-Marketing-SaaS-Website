@@ -2,7 +2,7 @@
 import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { ArrowUpDown, Check, CircleCheck, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
 
 export type Result = { ok?: string; error?: string } | undefined;
@@ -300,6 +300,12 @@ function NavLinkInner({ item, on, onMove, editing }: { item: NavItem; on: boolea
       )}
     </Link>
   );
+}
+
+/** Small spinner inside a tab link while its page loads. Not used in the sidebar menu. */
+export function LinkSpinner() {
+  const { pending } = useLinkStatus();
+  return pending ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-label="Loading" /> : null;
 }
 
 /** Thin bar at the top while the next page loads after a link click. */

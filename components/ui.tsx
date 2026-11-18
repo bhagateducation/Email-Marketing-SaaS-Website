@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { Check as Tick, ChevronRight, Inbox, Lock, TrendingDown, TrendingUp } from "lucide-react";
-import { CountUp, DataTable, InfoTip, type Bulk } from "./client";
+import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export const PRODUCT = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow";
@@ -188,7 +188,7 @@ export function Tabs({ items, current }: { items: [string, string][]; current: s
   return (
     <nav className="mb-3 flex gap-1 overflow-x-auto" aria-label="Sections">
       {items.map(([href, label]) => (
-        <Link key={href} href={href} aria-current={href === current ? "page" : undefined} className={cx("chip h-7 px-3 text-[12px]", href === current ? "bg-ink text-white" : "border border-line bg-white text-copy hover:text-ink")}>{label}</Link>
+        <Link key={href} href={href} aria-current={href === current ? "page" : undefined} className={cx("chip h-7 px-3 text-[12px]", href === current ? "bg-ink text-white" : "border border-line bg-white text-copy hover:text-ink")}>{label}<LinkSpinner /></Link>
       ))}
     </nav>
   );
@@ -223,4 +223,10 @@ export function ImagePick({ label, name, value, hint }: { label: string; name: s
       {hint && <span className="hint block">{hint}</span>}
     </div>
   );
+}
+
+/** Lead score as Hot / Warm / Cold with the number. */
+export function ScoreBadge({ score }: { score: number }) {
+  const [l, t] = score >= 50 ? ["Hot", "red"] : score >= 25 ? ["Warm", "orange"] : ["Cold", "gray"];
+  return <span title="Lead score: chance of buying soon, from demos, cancelled payments, test scores, email clicks and recency" className={cx("chip tabular-nums", TONES[t])}>{l} · {score}</span>;
 }

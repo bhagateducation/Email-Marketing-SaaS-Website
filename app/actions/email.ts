@@ -7,7 +7,7 @@ import { withLimit, limitsFor, usageFor } from "@/lib/billing";
 import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
-import { isEmail, personalize, randomToken, readMailPrefs, zonedToUtc } from "@/lib/pure";
+import { escapeHtml, isEmail, personalize, randomToken, readMailPrefs, zonedToUtc } from "@/lib/pure";
 
 // ---------------------------------------------------------------- templates & campaigns
 export const saveTemplate = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -206,4 +206,14 @@ export const saveMailPrefs = act(async (slug: string, _p: Result, fd: FormData) 
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "mail.prefs_saved" });
   revalidatePath(`/w/${slug}/emails`);
   return { ok: "Delivery settings saved" };
+});
+
+/** One click from a suggestion (cross-sell, course batch): a draft campaign aimed at that audience, opened in the editor. */
+export const draftFor = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "campaigns.manage", "campaign.create");
+  const seg = await audienceSegment(ctx.ws.id, s(fd, "audience"));
+  const name = (s(fd, "name") || "Campaign").slice(0, 140);
+  const html = `<p>Hi {{first_name|there}},</p><p>${escapeHtml(s(fd, "body").slice(0, 600))}</p><p>Reply to this email if you have any questions.</p><p>Team {{institute}}</p>`;
+  const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, `${name} · ${new Date().toISOString().slice(0, 10)}`, s(fd, "subject").slice(0, 190), html, seg, ctx.user.id]);
+  redirect(`/w/${slug}/campaigns/${r.insertId}`);
 });

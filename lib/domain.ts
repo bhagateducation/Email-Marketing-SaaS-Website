@@ -9,10 +9,20 @@ import { accessFor, autoMailAllowed, isEmail, nextTimeInZone, personalize } from
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 // ---------------------------------------------------------------- leads
-export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string };
+export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string };
 
 const BOUGHT = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active')";
 const TAG = (t: string) => `FIND_IN_SET('${t}', l.tags)`; // constants only, never user input
+/**
+ * Lead score 0-100: how likely a student is to buy soon. Built only from signals the app and emails give us.
+ * Hot >= 50, warm >= 25. Constants only, never user input.
+ */
+export const SCORE_SQL = `LEAST(100,
+  (${TAG("cancelled-payment")} > 0) * 30 + (${TAG("appx:hot")} > 0) * 25 + (${TAG("demo")} > 0) * 20 + (${TAG("score:high")} > 0) * 15
+  + (${TAG("test-taker")} > 0) * 10 + (${TAG("app-user")} > 0) * 5 + (l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) * 10
+  + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 15
+  + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.opened_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 5)`;
+const LAPSED = "NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY))";
 /** Audiences built from what the Appx webhooks tell us. Tags are written by lib/appx.ts. */
 export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: string; subject: string; body: string }> = {
   signup_not_bought: { label: "Signed up, not bought", desc: "Installed your app and signed up but never purchased", sql: `${TAG("app-user")} AND NOT ${BOUGHT}`,
@@ -37,6 +47,10 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
     subject: "A new test is live", body: "A new test is live in the app. Attempt it this week and see where you stand." },
   app_users: { label: "All app signups", desc: "Everyone who signed up in your app", sql: TAG("app-user"),
     subject: "News from {{institute}}", body: "Here is what is new in the app this week." },
+  hot_score_not_bought: { label: "Hot leads (score 50+), not bought", desc: "Most likely to buy soon: demos, cancelled payments, high scores, recent email clicks", sql: `${SCORE_SQL} >= 50 AND NOT ${BOUGHT}`,
+    subject: "{{first_name|Hi}}, your seat is waiting", body: "You are very close to joining. Reply to this email or call us and we will help you finish enrolling today." },
+  lapsed_buyers: { label: "Past buyers, nothing in 90 days", desc: "Bought before but not in the last 90 days: ready for the next course or a renewal", sql: `${BOUGHT} AND ${LAPSED}`,
+    subject: "Your next step after {{course}}", body: "You did great with your last course. Here is what our students take next, with a loyalty price for you." },
   never_bought: { label: "Everyone who has not bought", desc: "Every lead without an active purchase", sql: `NOT ${BOUGHT}`,
     subject: "Admissions are open", body: "Here is what is new at our institute this month." },
 };
@@ -53,6 +67,7 @@ export function leadWhere(wsId: number, f: LeadFilter = {}) {
   // "Non-paid batch": leads who have (or have not) bought one course, or any course.
   const boughtSql = f.bought_course ? "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active' AND e.course_id = ?)" : BOUGHT;
   if (f.bought === "yes" || f.bought === "no") { w.push(f.bought === "no" ? `NOT ${boughtSql}` : boughtSql); if (f.bought_course) p.push(Number(f.bought_course)); }
+  if (f.not_course) { w.push("NOT EXISTS (SELECT 1 FROM enrollments e2 WHERE e2.workspace_id = l.workspace_id AND e2.lead_id = l.id AND e2.status = 'active' AND e2.course_id = ?)"); p.push(Number(f.not_course)); }
   if (f.consent === "yes") w.push("l.consent = 1 AND l.unsubscribed_at IS NULL");
   if (f.consent === "no") w.push("(l.consent = 0 OR l.unsubscribed_at IS NOT NULL)");
   return { where: w.join(" AND "), params: p };
@@ -429,6 +444,11 @@ export async function audienceSegment(wsId: number, value: string) {
   if (!c) throw new Fail("Course not found.");
   if (kind === "course_open") return segmentFor(wsId, `${c.name}: interested, not paid`, { course_id: String(id), bought: "no", bought_course: String(id) });
   if (kind === "course_not") return segmentFor(wsId, `${c.name}: everyone not enrolled`, { bought: "no", bought_course: String(id) });
+  if (kind === "cross") {
+    const other = await one("SELECT id, name FROM courses WHERE id=? AND workspace_id=?", [Number(value.split(":")[2]), wsId]);
+    if (!other) throw new Fail("Course not found.");
+    return segmentFor(wsId, `Bought ${c.name}, not ${other.name}`, { bought: "yes", bought_course: String(id), not_course: String(other.id) });
+  }
   if (kind === "course_yes") return segmentFor(wsId, `${c.name}: enrolled students`, { bought: "yes", bought_course: String(id) });
   throw new Fail("Choose an audience.");
 }

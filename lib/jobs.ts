@@ -59,6 +59,7 @@ async function periodic() {
   const { scheduledScan } = await import("./domain");
   await scheduledScan();
   await (await import("./reports")).dailyReports();
+  await (await import("./ads")).adsSync();
   const sweep = await one("SELECT n FROM rate_limits WHERE k='periodic'");
   if (sweep && sweep.n % 30 === 1) await (await import("./billing")).billingSweep();
   await run("DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()");
