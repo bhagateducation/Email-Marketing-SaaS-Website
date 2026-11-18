@@ -10,7 +10,7 @@ import { AD_CHANNELS, growthInsights } from "@/lib/insights";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, change, Empty, NewBadge, PageHeader, Stat, Table } from "@/components/ui";
 import { AreaChart, Columns, Donut, RankBars, Ring, Spark } from "@/components/charts";
-import { ActionButton, ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
+import { ActionButton, ActionForm, MoreMenu, Submit } from "@/components/client";
 import { saveAdSpend, saveGoal } from "@/app/actions/growth";
 
 export const metadata = { title: "Analytics" };
@@ -92,7 +92,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
       </Card>
 
       <nav className="seg-tabs" aria-label="Analytics sections">
-        {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
+        {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}</Link>)}
       </nav>
 
       {A.cur.length === 0 && tab !== "ads" ? (

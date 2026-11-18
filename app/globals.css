@@ -64,15 +64,15 @@
   .hero-grid { background-image: linear-gradient(#e6e9f2 1px, transparent 1px), linear-gradient(90deg, #e6e9f2 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at 50% 20%, #000 20%, transparent 72%); }
   .lift { @apply transition hover:-translate-y-0.5 hover:shadow-soft; }
   .fade-in { animation: fade 0.35s ease-out both; }
-  .page-in { animation: fade 0.38s cubic-bezier(.2,.7,.2,1) both; }
+  .page-in { animation: fade 0.38s cubic-bezier(.2,.7,.2,1) backwards; }
   /* Children appear one after another: cards, stat grids and table rows. */
-  .page-in > *, .stagger > * { animation: rise 0.45s cubic-bezier(.2,.7,.2,1) both; }
+  .page-in > *, .stagger > * { animation: rise 0.45s cubic-bezier(.2,.7,.2,1) backwards; }
   .page-in > *:nth-child(2), .stagger > *:nth-child(2) { animation-delay: 40ms; }
   .page-in > *:nth-child(3), .stagger > *:nth-child(3) { animation-delay: 80ms; }
   .page-in > *:nth-child(4), .stagger > *:nth-child(4) { animation-delay: 120ms; }
   .page-in > *:nth-child(5), .stagger > *:nth-child(5) { animation-delay: 160ms; }
   .page-in > *:nth-child(n+6), .stagger > *:nth-child(n+6) { animation-delay: 200ms; }
-  .rows-in > tr { animation: fade 0.3s ease-out both; }
+  .rows-in > tr { animation: fade 0.3s ease-out backwards; }
   .pop-in { animation: pop 0.16s ease-out both; transform-origin: top right; }
   .toast-in { animation: toast 0.25s cubic-bezier(.2,.9,.3,1.2) both; }
   .sheet-in { animation: sheet 0.28s cubic-bezier(.2,.9,.3,1) both; }
@@ -99,14 +99,14 @@
 .sidebar:not([data-wide]) .nav-mark, .sidebar:not([data-wide]) .nav-dot { display: block; }
 .sidebar:not([data-wide]) .nav-link { justify-content: center; }
 /* Popups become bottom sheets on phones; the "i" card too. */
-.info-pop { position: absolute; left: 0; top: 26px; width: min(320px, calc(100vw - 32px)); }
+.info-pop { position: fixed; display: block; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; }
 @media (max-width: 639px) {
   .ph-actions { width: 100%; }
   .ph-actions > * { flex: 1 1 0; justify-content: center; }
   /* Empty states, form footers and lone buttons sit in the middle on phones. */
   form > .btn-primary:last-child, form > div:last-child > .btn-primary:only-child { width: 100%; }
   dialog { margin: auto 0 0 !important; width: 100% !important; max-width: 100% !important; border-radius: 24px 24px 0 0 !important; animation: sheet .28s cubic-bezier(.2,.9,.3,1) both !important; }
-  .info-pop { position: fixed; inset: auto 0 0 0; top: auto; width: 100%; border-radius: 24px 24px 0 0; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); animation: sheet .28s cubic-bezier(.2,.9,.3,1) both; box-shadow: 0 -10px 40px rgba(0,0,0,.18); }
+  .info-pop { position: fixed; inset: auto 0 0 0 !important; width: 100%; border-radius: 24px 24px 0 0; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); animation: sheet .28s cubic-bezier(.2,.9,.3,1) both; box-shadow: 0 -10px 40px rgba(0,0,0,.18); }
   /* Tables turn into stacked cards: each cell shows its column name (set by DataTable) beside the value. */
   .tbl.cards thead { display: none; }
   .tbl.cards, .tbl.cards tbody, .tbl.cards tr, .tbl.cards td { display: block; width: 100%; }

@@ -117,4 +117,15 @@ export const MIGRATIONS: Record<number, string[]> = {
     `CREATE TABLE IF NOT EXISTS assets (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id BIGINT UNSIGNED NULL, hash CHAR(64) NOT NULL UNIQUE, mime VARCHAR(40) NOT NULL,
       data MEDIUMBLOB NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   ],
+  // Repair: on 18 Nov 2026 the mail provider blocked our account and those refusals were wrongly stored as student bounces.
+  // Un-bounce students whose only "bounce" was that account block; their emails become plain failures.
+  6: [
+    `UPDATE leads l SET bounced_at = NULL WHERE l.bounced_at IS NOT NULL
+       AND EXISTS (SELECT 1 FROM messages m WHERE m.lead_id = l.id AND m.status = 'bounced' AND m.error LIKE '%sending is disabled%')
+       AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.lead_id = l.id AND m.status = 'bounced' AND m.error NOT LIKE '%sending is disabled%')`,
+    `DELETE s FROM suppressions s WHERE s.reason = 'bounce'
+       AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = s.workspace_id AND m.to_email = s.email AND m.status = 'bounced' AND m.error LIKE '%sending is disabled%')
+       AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id = s.workspace_id AND m.to_email = s.email AND m.status = 'bounced' AND m.error NOT LIKE '%sending is disabled%')`,
+    "UPDATE messages SET status = 'failed' WHERE status = 'bounced' AND error LIKE '%sending is disabled%'",
+  ],
 };

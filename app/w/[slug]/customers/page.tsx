@@ -5,7 +5,7 @@ import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, NewBadge, PageHeader, Stat, Table } from "@/components/ui";
-import { LinkSpinner, MoreMenu } from "@/components/client";
+import { MoreMenu } from "@/components/client";
 import { bulkLeads } from "@/app/actions/leads";
 import { LEAD_STATUSES } from "@/lib/domain";
 
@@ -96,9 +96,9 @@ export default async function Customers({ params, searchParams }: { params: Prom
       </div>
 
       <nav className="seg-tabs" aria-label="Sections">
-        <Link href={`${base}/customers`} aria-current={tab === "all" ? "page" : undefined} className="seg-tab"><Users />All students<LinkSpinner /></Link>
-        <Link href={`${base}/customers?tab=customers`} aria-current={tab === "customers" ? "page" : undefined} className="seg-tab"><Crown />Paid customers<LinkSpinner /></Link>
-        <Link href={`${base}/customers?tab=emails`} aria-current={tab === "emails" ? "page" : undefined} className="seg-tab"><MailOpen />Email database<LinkSpinner /></Link>
+        <Link href={`${base}/customers`} aria-current={tab === "all" ? "page" : undefined} className="seg-tab"><Users />All students</Link>
+        <Link href={`${base}/customers?tab=customers`} aria-current={tab === "customers" ? "page" : undefined} className="seg-tab"><Crown />Paid customers</Link>
+        <Link href={`${base}/customers?tab=emails`} aria-current={tab === "emails" ? "page" : undefined} className="seg-tab"><MailOpen />Email database</Link>
       </nav>
 
       <Card pad={false}>

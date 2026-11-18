@@ -7,7 +7,7 @@ import { dayNumbers, startOfDay } from "@/lib/reports";
 import { fmtDate, readMailPrefs } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table } from "@/components/ui";
 import { AreaChart, Donut } from "@/components/charts";
-import { ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
+import { ActionForm, MoreMenu, Submit } from "@/components/client";
 import { saveMailPrefs } from "@/app/actions/email";
 
 export const metadata = { title: "Email hub" };
@@ -45,13 +45,17 @@ export default async function Emails({ params, searchParams }: { params: Promise
     const revenue = Number((await one(
       `SELECT COALESCE(SUM(e.amount),0) t FROM enrollments e WHERE e.workspace_id=? AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
          AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=e.workspace_id AND m.lead_id=e.lead_id AND m.status='sent' AND m.sent_at <= e.created_at AND m.sent_at > DATE_SUB(e.created_at, INTERVAL 7 DAY))`, [id]))?.t ?? 0);
-    const labels = days.map((d) => fmtDate(d.d, "UTC").replace(/,? \d{4}$/, ""));
+    // Every one of the last 14 days, including days with no email.
+    const byDay = new Map(days.map((d) => [new Date(d.d).toISOString().slice(0, 10), d]));
+    const keys = Array.from({ length: 14 }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(Date.now() - (13 - i) * 864e5)));
+    const series = keys.map((k) => byDay.get(k) ?? { sent: 0, opened: 0, clicked: 0, failed: 0 });
+    const labels = keys.map((k) => `${k.slice(8)}/${k.slice(5, 7)}`);
     const tot = bySource.reduce((a, r) => ({ sent: a.sent + Number(r.sent), bought: a.bought + Number(r.bought) }), { sent: 0, bought: 0 });
     body = (
       <>
         <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
           <Card title="Last 14 days" icon={<Mail />} sub="Hover a day for numbers">
-            {days.length === 0 ? <Empty title="No emails sent yet" /> : <AreaChart labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: days.map((d) => Number(d.sent)) }, { name: "Opened", color: "#10b981", values: days.map((d) => Number(d.opened)) }, { name: "Clicked", color: "#f59e0b", values: days.map((d) => Number(d.clicked)) }, { name: "Failed", color: "#ef4444", values: days.map((d) => Number(d.failed)) }]} />}
+            {days.length === 0 ? <Empty title="No emails sent yet" /> : <AreaChart labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: series.map((d) => Number(d.sent)) }, { name: "Opened", color: "#10b981", values: series.map((d) => Number(d.opened)) }, { name: "Clicked", color: "#f59e0b", values: series.map((d) => Number(d.clicked)) }, { name: "Failed", color: "#ef4444", values: series.map((d) => Number(d.failed)) }]} />}
           </Card>
           <Card title="Monthly sending limit" icon={<Gauge />} info={<p>Every delivered email uses one send. When few sends are left, campaigns stop at your reserve so automatic emails like payment recovery still go out. Change the reserve in Delivery settings.</p>}>
             <Meter label="Sends used" used={use.sends} limit={lim.sends} sub={`Resets ${fmtDate(resetDate(), tz)}`} />
@@ -99,7 +103,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
         <Card title="Where else to manage email" icon={<Mail />}>
           <ul className="space-y-1.5 text-[12.5px]">
             {[["/email-automation", "Email automation", "Switch automatic emails on or off by type"], ["/automations", "Automations", "Edit the steps of each automatic sequence"], ["/campaigns", "Campaigns", "Write and send one-off emails"], ["/settings", "Settings", "Sender name, reply-to address and your own mail server"]].map(([h, l, d]) => (
-              <li key={h}><Link href={`/w/${slug}${h}`} className="flex items-center gap-2 rounded-xl px-2 py-2 hover:bg-gray-50"><span className="min-w-0 flex-1"><b className="text-ink">{l}</b><span className="block text-mute">{d}</span></span><LinkSpinner /></Link></li>
+              <li key={h}><Link href={`/w/${slug}${h}`} className="flex items-center gap-2 rounded-xl px-2 py-2 hover:bg-gray-50"><span className="min-w-0 flex-1"><b className="text-ink">{l}</b><span className="block text-mute">{d}</span></span></Link></li>
             ))}
           </ul>
         </Card>
@@ -176,7 +180,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
         <Stat icon={<CalendarClock />} tone="purple" label="Sends left" value={n(left)} sub={`of ${n(lim.sends)} this month`} />
       </div>
       <nav className="seg-tabs" aria-label="Email sections">
-        {TABS.map(([k, l, Icon]) => <Link key={k} href={`${base}?tab=${k}`} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
+        {TABS.map(([k, l, Icon]) => <Link key={k} href={`${base}?tab=${k}`} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}</Link>)}
       </nav>
       {body}
     </>

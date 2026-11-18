@@ -1,8 +1,8 @@
 "use client";
 import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { useFormStatus } from "react-dom";
+import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
-import Link, { useLinkStatus } from "next/link";
+import Link from "next/link";
 import { ArrowUpDown, Check, CircleCheck, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
 
 export type Result = { ok?: string; error?: string } | undefined;
@@ -152,24 +152,33 @@ export function Toaster() {
 
 /** "i" button that explains a feature: what it does and how to use it. Opens as a small card, or a bottom sheet on phones. */
 export function InfoTip({ title, children }: { title: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const open = !!at, setOpen = (v: boolean) => (v ? place() : setAt(null));
+  const box = useRef<HTMLSpanElement>(null), pop = useRef<HTMLSpanElement>(null);
+  // Opens right under its "i" button (or above it when there is no room), drawn on top of everything.
+  const place = () => {
+    const r = box.current!.getBoundingClientRect(), w = Math.min(320, innerWidth - 24);
+    const left = Math.min(Math.max(12, r.left - 8), innerWidth - w - 12);
+    const top = r.bottom + 8 + 260 > innerHeight && r.top > 280 ? Math.max(12, r.top - 8 - 260) : r.bottom + 8;
+    setAt({ left, top });
+  };
   useEffect(() => {
     if (!open) return;
-    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", close); document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
-  }, [open]);
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node) && !pop.current?.contains(e.target as Node)) setOpen(false); };
+    const off = () => setAt(null);
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", close); addEventListener("resize", off);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); removeEventListener("resize", off); };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <span ref={box} className="relative inline-flex align-middle">
       <button type="button" aria-label={`How ${title} works`} aria-expanded={open} onClick={() => setOpen(!open)}
         className={cx("flex h-5 w-5 items-center justify-center rounded-full border transition", open ? "border-brand bg-brand text-white" : "border-line bg-white text-mute hover:border-brand hover:text-brand")}><Info className="h-3 w-3" strokeWidth={2.5} /></button>
-      {open && (
-        <span role="dialog" aria-label={title} className="info-pop pop-in z-50 rounded-2xl border border-line bg-white p-4 text-left text-[13px] font-normal leading-relaxed text-copy shadow-2xl">
+      {at && createPortal(
+        <span ref={pop} role="dialog" aria-label={title} style={{ left: at.left, top: at.top }} className="info-pop pop-in z-[80] rounded-2xl border border-line bg-white p-4 text-left text-[13px] font-normal leading-relaxed text-copy shadow-2xl">
           <span className="mb-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 text-brand"><Info className="h-3.5 w-3.5" /></span>{title}</span>
           <span className="block space-y-1.5 [&_li]:ml-4 [&_li]:list-disc">{children}</span>
           <button type="button" className="btn btn-sm mt-3 w-full sm:hidden" onClick={() => setOpen(false)}>Got it</button>
-        </span>
+        </span>, document.body,
       )}
     </span>
   );
@@ -188,7 +197,7 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
         {main.map((i) => (
           <Link key={i.href} href={i.href} aria-current={isOn(i) ? "page" : undefined} className="relative flex h-[60px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute active:scale-95 aria-[current]:text-brand">
-            <span className={cx("flex h-7 w-12 items-center justify-center rounded-full transition [&>svg]:h-[20px] [&>svg]:w-[20px]", isOn(i) && "bg-indigo-100")}><PendingIcon icon={i.icon} /></span>
+            <span className={cx("flex h-7 w-12 items-center justify-center rounded-full transition [&>svg]:h-[20px] [&>svg]:w-[20px]", isOn(i) && "bg-indigo-100")}>{i.icon}</span>
             <span className="max-w-full truncate px-1">{i.label}</span>
             {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
           </Link>
@@ -208,7 +217,7 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
                 <div className="grid grid-cols-4 gap-1.5">
                   {nav.filter((n) => (n.group ?? "") === g).map((i) => (
                     <Link key={i.href} href={i.href} className={cx("relative flex flex-col items-center gap-1.5 rounded-2xl px-1 py-2.5 text-center text-[11px] leading-tight active:scale-95", isOn(i) ? "bg-indigo-50 text-brand" : "text-ink")}>
-                      <span className={cx("flex h-11 w-11 items-center justify-center rounded-2xl [&>svg]:h-5 [&>svg]:w-5", TILE[i.tone ?? "indigo"])}><PendingIcon icon={i.icon} /></span>
+                      <span className={cx("flex h-11 w-11 items-center justify-center rounded-2xl [&>svg]:h-5 [&>svg]:w-5", TILE[i.tone ?? "indigo"])}>{i.icon}</span>
                       <span className="line-clamp-2">{i.label}</span>
                       {i.isNew && <span className="absolute right-2 top-1.5 rounded-full bg-pink-500 px-1 text-[8.5px] font-bold text-white">NEW</span>}
                     </Link>
@@ -250,7 +259,7 @@ function SubLinks({ items }: { items: { href: string; label: string }[] }) {
       {items.map((c, i) => {
         const u = new URL(c.href, "http://x"), tab = u.searchParams.get("tab");
         const on = u.pathname === path && (tab ? sp.get("tab") === tab : !sp.get("tab") || i === 0 && !items.some((x) => new URL(x.href, "http://x").searchParams.get("tab") === sp.get("tab")));
-        return <Link key={c.href} href={c.href} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}><span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", on ? "bg-brand" : "bg-gray-300")} />{c.label}<LinkSpinner /></Link>;
+        return <Link key={c.href} href={c.href} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}><span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", on ? "bg-brand" : "bg-gray-300")} />{c.label}</Link>;
       })}
     </div>
   );
@@ -278,7 +287,7 @@ function NavLinkInner({ item, on, onMove, editing }: { item: NavItem; on: boolea
   return (
     <Link href={item.href} aria-current={on ? "page" : undefined} title={item.label} onClick={(e) => editing && e.preventDefault()}
       className={cx("nav-link group/l relative flex h-10 items-center gap-2.5 rounded-xl px-1.5 text-[13px] font-medium transition-colors", on ? "bg-white text-ink shadow-soft ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>
-      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", on ? cx(TILE_ON[tone], "text-white") : TILE[tone])}><PendingIcon icon={item.icon} /></span>
+      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", on ? cx(TILE_ON[tone], "text-white") : TILE[tone])}>{item.icon}</span>
       <span className="nav-label min-w-0 flex-1 truncate">{item.label}</span>
       {item.isNew && <span className="nav-label chip bg-gradient-to-r from-pink-500 to-orange-400 px-1.5 py-0 text-[9.5px] text-white">NEW</span>}
       {item.isNew && <span className="nav-dot absolute left-8 top-1 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-white" />}
@@ -291,17 +300,6 @@ function NavLinkInner({ item, on, onMove, editing }: { item: NavItem; on: boolea
       )}
     </Link>
   );
-}
-
-/** Shows a spinner instead of the icon while this link's page is loading. Must sit inside a <Link>. */
-function PendingIcon({ icon }: { icon: ReactNode }) {
-  const { pending } = useLinkStatus();
-  return pending ? <Loader2 className="animate-spin" /> : <>{icon}</>;
-}
-/** Small spinner that appears inside a <Link> while its page loads (tabs, cards, row links). */
-export function LinkSpinner() {
-  const { pending } = useLinkStatus();
-  return pending ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-label="Loading" /> : null;
 }
 
 /** Thin bar at the top while the next page loads after a link click. */
@@ -415,7 +413,7 @@ export function MoreMenu({ children, label = "More actions", icon }: { children:
         onClick={() => { if (pos) return setPos(null); const r = btn.current!.getBoundingClientRect(); setPos({ top: Math.min(r.bottom + 4, window.innerHeight - 240), right: Math.max(8, window.innerWidth - r.right) }); }}>
         {icon ?? <MoreVertical className="h-4 w-4" />}
       </button>
-      {pos && <div ref={menu} role="menu" className="pop-in fixed z-50 min-w-[180px] max-w-[280px] rounded-xl border border-line bg-white p-1 shadow-xl [&_a]:menu-item [&_button]:menu-item" style={pos} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setPos(null); }}>{children}</div>}
+      {pos && createPortal(<div ref={menu} role="menu" className="pop-in fixed z-[80] min-w-[180px] max-w-[280px] rounded-xl border border-line bg-white p-1 shadow-xl [&_a]:menu-item [&_button]:menu-item" style={pos} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setPos(null); }}>{children}</div>, document.body)}
     </>
   );
 }

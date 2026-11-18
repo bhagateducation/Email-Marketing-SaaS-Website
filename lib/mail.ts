@@ -89,6 +89,14 @@ export async function deliver(id: number) {
   }
   if (await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email=?", [ws.id, m.to_email])) return skip(id, "Suppressed address");
   if (m.run_id && (await one("SELECT 1 FROM workflow_runs WHERE id=? AND status='cancelled'", [m.run_id]))) return skip(id, "Automation run cancelled");
+  // Sending is paused after the provider refused our account, and spread out so bursts do not get the mailbox blocked.
+  const lane = sender_lane(ws);
+  const hold = await one("SELECT reset_at FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailblock:${lane}`]);
+  if (hold) return later(id, ws.id, new Date(+new Date(hold.reset_at) + Math.random() * 600_000));
+  const hour = new Date().toISOString().slice(0, 13);
+  await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 0, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) ON DUPLICATE KEY UPDATE k=k", [`mailrate:${lane}:${hour}`]);
+  const slot = await run("UPDATE rate_limits SET n = n + 1 WHERE k=? AND n < ?", [`mailrate:${lane}:${hour}`, PER_HOUR()]);
+  if (!slot.affectedRows) return later(id, ws.id, new Date(Date.parse(hour + ":00:00Z") + 3_600_000 + Math.random() * 3_000_000));
   // Claim before sending so a retry after a crash cannot send a second copy.
   const claim = await run("UPDATE messages SET status='sending' WHERE id=? AND status='queued'", [id]);
   if (!claim.affectedRows) return;
@@ -111,6 +119,13 @@ export async function deliver(id: number) {
   } catch (e) {
     const err = e as { responseCode?: number; message?: string };
     await run("UPDATE usage_counters SET sends = GREATEST(sends - 1, 0) WHERE workspace_id=? AND period=?", [ws.id, new Date().toISOString().slice(0, 7)]);
+    const text = String(err.message ?? "");
+    if (accountProblem(text, err.responseCode)) {
+      // Our mail account was refused (blocked, over quota, wrong password): not the student's fault. Pause this sender and retry later.
+      await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 MINUTE)) ON DUPLICATE KEY UPDATE n = n + 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 MINUTE)", [`mailblock:${lane}`]);
+      await run("UPDATE messages SET status='queued', error=? WHERE id=?", [`Paused: ${text}`.slice(0, 480), id]);
+      return later(id, ws.id, new Date(Date.now() + 1_800_000 + Math.random() * 600_000));
+    }
     if (err.responseCode && err.responseCode >= 550 && err.responseCode < 560) {
       // The receiving server refused the address: record a bounce and stop mailing it.
       await run("UPDATE messages SET status='bounced', error=? WHERE id=?", [String(err.message).slice(0, 480), id]);
@@ -121,6 +136,21 @@ export async function deliver(id: number) {
     await run("UPDATE messages SET status='queued', error=? WHERE id=?", [String(err.message).slice(0, 480), id]);
     throw e; // job queue retries with backoff, then marks the job failed
   }
+}
+/** Emails per hour per sending account. Hostinger mailboxes block accounts that send in bursts. */
+const PER_HOUR = () => Math.max(1, Number(process.env.MAIL_PER_HOUR) || 150);
+/** Workspaces with their own mailbox have their own lane; the rest share the platform mailbox. */
+const sender_lane = (ws: Row) => (pj<Row>(ws.sender, {}).smtp_host ? `ws${ws.id}` : "platform");
+/** True when the error is about our sending account, not about the recipient's address. */
+export function accountProblem(msg: string, code?: number) {
+  if (/user unknown|no such user|does not exist|mailbox (unavailable|not found|full)|recipient (address )?rejected|5\.1\.\d|5\.2\.2/i.test(msg)) return false;
+  return /5\.7\.\d|sending is disabled|outbound|authenticat|not allowed to send|too many|rate limit|quota|blocked|spam|relay/i.test(msg) || code === 535 || code === 421 || code === 454;
+}
+/** Puts a message back in the queue for later without counting it as a failure. */
+async function later(id: number, wsId: number, at: Date) {
+  await run("UPDATE messages SET status='queued' WHERE id=? AND status IN ('queued','sending')", [id]);
+  const { enqueue } = await import("./jobs");
+  await enqueue("message.send", { id }, { wsId, runAt: at, dedupe: `msg:${id}:${+at}` });
 }
 export const failMessage = (id: number, error: string) => run("UPDATE messages SET status='failed', error=? WHERE id=? AND status IN ('queued','sending')", [error.slice(0, 480), id]);
 
