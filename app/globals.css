@@ -61,7 +61,8 @@
   .tbl th { white-space: nowrap; }
   /* Filter bars: compact controls that fit one line on desktop; rarely used filters go in "More filters". */
   .filters { @apply flex flex-wrap items-center gap-2; }
-  .filters .input { @apply w-auto; }
+  .filters .input { @apply w-auto max-sm:min-w-0 max-sm:flex-1 max-sm:!max-w-none; }
+  .filters .inline-label { @apply max-sm:flex-1; }
   .filters .grow-field { @apply min-w-[180px] flex-1; }
 
   .inline-label { @apply flex items-center gap-1.5 text-[12px] text-mute; }

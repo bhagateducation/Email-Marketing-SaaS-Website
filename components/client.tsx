@@ -177,7 +177,7 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
         {main.map((i) => (
           <Link key={i.href} href={i.href} aria-current={isOn(i) ? "page" : undefined} className="relative flex h-[60px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute active:scale-95 aria-[current]:text-brand">
             <span className={cx("flex h-7 w-12 items-center justify-center rounded-full transition [&>svg]:h-[20px] [&>svg]:w-[20px]", isOn(i) && "bg-indigo-100")}>{i.icon}</span>
-            <span className="max-w-full truncate px-1">{i.label}</span>
+            <span className="max-w-full truncate px-1">{i.label.replace(/ database$/, "")}</span>
             {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
           </Link>
         ))}

@@ -36,7 +36,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
               <li>In your Appx admin, open <b className="text-ink">Webhooks → Add Webhook</b>.</li>
               <li>Pick an event below. Copy its <b className="text-ink">Webhook URL</b> into Appx and choose the same event in <b className="text-ink">Select Event</b>.</li>
               <li>Keep <b className="text-ink">Payload Type</b> on <b className="text-ink">Key-Value Based</b>. For each row shown for that event, type the <b className="text-ink">Key Name</b> and pick the matching Appx field (use <b className="text-ink">Add another field</b> for more rows).</li>
-              <li>Under <b className="text-ink">Custom Headers</b>, add Header Key <code className="rounded bg-gray-100 px-1">X-Webhook-Secret</code> with the value shown on the right.</li>
+              <li>Under <b className="text-ink">Custom Headers</b>, add Header Key <code className="whitespace-nowrap rounded bg-gray-100 px-1">X-Webhook-Secret</code> with the value shown on the right.</li>
               <li>Save. Repeat for each event you want. Received events appear in the log below within seconds.</li>
             </ol>
             <p className="hint mt-2">Students buy courses inside your app. This tool never takes course payments; it records purchases that Appx reports and sends students to each course&apos;s purchase link.</p>
