@@ -31,3 +31,11 @@ test("mail prefs default to no reserve and no daily report, and reject bad times
   const p = readMailPrefs(JSON.stringify({ reserve: "250", daily: { on: true, time: "25:00", to: "a@x.in" }, last: "2026-11-18" }));
   assert.equal(p.reserve, 250); assert.equal(p.daily.time, "20:00"); assert.equal(p.daily.on, true); assert.equal(p.last, "2026-11-18");
 });
+
+import { guessCategory } from "../lib/insights.ts";
+test("course names are grouped into exam categories", () => {
+  assert.equal(guessCategory("Army GD/TDN/WMP Foundation Batch - 2027"), "Army");
+  assert.equal(guessCategory("Navy Medical Assistant Foundation Batch -2027"), "Navy");
+  assert.equal(guessCategory("Agniveer Air Force X Group"), "Agniveer");
+  assert.equal(guessCategory("Spoken English"), "");
+});

@@ -230,3 +230,8 @@ export function ScoreBadge({ score }: { score: number }) {
   const [l, t] = score >= 50 ? ["Hot", "red"] : score >= 25 ? ["Warm", "orange"] : ["Cold", "gray"];
   return <span title="Lead score: chance of buying soon, from demos, cancelled payments, test scores, email clicks and recency" className={cx("chip tabular-nums", TONES[t])}>{l} · {score}</span>;
 }
+
+/** Section heading between cards, always with an icon so it never looks bare. */
+export function SectionTitle({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
+  return <h2 className="mb-2 mt-5 flex items-center gap-2 text-[14px]"><span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-indigo-50 text-brand [&>svg]:h-4 [&>svg]:w-4">{icon ?? <ChevronRight />}</span>{children}</h2>;
+}

@@ -1,6 +1,17 @@
 // Growth suggestions computed from Appx analytics. Pure: no database or framework imports, so tests run it directly.
 import type { appxStats } from "./appx-map.ts";
 
+// Exam groups recognised in course names, for institutes whose app does not send a category. First match wins.
+const GROUPS: [RegExp, string][] = [
+  [/agniveer|agnipath/i, "Agniveer"], [/\bnda\b|\bcds\b|\bafcat\b|\bssb\b|\btes\b/i, "Officer exams (NDA, CDS, AFCAT, SSB)"],
+  [/air ?force|\biaf\b|\bx ?group|\by ?group/i, "Air Force"], [/navy|\bssr\b|\bmr\b|\bnmr?\b|medical assistant/i, "Navy"],
+  [/army|\bgd\b|\btdn\b|\bwmp\b|\bta\b|territorial|\bclerk\b|\bnursing assistant/i, "Army"],
+  [/police|constable|\bsi\b|daroga/i, "Police"], [/\bssc\b|\bcgl\b|\bchsl\b|\bmts\b/i, "SSC"],
+  [/\bcapf\b|\bbsf\b|\bcrpf\b|\bcisf\b|\bitbp\b|\bssb\b|assam rifles/i, "Paramilitary (CAPF)"], [/railway|\brrb\b|\bntpc\b/i, "Railways"],
+];
+/** A category guessed from a course name, or "" when nothing matches. */
+export const guessCategory = (name: string) => GROUPS.find(([re]) => re.test(name))?.[1] ?? "";
+
 export const AD_CHANNELS = ["Meta (Facebook / Instagram)", "Google Ads", "YouTube", "Telegram", "WhatsApp", "Influencer", "Offline / print", "Other"];
 
 type Stats = ReturnType<typeof appxStats>;

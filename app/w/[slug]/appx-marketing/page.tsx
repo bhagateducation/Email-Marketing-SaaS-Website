@@ -6,7 +6,8 @@ import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { readAutoMail } from "@/lib/pure";
 import { APPX_PACK, leadWhere, MAILABLE, SMART_SEGMENTS, TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
-import { Badge, Card, Empty, PageHeader, Table } from "@/components/ui";
+import { Badge, Card, Empty, PageHeader, SectionTitle, Table } from "@/components/ui";
+import { UsersRound } from "lucide-react";
 import { ActionButton } from "@/components/client";
 import { appxPack, emailAudience } from "@/app/actions/email";
 
@@ -70,7 +71,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
         <p className="hint px-3 pb-2.5">Edit any email before turning it on. Waits and “not enrolled” checks stop reminders as soon as the student buys. Students who unsubscribe are never emailed.</p>
       </Card>
 
-      <h2 className="mb-2 mt-4 text-[14px]">Audiences from your app</h2>
+      <SectionTitle icon={<UsersRound />}>Audiences from your app</SectionTitle>
       <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
         {audiences.map((a) => (
           <div key={a.key} className="card flex flex-col p-3">

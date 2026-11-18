@@ -1,6 +1,7 @@
 import { q, pj } from "./db";
 import { appxStats, normalize, parseBody, parseWhen, type EventRow } from "./appx-map";
 import { appxRange } from "./appx-range";
+import { guessCategory } from "./insights";
 import type { WsCtx } from "./auth";
 
 type Loaded = Awaited<ReturnType<typeof compute>>;
@@ -37,7 +38,9 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
     const d = normalize(parseBody(r.payload || ""));
     if (d.course && d.category) categoryOf[d.course.toLowerCase()] ??= d.category;
   }
-  const opt = { course: sp.course || "", category: sp.category || "", tz, categoryOf };
+  const allCourses = (await q("SELECT name FROM courses WHERE workspace_id=?", [wsId])).map((r) => String(r.name));
+  for (const c of allCourses) { const g = guessCategory(c); if (g) categoryOf[c.toLowerCase()] ??= g; }
+  const opt = { course: sp.course || "", category: sp.category || "", tz, categoryOf, guess: guessCategory };
   // shortcut: aggregates in memory over at most 100k events (this range plus the previous one); move to SQL rollups if an institute outgrows that.
   const all = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 100000", [wsId, prevFrom, range.to])) as EventRow[];
   const cur = all.filter((r) => new Date(r.created_at) >= range.from), prev = all.filter((r) => new Date(r.created_at) < range.from);
@@ -52,7 +55,7 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
   const now = new Date(), today = day(now), monthStart = `${today.slice(0, 7)}-01`;
   const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate(), dayOfMonth = Number(today.slice(8, 10));
   const monthRows = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY) ORDER BY id", [wsId])) as EventRow[];
-  const month = appxStats(monthRows, { tz, categoryOf }).months.find((x) => x.label === today.slice(0, 7));
+  const month = appxStats(monthRows, { tz, categoryOf, guess: guessCategory }).months.find((x) => x.label === today.slice(0, 7));
   const goals = pj<{ monthly?: number }>(ctx.ws.goals, {});
   const courses = (await q("SELECT name FROM courses WHERE workspace_id=? ORDER BY name", [wsId])).map((r) => r.name as string);
   const categories = [...new Set(Object.values(categoryOf))].sort();

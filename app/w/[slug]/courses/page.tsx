@@ -25,7 +25,8 @@ export default async function Courses({ params }: { params: Promise<{ slug: stri
       <Field label="Course name" name="name" required defaultValue={c?.name} maxLength={160} />
       <Field label="Fee (₹)" name="fee" type="number" min={0} defaultValue={c?.fee ?? 0} hint="Shown on landing pages and used for offer pricing." />
       <Field label="Purchase link in your app" name="purchase_url" type="url" defaultValue={c?.purchase_url ?? ""} placeholder="https://" hint="Where students buy this course (your Appx course link). Used by landing pages and the {{purchase_link}} email field." />
-      <Area label="Description" name="description" defaultValue={c?.description ?? ""} rows={3} />
+      <Field label="Category" name="category" defaultValue={String(c?.description ?? "").match(/^Category:\s*(.+)$/m)?.[1] ?? ""} maxLength={80} placeholder="For example Army, Navy, Police" hint="Groups this course in Analytics. Leave empty to group it automatically from its name." />
+      <Area label="Description" name="description" defaultValue={String(c?.description ?? "").replace(/^Category:.*\n?/m, "")} rows={3} />
       {c && <Check toggle name="active" defaultChecked={!!c.active} label="Active (shown in forms and filters)" />}
       <Submit>{c ? "Save course" : "Add course"}</Submit>
     </ActionForm>

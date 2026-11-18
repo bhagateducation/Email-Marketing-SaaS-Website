@@ -121,7 +121,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
               const [ml, mt] = MAIL_STATUS[String(r.mail)] ?? ["—", "gray"];
               return (
                 <tr key={String(r.id)} data-id={String(r.id)}>
-                  <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 truncate font-semibold text-ink hover:text-brand">{String(r.name || r.email)}{fresh(r.created_at) ? <NewBadge /> : null}</Link><span className="block truncate text-[11px] text-mute">{String(r.email)}</span></td>
+                  <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 truncate font-semibold text-ink hover:text-brand">{String(r.name || r.email)}</Link><span className="block truncate text-[11px] text-mute">{String(r.email)}</span></td>
                   <td><ScoreBadge score={Number(r.score)} /></td>
                   <td className="whitespace-nowrap">{r.phone ? String(r.phone) : "—"}</td>
                   <td className="max-w-[240px] truncate" title={String(r.courses ?? "")}>{r.courses ? String(r.courses) : <span className="text-mute">Not paid yet</span>}</td>
@@ -137,7 +137,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
           <Table start={(page - 1) * PER} head={["Customer", "Courses bought", "Orders", "Lifetime value", "First purchase", "Last purchase", ""]}>
             {rows.map((r) => (
               <tr key={String(r.id)}>
-                <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 truncate font-semibold text-ink hover:text-brand">{String(r.name || r.email)}{fresh(r.first_at) ? <NewBadge /> : null}</Link><span className="block truncate text-[11px] text-mute">{String(r.email)}</span></td>
+                <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 truncate font-semibold text-ink hover:text-brand">{String(r.name || r.email)}</Link><span className="block truncate text-[11px] text-mute">{String(r.email)}</span></td>
                 <td className="max-w-[280px] truncate" title={String(r.courses ?? "")}>{String(r.courses ?? "—")}</td>
                 <td className="tabular-nums">{n(r.orders)}{Number(r.orders) > 1 && <Badge tone="purple">repeat</Badge>}</td>
                 <td className="tabular-nums font-semibold text-ink">{money(Number(r.spent))}</td>
@@ -157,7 +157,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
                   <td>{String(r.source).replace(/_/g, " ")}</td><td className="tabular-nums">{n(r.sent)}</td>
                   <td className="tabular-nums">{n(r.opened)}{Number(r.sent) > 0 && <span className="text-mute"> ({Math.round((Number(r.opened ?? 0) / Number(r.sent)) * 100)}%)</span>}</td>
                   <td className="tabular-nums">{n(r.clicked)}</td><td className="whitespace-nowrap">{r.last_sent ? fmtDate(r.last_sent as Date, tz) : "—"}</td>
-                  <td className="whitespace-nowrap">{fmtDate(r.created_at as Date, tz)}{fresh(r.created_at) ? <> <NewBadge /></> : null}</td>
+                  <td className="whitespace-nowrap">{fmtDate(r.created_at as Date, tz)}</td>
                 </tr>
               );
             })}

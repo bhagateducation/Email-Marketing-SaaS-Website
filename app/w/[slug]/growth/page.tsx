@@ -5,7 +5,7 @@ import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
 import { loadAnalytics } from "@/lib/analytics";
 import { growthInsights } from "@/lib/insights";
-import { Badge, Card, Empty, PageHeader, Stat } from "@/components/ui";
+import { Badge, Card, Empty, PageHeader, SectionTitle, Stat } from "@/components/ui";
 import { Ring } from "@/components/charts";
 import { ActionButton } from "@/components/client";
 import { emailAudience } from "@/app/actions/email";
@@ -86,7 +86,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
         )}
       </Card>
 
-      <h2 className="mb-2 mt-5 text-[14px]">90-day growth playbook</h2>
+      <SectionTitle icon={<CalendarClock />}>90-day growth playbook</SectionTitle>
       <div className="stagger grid gap-3 lg:grid-cols-3">
         {PLAYBOOK.map(([title, sub, steps], i) => (
           <Card key={title} title={title} sub={sub} icon={<span className="text-[11px] font-bold">{i + 1}</span>}>
