@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
 import { Plug as PlugIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -50,7 +51,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
                   <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{`${base}/${ev}`}</code>
                 </div>
                 <div>
-                  <span className="label">Keys (Key Name → Appx field)</span>
+                  <span className="label"><LabelIcon text="Keys (Key Name → Appx field)" />Keys (Key Name → Appx field)</span>
                   <div className="flex flex-wrap gap-1">
                     {APPX_KEYS[ev].map(([k, f]) => <code key={k} className="rounded bg-gray-50 px-1.5 py-0.5 text-[11px] text-ink">{k} → {f}</code>)}
                   </div>

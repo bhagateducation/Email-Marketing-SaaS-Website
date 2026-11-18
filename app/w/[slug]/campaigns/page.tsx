@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
 import { Mail as MailIcon } from "lucide-react";
 import { Plus } from "lucide-react";
@@ -51,7 +52,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
               <ActionForm action={createCampaign.bind(null, slug)} className="space-y-3">
                 <Field label="Campaign name" name="name" required maxLength={160} hint="Only your team sees this." />
                 <label className="block">
-                  <span className="label">Send to</span>
+                  <span className="label"><LabelIcon text="Send to" />Send to</span>
                   <select name="audience" className="input" defaultValue="">
                     <option value="">Everyone who can be emailed</option>
                     <optgroup label="Non-paid batch for a course">

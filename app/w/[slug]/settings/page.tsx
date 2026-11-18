@@ -1,4 +1,5 @@
 import { wsPage } from "@/lib/auth";
+import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
 import { Settings as SettingsIcon } from "lucide-react";
 import { smtpConfigured } from "@/lib/mail";
@@ -27,7 +28,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
           <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
             <Field label="Institute name" name="name" required defaultValue={ws.name} maxLength={120} wrap="sm:col-span-2" />
             <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES.includes(ws.timezone) ? TIMEZONES : [ws.timezone, ...TIMEZONES]} hint="Used for schedules, reminders and dates." />
-            <label className="block"><span className="label">Brand colour</span><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line bg-white p-0.5" /></label>
+            <label className="block"><span className="label"><LabelIcon text="Brand colour" />Brand colour</span><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line bg-white p-0.5" /></label>
             <Field label="Tagline" name="tagline" defaultValue={brand.tagline ?? ""} maxLength={120} wrap="sm:col-span-2" hint="Shown under your name on landing pages." />
             <ImagePick label="Logo" name="logo" value={brand.logo} hint="Square PNG, JPG or WebP, up to 500 KB. Shown in the sidebar and on landing pages." />
             <ImagePick label="Browser tab icon" name="icon" value={brand.icon} hint="Small square image (64 × 64 works well). Shown in the browser tab." />
@@ -45,17 +46,17 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             <ActionForm action={saveEmailDesign.bind(null, slug)} className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-3">
                 <Select label="Header" name="header" defaultValue={brand.mail?.header ?? "name"} options={[["logo", "Logo"], ["band", "Colour band"], ["name", "Institute name"], ["none", "No header"]]} />
-                <label className="block"><span className="label">Accent colour</span><input type="color" name="accent" defaultValue={brand.mail?.accent ?? brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
-                <label className="block"><span className="label">Background</span><input type="color" name="bg" defaultValue={brand.mail?.bg ?? "#f5f6fb"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
+                <label className="block"><span className="label"><LabelIcon text="Accent colour" />Accent colour</span><input type="color" name="accent" defaultValue={brand.mail?.accent ?? brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
+                <label className="block"><span className="label"><LabelIcon text="Background" />Background</span><input type="color" name="bg" defaultValue={brand.mail?.bg ?? "#f5f6fb"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
               </div>
-              <div data-email-editor><span className="label">Signature</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
+              <div data-email-editor><span className="label"><LabelIcon text="Signature" />Signature</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
                 <textarea name="signature" rows={4} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.signature ?? `<p style="margin:0">Warm regards,<br><b>Team ${ws.name}</b><br>📞 ${brand.phone ?? "Your phone"}</p>`} /></div>
-              <div data-email-editor><span className="label">Footer</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
+              <div data-email-editor><span className="label"><LabelIcon text="Footer" />Footer</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
                 <textarea name="footer" rows={3} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.footer ?? ""} placeholder='<p>Follow us: <a href="https://instagram.com/...">Instagram</a> · <a href="https://youtube.com/...">YouTube</a></p>' /></div>
               <Submit>Save email design</Submit>
             </ActionForm>
             <div>
-              <span className="label">Preview (saved design)</span>
+              <span className="label"><LabelIcon text="Preview (saved design)" />Preview (saved design)</span>
               <div className="overflow-hidden rounded-xl border border-line" dangerouslySetInnerHTML={{ __html: previewHtml(`<h2 style="color:${brand.mail?.accent ?? brand.color ?? "#4f46e5"};font-size:22px;margin:0 0 8px">A new batch starts Monday</h2><p>Hi there,</p><p>This is how your emails look to students, with your header, signature and footer.</p>`, ws) }} />
             </div>
           </div>

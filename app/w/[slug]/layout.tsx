@@ -14,13 +14,13 @@ import { endSupport } from "@/app/actions/admin";
 type Sub = [string, string][];
 const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] = [
   ["", "Dashboard", LayoutDashboard, null, "indigo", "Overview"],
-  ["/appx-analytics", "Analytics", ChartPie, "reports.view", "violet", "Overview", [["", "Overview"], ["?tab=revenue", "Revenue"], ["?tab=products", "Products & categories"], ["?tab=students", "Students & funnel"], ["?tab=tests", "Tests"], ["?tab=ads", "Ads & ROI"]]],
+  ["/appx-analytics", "Analytics", ChartPie, "reports.view", "violet", "Overview", [["", "Overview"], ["?tab=metrics", "All metrics"], ["?tab=revenue", "Revenue"], ["?tab=products", "Products & categories"], ["?tab=students", "Students & funnel"], ["?tab=tests", "Tests"], ["?tab=ads", "Ads & ROI"]]],
   ["/growth", "Growth plan", Rocket, "reports.view", "pink", "Overview"],
   ["/customers", "Student database", Contact, "leads.view", "emerald", "Students", [["", "All students"], ["?tab=customers", "Paid customers"], ["?tab=emails", "Email database"]]],
   ["/leads", "Leads", Users, "leads.view", "sky", "Students"],
   ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage", "teal", "Students"],
   ["/courses", "Courses & Batches", BookOpen, "courses.manage", "amber", "Students"],
-  ["/emails", "Email hub", Mail, "campaigns.manage", "rose", "Email & marketing", [["", "Overview"], ["?tab=log", "Every email"], ["?tab=auto", "Automatic emails"], ["?tab=campaign", "Campaign emails"], ["?tab=settings", "Delivery settings"]]],
+  ["/emails", "Email hub", Mail, "campaigns.manage", "rose", "Email & marketing", [["", "Overview"], ["?tab=target", "Who to email"], ["?tab=log", "Every email"], ["?tab=auto", "Automatic emails"], ["?tab=campaign", "Campaign emails"], ["?tab=settings", "Delivery settings"]]],
   ["/campaigns", "Campaigns", Megaphone, "campaigns.manage", "orange", "Email & marketing", [["", "All campaigns"], ["?tab=templates", "Templates"]]],
   ["/automations", "Automations", Workflow, "automations.manage", "violet", "Email & marketing"],
   ["/email-automation", "Email on/off", ToggleRight, "automations.manage", "emerald", "Email & marketing"],

@@ -1,4 +1,9 @@
 import Link from "next/link";
+import { LabelIcon } from "@/components/icons";
+import { Crosshair } from "lucide-react";
+import { leadWhere, MAILABLE, SMART_SEGMENTS } from "@/lib/domain";
+import { emailAudience } from "@/app/actions/email";
+import { ActionButton } from "@/components/client";
 import { BadgeIndianRupee, Bot, CalendarClock, CircleCheck, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
@@ -14,7 +19,7 @@ export const metadata = { title: "Email hub" };
 const PER = 50;
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
-const TABS = [["overview", "Overview", Gauge], ["log", "Every email", Inbox], ["auto", "Automatic emails", Bot], ["campaign", "Campaign emails", Megaphone], ["settings", "Delivery settings", Settings2]] as const;
+const TABS = [["overview", "Overview", Gauge], ["target", "Who to email", Crosshair], ["log", "Every email", Inbox], ["auto", "Automatic emails", Bot], ["campaign", "Campaign emails", Megaphone], ["settings", "Delivery settings", Settings2]] as const;
 const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
 // A purchase counts for an email when the same student bought within 7 days after it was sent.
 const BOUGHT_AFTER = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=m.workspace_id AND e.lead_id=m.lead_id AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))";
@@ -83,17 +88,50 @@ export default async function Emails({ params, searchParams }: { params: Promise
         </div>
       </>
     );
+  } else if (tab === "target") {
+    // Expected sales from one email = students who can be emailed × how likely that audience is to buy × average order.
+    const LIKELY: Record<string, number> = { cancelled_not_bought: 0.2, hot_score_not_bought: 0.15, hot_not_bought: 0.15, demo_not_bought: 0.1, high_score_not_bought: 0.08,
+      lapsed_buyers: 0.06, test_takers_not_bought: 0.05, signup_not_bought: 0.04, buyers: 0.03, low_score: 0.03, test_takers: 0.03, app_users: 0.02, never_bought: 0.02, refunded: 0.005 };
+    const PRIORITY: Record<string, string> = { cancelled_not_bought: "Today", hot_score_not_bought: "Today", hot_not_bought: "Today", demo_not_bought: "Within 24 hours", high_score_not_bought: "This week", lapsed_buyers: "This week" };
+    const avgOrder = Number((await one("SELECT COALESCE(AVG(amount),0) a FROM enrollments WHERE workspace_id=? AND status='active' AND amount > 0 AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)", [id]))?.a ?? 0);
+    const peak = await one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ?)) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ?)) h, COUNT(*) n FROM inbound_events WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [zoneOffset(tz), zoneOffset(tz), id]);
+    const best = peak ? `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][Number(peak.wd) - 1]} ${String((Number(peak.h) + 23) % 24).padStart(2, "0")}:00` : "Evenings";
+    const rows = [];
+    for (const [key, def] of Object.entries(SMART_SEGMENTS)) {
+      const { where, params } = leadWhere(id, { smart: key });
+      const r = (await one(`SELECT COUNT(*) total, SUM(${MAILABLE}) mailable, SUM(EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 DAY))) recent FROM leads l WHERE ${where}`, params))!;
+      const mailable = Number(r.mailable ?? 0);
+      rows.push({ key, def, total: Number(r.total), mailable, recent: Number(r.recent ?? 0), value: Math.round(mailable * (LIKELY[key] ?? 0.02) * avgOrder) });
+    }
+    rows.sort((a, b) => b.value - a.value);
+    body = (
+      <Card title="Who to email next" icon={<Crosshair />} pad={false} sub={`Ranked by expected sales · average order ${money(Math.round(avgOrder))} · best send time ${best}`}
+        info={<><p>Every audience the panel builds from your app, ranked by how much one email to it is likely to bring in.</p><ul><li><b>Expected sales</b> = students who can be emailed × how likely that group is to buy × your average order.</li><li><b>Emailed in last 3 days</b>: give these students a break, or send a different message.</li><li>“Draft email” opens a ready campaign; nothing sends until you press Send.</li></ul></>}>
+        <Table head={["Audience", "When", "Students", "Can email", "Emailed in last 3 days", "Expected sales", ""]}>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <td className="max-w-[300px]"><div className="truncate font-semibold text-ink">{r.def.label}</div><div className="truncate text-[11.5px] text-mute">{r.def.desc}</div></td>
+              <td>{PRIORITY[r.key] ? <Badge tone={PRIORITY[r.key] === "Today" ? "red" : "orange"}>{PRIORITY[r.key]}</Badge> : <Badge tone="gray">When ready</Badge>}</td>
+              <td className="tabular-nums">{n(r.total)}</td><td className="tabular-nums font-semibold text-ink">{n(r.mailable)}</td>
+              <td className="tabular-nums">{r.recent ? <span className="text-amber-700">{n(r.recent)}</span> : "0"}</td>
+              <td className="tabular-nums font-semibold text-emerald-700">{money(r.value)}</td>
+              <td className="text-right">{r.mailable > 0 && <ActionButton action={emailAudience.bind(null, slug)} fields={{ audience: r.key }} className="btn-primary btn-sm">Draft email</ActionButton>}</td>
+            </tr>
+          ))}
+        </Table>
+      </Card>
+    );
   } else if (tab === "settings") {
     body = (
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Delivery priority" icon={<ShieldAlert />} info={<p>When your monthly limit is nearly used, the reserve keeps the last sends for automatic emails such as payment recovery and welcome emails. Campaigns stop when only the reserve is left.</p>}>
           <ActionForm action={saveMailPrefs.bind(null, slug)} className="space-y-3">
-            <label className="block"><span className="label">Keep this many sends for automatic emails</span><input name="reserve" type="number" min={0} step={50} defaultValue={prefs.reserve} className="input" /><span className="hint block">You have {n(left)} sends left this month of {n(lim.sends)}. 0 means no reserve.</span></label>
+            <label className="block"><span className="label"><LabelIcon text="Keep this many sends for automatic emails" />Keep this many sends for automatic emails</span><input name="reserve" type="number" min={0} step={50} defaultValue={prefs.reserve} className="input" /><span className="hint block">You have {n(left)} sends left this month of {n(lim.sends)}. 0 means no reserve.</span></label>
             <div className="rounded-xl border border-line p-3">
               <Check toggle name="daily" value="1" defaultChecked={prefs.daily.on} label={<><b className="text-ink">Daily report email</b>: today&apos;s sales, signups and email results</>} />
               <div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr]">
-                <label><span className="label">Send at</span><input name="time" type="time" defaultValue={prefs.daily.time} className="input" /></label>
-                <label><span className="label">Send to</span><input name="to" defaultValue={prefs.daily.to || ctx.user.email} placeholder="you@example.com, partner@example.com" className="input" /></label>
+                <label><span className="label"><LabelIcon text="Send at" />Send at</span><input name="time" type="time" defaultValue={prefs.daily.time} className="input" /></label>
+                <label><span className="label"><LabelIcon text="Send to" />Send to</span><input name="to" defaultValue={prefs.daily.to || ctx.user.email} placeholder="you@example.com, partner@example.com" className="input" /></label>
               </div>
               <p className="hint">Up to 5 addresses, separated by commas. Times use {tz}. The report does not use your sending limit.</p>
             </div>

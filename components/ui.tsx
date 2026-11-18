@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { Check as Tick, ChevronRight, Inbox, Lock, TrendingDown, TrendingUp } from "lucide-react";
 import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
+import { iconFor, LabelIcon } from "./icons";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export const PRODUCT = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow";
@@ -48,7 +49,7 @@ export function Card({ title, actions, children, className, pad = true, icon, su
       {(title || actions) && (
         <div className="flex items-center justify-between gap-2 border-b border-line/80 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-indigo-50 text-brand [&>svg]:h-4 [&>svg]:w-4">{icon ?? <ChevronRight />}</span>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-indigo-50 text-brand [&>svg]:h-4 [&>svg]:w-4">{icon ?? (() => { const I = iconFor(title); return <I />; })()}</span>
             <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-1.5 text-[13px]"><span className="truncate">{title}</span>{info && <InfoTip title={typeof title === "string" ? title : "About this"}>{info}</InfoTip>}</h2>{sub && <div className="truncate text-[11px] text-mute">{sub}</div>}</div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
@@ -116,7 +117,7 @@ type FieldBase = { label: string; hint?: string; wrap?: string };
 export function Field({ label, hint, wrap, ...p }: FieldBase & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className={cx("block", wrap)}>
-      <span className="label">{label}{p.required && <span className="text-red-600"> *</span>}</span>
+      <span className="label"><LabelIcon text={label} />{label}{p.required && <span className="text-red-600"> *</span>}</span>
       <input {...p} className={cx("input", p.className)} />
       {hint && <span className="hint block">{hint}</span>}
     </label>
@@ -125,7 +126,7 @@ export function Field({ label, hint, wrap, ...p }: FieldBase & InputHTMLAttribut
 export function Area({ label, hint, wrap, ...p }: FieldBase & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <label className={cx("block", wrap)}>
-      <span className="label">{label}</span>
+      <span className="label"><LabelIcon text={label} />{label}</span>
       <textarea rows={4} {...p} className={cx("input", p.className)} />
       {hint && <span className="hint block">{hint}</span>}
     </label>
@@ -134,7 +135,7 @@ export function Area({ label, hint, wrap, ...p }: FieldBase & TextareaHTMLAttrib
 export function Select({ label, hint, wrap, options, blank, ...p }: FieldBase & SelectHTMLAttributes<HTMLSelectElement> & { options: (string | [string | number, string])[]; blank?: string }) {
   return (
     <label className={cx("block", wrap)}>
-      <span className="label">{label}</span>
+      <span className="label"><LabelIcon text={label} />{label}</span>
       <select {...p} className={cx("input", p.className)}>
         {blank !== undefined && <option value="">{blank}</option>}
         {options.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o.replace(/_/g, " ")]; return <option key={v} value={v}>{l}</option>; })}
@@ -212,7 +213,7 @@ export function LogoMark({ name = PRODUCT, color = "#4f46e5", logo }: { name?: s
 export function ImagePick({ label, name, value, hint }: { label: string; name: string; value?: string; hint?: string }) {
   return (
     <div className="sm:col-span-2">
-      <span className="label">{label}</span>
+      <span className="label"><LabelIcon text={label} />{label}</span>
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line p-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {value ? <img src={value} alt="" className="h-12 w-12 rounded-xl bg-white object-contain ring-1 ring-line" /> : <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-50 text-[11px] text-mute ring-1 ring-line">None</span>}
@@ -233,5 +234,5 @@ export function ScoreBadge({ score }: { score: number }) {
 
 /** Section heading between cards, always with an icon so it never looks bare. */
 export function SectionTitle({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
-  return <h2 className="mb-2 mt-5 flex items-center gap-2 text-[14px]"><span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-indigo-50 text-brand [&>svg]:h-4 [&>svg]:w-4">{icon ?? <ChevronRight />}</span>{children}</h2>;
+  return <h2 className="mb-2 mt-5 flex items-center gap-2 text-[14px]"><span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-indigo-50 text-brand [&>svg]:h-4 [&>svg]:w-4">{icon ?? (() => { const I = iconFor(children); return <I />; })()}</span>{children}</h2>;
 }

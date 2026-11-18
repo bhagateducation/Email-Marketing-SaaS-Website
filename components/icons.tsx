@@ -1,0 +1,34 @@
+// Picks an icon from a heading or label's words, so every title and field gets a fitting symbol without each page choosing one.
+import {
+  AtSign, BadgeIndianRupee, BarChart3, BookOpen, Building2, CalendarDays, ChevronRight, Clock, Code2, Contact, CreditCard, FileText, Globe, GraduationCap, Hash, Image, Inbox,
+  KeyRound, Layers, Link2, ListChecks, Lock, Mail, MapPin, Megaphone, MessageSquare, Palette, Percent, Phone, Plug, Receipt, Repeat, Rocket, Search, Send, Settings, ShieldCheck,
+  ShoppingCart, Sparkles, Tag, Target, Ticket, Timer, ToggleRight, TrendingUp, Type, UserRound, Users, UsersRound, Wallet, Workflow, XCircle, type LucideIcon,
+} from "lucide-react";
+
+const MAP: [RegExp, LucideIcon][] = [
+  [/password|secret|token|mfa|two-step/i, KeyRound], [/e-?mail|inbox|sender|reply-to|from (name|email)|smtp|mailbox/i, Mail], [/phone|mobile|whats ?app|call/i, Phone],
+  [/contact/i, Contact], [/team|staff|member|seat/i, UsersRound], [/student|lead|audience|customer|people|buyer/i, Users], [/name\b|first name|full name/i, UserRound],
+  [/price|fee|amount|revenue|sales|spend|paid|value|mrp|₹/i, BadgeIndianRupee], [/plan|billing|invoice|subscription|payment/i, CreditCard], [/coupon|code/i, Ticket],
+  [/discount|percent|%|rate/i, Percent], [/course|batch|catalogue|catalog/i, BookOpen], [/test|score|exam/i, GraduationCap], [/category|product|type/i, Layers],
+  [/date|day|month|year|schedule|starts|ends|expir|valid/i, CalendarDays], [/time|hour|when/i, Clock], [/trial|duration|wait/i, Timer], [/tag/i, Tag],
+  [/status|switch|on\/off|active/i, ToggleRight], [/campaign|announcement|broadcast/i, Megaphone], [/automation|workflow|step|trigger/i, Workflow],
+  [/template|content|html|body|description|about|message|note/i, FileText], [/subject|heading|title|tagline|headline/i, Type], [/logo|image|icon|photo/i, Image],
+  [/colou?r|design|brand|style/i, Palette], [/website|domain|url|link/i, Link2], [/address|place|state|district|city|location/i, MapPin], [/timezone|country|language/i, Globe],
+  [/institute|company|workspace|organi[sz]ation/i, Building2], [/integration|webhook|appx|api/i, Plug], [/goal|target/i, Target], [/growth|boost|launch/i, Rocket],
+  [/report|analytics|metric|chart|funnel/i, BarChart3], [/trend|sales by|by month|last \d+ days/i, TrendingUp], [/order|purchase|bought/i, ShoppingCart], [/receipt|entries/i, Receipt],
+  [/repeat|renewal|recur/i, Repeat], [/cancel|fail|refund|bounce/i, XCircle], [/search|filter/i, Search], [/permission|role|security|access/i, ShieldCheck], [/lock|private/i, Lock],
+  [/send|deliver/i, Send], [/sort|order of|rank/i, ListChecks], [/feature|bullet|highlight|new/i, Sparkles], [/slug|id\b|number/i, Hash], [/settings|option/i, Settings],
+  [/comment|feedback|reply/i, MessageSquare], [/count|total|limit/i, ListChecks], [/wallet|balance/i, Wallet], [/script|code snippet/i, Code2], [/handle|username/i, AtSign], [/queue|waiting/i, Inbox],
+];
+
+/** The icon for a piece of text, or a small arrow when nothing fits. */
+export function iconFor(text: unknown): LucideIcon {
+  const t = typeof text === "string" ? text : "";
+  return MAP.find(([re]) => re.test(t))?.[1] ?? ChevronRight;
+}
+
+/** Small icon shown before a form label. */
+export function LabelIcon({ text }: { text: unknown }) {
+  const I = iconFor(text);
+  return <I className="mr-1 inline h-3.5 w-3.5 -translate-y-px text-brand/70" aria-hidden />;
+}

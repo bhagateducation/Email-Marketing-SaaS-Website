@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
 import { BadgeIndianRupee, BookOpen, ChartPie, ClipboardCheck, Download, Layers, Lightbulb, Megaphone, MousePointerClick, Package, Percent, Receipt, Repeat, RotateCcw, ShoppingCart, Target, Timer, Trash2, TrendingUp, UserPlus, Users, Wallet, XCircle } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -13,13 +14,14 @@ import { AreaChart, Columns, Donut, RankBars, Ring, Spark } from "@/components/c
 import { ActionButton, ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
 import { saveAdSpend, saveGoal } from "@/app/actions/growth";
 import { draftFor } from "@/app/actions/email";
-import { CalendarClock, Shuffle } from "lucide-react";
+import { CalendarClock, ListChecks, Shuffle } from "lucide-react";
+import { AllMetrics } from "./metrics";
 
 export const metadata = { title: "Analytics" };
 const n = (v: number) => v.toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const TABS = [["overview", "Overview", ChartPie], ["revenue", "Revenue", Wallet], ["products", "Products & categories", Package], ["students", "Students & funnel", Users], ["tests", "Tests", ClipboardCheck], ["ads", "Ads & ROI", Megaphone]] as const;
+const TABS = [["overview", "Overview", ChartPie], ["metrics", "All metrics", ListChecks], ["revenue", "Revenue", Wallet], ["products", "Products & categories", Package], ["students", "Students & funnel", Users], ["tests", "Tests", ClipboardCheck], ["ads", "Ads & ROI", Megaphone]] as const;
 const NEW_DAYS = 14;
 
 export default async function Analytics({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
@@ -129,6 +131,8 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             </Card>
           </div>
         </>
+      ) : tab === "metrics" ? (
+        <AllMetrics A={A} wsId={ctx.ws.id} base={base} />
       ) : tab === "revenue" ? (
         <>
           <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -151,7 +155,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
                   {A.goals.monthly ? <><div><span className="text-mute">Goal:</span> <b className="text-ink">{money(A.goals.monthly)}</b></div><div><span className="text-mute">Projected:</span> <b className="text-ink">{money(Math.round((A.month.net / A.month.dayOfMonth) * A.month.daysInMonth))}</b></div></> : <p className="text-mute">No goal set yet.</p>}
                 </div>
               </div>
-              {canEdit && <ActionForm action={saveGoal.bind(null, slug)} className="mt-3 flex items-end gap-2"><label className="flex-1"><span className="label">Monthly net sales goal (₹)</span><input name="monthly" type="number" min={0} step={1000} defaultValue={A.goals.monthly || ""} className="input" /></label><Submit className="btn">Save</Submit></ActionForm>}
+              {canEdit && <ActionForm action={saveGoal.bind(null, slug)} className="mt-3 flex items-end gap-2"><label className="flex-1"><span className="label"><LabelIcon text="Monthly net sales goal (₹)" />Monthly net sales goal (₹)</span><input name="monthly" type="number" min={0} step={1000} defaultValue={A.goals.monthly || ""} className="input" /></label><Submit className="btn">Save</Submit></ActionForm>}
             </Card>
           </div>
           <div className="mt-3 grid gap-3 lg:grid-cols-3">
@@ -308,14 +312,14 @@ export default async function Analytics({ params, searchParams }: { params: Prom
               <Card title="Add ad spend" icon={<Wallet />}>
                 <ActionForm action={saveAdSpend.bind(null, slug)} reset className="space-y-2.5">
                   <div className="grid grid-cols-2 gap-2">
-                    <label><span className="label">Date</span><input type="date" name="spent_on" required defaultValue={toInput(new Date())} className="input" /></label>
-                    <label><span className="label">Amount (₹)</span><input type="number" name="amount" required min={1} className="input" /></label>
+                    <label><span className="label"><LabelIcon text="Date" />Date</span><input type="date" name="spent_on" required defaultValue={toInput(new Date())} className="input" /></label>
+                    <label><span className="label"><LabelIcon text="Amount (₹)" />Amount (₹)</span><input type="number" name="amount" required min={1} className="input" /></label>
                   </div>
-                  <label className="block"><span className="label">Channel</span><select name="channel" className="input">{AD_CHANNELS.map((x) => <option key={x}>{x}</option>)}</select></label>
-                  <label className="block"><span className="label">Course (optional)</span><select name="course" className="input"><option value="">Whole brand</option>{A.courses.map((x) => <option key={x}>{x}</option>)}</select></label>
+                  <label className="block"><span className="label"><LabelIcon text="Channel" />Channel</span><select name="channel" className="input">{AD_CHANNELS.map((x) => <option key={x}>{x}</option>)}</select></label>
+                  <label className="block"><span className="label"><LabelIcon text="Course (optional)" />Course (optional)</span><select name="course" className="input"><option value="">Whole brand</option>{A.courses.map((x) => <option key={x}>{x}</option>)}</select></label>
                   <div className="grid grid-cols-2 gap-2">
-                    <label><span className="label">Leads (optional)</span><input type="number" name="leads" min={0} className="input" /></label>
-                    <label><span className="label">Note</span><input name="note" maxLength={255} className="input" placeholder="Campaign name" /></label>
+                    <label><span className="label"><LabelIcon text="Leads (optional)" />Leads (optional)</span><input type="number" name="leads" min={0} className="input" /></label>
+                    <label><span className="label"><LabelIcon text="Note" />Note</span><input name="note" maxLength={255} className="input" placeholder="Campaign name" /></label>
                   </div>
                   <Submit>Add spend</Submit>
                 </ActionForm>

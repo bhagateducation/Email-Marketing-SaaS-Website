@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LabelIcon } from "@/components/icons";
 import { Rocket as RocketIcon } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Check } from "lucide-react";
@@ -39,7 +40,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
           <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
             <Field label="Institute name" name="name" required defaultValue={ws.name} wrap="sm:col-span-2" />
             <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES} />
-            <label className="block"><span className="label">Brand colour</span><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line bg-white p-0.5" /></label>
+            <label className="block"><span className="label"><LabelIcon text="Brand colour" />Brand colour</span><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line bg-white p-0.5" /></label>
             <Field label="Tagline" name="tagline" defaultValue={brand.tagline ?? ""} wrap="sm:col-span-2" maxLength={120} />
             <input type="hidden" name="logo" value={brand.logo ?? ""} />
             <div className="sm:col-span-2"><Submit>Save and continue</Submit></div>

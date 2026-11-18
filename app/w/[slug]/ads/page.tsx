@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LabelIcon } from "@/components/icons";
 import { BadgeIndianRupee, CircleCheck, CircleAlert, ExternalLink, RefreshCw, Rocket, Unplug, UsersRound } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -70,8 +71,8 @@ export default async function Ads({ params }: { params: Promise<{ slug: string }
               </ol>
               <ActionForm action={act} className="mt-3 space-y-2.5">
                 <input type="hidden" name="intent" value="meta_connect" />
-                <label className="block"><span className="label">Ad account ID</span><input name="account" required placeholder="act_1234567890 or 1234567890" className="input" autoComplete="off" /></label>
-                <label className="block"><span className="label">System User access token</span><input name="token" required type="password" placeholder="EAAG…" className="input" autoComplete="off" /><span className="hint block">Stored encrypted and never shown again. Used only to read results, send sales events and update audiences.</span></label>
+                <label className="block"><span className="label"><LabelIcon text="Ad account ID" />Ad account ID</span><input name="account" required placeholder="act_1234567890 or 1234567890" className="input" autoComplete="off" /></label>
+                <label className="block"><span className="label"><LabelIcon text="System User access token" />System User access token</span><input name="token" required type="password" placeholder="EAAG…" className="input" autoComplete="off" /><span className="hint block">Stored encrypted and never shown again. Used only to read results, send sales events and update audiences.</span></label>
                 <Submit>Connect Meta</Submit>
               </ActionForm>
             </>
@@ -113,7 +114,7 @@ export default async function Ads({ params }: { params: Promise<{ slug: string }
             <div className="grid gap-3 lg:grid-cols-2">
               <div className="space-y-2.5 rounded-xl border border-line p-3">
                 <Check toggle name="capi" value="1" defaultChecked={cfg.meta.capi} label={<b className="text-ink">Send purchases and leads to Meta</b>} />
-                <label className="block"><span className="label">Pixel (dataset) ID</span><input name="pixel" defaultValue={cfg.meta.pixel ?? ""} placeholder="1234567890123456" inputMode="numeric" className="input" /><span className="hint block">Events Manager → Data sources → your pixel → the ID under its name.</span></label>
+                <label className="block"><span className="label"><LabelIcon text="Pixel (dataset) ID" />Pixel (dataset) ID</span><input name="pixel" defaultValue={cfg.meta.pixel ?? ""} placeholder="1234567890123456" inputMode="numeric" className="input" /><span className="hint block">Events Manager → Data sources → your pixel → the ID under its name.</span></label>
                 <p className="text-[12px] text-mute">{cfg.meta.capiSent ? `${n(cfg.meta.capiSent)} events sent${cfg.meta.capiLast ? `, last ${fmtDate(cfg.meta.capiLast, tz, true)}` : ""}.` : "No events sent yet."}</p>
                 {cfg.meta.capiError && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-[12px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{cfg.meta.capiError}</p>}
               </div>

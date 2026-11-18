@@ -1,118 +1,194 @@
 import Link from "next/link";
-import { ArrowRight, BarChart3, GraduationCap, LayoutTemplate, Mail, Tag, Users, Workflow, Zap } from "lucide-react";
+import {
+  ArrowRight, BadgeIndianRupee, BarChart3, Bell, Bot, CalendarClock, ChartPie, CircleCheck, Contact, CreditCard, Crosshair, Flame, Gauge, GraduationCap, Mail, Megaphone,
+  MousePointerClick, Palette, Phone, PlugZap, Rocket, ShoppingCart, Smartphone, Sparkles, Target, UserPlus, Users, Workflow, XCircle, Zap,
+} from "lucide-react";
 import { Faqs, PlanCards, Section, getPlans, FAQS } from "@/components/site";
-import { Badge, PRODUCT } from "@/components/ui";
+import { PRODUCT } from "@/components/ui";
+import { platformBrand } from "@/lib/db";
+import { Float, Item, Reveal, Stagger } from "@/components/motion";
 
-const FEATURES = [
-  [Users, "blue", "Lead management", "Every enquiry in one place with source, course interest, consent and a full activity history."],
-  [LayoutTemplate, "purple", "Landing pages", "Publish course, batch, demo, scholarship and offer pages with forms in minutes."],
-  [Workflow, "green", "Automations", "Follow up enquiries, remind demo attendees and welcome new students automatically."],
-  [Mail, "orange", "Email campaigns", "Send branded broadcasts to saved segments with personalisation and delivery reports."],
-  [Tag, "pink", "Offers and scholarships", "Early-bird pricing, coupons and a scholarship review queue with redemption limits."],
-  [BarChart3, "teal", "Conversion reports", "See enquiry-to-enrollment conversion by course, source, campaign and offer."],
-] as const;
-const DOT: Record<string, string> = { blue: "bg-blue-500", purple: "bg-violet-500", green: "bg-emerald-500", orange: "bg-amber-500", pink: "bg-pink-500", teal: "bg-teal-500" };
+const FEATURES: [typeof Users, string, string, string][] = [
+  [PlugZap, "bg-indigo-500", "Connects to your Appx app", "Signups, demos, purchases, cancelled payments, refunds and test results arrive live through webhooks. No CSV uploads."],
+  [ChartPie, "bg-emerald-500", "60+ analytics measures", "Sales by exam category and course, funnel, refunds, renewals, test scores, best buying hours and ad returns."],
+  [Flame, "bg-rose-500", "Lead score and call list", "Every student scored Hot, Warm or Cold. Your team calls the hottest unpaid students first, from one list."],
+  [XCircle, "bg-amber-500", "Payment recovery", "Students who started paying and stopped get a reminder within the hour and appear on a call list with WhatsApp."],
+  [Workflow, "bg-sky-500", "Automatic follow-ups", "Welcome, demo, low score, top scorer, renewal and win-back emails. Each type switches on or off on its own."],
+  [Crosshair, "bg-teal-500", "Who to email next", "Every audience ranked by the sales one email is likely to bring, with the best time to send it."],
+  [Palette, "bg-pink-500", "Beautiful branded emails", "Your logo, colours, images, buttons, coupons, signature and footer in every email, without code."],
+  [Megaphone, "bg-orange-500", "Meta and Google Ads", "Ad spend syncs automatically. Purchases go back to Meta so it finds more students who actually buy."],
+  [Contact, "bg-violet-500", "Student database", "Every student with courses bought, total paid, mail status, opens and clicks. Bulk tag, status and delete."],
+  [Rocket, "bg-lime-600", "Growth plan", "A ranked to-do list from your own numbers: what to fix first and how much it is worth."],
+  [CalendarClock, "bg-cyan-600", "Renewals and cross-sell", "See whose access ends this month and which course buyers take next, then email exactly them."],
+  [Bell, "bg-slate-600", "Daily report", "Today's sales, signups and email results in your inbox at the time you choose."],
+];
 
-function Preview() {
-  const rows = [["Ananya Reddy", "NDA Foundation", "demo"], ["Kabir Singh", "CDS Crash Course", "qualified"], ["Meera Iyer", "SSB Interview Prep", "new"], ["Dev Patel", "NDA Foundation", "enrolled"]];
+const LEAKS: [typeof Users, string, string, string][] = [
+  [UserPlus, "Signed up, never bought", "Most app signups never pay.", "A 3-step welcome series with a dated offer, plus the hot-lead call list."],
+  [MousePointerClick, "Took a demo, went quiet", "Demo interest fades in a day.", "Follow-up within 24 hours with batch dates and seats left."],
+  [CreditCard, "Started paying, stopped", "The warmest lead you have.", "Recovery email within the hour and a WhatsApp call list."],
+  [GraduationCap, "Course ends, no renewal", "Renewals are the cheapest sale.", "Reminders before access ends and the next-course cross-sell."],
+];
+
+function Hero() {
   return (
-    <div className="card fade-in overflow-hidden" aria-label="Product preview with sample data">
-      <div className="flex items-center gap-1.5 border-b border-line bg-gray-50 px-3 py-2">
-        <span className="h-2.5 w-2.5 rounded-full bg-red-300" /><span className="h-2.5 w-2.5 rounded-full bg-amber-300" /><span className="h-2.5 w-2.5 rounded-full bg-emerald-300" />
-        <span className="ml-2 truncate text-[11px] text-mute">Brightpath Academy · Dashboard</span>
-      </div>
-      <div className="grid grid-cols-3 gap-2 p-3">
-        {[["New enquiries", "128", "bg-blue-500"], ["Demo bookings", "41", "bg-violet-500"], ["Enrollments", "23", "bg-emerald-500"]].map(([l, v, c]) => (
-          <div key={l} className="rounded-xl border border-line p-2.5">
-            <span className={`mb-1.5 block h-5 w-5 rounded-full ${c}`} />
-            <div className="text-[10.5px] text-mute">{l}</div>
-            <div className="text-[17px] font-bold text-ink">{v}</div>
-          </div>
-        ))}
-      </div>
-      <div className="px-3 pb-3">
-        <div className="rounded-xl border border-line">
-          {rows.map(([n, c, s]) => (
-            <div key={n} className="flex items-center justify-between gap-2 border-b border-line px-3 py-2 text-[12px] last:border-0">
-              <span className="min-w-0"><span className="block truncate font-semibold text-ink">{n}</span><span className="block truncate text-[11px] text-mute">{c}</span></span>
-              <Badge>{s}</Badge>
+    <div className="relative mx-auto w-full max-w-[540px]">
+      <div className="card overflow-hidden shadow-2xl" aria-label="Product preview with sample data">
+        <div className="flex items-center gap-1.5 border-b border-line bg-gray-50 px-3 py-2">
+          <span className="h-2.5 w-2.5 rounded-full bg-red-300" /><span className="h-2.5 w-2.5 rounded-full bg-amber-300" /><span className="h-2.5 w-2.5 rounded-full bg-emerald-300" />
+          <span className="ml-2 truncate text-[11px] text-mute">Analytics · last 30 days</span>
+        </div>
+        <div className="grid grid-cols-3 gap-2 p-3">
+          {([["Net sales", "₹4,52,300", "bg-emerald-500", BadgeIndianRupee, "+18%"], ["Signups", "1,920", "bg-indigo-500", UserPlus, "+22%"], ["Recovered", "61", "bg-amber-500", CircleCheck, "+9%"]] as const).map(([l, v, c, I, d]) => (
+            <div key={l} className="rounded-xl border border-line p-2.5">
+              <span className={`mb-1.5 flex h-6 w-6 items-center justify-center rounded-lg text-white ${c}`}><I className="h-3.5 w-3.5" /></span>
+              <div className="text-[10.5px] text-mute">{l}</div>
+              <div className="text-[16px] font-bold text-ink">{v}</div>
+              <div className="text-[10px] font-semibold text-emerald-600">{d}</div>
             </div>
           ))}
         </div>
-        <div className="mt-2 flex items-center gap-2 rounded-xl bg-indigo-50 px-3 py-2 text-[11.5px] text-indigo-900"><Zap className="h-3.5 w-3.5 shrink-0" />Enquiry follow-up sent to 12 new leads today</div>
+        <div className="px-3 pb-3">
+          <div className="flex h-28 items-end gap-1.5 rounded-xl border border-line p-3" aria-hidden>
+            {[30, 42, 38, 55, 48, 62, 58, 70, 66, 82, 76, 92].map((h, i) => <span key={i} className="flex-1 rounded-t-md bg-gradient-to-t from-indigo-500 to-emerald-400" style={{ height: `${h}%` }} />)}
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-[11.5px]">
+            {[["Army", "48%"], ["Navy", "21%"], ["Air Force", "17%"], ["Police", "14%"]].map(([c, v]) => <div key={c} className="flex items-center justify-between rounded-lg bg-gray-50 px-2.5 py-1.5"><span className="text-ink">{c}</span><b className="text-ink">{v}</b></div>)}
+          </div>
+        </div>
       </div>
+      <Float className="absolute -left-6 top-16 hidden sm:block" delay={0.4}>
+        <div className="card flex items-center gap-2 px-3 py-2 text-[12px] shadow-xl"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-white"><ShoppingCart className="h-3.5 w-3.5" /></span><div><b className="block text-ink">₹4,999 purchase</b><span className="text-mute">NDA Foundation · just now</span></div></div>
+      </Float>
+      <Float className="absolute -right-5 top-1/2 hidden sm:block" delay={1.1} distance={10}>
+        <div className="card flex items-center gap-2 px-3 py-2 text-[12px] shadow-xl"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-500 text-white"><Zap className="h-3.5 w-3.5" /></span><div><b className="block text-ink">Payment recovered</b><span className="text-mute">after 1 reminder</span></div></div>
+      </Float>
+      <Float className="absolute -bottom-5 left-10 hidden sm:block" delay={1.8} distance={6}>
+        <div className="card flex items-center gap-2 px-3 py-2 text-[12px] shadow-xl"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-rose-500 text-white"><Flame className="h-3.5 w-3.5" /></span><div><b className="block text-ink">12 hot leads to call</b><span className="text-mute">Call list ready</span></div></div>
+      </Float>
     </div>
   );
 }
 
 export default async function Home() {
-  const plans = await getPlans();
+  const [plans, b] = [await getPlans(), await platformBrand()];
+  const name = b.name || PRODUCT;
   return (
     <>
       <section className="relative overflow-hidden border-b border-line bg-white">
         <div className="hero-grid pointer-events-none absolute inset-0 opacity-70" aria-hidden />
-        <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-blue-200/50 blur-3xl" aria-hidden />
-        <div className="pointer-events-none absolute -right-20 -top-16 h-80 w-80 rounded-full bg-violet-200/50 blur-3xl" aria-hidden />
-        <div className="pointer-events-none absolute -bottom-32 right-1/4 h-72 w-72 rounded-full bg-pink-200/40 blur-3xl" aria-hidden />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 lg:grid-cols-[1.05fr_1fr] lg:py-16">
-          <div className="fade-in">
-            <span className="chip border border-line bg-white py-1 text-[12px] text-copy"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Built for online coaching institutes</span>
-            <h1 className="mt-4 text-[34px] font-extrabold leading-[1.1] tracking-tight sm:text-[46px]">
-              Turn every enquiry into an{" "}
-              <span className="relative inline-block whitespace-nowrap">
-                <span className="grad-text">enrolled student</span>
-                <svg className="absolute -bottom-2 left-0 w-full" viewBox="0 0 300 12" fill="none" aria-hidden><path d="M3 9C70 2 190 1 297 7" stroke="url(#u)" strokeWidth="4" strokeLinecap="round" /><defs><linearGradient id="u" x1="0" x2="300"><stop stopColor="#2563eb" /><stop offset="1" stopColor="#7c3aed" /></linearGradient></defs></svg>
-              </span>
-            </h1>
-            <p className="mt-5 max-w-xl text-[15.5px] leading-relaxed">{PRODUCT} gives your institute landing pages, lead tracking, email campaigns and admission automations in one workspace, so no enquiry is left without a follow-up.</p>
-            <div className="mt-6 flex flex-wrap gap-2">
-              <Link href="/signup" className="btn-primary btn-lg">Start free trial <ArrowRight className="h-4 w-4" /></Link>
-              <Link href="/demo" className="btn btn-lg">Book a demo</Link>
-            </div>
-            <p className="mt-3 text-[12.5px] text-mute">No card needed for the trial. Cancel any time.</p>
+        <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-indigo-200/50 blur-3xl" aria-hidden />
+        <div className="pointer-events-none absolute -right-20 top-10 h-80 w-80 rounded-full bg-emerald-200/40 blur-3xl" aria-hidden />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 lg:grid-cols-[1.05fr_1fr] lg:py-20">
+          <div>
+            <Reveal><span className="chip border border-line bg-white py-1 text-[12px] text-copy"><Sparkles className="h-3.5 w-3.5 text-amber-500" />For coaching institutes that sell through an app</span></Reveal>
+            <Reveal delay={0.08}>
+              <h1 className="mt-4 text-[34px] font-extrabold leading-[1.08] tracking-tight sm:text-[50px]">
+                Turn app signups into <span className="text-brand">paid students</span>, automatically
+              </h1>
+            </Reveal>
+            <Reveal delay={0.16}>
+              <p className="mt-5 max-w-xl text-[16px] leading-relaxed">{name} connects to your Appx app and shows exactly who is about to buy, who stopped at payment and whose course is ending. Then it follows up for you with branded emails, call lists and ad audiences.</p>
+            </Reveal>
+            <Reveal delay={0.24}>
+              <div className="mt-7 flex flex-wrap gap-2">
+                <Link href="/signup" className="btn-primary btn-lg">Start free trial <ArrowRight className="h-4 w-4" /></Link>
+                <Link href="/demo" className="btn btn-lg"><Phone className="h-4 w-4" />Book a demo</Link>
+              </div>
+              <div className="mt-6 grid max-w-md grid-cols-3 gap-3">
+                {([["10 min", "to connect Appx", Zap], ["60+", "sales measures", BarChart3], ["24×7", "automatic follow-up", Bot]] as const).map(([v, l, I]) => (
+                  <div key={l} className="rounded-xl border border-line bg-white/80 p-2.5"><I className="mb-1 h-4 w-4 text-brand" /><div className="text-[17px] font-bold text-ink">{v}</div><div className="text-[11.5px] leading-tight text-mute">{l}</div></div>
+                ))}
+              </div>
+            </Reveal>
           </div>
-          <Preview />
+          <Reveal delay={0.2} y={30}><Hero /></Reveal>
         </div>
       </section>
 
-      <Section eyebrow="Enquiry to enrollment" title="Everything your admissions team needs" desc="One flow from the first form fill to the welcome email.">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map(([Icon, tone, title, desc]) => (
-            <div key={title} className="card lift p-4">
-              <span className={`mb-3 flex h-9 w-9 items-center justify-center rounded-full text-white ${DOT[tone]}`}><Icon className="h-4 w-4" /></span>
-              <h3 className="text-[14.5px]">{title}</h3>
-              <p className="mt-1 text-[13px] leading-relaxed">{desc}</p>
-            </div>
+      <section className="border-b border-line bg-white/70">
+        <Stagger className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-8 gap-y-3 px-4 py-6 text-[13px] font-semibold text-copy">
+          <span className="text-[12px] font-normal text-mute">Works with</span>
+          {([["Appx app", Smartphone], ["Meta Ads", Megaphone], ["Google Ads", Target], ["Razorpay", CreditCard], ["Your email", Mail]] as const).map(([l, I]) => <Item key={l}><span className="inline-flex items-center gap-1.5"><I className="h-4 w-4 text-brand" />{l}</span></Item>)}
+        </Stagger>
+      </section>
+
+      <Section eyebrow="Where admissions leak" title="Students drop off at four points. We close all four." desc="Each leak has its own audience, automatic email and call list, so nobody is forgotten.">
+        <Stagger className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {LEAKS.map(([Icon, t, why, fix], i) => (
+            <Item key={t} className="card h-full p-4">
+              <div className="flex items-center justify-between"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600"><Icon className="h-[18px] w-[18px]" /></span><span className="text-[11px] font-bold text-mute">0{i + 1}</span></div>
+              <h3 className="mt-3 text-[14.5px]">{t}</h3>
+              <p className="mt-1 text-[12.5px] text-mute">{why}</p>
+              <p className="mt-3 flex gap-1.5 border-t border-line pt-3 text-[12.5px] text-ink"><CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />{fix}</p>
+            </Item>
           ))}
-        </div>
+        </Stagger>
       </Section>
 
       <section className="border-y border-line bg-white">
-        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-12 md:grid-cols-3">
-          {[["1", "Publish a page", "Pick a course or batch, choose a template and share the link."], ["2", "Capture and nurture", "Leads land in your workspace with consent recorded and follow-ups scheduled."], ["3", "Enroll and report", "Record enrollments or take payment, then see what converted."]].map(([n, t, d]) => (
-            <div key={n} className="flex gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-[13px] font-bold text-white">{n}</span>
-              <div><h3 className="text-[14.5px]">{t}</h3><p className="mt-1 text-[13px]">{d}</p></div>
-            </div>
-          ))}
+        <div className="mx-auto max-w-6xl px-4 py-14">
+          <Reveal className="mx-auto mb-8 max-w-2xl text-center">
+            <span className="chip bg-indigo-50 text-brand"><Gauge className="h-3.5 w-3.5" />Everything in one panel</span>
+            <h2 className="mt-3 text-[26px] font-extrabold tracking-tight sm:text-[32px]">Built for how coaching institutes really sell</h2>
+            <p className="mt-2 text-[14.5px]">From the first app signup to the renewal two years later.</p>
+          </Reveal>
+          <Stagger className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" gap={0.05}>
+            {FEATURES.map(([Icon, bg, title, desc]) => (
+              <Item key={title} className="card h-full p-5">
+                <span className={`mb-3 flex h-10 w-10 items-center justify-center rounded-xl text-white shadow-sm ${bg}`}><Icon className="h-5 w-5" /></span>
+                <h3 className="text-[15px]">{title}</h3>
+                <p className="mt-1.5 text-[13px] leading-relaxed">{desc}</p>
+              </Item>
+            ))}
+          </Stagger>
         </div>
       </section>
 
-      <Section eyebrow="Pricing" title="Simple plans that grow with your institute" desc="Prices and limits come straight from the live plan catalog.">
-        <PlanCards plans={plans} />
+      <Section eyebrow="Set up in minutes" title="Three steps to your first recovered sale">
+        <Stagger className="grid gap-4 md:grid-cols-3">
+          {([[PlugZap, "Connect Appx", "Copy each webhook link into your Appx dashboard. Students and sales start flowing in straight away."], [Mail, "Switch on follow-ups", "Pick which automatic emails go out, set your logo and colours, and choose your daily report time."], [BadgeIndianRupee, "Watch sales grow", "Call the hot list, email the audiences ranked first, and follow your growth plan every week."]] as const).map(([I, t, d], i) => (
+            <Item key={t} className="relative rounded-2xl border border-line bg-white p-5">
+              <span className="absolute -top-3 left-5 rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-bold text-white">Step {i + 1}</span>
+              <I className="mb-2 mt-1 h-6 w-6 text-brand" />
+              <h3 className="text-[15px]">{t}</h3>
+              <p className="mt-1 text-[13px] leading-relaxed">{d}</p>
+            </Item>
+          ))}
+        </Stagger>
+      </Section>
+
+      <section className="bg-ink text-white">
+        <Stagger className="mx-auto grid max-w-6xl gap-4 px-4 py-12 sm:grid-cols-2 lg:grid-cols-4">
+          {([[Users, "Every student", "Signups, demos, buyers and test takers in one database"], [Target, "Every audience", "14 ready audiences built from app behaviour"], [Mail, "Every email", "Delivery, opens, clicks and sales after each email"], [Megaphone, "Every rupee of ads", "Return on ad spend per channel and course"]] as const).map(([I, t, d]) => (
+            <Item key={t} className="rounded-2xl bg-white/5 p-4"><I className="mb-2 h-5 w-5 text-emerald-300" /><div className="text-[15px] font-bold">{t}</div><p className="mt-1 text-[12.5px] text-gray-300">{d}</p></Item>
+          ))}
+        </Stagger>
+      </section>
+
+      <Section eyebrow="Pricing" title="Simple plans that grow with your institute" desc="Start with a free trial. Upgrade when your student list grows.">
+        <Reveal><PlanCards plans={plans} /></Reveal>
         <p className="mt-4 text-center text-[13px]"><Link href="/pricing" className="font-semibold text-brand">Compare all plans</Link></p>
       </Section>
 
-      <Section title="Frequently asked questions" className="pt-0"><Faqs items={FAQS.slice(0, 5)} /></Section>
+      <Section title="Frequently asked questions" className="pt-0"><Reveal><Faqs items={FAQS.slice(0, 6)} /></Reveal></Section>
 
-      <section className="mx-auto max-w-6xl px-4 pb-14">
-        <div className="card flex flex-wrap items-center justify-between gap-4 bg-ink p-6 text-white sm:p-8">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10"><GraduationCap className="h-5 w-5" /></span>
-            <div><h2 className="text-[19px] text-white">Ready for your next admission season?</h2><p className="text-[13.5px] text-gray-300">Set up your workspace in under ten minutes.</p></div>
+      <section className="mx-auto max-w-6xl px-4 pb-16">
+        <Reveal>
+          <div className="relative overflow-hidden rounded-[24px] bg-gradient-to-br from-indigo-600 to-indigo-800 p-7 text-white sm:p-10">
+            <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-emerald-400/30 blur-3xl" aria-hidden />
+            <div className="relative flex flex-wrap items-center justify-between gap-5">
+              <div className="max-w-xl">
+                <h2 className="text-[24px] font-extrabold text-white sm:text-[28px]">Your next admission season, without missed follow-ups</h2>
+                <p className="mt-2 text-[14px] text-indigo-100">Connect your app today. Most institutes see their first recovered payment within a week.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link href="/signup" className="btn btn-lg border-transparent">Start free trial <ArrowRight className="h-4 w-4" /></Link>
+                <Link href="/demo" className="btn btn-lg border-white/30 bg-white/10 text-white hover:bg-white/20">Talk to us</Link>
+              </div>
+            </div>
           </div>
-          <Link href="/signup" className="btn btn-lg border-transparent">Get started</Link>
-        </div>
+        </Reveal>
       </section>
     </>
   );
