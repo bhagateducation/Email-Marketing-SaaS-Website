@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { EmailToolbar } from "@/components/email-toolbar";
+import { previewHtml } from "@/lib/mail";
+import { uploadEmailImage } from "@/app/actions/email";
 import { zoneOffset } from "@/lib/pure";
 import { Mail as MailIcon } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -62,7 +65,9 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
             <Select label="Audience" name="segment_id" blank="All leads who can be emailed" defaultValue={c.segment_id ?? ""} disabled={!draft} options={segments.map((s) => [s.id, s.name] as [number, string])}
               hint={`${audience.toLocaleString("en-IN")} recipients right now. ${excluded} leads in this workspace are excluded for missing consent, unsubscribes or bounces. Save to refresh the count after changing the audience.`} />
             <Field label="Subject" name="subject" defaultValue={c.subject} disabled={!draft} maxLength={190} />
+            <div data-email-editor>{draft && <EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} />}
             <Area label="Content (HTML)" name="html" defaultValue={c.html ?? ""} rows={11} disabled={!draft} className="font-mono text-[12px]" hint="Use {{first_name|there}}, {{course|our courses}}, {{institute}}. An unsubscribe link and your branding are added automatically." />
+            </div>
             {draft && (
               <>
                 <div className="flex flex-wrap gap-2">
@@ -89,7 +94,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
             <div className="rounded-lg border border-line">
               <div className="border-b border-line bg-gray-50 px-3 py-2 text-[12.5px]"><span className="text-mute">Subject: </span><b className="break-words text-ink">{personalize(c.subject || "(no subject)", vars, false)}</b></div>
               {/* Content was sanitised on save; personalize() escapes merged values. */}
-              <div className="prose-lite break-words p-3 text-[13.5px] leading-relaxed" dangerouslySetInnerHTML={{ __html: personalize(c.html ?? "", vars) }} />
+              <div className="prose-lite break-words p-3 text-[13.5px] leading-relaxed" dangerouslySetInnerHTML={{ __html: previewHtml(personalize(c.html ?? "", vars), ws) }} />
               <div className="border-t border-line px-3 py-2 text-[11px] text-mute">You are receiving this because you asked {ws.name} for information. Unsubscribe</div>
             </div>
           </Card>

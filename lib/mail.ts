@@ -21,10 +21,10 @@ export function decrypt(blob: string) {
 // Rich content from editors is stored and rendered only after this.
 export const cleanHtml = (html: string) =>
   sanitizeHtml(html, {
-    allowedTags: [...sanitizeHtml.defaults.allowedTags, "img", "h1", "h2", "span", "center"],
+    allowedTags: [...sanitizeHtml.defaults.allowedTags, "img", "h1", "h2", "h3", "span", "center", "hr"],
     allowedAttributes: { "*": ["style", "align"], a: ["href", "target", "rel"], img: ["src", "alt", "width", "height"], td: ["colspan", "width"], table: ["width", "cellpadding", "cellspacing", "border"] },
     allowedSchemes: ["http", "https", "mailto", "tel"],
-    allowedStyles: { "*": { color: [/.*/], "background-color": [/.*/], "text-align": [/.*/], "font-size": [/.*/], "font-weight": [/.*/], padding: [/.*/], margin: [/.*/], "border-radius": [/.*/], border: [/.*/], display: [/^(block|inline-block|inline)$/], "text-decoration": [/.*/], width: [/.*/], "max-width": [/.*/], "line-height": [/.*/] } },
+    allowedStyles: { "*": { color: [/.*/], "background-color": [/.*/], background: [/^#[0-9a-f]{3,8}$/i], "border-left": [/.*/], "border-top": [/.*/], "border-bottom": [/.*/], height: [/.*/], "vertical-align": [/.*/], "font-family": [/.*/], "letter-spacing": [/.*/], "text-align": [/.*/], "font-size": [/.*/], "font-weight": [/.*/], padding: [/.*/], margin: [/.*/], "border-radius": [/.*/], border: [/.*/], display: [/^(block|inline-block|inline)$/], "text-decoration": [/.*/], width: [/.*/], "max-width": [/.*/], "line-height": [/.*/] } },
   });
 
 export const smtpConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
@@ -46,16 +46,32 @@ const sign = (s: string) => hmac(process.env.APP_SECRET || "dev", s).slice(0, 20
 export const clickUrl = (track: string, url: string) => `${APP_URL()}/t/c/${track}?u=${Buffer.from(url).toString("base64url")}&s=${sign(track + url)}`;
 export const validClick = (track: string, url: string, s: string | null) => s === sign(track + url);
 
+export type MailDesign = { header?: "logo" | "band" | "name" | "none"; accent?: string; bg?: string; signature?: string; footer?: string };
+const hex = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
+const abs = (u: string) => (u.startsWith("/") ? `${APP_URL()}${u}` : u);
+
+/**
+ * The frame around every institute email: header (logo, colour band or name), body, signature, contact line, custom footer,
+ * and for marketing email the unsubscribe link and open pixel. Settings → Email design controls it.
+ */
 function shell(body: string, ws: Row | null, track: string, marketing: boolean) {
-  const brand = pj<Row>(ws?.brand, {});
+  const brand = pj<Row>(ws?.brand, {}), d = (brand.mail ?? {}) as MailDesign;
+  const accent = hex(d.accent ?? brand.color, "#4f46e5"), bg = hex(d.bg, "#f5f6fb");
+  const name = escapeHtml(ws?.name ?? process.env.NEXT_PUBLIC_PRODUCT_NAME ?? "AdmitFlow");
   const tracked = marketing ? body.replace(/href="(https?:\/\/[^"]+)"/g, (_, u: string) => `href="${clickUrl(track, u.replace(/&amp;/g, "&"))}"`) : body;
-  const footer = marketing
-    ? `${[brand.address, brand.phone, brand.email].some(Boolean) ? `<p style="font-size:12px;color:#6b7280;margin:24px 0 0">${escapeHtml([ws?.name, brand.address, brand.phone, brand.email].filter(Boolean).join(" · "))}</p>` : ""}<p style="font-size:12px;color:#6b7280;margin:8px 0 0">You are receiving this because you asked ${escapeHtml(ws?.name ?? "us")} for information.
-       <a href="${APP_URL()}/u/${track}" style="color:#6b7280">Unsubscribe</a></p><img src="${APP_URL()}/t/o/${track}" width="1" height="1" alt="">`
-    : "";
-  return `<div style="background:#f7f8fc;padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #e6e9f2;border-radius:14px;padding:28px;color:#111827;font-size:15px;line-height:1.6">
-    <div style="font-weight:700;font-size:17px;color:${brand.color || "#4f46e5"};margin-bottom:16px">${escapeHtml(ws?.name ?? process.env.NEXT_PUBLIC_PRODUCT_NAME ?? "AdmitFlow")}</div>${tracked}${footer}</div></div>`;
+  const header = d.header === "none" ? ""
+    : d.header === "band" ? `<div style="background-color:${accent};color:#ffffff;padding:18px 28px;font-weight:700;font-size:18px;border-radius:14px 14px 0 0">${brand.logo ? `<img src="${abs(brand.logo)}" alt="" height="32" style="height:32px;vertical-align:middle;margin-right:10px;border-radius:6px;background:#fff">` : ""}${name}</div>`
+    : d.header === "logo" && brand.logo ? `<div style="padding:24px 28px 0"><img src="${abs(brand.logo)}" alt="${name}" height="44" style="height:44px;max-width:220px"></div>`
+    : `<div style="padding:24px 28px 0;font-weight:700;font-size:17px;color:${accent}">${name}</div>`;
+  const contact = [brand.address, brand.phone, brand.email].filter(Boolean).length ? `<p style="font-size:12px;color:#6b7280;margin:6px 0 0">${escapeHtml([ws?.name, brand.address, brand.phone, brand.email].filter(Boolean).join(" · "))}</p>` : "";
+  const unsub = marketing ? `<p style="font-size:12px;color:#6b7280;margin:8px 0 0">You are receiving this because you asked ${name} for information. <a href="${APP_URL()}/u/${track}" style="color:#6b7280">Unsubscribe</a></p><img src="${APP_URL()}/t/o/${track}" width="1" height="1" alt="">` : "";
+  const sign = d.signature && !body.includes("{{no_signature}}") ? `<div style="margin-top:22px">${d.signature}</div>` : "";
+  return `<div style="background-color:${bg};padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6e9f2;border-radius:14px;color:#111827;font-size:15px;line-height:1.6">
+    ${header}<div style="padding:20px 28px 28px">${tracked.replace("{{no_signature}}", "")}${sign}
+    <div style="border-top:1px solid #eef0f6;margin-top:24px;padding-top:4px">${d.footer ? `<div style="font-size:12.5px;color:#4b5563;margin-top:10px">${d.footer}</div>` : ""}${contact}${unsub}</div></div></div></div>`;
 }
+/** What a student will see, for previews in the panel (no tracking). */
+export const previewHtml = (body: string, ws: Row) => shell(body, ws, "preview", false);
 
 export async function queueMessage(m: { wsId: number; leadId?: number | null; campaignId?: number | null; runId?: number | null; to: string; subject: string; html: string; dedupe?: string }) {
   try {

@@ -146,7 +146,7 @@ export const saveSettings = act(async (slug: string, _p: Result, fd: FormData) =
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Fail("Enter a valid support email.");
   if (website && !/^https?:\/\/\S+$/.test(website)) throw new Fail("Website must start with https://");
   const brand = { color, logo, icon, tagline: s(fd, "tagline").slice(0, 120), phone: s(fd, "phone").slice(0, 30), email: email.slice(0, 190), website: website.slice(0, 200), address: s(fd, "address").slice(0, 300), about: s(fd, "about").slice(0, 600) };
-  await run("UPDATE workspaces SET name=?, timezone=?, brand=?, onboarding_step=GREATEST(onboarding_step, 1) WHERE id=?", [name, tz, JSON.stringify(brand), ctx.ws.id]);
+  await run("UPDATE workspaces SET name=?, timezone=?, brand=?, onboarding_step=GREATEST(onboarding_step, 1) WHERE id=?", [name, tz, JSON.stringify({ ...ctx.brand, ...brand }), ctx.ws.id]);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.branding_saved" });
   revalidatePath(`/w/${slug}`, "layout");
 });

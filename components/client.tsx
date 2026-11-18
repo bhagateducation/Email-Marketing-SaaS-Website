@@ -71,40 +71,19 @@ export function ActionButton({ action, fields = {}, children, className = "btn b
   );
 }
 
-/**
- * Popup form that opens right beside the button that opened it, kept inside the screen.
- * On phones it slides up from the bottom instead (see dialog rules in globals.css).
- */
+/** Popup form: centred on the screen on desktop, a bottom sheet on phones. Always left-aligned, wherever its button sits. */
 export function Modal({ label, title, children, className = "btn btn-sm", wide }: { label: ReactNode; title: string; children: ReactNode; className?: string; wide?: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null), btn = useRef<HTMLButtonElement>(null);
-  const place = () => {
-    const d = ref.current, b = btn.current;
-    if (!d || !b || innerWidth < 640) { if (d) d.style.cssText = ""; return; }
-    const r = b.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight, gap = 8, pad = 12;
-    const left = Math.min(Math.max(pad, r.right - w), innerWidth - w - pad);
-    const below = r.bottom + gap, above = r.top - gap - h;
-    const top = below + h <= innerHeight - pad ? below : above >= pad ? above : Math.max(pad, innerHeight - h - pad);
-    d.style.cssText = `margin:0;left:${left}px;top:${top}px;transform-origin:${r.left + r.width / 2 - left}px ${top >= r.bottom ? "0" : "100%"}`;
-  };
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    const ro = new ResizeObserver(() => d.open && place());
-    ro.observe(d);
-    const onResize = () => d.open && place();
-    addEventListener("resize", onResize);
-    return () => { ro.disconnect(); removeEventListener("resize", onResize); };
-  }, []);
+  const ref = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <button ref={btn} type="button" className={className} aria-haspopup="dialog" onClick={() => { ref.current?.showModal(); place(); }}>{label}</button>
+      <button type="button" className={className} aria-haspopup="dialog" onClick={() => ref.current?.showModal()}>{label}</button>
       <dialog ref={ref} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
-        className={cx("fixed w-[calc(100vw-24px)] rounded-[18px] border border-line bg-white p-0 shadow-2xl", wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
+        className={cx("m-auto w-[calc(100vw-24px)] rounded-[18px] border border-line bg-white p-0 text-left text-[13px] font-normal text-copy shadow-2xl", wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="text-[14.5px] font-semibold text-ink">{title}</h2>
           <button type="button" className="rounded-full p-1 text-mute hover:bg-gray-100" aria-label="Close" onClick={() => ref.current?.close()}><X className="h-4 w-4" /></button>
         </div>
-        <div className="max-h-[min(75vh,640px)] overflow-y-auto p-4">{children}</div>
+        <div className="max-h-[min(80vh,720px)] overflow-y-auto p-4">{children}</div>
       </dialog>
     </>
   );
@@ -341,7 +320,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
   const [order, setOrder] = useState<string[]>(initialOrder);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const path = usePathname();
-  useEffect(() => { setHover(false); clearTimeout(timer.current); }, [path]); // a click on a menu item closes the hover panel
+  // The hover panel closes only when the pointer leaves it, so clicking between options keeps it open.
   const rank = (h: string) => { const i = order.indexOf(h); return i < 0 ? 1e3 + nav.findIndex((n) => n.href === h) : i; };
   const groups = [...new Set(nav.map((n) => n.group ?? ""))];
   const sorted = groups.map((g) => [g, nav.filter((n) => (n.group ?? "") === g).sort((a, b) => rank(a.href) - rank(b.href))] as const);
