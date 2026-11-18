@@ -70,7 +70,7 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
         </div>
       )}
       <div className="stagger mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {([["/growth", "Growth plan", "Ranked next steps", RocketI, "from-pink-500 to-rose-500", true], ["/customers", "Customers", "Lifetime value and emails", Contact, "from-emerald-500 to-teal-500", true], ["/campaigns", "New campaign", "Email a non-paid batch", Megaphone, "from-indigo-500 to-violet-500", false], ["/appx-analytics?tab=ads", "Ads & ROI", "See what ads return", ChartPie, "from-amber-500 to-orange-500", true]] as const).map(([href, l, d, Icon, g, isNew]) => (
+        {([["/growth", "Growth plan", "Ranked next steps", RocketI, "from-pink-500 to-rose-500", false], ["/emails", "Email hub", "Delivery, opens and sales", Contact, "from-emerald-500 to-teal-500", false], ["/campaigns", "New campaign", "Email a non-paid batch", Megaphone, "from-indigo-500 to-violet-500", false], ["/appx-analytics?tab=ads", "Ads & ROI", "See what ads return", ChartPie, "from-amber-500 to-orange-500", false]] as const).map(([href, l, d, Icon, g, isNew]) => (
           <Link key={href} href={base + href} className="card lift group flex items-center gap-3 p-3">
             <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm transition group-hover:scale-105 ${g}`}><Icon className="h-[18px] w-[18px]" /></span>
             <span className="min-w-0"><span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">{l}{isNew && <NewBadge />}</span><span className="block truncate text-[11.5px] text-mute">{d}</span></span>

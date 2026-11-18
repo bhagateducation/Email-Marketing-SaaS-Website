@@ -69,7 +69,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
   return (
     <>
       <PageHeader info={HELP.analytics} title="Analytics" icon={<ChartPie />} tone="purple" desc="Live from your Appx webhooks: sales, products, students, tests and ad returns.">
-        <Link href={`${base}/growth${qs({ tab: "" })}`} className="btn btn-sm"><Lightbulb className="h-3.5 w-3.5 text-amber-500" />Growth plan <NewBadge /></Link>
+        <Link href={`${base}/growth${qs({ tab: "" })}`} className="btn btn-sm"><Lightbulb className="h-3.5 w-3.5 text-amber-500" />Growth plan</Link>
         <a href={`${base}/appx-analytics/export${qs({ tab: "" })}`} className="btn btn-sm"><Download className="h-3.5 w-3.5" />Export CSV</a>
       </PageHeader>
 
@@ -92,7 +92,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
       </Card>
 
       <nav className="seg-tabs" aria-label="Analytics sections">
-        {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner />{k === "ads" || k === "products" ? <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-pink-500" aria-label="new" /> : null}</Link>)}
+        {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
       </nav>
 
       {A.cur.length === 0 && tab !== "ads" ? (

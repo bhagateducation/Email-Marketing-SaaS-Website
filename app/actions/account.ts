@@ -138,9 +138,15 @@ export const saveSettings = act(async (slug: string, _p: Result, fd: FormData) =
   if (!name) throw new Fail("Enter the institute name.");
   try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { throw new Fail("Choose a valid timezone."); }
   if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Fail("Choose a brand colour.");
-  const logo = s(fd, "logo");
-  if (logo && !/^https:\/\/\S+$/.test(logo)) throw new Fail("Logo must be an https:// image link.");
-  await run("UPDATE workspaces SET name=?, timezone=?, brand=?, onboarding_step=GREATEST(onboarding_step, 1) WHERE id=?", [name, tz, JSON.stringify({ color, logo, tagline: s(fd, "tagline").slice(0, 120) }), ctx.ws.id]);
+  const { saveImage, imageRef } = await import("@/lib/assets");
+  const logo = (await saveImage(fd.get("logo_file"), ctx.ws.id)) ?? (fd.get("logo_clear") ? "" : imageRef(s(fd, "logo")));
+  const icon = (await saveImage(fd.get("icon_file"), ctx.ws.id)) ?? (fd.get("icon_clear") ? "" : imageRef(s(fd, "icon")));
+  if (logo === null || icon === null) throw new Fail("Logo and icon must be uploaded images or https:// links.");
+  const email = s(fd, "email").toLowerCase(), website = s(fd, "website");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Fail("Enter a valid support email.");
+  if (website && !/^https?:\/\/\S+$/.test(website)) throw new Fail("Website must start with https://");
+  const brand = { color, logo, icon, tagline: s(fd, "tagline").slice(0, 120), phone: s(fd, "phone").slice(0, 30), email: email.slice(0, 190), website: website.slice(0, 200), address: s(fd, "address").slice(0, 300), about: s(fd, "about").slice(0, 600) };
+  await run("UPDATE workspaces SET name=?, timezone=?, brand=?, onboarding_step=GREATEST(onboarding_step, 1) WHERE id=?", [name, tz, JSON.stringify(brand), ctx.ws.id]);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.branding_saved" });
   revalidatePath(`/w/${slug}`, "layout");
 });

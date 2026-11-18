@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import sanitizeHtml from "sanitize-html";
 import { one, run, pj, isDup, type Row } from "./db";
 import { APP_URL, takeSend } from "./billing";
-import { accessFor, escapeHtml, hmac, randomToken } from "./pure";
+import { accessFor, escapeHtml, hmac, randomToken, readMailPrefs } from "./pure";
 
 const key = () => createHash("sha256").update(process.env.APP_SECRET || "dev").digest();
 export function encrypt(text: string) {
@@ -50,7 +50,7 @@ function shell(body: string, ws: Row | null, track: string, marketing: boolean) 
   const brand = pj<Row>(ws?.brand, {});
   const tracked = marketing ? body.replace(/href="(https?:\/\/[^"]+)"/g, (_, u: string) => `href="${clickUrl(track, u.replace(/&amp;/g, "&"))}"`) : body;
   const footer = marketing
-    ? `<p style="font-size:12px;color:#6b7280;margin:24px 0 0">You are receiving this because you asked ${escapeHtml(ws?.name ?? "us")} for information.
+    ? `${[brand.address, brand.phone, brand.email].some(Boolean) ? `<p style="font-size:12px;color:#6b7280;margin:24px 0 0">${escapeHtml([ws?.name, brand.address, brand.phone, brand.email].filter(Boolean).join(" · "))}</p>` : ""}<p style="font-size:12px;color:#6b7280;margin:8px 0 0">You are receiving this because you asked ${escapeHtml(ws?.name ?? "us")} for information.
        <a href="${APP_URL()}/u/${track}" style="color:#6b7280">Unsubscribe</a></p><img src="${APP_URL()}/t/o/${track}" width="1" height="1" alt="">`
     : "";
   return `<div style="background:#f7f8fc;padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #e6e9f2;border-radius:14px;padding:28px;color:#111827;font-size:15px;line-height:1.6">
@@ -92,7 +92,9 @@ export async function deliver(id: number) {
   // Claim before sending so a retry after a crash cannot send a second copy.
   const claim = await run("UPDATE messages SET status='sending' WHERE id=? AND status='queued'", [id]);
   if (!claim.affectedRows) return;
-  if (!(await takeSend(ws.id))) return run("UPDATE messages SET status='skipped', error='Monthly send limit reached' WHERE id=?", [id]);
+  // Priority when the monthly limit runs low: automatic emails may use the reserve, campaigns may not.
+  const reserve = m.campaign_id ? readMailPrefs(ws.mailprefs).reserve : 0;
+  if (!(await takeSend(ws.id, reserve))) return run("UPDATE messages SET status='skipped', error=? WHERE id=?", [reserve ? `Held back: the last ${reserve} sends this month are kept for automatic emails` : "Monthly send limit reached", id]);
 
   const sender = pj<Row>(ws.sender, {});
   const t = transportFor(sender);

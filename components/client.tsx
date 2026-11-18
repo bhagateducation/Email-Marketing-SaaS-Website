@@ -1,7 +1,7 @@
 "use client";
 import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { ArrowUpDown, Check, CircleCheck, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
 
@@ -216,6 +216,12 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
                 </div>
               </div>
             ))}
+            {nav.some((i) => i.children?.length) && (
+              <div className="mb-3">
+                <div className="mb-1.5 px-1 text-[11px] font-semibold text-mute">Shortcuts</div>
+                <div className="flex flex-wrap gap-1.5">{nav.flatMap((i) => (i.children ?? []).slice(1).map((c) => <Link key={c.href} href={c.href} className="chip border border-line bg-white px-3 py-1.5 text-[12px] text-ink active:scale-95">{c.label}</Link>))}</div>
+              </div>
+            )}
             {footer && <div className="border-t border-line pt-3">{footer}</div>}
           </div>
         </div>
@@ -224,7 +230,7 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
   );
 }
 
-export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; exact?: boolean; count?: number };
+export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; exact?: boolean; count?: number; children?: { href: string; label: string }[] };
 
 const TILE: Record<string, string> = {
   indigo: "bg-indigo-50 text-indigo-600", emerald: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", pink: "bg-pink-50 text-pink-600",
@@ -236,9 +242,38 @@ const TILE_ON: Record<string, string> = {
 const setCookie = (k: string, v: string) => { document.cookie = `${k}=${encodeURIComponent(v)}; path=/; max-age=31536000; samesite=lax`; };
 
 /** Sidebar link with a coloured icon tile. The label hides when the rail is collapsed. */
+/** Sub-pages under a menu item. A child is active when its path and its ?tab match the current page. */
+function SubLinks({ items }: { items: { href: string; label: string }[] }) {
+  const path = usePathname(), sp = useSearchParams();
+  return (
+    <div className="nav-label relative ml-[22px] mt-0.5 space-y-px border-l border-line pl-3">
+      {items.map((c, i) => {
+        const u = new URL(c.href, "http://x"), tab = u.searchParams.get("tab");
+        const on = u.pathname === path && (tab ? sp.get("tab") === tab : !sp.get("tab") || i === 0 && !items.some((x) => new URL(x.href, "http://x").searchParams.get("tab") === sp.get("tab")));
+        return <Link key={c.href} href={c.href} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}><span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", on ? "bg-brand" : "bg-gray-300")} />{c.label}<LinkSpinner /></Link>;
+      })}
+    </div>
+  );
+}
+
 export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: boolean; onMove?: (dir: -1 | 1) => void }) {
   const path = usePathname();
   const on = item.exact ? path === item.href : path === item.href || path.startsWith(item.href + "/");
+  const [open, setOpen] = useState(on);
+  useEffect(() => { if (on) setOpen(true); }, [on]);
+  if (item.children?.length) return (
+    <div>
+      <div className="relative">
+        <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} />
+        {!editing && <button type="button" aria-label={open ? `Hide ${item.label} pages` : `Show ${item.label} pages`} aria-expanded={open} onClick={() => setOpen(!open)} className="nav-label absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-mute hover:bg-gray-100 hover:text-ink"><ChevronDown className={cx("h-4 w-4 transition-transform", open && "rotate-180")} /></button>}
+      </div>
+      {open && !editing && <SubLinks items={item.children} />}
+    </div>
+  );
+  return <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} />;
+}
+
+function NavLinkInner({ item, on, onMove, editing }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void }) {
   const tone = item.tone ?? "indigo";
   return (
     <Link href={item.href} aria-current={on ? "page" : undefined} title={item.label} onClick={(e) => editing && e.preventDefault()}

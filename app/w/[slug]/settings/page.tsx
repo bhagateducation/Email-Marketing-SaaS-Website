@@ -3,7 +3,7 @@ import { HELP } from "@/components/help";
 import { Settings as SettingsIcon } from "lucide-react";
 import { smtpConfigured } from "@/lib/mail";
 import { TIMEZONES } from "@/lib/perm";
-import { Badge, Card, Check, Field, PageHeader, Select } from "@/components/ui";
+import { Area, Badge, Card, Check, Field, ImagePick, PageHeader, Select } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
 import { saveSender, saveSettings, verifyDomain } from "@/app/actions/account";
 
@@ -25,7 +25,14 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES.includes(ws.timezone) ? TIMEZONES : [ws.timezone, ...TIMEZONES]} hint="Used for schedules, reminders and dates." />
             <label className="block"><span className="label">Brand colour</span><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line bg-white p-0.5" /></label>
             <Field label="Tagline" name="tagline" defaultValue={brand.tagline ?? ""} maxLength={120} wrap="sm:col-span-2" hint="Shown under your name on landing pages." />
-            <Field label="Logo image link" name="logo" type="url" defaultValue={brand.logo ?? ""} placeholder="https://" wrap="sm:col-span-2" hint="Square image, hosted on https." />
+            <ImagePick label="Logo" name="logo" value={brand.logo} hint="Square PNG, JPG or WebP, up to 500 KB. Shown in the sidebar and on landing pages." />
+            <ImagePick label="Browser tab icon" name="icon" value={brand.icon} hint="Small square image (64 × 64 works well). Shown in the browser tab." />
+            <div className="sm:col-span-2 mt-1 border-t border-line pt-3 text-[12.5px] font-semibold text-ink">Institute details</div>
+            <Field label="Phone" name="phone" defaultValue={brand.phone ?? ""} maxLength={30} />
+            <Field label="Support email" name="email" type="email" defaultValue={brand.email ?? ""} />
+            <Field label="Website" name="website" type="url" defaultValue={brand.website ?? ""} placeholder="https://" wrap="sm:col-span-2" />
+            <Area label="Address" name="address" defaultValue={brand.address ?? ""} rows={2} maxLength={300} wrap="sm:col-span-2" hint="Added to the footer of marketing emails, which helps them reach the inbox." />
+            <Area label="About the institute" name="about" defaultValue={brand.about ?? ""} rows={3} maxLength={600} wrap="sm:col-span-2" />
             <div className="sm:col-span-2"><Submit>Save</Submit></div>
           </ActionForm>
         </Card>

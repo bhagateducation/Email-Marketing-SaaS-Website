@@ -110,4 +110,11 @@ export const MIGRATIONS: Record<number, string[]> = {
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY (workspace_id, spent_on)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS goals LONGTEXT NULL",
   ],
+  // Email delivery priority and the daily report; an index for per-student email history.
+  5: [
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS mailprefs LONGTEXT NULL",
+    "ALTER TABLE messages ADD INDEX IF NOT EXISTS ws_lead (workspace_id, lead_id)",
+    `CREATE TABLE IF NOT EXISTS assets (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id BIGINT UNSIGNED NULL, hash CHAR(64) NOT NULL UNIQUE, mime VARCHAR(40) NOT NULL,
+      data MEDIUMBLOB NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  ],
 };

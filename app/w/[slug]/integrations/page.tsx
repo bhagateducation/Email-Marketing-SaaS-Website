@@ -42,7 +42,8 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
           </Card>
           {events.map((ev) => (
             <Card key={ev} title={APPX_EVENTS[ev].label} actions={seen.has(ev) ? <Badge tone="green">receiving</Badge> : <Badge tone="gray">not connected yet</Badge>}>
-              <p className="mb-2 text-[12.5px]">{APPX_EVENTS[ev].hint}</p>
+              <p className="mb-1 text-[12.5px]"><b className="text-ink">What it does:</b> {APPX_EVENTS[ev].hint}</p>
+              <p className="mb-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12.5px] text-emerald-900"><b>Why it helps:</b> {APPX_EVENTS[ev].benefit}</p>
               <div className="space-y-2">
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0">Webhook URL</span><CopyButton text={`${base}/${ev}`} label="Copy URL" /></div>

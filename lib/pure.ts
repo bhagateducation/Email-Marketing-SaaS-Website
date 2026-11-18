@@ -78,6 +78,15 @@ export function readAutoMail(raw: unknown): AutoMail {
     return { on: false, types: {} };
   }
 }
+/** Delivery priority and daily report settings. `reserve`: sends kept back from campaigns for automatic emails. */
+export type MailPrefs = { reserve: number; daily: { on: boolean; time: string; to: string }; last?: string };
+export function readMailPrefs(raw: unknown): MailPrefs {
+  let v: Record<string, unknown> = {};
+  try { v = (typeof raw === "string" ? JSON.parse(raw) : raw) ?? {}; } catch { /* default */ }
+  const d = (v.daily ?? {}) as Record<string, unknown>;
+  const time = typeof d.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(d.time) ? d.time : "20:00";
+  return { reserve: Math.max(0, Math.round(Number(v.reserve) || 0)), daily: { on: d.on === true, time, to: typeof d.to === "string" ? d.to : "" }, last: typeof v.last === "string" ? v.last : undefined };
+}
 export const autoMailAllowed = (raw: unknown, trigger: string) => { const a = readAutoMail(raw); return a.on && a.types[trigger] === true; };
 
 export function accessFor(w: WsBilling, now = new Date()): Access {

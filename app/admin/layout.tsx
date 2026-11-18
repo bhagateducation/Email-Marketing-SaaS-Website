@@ -3,6 +3,7 @@ import { Activity, Building2, CreditCard, Inbox, LayoutDashboard, KeyRound, LogO
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 import { currentUser, requireUser } from "@/lib/auth";
+import { platformBrand } from "@/lib/db";
 import type { PlatformPerm } from "@/lib/perm";
 import { Logo, LogoMark, PRODUCT } from "@/components/ui";
 import { Shell, type NavItem } from "@/components/client";
@@ -23,12 +24,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // Before MFA is passed only the MFA page renders, with no navigation and no data.
   if (!user.mfa_ok) return <div className="min-h-screen">{children}</div>;
   const jar = await cookies();
+  const b = await platformBrand();
   const nav: NavItem[] = NAV.filter(([, , , p]) => !p || user.platform_perms.includes(p)).map(([href, label, Icon], i) => ({ href: `/admin${href}`, label, icon: <Icon />, tone: TONES[i % TONES.length], exact: !href }));
   return (
     <Shell
       scope="admin" nav={nav} initialPinned={jar.get("nav_pin")?.value === "1"} initialOrder={(jar.get("nav_order_admin")?.value ?? "").split(",").filter(Boolean)}
-      brand={<Link href="/admin" className="flex min-w-0 items-center gap-2"><Logo name={PRODUCT} color="#111827" /><span className="chip bg-ink text-white">Admin</span></Link>}
-      mark={<Link href="/admin" aria-label="Super Admin"><LogoMark name={PRODUCT} color="#111827" /></Link>}
+      brand={<Link href="/admin" className="flex min-w-0 items-center gap-2"><Logo name={b.name} color="#111827" logo={b.logo || undefined} /><span className="chip bg-ink text-white">Admin</span></Link>}
+      mark={<Link href="/admin" aria-label="Super Admin"><LogoMark name={b.name} color="#111827" logo={b.logo || undefined} /></Link>}
       footer={
         <>
           <div className="nav-label rounded-xl bg-white/70 px-2 py-1.5 ring-1 ring-line"><div className="truncate text-[12px] font-semibold text-ink">{user.name}</div><div className="truncate text-[11px] text-mute">{user.email}</div></div>

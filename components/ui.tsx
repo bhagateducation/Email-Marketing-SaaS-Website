@@ -37,7 +37,7 @@ export function PageHeader({ title, desc, children, icon, tone = "blue", info }:
           {desc && <p className="mt-0.5 text-[12.5px] text-mute">{desc}</p>}
         </div>
       </div>
-      {children && <div className="flex flex-wrap items-center gap-1.5">{children}</div>}
+      {children && <div className="ph-actions flex flex-wrap items-center gap-1.5">{children}</div>}
     </div>
   );
 }
@@ -206,4 +206,21 @@ export function LogoMark({ name = PRODUCT, color = "#4f46e5", logo }: { name?: s
   // eslint-disable-next-line @next/next/no-img-element
   if (logo) return <img src={logo} alt="" className="h-8 w-8 shrink-0 rounded-xl bg-white object-contain ring-1 ring-line" />;
   return <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[14px] font-bold text-white shadow-sm" style={{ background: `linear-gradient(135deg, ${color}, ${color}cc 60%, #ec4899)` }}>{name.slice(0, 1).toUpperCase()}</span>;
+}
+
+/** Image field: shows the current image, lets you upload a new one or remove it. Posts `<name>_file`, `<name>` (kept value) and `<name>_clear`. */
+export function ImagePick({ label, name, value, hint }: { label: string; name: string; value?: string; hint?: string }) {
+  return (
+    <div className="sm:col-span-2">
+      <span className="label">{label}</span>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line p-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {value ? <img src={value} alt="" className="h-12 w-12 rounded-xl bg-white object-contain ring-1 ring-line" /> : <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-50 text-[11px] text-mute ring-1 ring-line">None</span>}
+        <input type="hidden" name={name} value={value ?? ""} />
+        <input type="file" name={`${name}_file`} accept="image/png,image/jpeg,image/webp,image/x-icon" className="min-w-0 flex-1 text-[12.5px] file:mr-2 file:cursor-pointer file:rounded-full file:border file:border-line file:bg-white file:px-3 file:py-1 file:text-[12px] file:font-semibold file:text-ink" />
+        {value && <Check name={`${name}_clear`} value="1" label="Remove" />}
+      </div>
+      {hint && <span className="hint block">{hint}</span>}
+    </div>
+  );
 }

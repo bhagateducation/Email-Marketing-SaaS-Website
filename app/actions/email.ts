@@ -7,7 +7,7 @@ import { withLimit, limitsFor, usageFor } from "@/lib/billing";
 import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
-import { personalize, randomToken, zonedToUtc } from "@/lib/pure";
+import { isEmail, personalize, randomToken, readMailPrefs, zonedToUtc } from "@/lib/pure";
 
 // ---------------------------------------------------------------- templates & campaigns
 export const saveTemplate = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -64,7 +64,8 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
   const count = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, params))!.n);
   if (!count) throw new Fail("No one in this audience can be emailed. Recipients need marketing consent and must not be unsubscribed or bounced.");
   const [lim, use] = [await limitsFor(ctx.ws.id), await usageFor(ctx.ws.id)];
-  if (use.sends + count > lim.sends) throw new Fail(`This would send ${count.toLocaleString("en-IN")} emails but only ${Math.max(0, lim.sends - use.sends).toLocaleString("en-IN")} remain this month. Narrow the audience or upgrade.`);
+  const reserve = readMailPrefs(ctx.ws.mailprefs).reserve;
+  if (use.sends + count > lim.sends - reserve) throw new Fail(`This would send ${count.toLocaleString("en-IN")} emails but only ${Math.max(0, lim.sends - reserve - use.sends).toLocaleString("en-IN")} are available for campaigns this month${reserve ? ` (${reserve.toLocaleString("en-IN")} are kept for automatic emails)` : ""}. Narrow the audience or upgrade.`);
   const at = intent === "schedule" ? zonedToUtc(s(fd, "scheduled_at"), ctx.ws.timezone) : new Date();
   if (!at || (intent === "schedule" && at <= new Date())) throw new Fail("Pick a future date and time.");
   const r = await run("UPDATE campaigns SET status='scheduled', scheduled_at=? WHERE id=? AND workspace_id=? AND status='draft'", [at, id, ctx.ws.id]);
@@ -188,4 +189,21 @@ export const retryJob = act(async (slug: string, _p: Result, fd: FormData) => {
   if (intent !== "dismiss" && job.type === "message.send") await run("UPDATE messages SET status='queued', error=NULL WHERE id=? AND workspace_id=? AND status='failed'", [pj<{ id?: number }>(job.payload, {}).id, ctx.ws.id]);
   revalidatePath(`/w/${slug}/automations`, "layout");
   return { ok: intent === "dismiss" ? "Dismissed" : "Queued to retry" };
+});
+
+/** Delivery priority (reserve for automatic emails) and the daily report email. */
+export const saveMailPrefs = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "mail.prefs");
+  const prev = readMailPrefs(ctx.ws.mailprefs);
+  const time = s(fd, "time") || "20:00";
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Fail("Choose a time for the daily report.");
+  const to = s(fd, "to").split(/[,\s]+/).map((x) => x.toLowerCase()).filter(Boolean);
+  if (to.length > 5 || to.some((x) => !isEmail(x))) throw new Fail("Enter up to 5 valid email addresses for the daily report.");
+  const on = fd.get("daily") === "1";
+  if (on && !to.length) throw new Fail("Add at least one email address for the daily report.");
+  const reserve = Math.max(0, Math.min(1e7, n(fd, "reserve") ?? 0));
+  await run("UPDATE workspaces SET mailprefs=? WHERE id=?", [JSON.stringify({ ...prev, reserve, daily: { on, time, to: to.join(", ") } }), ctx.ws.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "mail.prefs_saved" });
+  revalidatePath(`/w/${slug}/emails`);
+  return { ok: "Delivery settings saved" };
 });

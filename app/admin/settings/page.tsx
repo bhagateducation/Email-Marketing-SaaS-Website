@@ -1,9 +1,10 @@
 import { adminCtx } from "@/lib/auth";
 import { Settings as SettingsIcon } from "lucide-react";
 import { getSetting } from "@/lib/db";
-import { Area, Card, Field, PageHeader } from "@/components/ui";
+import { Area, Card, Field, ImagePick, PageHeader } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/client";
-import { saveSite } from "@/app/actions/admin";
+import { saveBrand, saveSite } from "@/app/actions/admin";
+import { PRODUCT } from "@/components/ui";
 
 export const metadata = { title: "Site settings" };
 
@@ -11,10 +12,25 @@ export default async function SiteSettings() {
   await adminCtx("site.manage");
   const seo = await getSetting("seo", { title: "", description: "", ogImage: "" });
   const grace = await getSetting("grace_days", 5);
+  const brand = await getSetting("brand", { name: "", logo: "", icon: "", company: "", email: "", phone: "", address: "", website: "" });
   return (
     <>
       <PageHeader icon={<SettingsIcon />} tone="gray" title="Site settings" desc="Search and social sharing for the public website, and billing policy." />
-      <Card className="max-w-2xl">
+      <div className="grid gap-3 lg:grid-cols-2">
+      <Card title="Platform brand" info={<p>Your product&apos;s name, logo and icon in the owner panel and on the public website, plus the company details shown in the site footer.</p>}>
+        <ActionForm action={saveBrand} className="grid gap-3 sm:grid-cols-2">
+          <Field label="Product name" name="name" defaultValue={brand.name || PRODUCT} maxLength={60} wrap="sm:col-span-2" />
+          <ImagePick label="Logo" name="logo" value={brand.logo} hint="Square PNG, JPG or WebP, up to 500 KB." />
+          <ImagePick label="Browser tab icon" name="icon" value={brand.icon} />
+          <Field label="Company name" name="company" defaultValue={brand.company} maxLength={120} wrap="sm:col-span-2" />
+          <Field label="Support email" name="email" type="email" defaultValue={brand.email} />
+          <Field label="Phone" name="phone" defaultValue={brand.phone} maxLength={30} />
+          <Field label="Website" name="website" type="url" defaultValue={brand.website} placeholder="https://" wrap="sm:col-span-2" />
+          <Area label="Address" name="address" defaultValue={brand.address} rows={2} maxLength={300} wrap="sm:col-span-2" />
+          <div className="sm:col-span-2"><Submit>Save brand</Submit></div>
+        </ActionForm>
+      </Card>
+      <Card title="Search, sharing and billing">
         <ActionForm action={saveSite} className="space-y-3">
           <Field label="Search title" name="title" defaultValue={seo.title} maxLength={70} hint="Shown after the product name in browser tabs and search results." />
           <Area label="Search and social description" name="description" defaultValue={seo.description} rows={3} maxLength={200} />
@@ -23,6 +39,7 @@ export default async function SiteSettings() {
           <Submit>Save</Submit>
         </ActionForm>
       </Card>
+      </div>
     </>
   );
 }

@@ -1,0 +1,191 @@
+import Link from "next/link";
+import { BadgeIndianRupee, Bot, CalendarClock, CircleCheck, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert } from "lucide-react";
+import { wsPage } from "@/lib/auth";
+import { one, q } from "@/lib/db";
+import { limitsFor, money, resetDate, usageFor } from "@/lib/billing";
+import { dayNumbers, startOfDay } from "@/lib/reports";
+import { fmtDate, readMailPrefs } from "@/lib/pure";
+import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table } from "@/components/ui";
+import { AreaChart, Donut } from "@/components/charts";
+import { ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
+import { saveMailPrefs } from "@/app/actions/email";
+
+export const metadata = { title: "Email hub" };
+const PER = 50;
+const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+const TABS = [["overview", "Overview", Gauge], ["log", "Every email", Inbox], ["auto", "Automatic emails", Bot], ["campaign", "Campaign emails", Megaphone], ["settings", "Delivery settings", Settings2]] as const;
+const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
+// A purchase counts for an email when the same student bought within 7 days after it was sent.
+const BOUGHT_AFTER = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=m.workspace_id AND e.lead_id=m.lead_id AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))";
+
+export default async function Emails({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
+  const { slug } = await params;
+  const sp = await searchParams;
+  const ctx = await wsPage(slug, "campaigns.manage");
+  const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/w/${slug}/emails`;
+  const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : "overview";
+  const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", ...x }).filter(([, v]) => v)).toString();
+  const prefs = readMailPrefs(ctx.ws.mailprefs);
+  const [lim, use] = [await limitsFor(id), await usageFor(id)];
+  const left = Math.max(0, lim.sends - use.sends);
+  const today = await dayNumbers(ctx.ws as never, startOfDay(tz));
+
+  let body: React.ReactNode = null;
+  if (tab === "overview") {
+    const days = (await q(
+      `SELECT DATE(CONVERT_TZ(created_at, '+00:00', ?)) d, SUM(status='sent') sent, SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked, SUM(status IN ('failed','bounced')) failed
+       FROM messages WHERE workspace_id=? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY) GROUP BY d ORDER BY d`, [offsetOf(tz), id]));
+    const bySource = await q(
+      `SELECT COALESCE(c.name, w.name, 'Other') name, IF(m.campaign_id IS NULL, 'auto', 'campaign') kind, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened,
+              SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status='sent' AND ${BOUGHT_AFTER}) bought
+       FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
+       WHERE m.workspace_id=? AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY) AND (r.is_test IS NULL OR r.is_test=0)
+       GROUP BY name, kind ORDER BY sent DESC LIMIT 30`, [id]);
+    const revenue = Number((await one(
+      `SELECT COALESCE(SUM(e.amount),0) t FROM enrollments e WHERE e.workspace_id=? AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+         AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=e.workspace_id AND m.lead_id=e.lead_id AND m.status='sent' AND m.sent_at <= e.created_at AND m.sent_at > DATE_SUB(e.created_at, INTERVAL 7 DAY))`, [id]))?.t ?? 0);
+    const labels = days.map((d) => fmtDate(d.d, "UTC").replace(/,? \d{4}$/, ""));
+    const tot = bySource.reduce((a, r) => ({ sent: a.sent + Number(r.sent), bought: a.bought + Number(r.bought) }), { sent: 0, bought: 0 });
+    body = (
+      <>
+        <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
+          <Card title="Last 14 days" icon={<Mail />} sub="Hover a day for numbers">
+            {days.length === 0 ? <Empty title="No emails sent yet" /> : <AreaChart labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: days.map((d) => Number(d.sent)) }, { name: "Opened", color: "#10b981", values: days.map((d) => Number(d.opened)) }, { name: "Clicked", color: "#f59e0b", values: days.map((d) => Number(d.clicked)) }, { name: "Failed", color: "#ef4444", values: days.map((d) => Number(d.failed)) }]} />}
+          </Card>
+          <Card title="Monthly sending limit" icon={<Gauge />} info={<p>Every delivered email uses one send. When few sends are left, campaigns stop at your reserve so automatic emails like payment recovery still go out. Change the reserve in Delivery settings.</p>}>
+            <Meter label="Sends used" used={use.sends} limit={lim.sends} sub={`Resets ${fmtDate(resetDate(), tz)}`} />
+            <div className="mt-3 grid grid-cols-2 gap-2 text-[12.5px]">
+              <div className="rounded-xl bg-gray-50 p-2.5"><div className="text-mute">Left this month</div><div className="text-[17px] font-bold text-ink">{n(left)}</div></div>
+              <div className="rounded-xl bg-gray-50 p-2.5"><div className="text-mute">Kept for automatic</div><div className="text-[17px] font-bold text-ink">{n(prefs.reserve)}</div></div>
+            </div>
+            {left <= prefs.reserve && prefs.reserve > 0 && <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">Campaigns are paused: only the reserve is left, and it is used for automatic emails.</p>}
+            <ol className="mt-3 space-y-1 text-[12px]"><li><b className="text-ink">1.</b> Account emails (password, invites): always sent</li><li><b className="text-ink">2.</b> Automatic emails: can use the reserve</li><li><b className="text-ink">3.</b> Campaigns: stop at the reserve</li></ol>
+          </Card>
+        </div>
+        <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_1.6fr]">
+          <Card title="Sales after emails (30 days)" icon={<BadgeIndianRupee />} info={<p>A sale counts when the same student bought within 7 days after receiving an email.</p>}>
+            <div className="text-[26px] font-bold tabular-nums text-ink">{money(revenue)}</div>
+            <p className="text-[12.5px] text-mute">{n(tot.bought)} purchases after {n(tot.sent)} delivered emails ({pct(tot.bought, tot.sent)}%).</p>
+            {bySource.length > 0 && <div className="mt-3"><Donut data={[{ label: "Automatic", value: bySource.filter((r) => r.kind === "auto").reduce((a, r) => a + Number(r.sent), 0) }, { label: "Campaigns", value: bySource.filter((r) => r.kind === "campaign").reduce((a, r) => a + Number(r.sent), 0) }]} center={n(tot.sent)} sub="delivered" /></div>}
+          </Card>
+          <Card title="Each campaign and automation (30 days)" icon={<Megaphone />} pad={false}>
+            {bySource.length === 0 ? <Empty title="No emails in the last 30 days" /> : (
+              <Table head={["Email", "Type", "Delivered", "Opened", "Clicked", "Bought after"]}>
+                {bySource.map((r, i) => <tr key={i}><td className="max-w-[220px] truncate font-semibold text-ink" title={String(r.name)}>{String(r.name)}</td><td><Badge tone={r.kind === "auto" ? "purple" : "blue"}>{r.kind === "auto" ? "Automatic" : "Campaign"}</Badge></td><td className="tabular-nums">{n(r.sent)}</td><td className="tabular-nums">{n(r.opened)} <span className="text-mute">({pct(Number(r.opened), Number(r.sent))}%)</span></td><td className="tabular-nums">{n(r.clicked)} <span className="text-mute">({pct(Number(r.clicked), Number(r.sent))}%)</span></td><td className="tabular-nums font-semibold text-emerald-700">{n(r.bought)}</td></tr>)}
+              </Table>
+            )}
+          </Card>
+        </div>
+      </>
+    );
+  } else if (tab === "settings") {
+    body = (
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Card title="Delivery priority" icon={<ShieldAlert />} info={<p>When your monthly limit is nearly used, the reserve keeps the last sends for automatic emails such as payment recovery and welcome emails. Campaigns stop when only the reserve is left.</p>}>
+          <ActionForm action={saveMailPrefs.bind(null, slug)} className="space-y-3">
+            <label className="block"><span className="label">Keep this many sends for automatic emails</span><input name="reserve" type="number" min={0} step={50} defaultValue={prefs.reserve} className="input" /><span className="hint block">You have {n(left)} sends left this month of {n(lim.sends)}. 0 means no reserve.</span></label>
+            <div className="rounded-xl border border-line p-3">
+              <Check toggle name="daily" value="1" defaultChecked={prefs.daily.on} label={<><b className="text-ink">Daily report email</b>: today&apos;s sales, signups and email results</>} />
+              <div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr]">
+                <label><span className="label">Send at</span><input name="time" type="time" defaultValue={prefs.daily.time} className="input" /></label>
+                <label><span className="label">Send to</span><input name="to" defaultValue={prefs.daily.to || ctx.user.email} placeholder="you@example.com, partner@example.com" className="input" /></label>
+              </div>
+              <p className="hint">Up to 5 addresses, separated by commas. Times use {tz}. The report does not use your sending limit.</p>
+            </div>
+            <Submit>Save delivery settings</Submit>
+          </ActionForm>
+        </Card>
+        <Card title="Where else to manage email" icon={<Mail />}>
+          <ul className="space-y-1.5 text-[12.5px]">
+            {[["/email-automation", "Email automation", "Switch automatic emails on or off by type"], ["/automations", "Automations", "Edit the steps of each automatic sequence"], ["/campaigns", "Campaigns", "Write and send one-off emails"], ["/settings", "Settings", "Sender name, reply-to address and your own mail server"]].map(([h, l, d]) => (
+              <li key={h}><Link href={`/w/${slug}${h}`} className="flex items-center gap-2 rounded-xl px-2 py-2 hover:bg-gray-50"><span className="min-w-0 flex-1"><b className="text-ink">{l}</b><span className="block text-mute">{d}</span></span><LinkSpinner /></Link></li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+    );
+  } else {
+    const page = Math.max(1, Number(sp.page) || 1), search = (sp.q ?? "").trim().slice(0, 100);
+    const where = ["m.workspace_id=?"], p: unknown[] = [id];
+    if (tab === "auto") where.push("m.run_id IS NOT NULL");
+    if (tab === "campaign") where.push("m.campaign_id IS NOT NULL");
+    if (STATUS[sp.status ?? ""]) { where.push("m.status=?"); p.push(sp.status); }
+    if (sp.status === "opened") where.push("m.opened_at IS NOT NULL");
+    if (sp.status === "clicked") where.push("m.clicked_at IS NOT NULL");
+    if (sp.status === "bought") where.push(`m.status='sent' AND ${BOUGHT_AFTER}`);
+    if (search) { where.push("(m.to_email LIKE ? OR m.subject LIKE ?)"); p.push(`%${search}%`, `%${search}%`); }
+    const total = Number((await one(`SELECT COUNT(*) t FROM messages m WHERE ${where.join(" AND ")}`, p))?.t ?? 0);
+    const rows = await q(
+      `SELECT m.id, m.to_email, m.subject, m.status, m.error, m.created_at, m.sent_at, m.opened_at, m.clicked_at, m.lead_id, m.campaign_id, c.name campaign, w.name workflow,
+              (m.status='sent' AND ${BOUGHT_AFTER}) bought
+       FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
+       WHERE ${where.join(" AND ")} ORDER BY m.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
+    const pages = Math.max(1, Math.ceil(total / PER));
+    body = (
+      <Card pad={false}>
+        <form className="flex flex-wrap items-end gap-2 border-b border-line/80 p-3" role="search">
+          <input type="hidden" name="tab" value={tab} />
+          <label className="min-w-[200px] flex-1"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search email address or subject" className="input pl-8" /></span></label>
+          <select name="status" defaultValue={sp.status ?? ""} className="input w-auto" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select>
+          <button className="btn">Apply</button>
+          <span className="ml-auto text-[12px] text-mute">{n(total)} emails</span>
+        </form>
+        {rows.length === 0 ? <Empty title="No emails match" desc="Emails appear here as soon as they are queued." /> : (
+          <Table start={(page - 1) * PER} head={["Student", "Subject", "From", "Status", "Opened", "Clicked", "Bought", "When", ""]}>
+            {rows.map((r) => {
+              const [l, t] = STATUS[String(r.status)] ?? [String(r.status), "gray"];
+              return (
+                <tr key={String(r.id)}>
+                  <td className="max-w-[200px] truncate">{r.lead_id ? <Link href={`/w/${slug}/leads/${r.lead_id}`} className="font-semibold text-ink hover:text-brand">{String(r.to_email)}</Link> : String(r.to_email)}</td>
+                  <td className="max-w-[240px] truncate" title={String(r.subject)}>{String(r.subject)}</td>
+                  <td className="max-w-[160px] truncate">{r.campaign ? <Link href={`/w/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex items-center gap-1"><Bot className="h-3.5 w-3.5 text-violet-500" />{String(r.workflow)}</span> : "—"}</td>
+                  <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span></td>
+                  <td>{r.opened_at ? <Eye className="h-4 w-4 text-emerald-600" aria-label="Opened" /> : <span className="text-mute">—</span>}</td>
+                  <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-600" aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>
+                  <td>{Number(r.bought) ? <CircleCheck className="h-4 w-4 text-emerald-600" aria-label="Bought within 7 days" /> : <span className="text-mute">—</span>}</td>
+                  <td className="whitespace-nowrap">{fmtDate((r.sent_at ?? r.created_at) as Date, tz, true)}</td>
+                  <td className="text-right">{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/w/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}</MoreMenu> : null}</td>
+                </tr>
+              );
+            })}
+          </Table>
+        )}
+        {pages > 1 && (
+          <div className="flex items-center justify-between border-t border-line/80 px-3 py-2 text-[12px]">
+            <span className="text-mute">Page {page} of {pages}</span>
+            <div className="flex gap-1.5">{page > 1 && <Link href={qs({ page: String(page - 1) })} className="btn btn-sm">Previous</Link>}{page < pages && <Link href={qs({ page: String(page + 1) })} className="btn btn-sm">Next</Link>}</div>
+          </div>
+        )}
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader title="Email hub" icon={<Mail />} tone="pink" desc="Every email you send, automatic or campaign: delivery, opens, clicks and sales after it."
+        info={<><p>One place to see and manage all email.</p><ul><li><b>Overview</b>: today&apos;s delivery, 14-day trend, sales after emails, sending limit.</li><li><b>Every email</b>: each email with its status. Filter by delivered, failed, opened, clicked or bought.</li><li><b>Delivery settings</b>: keep sends for automatic emails when the limit is low, and get a daily report by email.</li></ul></>}>
+        <Link href={`/w/${slug}/campaigns`} className="btn-primary btn-sm"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
+      </PageHeader>
+      <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <Stat icon={<MailCheck />} tone="green" label="Delivered today" value={n(today.sent)} sub={`${n(today.auto)} automatic · ${n(today.campaign)} campaign`} />
+        <Stat icon={<Eye />} tone="teal" label="Opened today" value={n(today.opened)} sub={`${pct(today.opened, today.sent)}% of delivered`} />
+        <Stat icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} />
+        <Stat icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
+        <Stat icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
+        <Stat icon={<CalendarClock />} tone="purple" label="Sends left" value={n(left)} sub={`of ${n(lim.sends)} this month`} />
+      </div>
+      <nav className="seg-tabs" aria-label="Email sections">
+        {TABS.map(([k, l, Icon]) => <Link key={k} href={`${base}?tab=${k}`} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
+      </nav>
+      {body}
+    </>
+  );
+}
+
+/** "+05:30" style offset of a zone right now, for MySQL CONVERT_TZ without timezone tables. */
+function offsetOf(tz: string) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+  const m = String(p.timeZoneName ?? "").match(/([+-])(\d\d):?(\d\d)?/);
+  return m ? `${m[1]}${m[2]}:${m[3] ?? "00"}` : "+00:00";
+}

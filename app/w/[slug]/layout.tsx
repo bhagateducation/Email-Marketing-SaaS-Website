@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket } from "lucide-react";
+import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket, Smartphone } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
+import { one, pj } from "@/lib/db";
 import { ROLES, type Perm } from "@/lib/perm";
 import { fmtDate } from "@/lib/pure";
 import { Logo, LogoMark } from "@/components/ui";
@@ -9,27 +10,36 @@ import { JumpSelect, Shell, type NavItem } from "@/components/client";
 import { logout } from "@/app/actions/auth";
 import { endSupport } from "@/app/actions/admin";
 
-// [href, label, icon, permission, colour, section, new]
-const NAV: [string, string, typeof Users, Perm | null, string, string, boolean?][] = [
+// [href, label, icon, permission, colour, section, sub-pages]
+type Sub = [string, string][];
+const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] = [
   ["", "Dashboard", LayoutDashboard, null, "indigo", "Overview"],
-  ["/appx-analytics", "Analytics", ChartPie, "reports.view", "violet", "Overview", true],
-  ["/growth", "Growth plan", Rocket, "reports.view", "pink", "Overview", true],
-  ["/reports", "Email reports", BarChart3, "reports.view", "sky", "Overview"],
+  ["/appx-analytics", "Analytics", ChartPie, "reports.view", "violet", "Overview", [["", "Overview"], ["?tab=revenue", "Revenue"], ["?tab=products", "Products & categories"], ["?tab=students", "Students & funnel"], ["?tab=tests", "Tests"], ["?tab=ads", "Ads & ROI"]]],
+  ["/growth", "Growth plan", Rocket, "reports.view", "pink", "Overview"],
+  ["/customers", "Student database", Contact, "leads.view", "emerald", "Students", [["", "All students"], ["?tab=customers", "Paid customers"], ["?tab=emails", "Email database"]]],
   ["/leads", "Leads", Users, "leads.view", "sky", "Students"],
-  ["/customers", "Student database", Contact, "leads.view", "emerald", "Students", true],
   ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage", "teal", "Students"],
   ["/courses", "Courses & Batches", BookOpen, "courses.manage", "amber", "Students"],
-  ["/campaigns", "Campaigns", Mail, "campaigns.manage", "rose", "Marketing"],
-  ["/appx-marketing", "App marketing", Megaphone, "campaigns.manage", "orange", "Marketing"],
-  ["/automations", "Automations", Workflow, "automations.manage", "violet", "Marketing"],
-  ["/email-automation", "Email automation", ToggleRight, "automations.manage", "emerald", "Marketing"],
-  ["/offers", "Offers", Tag, "offers.manage", "pink", "Marketing"],
-  ["/pages", "Landing Pages", LayoutTemplate, "pages.manage", "indigo", "Marketing"],
+  ["/emails", "Email hub", Mail, "campaigns.manage", "rose", "Email & marketing", [["", "Overview"], ["?tab=log", "Every email"], ["?tab=auto", "Automatic emails"], ["?tab=campaign", "Campaign emails"], ["?tab=settings", "Delivery settings"]]],
+  ["/campaigns", "Campaigns", Megaphone, "campaigns.manage", "orange", "Email & marketing", [["", "All campaigns"], ["?tab=templates", "Templates"]]],
+  ["/automations", "Automations", Workflow, "automations.manage", "violet", "Email & marketing"],
+  ["/email-automation", "Email on/off", ToggleRight, "automations.manage", "emerald", "Email & marketing"],
+  ["/appx-marketing", "App marketing", Smartphone, "campaigns.manage", "sky", "Email & marketing"],
+  ["/offers", "Offers", Tag, "offers.manage", "pink", "Email & marketing"],
+  ["/pages", "Landing Pages", LayoutTemplate, "pages.manage", "indigo", "Email & marketing"],
+  ["/reports", "Email reports", BarChart3, "reports.view", "teal", "Email & marketing"],
   ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],
   ["/integrations", "Appx integration", Plug, "settings.manage", "teal", "Workspace"],
   ["/billing", "Billing", CreditCard, "billing.manage", "amber", "Workspace"],
   ["/settings", "Settings", Settings, "settings.manage", "slate", "Workspace"],
 ];
+
+/** The institute's own icon in the browser tab, when it uploaded one. */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const w = await one("SELECT brand FROM workspaces WHERE slug=?", [(await params).slug]).catch(() => null);
+  const icon = pj<{ icon?: string }>(w?.brand, {}).icon;
+  return icon ? { icons: { icon } } : {};
+}
 
 export default async function WorkspaceLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -40,7 +50,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const tz = ws.timezone;
   // Scholarship reviewers without offers.manage still need the Offers page.
   const visible = NAV.filter(([href, , , perm]) => !perm || ctx.can(perm) || (href === "/offers" && ctx.can("scholarships.review")));
-  const nav: NavItem[] = visible.map(([href, label, Icon, , tone, group, isNew]) => ({ href: base + href, label, icon: <Icon />, tone, group, isNew, exact: !href }));
+  const nav: NavItem[] = visible.map(([href, label, Icon, , tone, group, sub]) => ({ href: base + href, label, icon: <Icon />, tone, group, exact: !href, children: sub?.map(([h, l]) => ({ href: base + href + h, label: l })) }));
   const jar = await cookies();
   const order = (jar.get("nav_order_ws")?.value ?? "").split(",").filter(Boolean).map((h) => h.replace(/^\/w\/[^/]+/, base));
 

@@ -89,7 +89,7 @@ export async function adminCtx(perm?: PlatformPerm) {
 export type Ws = Row & { id: number; slug: string; name: string; timezone: string; status: string };
 export type WsCtx = {
   user: User; ws: Ws; role: string; access: Access; support: Row | null;
-  can: (p: Perm) => boolean; brand: { color?: string; logo?: string; tagline?: string }; sender: Row;
+  can: (p: Perm) => boolean; brand: { color?: string; logo?: string; icon?: string; tagline?: string; phone?: string; email?: string; website?: string; address?: string; about?: string }; sender: Row;
 };
 
 // Every workspace page and action goes through here: membership (or an open support session) is re-read on each

@@ -52,3 +52,10 @@ export async function getSetting<T>(k: string, fallback: T): Promise<T> {
 }
 export const setSetting = (k: string, v: unknown) =>
   run("INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v=VALUES(v)", [k, JSON.stringify(v)]);
+
+export type PlatformBrand = { name: string; logo: string; icon: string; company: string; email: string; phone: string; address: string; website: string };
+/** The owner's brand from Site settings; the name falls back to NEXT_PUBLIC_PRODUCT_NAME. Never throws. */
+export async function platformBrand(): Promise<PlatformBrand> {
+  const b = await getSetting<Partial<PlatformBrand>>("brand", {}).catch(() => ({} as Partial<PlatformBrand>));
+  return { name: b.name || process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow", logo: b.logo ?? "", icon: b.icon ?? "", company: b.company ?? "", email: b.email ?? "", phone: b.phone ?? "", address: b.address ?? "", website: b.website ?? "" };
+}

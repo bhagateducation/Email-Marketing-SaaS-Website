@@ -24,3 +24,10 @@ test("stats group sales by category and month, and flag cancellations for growth
   assert.ok(ins.some((i) => i.area === "Recovery" && i.audience === "cancelled_not_bought"));
   assert.ok(ins.some((i) => i.area === "Ads"));
 });
+
+import { readMailPrefs } from "../lib/pure.ts";
+test("mail prefs default to no reserve and no daily report, and reject bad times", () => {
+  assert.deepEqual(readMailPrefs(null), { reserve: 0, daily: { on: false, time: "20:00", to: "" }, last: undefined });
+  const p = readMailPrefs(JSON.stringify({ reserve: "250", daily: { on: true, time: "25:00", to: "a@x.in" }, last: "2026-11-18" }));
+  assert.equal(p.reserve, 250); assert.equal(p.daily.time, "20:00"); assert.equal(p.daily.on, true); assert.equal(p.last, "2026-11-18");
+});

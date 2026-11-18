@@ -187,6 +187,21 @@ export const saveSite = act(async (_p: Result, fd: FormData) => {
   revalidatePath("/", "layout");
 });
 
+/** Platform brand for the owner panel and public site: name, logo, icon and company details. */
+export const saveBrand = act(async (_p: Result, fd: FormData) => {
+  const { user } = await adminCtx("site.manage");
+  const { saveImage, imageRef } = await import("@/lib/assets");
+  const logo = (await saveImage(fd.get("logo_file"), null)) ?? (fd.get("logo_clear") ? "" : imageRef(s(fd, "logo")));
+  const icon = (await saveImage(fd.get("icon_file"), null)) ?? (fd.get("icon_clear") ? "" : imageRef(s(fd, "icon")));
+  if (logo === null || icon === null) throw new Fail("Logo and icon must be uploaded images or https:// links.");
+  const email = s(fd, "email").toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Fail("Enter a valid support email.");
+  await setSetting("brand", { name: s(fd, "name").slice(0, 60), logo, icon, company: s(fd, "company").slice(0, 120), email, phone: s(fd, "phone").slice(0, 30), address: s(fd, "address").slice(0, 300), website: s(fd, "website").slice(0, 200) });
+  await audit({ actor: user.id, type: "platform", action: "site.brand_saved" });
+  revalidatePath("/", "layout");
+  return { ok: "Brand saved" };
+});
+
 export const saveStaff = act(async (_p: Result, fd: FormData) => {
   const { user } = await adminCtx("staff.manage");
   const id = n(fd, "id"), intent = s(fd, "intent");

@@ -37,10 +37,11 @@ export async function withLimit<T>(wsId: number, kind: Exclude<keyof Limits, "se
   });
 }
 // Atomic send-quota reservation; safe from many job workers at once.
-export async function takeSend(wsId: number): Promise<boolean> {
+/** Counts one send against the month. `reserve` sends at the end of the month stay free for higher-priority email. */
+export async function takeSend(wsId: number, reserve = 0): Promise<boolean> {
   const lim = await limitsFor(wsId);
   await run("INSERT IGNORE INTO usage_counters (workspace_id, period, sends) VALUES (?, ?, 0)", [wsId, period()]);
-  const r = await run("UPDATE usage_counters SET sends = sends + 1 WHERE workspace_id=? AND period=? AND sends < ?", [wsId, period(), lim.sends]);
+  const r = await run("UPDATE usage_counters SET sends = sends + 1 WHERE workspace_id=? AND period=? AND sends < ?", [wsId, period(), lim.sends - reserve]);
   return r.affectedRows === 1;
 }
 

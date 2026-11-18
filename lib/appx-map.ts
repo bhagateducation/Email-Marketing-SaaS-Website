@@ -1,15 +1,24 @@
 // Pure mapping for Appx webhooks: no database or framework imports, so it is unit-tested directly.
 
 export const APPX_EVENTS = {
-  signup: { label: "User Signup", hint: "Creates or updates the lead and starts “New enquiry” workflows." },
-  purchase: { label: "Successful Purchase", hint: "Records the enrollment, stops admission reminders and starts welcome workflows." },
-  "payment-cancelled": { label: "Cancelled Payment", hint: "Logs the attempt and starts “Payment cancelled” recovery workflows." },
-  "demo-lead": { label: "Demo Leads", hint: "Creates the lead, marks it as demo and starts demo workflows." },
-  "test-submitted": { label: "Test Submitted By Student", hint: "Logs the score on the lead and starts “Test submitted” workflows." },
-  "course-published": { label: "New Course Published", hint: "Adds or updates the course with its price and purchase link." },
-  "test-uploaded": { label: "Test Uploaded", hint: "Logged for reference." },
-  contact: { label: "Website Contact Submission", hint: "Creates the lead and starts “New enquiry” workflows." },
-  refund: { label: "Payment Refund", hint: "Marks the enrollment as refunded." },
+  signup: { label: "User Signup", hint: "Creates or updates the lead and starts “New enquiry” workflows.",
+    benefit: "Every app install becomes a lead you can follow up. Powers the “signed up, not bought” audience and the signup trend in Analytics." },
+  purchase: { label: "Successful Purchase", hint: "Records the enrollment, stops admission reminders and starts welcome workflows.",
+    benefit: "Revenue, course and category sales, average order and repeat buyers in Analytics. Stops sales emails to students who already paid." },
+  "payment-cancelled": { label: "Cancelled Payment", hint: "Logs the attempt and starts “Payment cancelled” recovery workflows.",
+    benefit: "Your biggest quick win: students who almost paid. Feeds payment recovery emails and the call list of unrecovered payments." },
+  "demo-lead": { label: "Demo Leads", hint: "Creates the lead, marks it as demo and starts demo workflows.",
+    benefit: "Measures demo to purchase per course and lets you follow up every demo within a day." },
+  "test-submitted": { label: "Test Submitted By Student", hint: "Logs the score on the lead and starts “Test submitted” workflows.",
+    benefit: "Score bands (low, mid, high) let you send study plans to low scorers and upsell top scorers." },
+  "course-published": { label: "New Course Published", hint: "Adds or updates the course with its price and purchase link.",
+    benefit: "Keeps your course list, prices and categories in sync, so Analytics can split sales by category and mark new courses." },
+  "test-uploaded": { label: "Test Uploaded", hint: "Logged for reference.",
+    benefit: "Lets you announce new tests to test takers and track how many tests you publish." },
+  contact: { label: "Website Contact Submission", hint: "Creates the lead and starts “New enquiry” workflows.",
+    benefit: "Website enquiries land in the same lead list and funnel as app signups." },
+  refund: { label: "Payment Refund", hint: "Marks the enrollment as refunded.",
+    benefit: "Net sales and refund rate per course stay accurate, and refunded students get a feedback email instead of sales emails." },
 } as const;
 export type AppxEvent = keyof typeof APPX_EVENTS;
 

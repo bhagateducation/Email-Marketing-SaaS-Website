@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Roboto } from "next/font/google";
-import { getSetting } from "@/lib/db";
+import { getSetting, platformBrand } from "@/lib/db";
 import "./globals.css";
 
 // Roboto: the Android system font, so the panel reads like a native app.
@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f7f8fc" };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const name = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow";
+  const b = await platformBrand();
+  const name = b.name;
   const seo = await getSetting("seo", { title: "", description: "", ogImage: "" }).catch(() => ({ title: "", description: "", ogImage: "" }));
   const title = seo.title ? `${name}: ${seo.title}` : name;
   return {
@@ -18,6 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: title, template: `%s · ${name}` },
     description: seo.description,
     openGraph: { title, description: seo.description, siteName: name, type: "website", images: seo.ogImage ? [seo.ogImage] : undefined },
+    ...(b.icon ? { icons: { icon: b.icon } } : {}),
     twitter: { card: seo.ogImage ? "summary_large_image" : "summary", title, description: seo.description },
   };
 }
