@@ -8,7 +8,7 @@ import { TRIGGERS } from "@/lib/domain";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { ActionButton } from "@/components/client";
 import { WorkflowEditor } from "@/components/workflow-editor";
-import { saveWorkflow } from "@/app/actions/email";
+import { saveWorkflow, uploadEmailImage } from "@/app/actions/email";
 
 export const metadata = { title: "Workflow editor" };
 
@@ -33,7 +33,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
       <Card>
         <WorkflowEditor
           action={action}
-          canPublish={ctx.access === "full"}
+          canPublish={ctx.access === "full"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color}
           triggers={Object.entries(TRIGGERS).map(([k, v]) => [k, v.label, v.hint] as [string, string, string])}
           courses={courses}
           wf={{ id: wf.id, name: wf.name, trigger_type: wf.trigger_type, status: wf.status, steps: pj(wf.draft_steps, []), course_id: cfg.course_id ?? "", days_before: cfg.days_before ?? 7 }}

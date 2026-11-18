@@ -17,7 +17,8 @@ const STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 /** Visual top-to-bottom builder: trigger card, then steps joined by connectors.
  *  shortcut: conditions gate the rest of the flow rather than branching; upgrade to a tree if "else" paths are needed. */
-export function WorkflowEditor({ action, wf, triggers, courses, canPublish }: {
+export function WorkflowEditor({ action, wf, triggers, courses, canPublish, upload, color }: {
+  upload?: Parameters<typeof EmailToolbar>[0]["upload"]; color?: string;
   action: (p: Result, fd: FormData) => Promise<Result>;
   wf: { id: number; name: string; trigger_type: string; status: string; steps: Step[]; course_id: number | ""; days_before: number };
   triggers: [string, string, string][]; courses: [number, string][]; canPublish: boolean;
@@ -82,7 +83,7 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish }: {
                 {s.type === "email" && (
                   <div className="space-y-2">
                     <input className="input" placeholder="Subject" aria-label="Email subject" value={s.subject} onChange={(e) => set(i, { subject: e.target.value })} />
-                    <div data-email-editor><EmailToolbar /><textarea className="input font-mono text-[12px]" rows={6} aria-label="Email content" value={s.html} onChange={(e) => set(i, { html: e.target.value })} /></div>
+                    <div data-email-editor><EmailToolbar upload={upload} color={color} /><textarea className="input font-mono text-[12px]" rows={6} aria-label="Email content" value={s.html} onChange={(e) => set(i, { html: e.target.value })} /></div>
                   </div>
                 )}
                 {s.type === "delay" && (
