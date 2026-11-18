@@ -4,7 +4,7 @@ import { Fail } from "./auth";
 import { APP_URL, withLimit, money } from "./billing";
 import { queueMessage, cleanHtml } from "./mail";
 import { enqueue } from "./jobs";
-import { accessFor, isEmail, nextTimeInZone, personalize } from "./pure";
+import { accessFor, autoMailAllowed, isEmail, nextTimeInZone, personalize } from "./pure";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
@@ -311,6 +311,8 @@ export function validateSteps(raw: unknown): Step[] {
 
 export type TriggerCtx = { courseId?: number | null; batchId?: number | null; offerId?: number | null; pageId?: number | null; eventAt?: Date | null; key?: string; extra?: Record<string, string> };
 export async function trigger(wsId: number, type: string, leadId: number, ctx: TriggerCtx = {}) {
+  // Nothing automatic starts until the institute switches this email type on (Email automation page).
+  if (!autoMailAllowed((await one("SELECT automail FROM workspaces WHERE id=?", [wsId]))?.automail, type)) return;
   const flows = await q("SELECT id, trigger_config FROM workflows WHERE workspace_id=? AND trigger_type=? AND status='active'", [wsId, type]);
   for (const f of flows) {
     const cfg = pj<Row>(f.trigger_config, {});
@@ -356,6 +358,8 @@ export async function runStep(runId: number) {
     // Paused workflow or paused workspace: hold the run and look again later instead of dropping it.
     if (wf.status === "paused") return later(r, new Date(Date.now() + 15 * 60000), r.step_index, `:p${Date.now()}`);
     if (accessFor(ws as never) !== "full") return later(r, new Date(Date.now() + 60 * 60000), r.step_index, `:a${Date.now()}`);
+    // Switched off after this run started: stop instead of sending later.
+    if (!autoMailAllowed(ws.automail, wf.trigger_type)) return finish(runId, "cancelled", "Automatic emails of this type are switched off");
   }
   const lead = await one("SELECT * FROM leads WHERE id=? AND workspace_id=?", [r.lead_id, r.workspace_id]);
   if (!lead && !r.is_test) return finish(runId, "cancelled", "Lead removed");

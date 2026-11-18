@@ -1,0 +1,63 @@
+import Link from "next/link";
+import { wsPage } from "@/lib/auth";
+import { q } from "@/lib/db";
+import { TRIGGERS } from "@/lib/domain";
+import { readAutoMail } from "@/lib/pure";
+import { Badge, Card, Check, PageHeader, Table } from "@/components/ui";
+import { ActionForm, Submit } from "@/components/client";
+import { saveAutoMail } from "@/app/actions/email";
+
+export const metadata = { title: "Email automation" };
+
+export default async function EmailAutomation({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const ctx = await wsPage(slug, "automations.manage");
+  const am = readAutoMail(ctx.ws.automail);
+  const flows = await q("SELECT id, name, trigger_type, status FROM workflows WHERE workspace_id=? ORDER BY name", [ctx.ws.id]);
+  const sent = new Map((await q(
+    `SELECT w.trigger_type t, COUNT(*) n FROM messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id
+     WHERE m.workspace_id=? AND m.status='sent' AND r.is_test=0 AND m.sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY) GROUP BY w.trigger_type`, [ctx.ws.id])).map((r) => [r.t, Number(r.n)]));
+  const live = am.on && Object.values(am.types).some(Boolean);
+
+  return (
+    <>
+      <PageHeader title="Email automation" desc="Choose which emails go out automatically. Nothing is sent automatically until you switch it on here." />
+      <div className={`mb-3 rounded-lg px-3 py-2 text-[12.5px] font-medium ${live ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`} role="status">
+        {live ? "Automatic emails are ON for the types ticked below." : "Automatic emails are OFF. No student receives an automatic email until you turn them on and tick a type."}
+      </div>
+      <ActionForm action={saveAutoMail.bind(null, slug)} className="space-y-3">
+        <Card title="Main switch">
+          <Check name="on" value="1" defaultChecked={am.on} label={<><b className="text-ink">Send automatic emails</b> for the types ticked below. Untick to stop every automatic email at once.</>} />
+        </Card>
+        <Card title="Email types" pad={false}>
+          <Table head={["Send", "When it sends", "Automations", "Sent (30 days)"]}>
+            {Object.entries(TRIGGERS).map(([key, t]) => {
+              const mine = flows.filter((f) => f.trigger_type === key);
+              return (
+                <tr key={key}>
+                  <td className="w-[60px]"><input type="checkbox" name={`t:${key}`} value="1" defaultChecked={am.types[key] === true} aria-label={`Send ${t.label} emails`} className="h-4 w-4 accent-indigo-600" /></td>
+                  <td><div className="font-semibold text-ink">{t.label}</div><div className="text-[11.5px] text-mute">{t.hint}</div></td>
+                  <td className="min-w-[160px]">
+                    {mine.length === 0 ? <span className="text-mute">None set up</span> : mine.map((f) => (
+                      <div key={f.id} className="flex items-center gap-1.5"><Link href={`/w/${slug}/automations/${f.id}`} className="truncate text-brand hover:underline">{f.name}</Link><Badge tone={f.status === "active" ? "green" : "gray"}>{f.status}</Badge></div>
+                    ))}
+                  </td>
+                  <td className="tabular-nums">{(sent.get(key) ?? 0).toLocaleString("en-IN")}</td>
+                </tr>
+              );
+            })}
+          </Table>
+        </Card>
+        <Submit>Save</Submit>
+      </ActionForm>
+      <Card title="Good to know" className="mt-3">
+        <ul className="list-disc space-y-1 pl-5 text-[12.5px]">
+          <li>An email goes out only when the main switch is on, its type is ticked, <b>and</b> its automation is active.</li>
+          <li>Events that arrive while a type is off do not start that automation later. Turning a type off also stops runs already waiting and cancels their queued emails.</li>
+          <li>Campaigns are never automatic: they send only when you press Send or schedule them. “Send test” always works.</li>
+          <li>Account emails (verify email, password reset, team invite, password changed) are always sent, because sign-in needs them.</li>
+        </ul>
+      </Card>
+    </>
+  );
+}

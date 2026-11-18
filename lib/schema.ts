@@ -101,4 +101,6 @@ export const MIGRATIONS: Record<number, string[]> = {
     // demo data only: give the fictional institutes' courses a sample purchase link
     "UPDATE courses c JOIN workspaces w ON w.id=c.workspace_id SET c.purchase_url=CONCAT('https://example.test/app/course/', c.id) WHERE c.purchase_url IS NULL AND w.slug IN ('brightpath','summit')",
   ],
+  // Automatic email switches per workspace. NULL means everything is off until the institute turns it on.
+  3: ["ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS automail LONGTEXT NULL"],
 };

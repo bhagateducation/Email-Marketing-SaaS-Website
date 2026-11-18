@@ -68,6 +68,18 @@ export type WsBilling = {
   grace_ends_at: Date | null; override_until: Date | null;
 };
 // Single source of truth for what a workspace may do, from verified billing state only.
+/** Automatic emails are opt-in: both the master switch and that trigger type's switch must be on. */
+export type AutoMail = { on: boolean; types: Record<string, boolean> };
+export function readAutoMail(raw: unknown): AutoMail {
+  try {
+    const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return { on: v?.on === true, types: v?.types && typeof v.types === "object" ? v.types : {} };
+  } catch {
+    return { on: false, types: {} };
+  }
+}
+export const autoMailAllowed = (raw: unknown, trigger: string) => { const a = readAutoMail(raw); return a.on && a.types[trigger] === true; };
+
 export function accessFor(w: WsBilling, now = new Date()): Access {
   if (w.status === "suspended") return "blocked";
   if (w.override_until && w.override_until > now) return "full";

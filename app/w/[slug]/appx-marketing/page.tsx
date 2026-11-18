@@ -2,6 +2,7 @@ import Link from "next/link";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
+import { readAutoMail } from "@/lib/pure";
 import { APPX_PACK, leadWhere, MAILABLE, SMART_SEGMENTS, TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { Badge, Card, Empty, PageHeader, Table } from "@/components/ui";
 import { ActionButton } from "@/components/client";
@@ -39,6 +40,11 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
   return (
     <>
       <PageHeader title="App marketing" desc="Automations and audiences that run on what your Appx app reports: signups, demos, payments, tests and new courses." />
+      {(() => { const a = readAutoMail(ctx.ws.automail); const offTypes = pack.filter((t) => !a.on || !a.types[t.trigger_type]); return offTypes.length > 0 && (
+        <div className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900" role="status">
+          {a.on ? `${offTypes.length} of these automations will not email anyone until their email type is ticked` : "Automatic emails are off, so none of these automations will email anyone"}. <Link href={`${base}/email-automation`} className="font-semibold underline">Open Email automation</Link>
+        </div>
+      ); })()}
 
       <Card title="Automations for your app" actions={ctx.can("automations.manage") && !allOn ? <ActionButton action={appxPack.bind(null, slug)} fields={{ intent: "activate" }} className="btn-primary btn-sm" confirm="Turn on every app automation? Students will start receiving these emails when the matching app event arrives.">Turn on all</ActionButton> : undefined} pad={false}>
         <Table head={["Automation", "Runs when", "First email", "Status", ""]}>

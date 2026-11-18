@@ -73,6 +73,22 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
   return { ok: intent === "send" ? `Sending to ${count.toLocaleString("en-IN")} recipients now.` : `Scheduled for ${count.toLocaleString("en-IN")} recipients.` };
 });
 
+/** Master switch and per-type switches for automatic emails. Turning a type off also drops its emails still waiting to send. */
+export const saveAutoMail = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "automail.save");
+  const next = { on: fd.get("on") === "1", types: Object.fromEntries(Object.keys(TRIGGERS).map((t) => [t, fd.get(`t:${t}`) === "1"])) };
+  await run("UPDATE workspaces SET automail=? WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  const off = Object.keys(TRIGGERS).filter((t) => !next.on || !next.types[t]);
+  if (off.length) {
+    await run(`UPDATE messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id
+      SET m.status='skipped', m.error='Automatic emails switched off' WHERE m.workspace_id=? AND m.status='queued' AND r.is_test=0 AND w.trigger_type IN (?)`, [ctx.ws.id, off]);
+  }
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "automail.saved", meta: next });
+  revalidatePath(`/w/${slug}`, "layout");
+  const n = Object.values(next.types).filter(Boolean).length;
+  return { ok: next.on ? `Automatic emails on for ${n} type${n === 1 ? "" : "s"}.` : "All automatic emails are off." };
+});
+
 /** One click from an Appx audience: a draft campaign aimed at that audience, opened in the editor. */
 export const emailAudience = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "campaigns.manage", "campaign.create");

@@ -119,3 +119,14 @@ test("appx stats: course filter, heatmap in IST, refunds follow transaction", ()
   assert.equal(all.heat[0][9], 1); // Monday 09:30 IST
   assert.equal(all.buyers.daysToBuy, 0);
 });
+
+test("automatic emails are opt-in: main switch and type switch both required", async () => {
+  const { autoMailAllowed, readAutoMail } = await import("../lib/pure.ts");
+  assert.equal(autoMailAllowed(null, "app.signup"), false);
+  assert.equal(autoMailAllowed("not json", "app.signup"), false);
+  assert.equal(autoMailAllowed('{"on":false,"types":{"app.signup":true}}', "app.signup"), false);
+  assert.equal(autoMailAllowed('{"on":true,"types":{"app.signup":false}}', "app.signup"), false);
+  assert.equal(autoMailAllowed('{"on":true,"types":{"app.signup":true}}', "app.signup"), true);
+  assert.equal(autoMailAllowed('{"on":true,"types":{"app.signup":true}}', "payment.cancelled"), false);
+  assert.deepEqual(readAutoMail(undefined), { on: false, types: {} });
+});
