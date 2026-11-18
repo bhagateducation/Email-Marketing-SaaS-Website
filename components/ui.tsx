@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
-import { Inbox, Lock, TrendingDown, TrendingUp } from "lucide-react";
-import { CountUp, DataTable } from "./client";
+import { Check as Tick, ChevronRight, Inbox, Lock, TrendingDown, TrendingUp } from "lucide-react";
+import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export const PRODUCT = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow";
@@ -18,7 +18,8 @@ const STATUS_TONE: Record<string, string> = {
 };
 export function Badge({ children, tone }: { children: ReactNode; tone?: string }) {
   const t = tone ?? STATUS_TONE[String(children)] ?? "gray";
-  return <span className={cx("chip", TONES[t])}>{typeof children === "string" ? children.replace(/_/g, " ") : children}</span>;
+  const done = typeof children === "string" && STATUS_TONE[children] === "green";
+  return <span className={cx("chip", TONES[t])}>{done && <Tick className="h-3 w-3" strokeWidth={3} />}{typeof children === "string" ? children.replace(/_/g, " ") : children}</span>;
 }
 
 const ICON_TONE: Record<string, string> = {
@@ -26,13 +27,13 @@ const ICON_TONE: Record<string, string> = {
   pink: "from-pink-500 to-rose-500", teal: "from-teal-500 to-cyan-500", red: "from-red-500 to-rose-500", gray: "from-slate-500 to-slate-600",
 };
 
-export function PageHeader({ title, desc, children, icon, tone = "blue" }: { title: string; desc?: string; children?: ReactNode; icon?: ReactNode; tone?: string }) {
+export function PageHeader({ title, desc, children, icon, tone = "blue", info }: { title: string; desc?: string; children?: ReactNode; icon?: ReactNode; tone?: string; info?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
         {icon && <span className={cx("flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft [&>svg]:h-5 [&>svg]:w-5", ICON_TONE[tone])}>{icon}</span>}
         <div className="min-w-0">
-          <h1 className="text-[18px] leading-tight tracking-tight">{title}</h1>
+          <h1 className="flex items-center gap-2 text-[18px] leading-tight tracking-tight">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
           {desc && <p className="mt-0.5 text-[12.5px] text-mute">{desc}</p>}
         </div>
       </div>
@@ -41,14 +42,14 @@ export function PageHeader({ title, desc, children, icon, tone = "blue" }: { tit
   );
 }
 
-export function Card({ title, actions, children, className, pad = true, icon, sub }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean; icon?: ReactNode; sub?: ReactNode }) {
+export function Card({ title, actions, children, className, pad = true, icon, sub, info }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean; icon?: ReactNode; sub?: ReactNode; info?: ReactNode }) {
   return (
     <section className={cx("card", className)}>
       {(title || actions) && (
         <div className="flex items-center justify-between gap-2 border-b border-line/80 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
-            {icon && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-brand [&>svg]:h-3.5 [&>svg]:w-3.5">{icon}</span>}
-            <div className="min-w-0"><h2 className="truncate text-[13px]">{title}</h2>{sub && <div className="truncate text-[11px] text-mute">{sub}</div>}</div>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-indigo-50 text-brand [&>svg]:h-4 [&>svg]:w-4">{icon ?? <ChevronRight />}</span>
+            <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-1.5 text-[13px]"><span className="truncate">{title}</span>{info && <InfoTip title={typeof title === "string" ? title : "About this"}>{info}</InfoTip>}</h2>{sub && <div className="truncate text-[11px] text-mute">{sub}</div>}</div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
         </div>
@@ -107,8 +108,8 @@ export function Restricted({ what = "this area" }: { what?: string }) {
 }
 
 /** Tables scroll inside their own box so wide data never breaks the page on mobile. Columns can be resized, hidden and made compact. */
-export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode }) {
-  return <DataTable head={head} empty={empty}>{children}</DataTable>;
+export function Table({ head, children, empty, start, bulk, numbered }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean }) {
+  return <DataTable head={head} empty={empty} start={start} bulk={bulk} numbered={numbered}>{children}</DataTable>;
 }
 
 type FieldBase = { label: string; hint?: string; wrap?: string };
@@ -142,10 +143,11 @@ export function Select({ label, hint, wrap, options, blank, ...p }: FieldBase & 
     </label>
   );
 }
-export function Check({ label, ...p }: { label: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
+/** Checkbox, or an on/off switch with `toggle`. Either way it posts its value only when on. */
+export function Check({ label, toggle, ...p }: { label: ReactNode; toggle?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <label className="flex items-start gap-2 text-[12.5px] text-copy">
-      <input type="checkbox" {...p} className="mt-0.5 h-3.5 w-3.5 rounded border-line accent-indigo-600" />
+    <label className={cx("flex cursor-pointer gap-2.5 text-[12.5px] text-copy", toggle ? "items-center" : "items-start")}>
+      <input type="checkbox" role={toggle ? "switch" : undefined} {...p} className={cx(toggle ? "switch" : "mt-px", p.className)} />
       <span>{label}</span>
     </label>
   );
@@ -186,7 +188,7 @@ export function Tabs({ items, current }: { items: [string, string][]; current: s
   return (
     <nav className="mb-3 flex gap-1 overflow-x-auto" aria-label="Sections">
       {items.map(([href, label]) => (
-        <Link key={href} href={href} aria-current={href === current ? "page" : undefined} className={cx("chip h-7 px-3 text-[12px]", href === current ? "bg-ink text-white" : "border border-line bg-white text-copy hover:text-ink")}>{label}</Link>
+        <Link key={href} href={href} aria-current={href === current ? "page" : undefined} className={cx("chip h-7 px-3 text-[12px]", href === current ? "bg-ink text-white" : "border border-line bg-white text-copy hover:text-ink")}>{label}<LinkSpinner /></Link>
       ))}
     </nav>
   );

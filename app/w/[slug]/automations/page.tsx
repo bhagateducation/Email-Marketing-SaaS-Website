@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HELP } from "@/components/help";
 import { Workflow as WorkflowIcon } from "lucide-react";
 import { Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -27,7 +28,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <PageHeader icon={<WorkflowIcon />} tone="purple" title="Automations" desc={`${use.workflows} of ${lim.workflows} active workflows used`}>
+      <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="purple" title="Automations" desc={`${use.workflows} of ${lim.workflows} active workflows used`}>
         <Modal label={<><Plus className="h-3.5 w-3.5" />New workflow</>} title="New workflow" className="btn-primary">
           <ActionForm action={createWorkflow.bind(null, slug)} className="space-y-3">
             <Select label="Start from" name="template" blank="Blank workflow" options={WORKFLOW_TEMPLATES.map((t) => [t.key, `${t.name} (${TRIGGERS[t.trigger_type].label})`] as [string, string])} />

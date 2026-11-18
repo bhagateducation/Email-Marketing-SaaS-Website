@@ -16,7 +16,7 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, boolean?]
   ["/growth", "Growth plan", Rocket, "reports.view", "pink", "Overview", true],
   ["/reports", "Email reports", BarChart3, "reports.view", "sky", "Overview"],
   ["/leads", "Leads", Users, "leads.view", "sky", "Students"],
-  ["/customers", "Customers & emails", Contact, "leads.view", "emerald", "Students", true],
+  ["/customers", "Student database", Contact, "leads.view", "emerald", "Students", true],
   ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage", "teal", "Students"],
   ["/courses", "Courses & Batches", BookOpen, "courses.manage", "amber", "Students"],
   ["/campaigns", "Campaigns", Mail, "campaigns.manage", "rose", "Marketing"],

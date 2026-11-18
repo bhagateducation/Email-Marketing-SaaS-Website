@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HELP } from "@/components/help";
 import { ArrowRight, CalendarClock, ChartPie, CircleCheck, Gauge, Lightbulb, Rocket, Target } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
@@ -52,7 +53,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
 
   return (
     <>
-      <PageHeader title="Growth plan" icon={<Rocket />} tone="pink" desc="What to do next, ranked by likely impact, from your own Appx data for the selected period.">
+      <PageHeader info={HELP.growth} title="Growth plan" icon={<Rocket />} tone="pink" desc="What to do next, ranked by likely impact, from your own Appx data for the selected period.">
         <Link href={`${base}/appx-analytics`} className="btn btn-sm"><ChartPie className="h-3.5 w-3.5" />Analytics</Link>
       </PageHeader>
       <div className="stagger mb-3 grid gap-3 md:grid-cols-[260px_1fr]">

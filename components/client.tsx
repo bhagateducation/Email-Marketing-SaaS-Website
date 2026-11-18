@@ -1,9 +1,9 @@
 "use client";
-import { createContext, startTransition, useActionState, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { usePathname } from "next/navigation";
-import Link from "next/link";
-import { ArrowUpDown, Check, ChevronDown, ChevronUp, CircleAlert, Copy, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
+import Link, { useLinkStatus } from "next/link";
+import { ArrowUpDown, Check, CircleCheck, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
 
 export type Result = { ok?: string; error?: string } | undefined;
 type Action = (prev: Result, fd: FormData) => Promise<Result>;
@@ -13,7 +13,7 @@ export function Notice({ r }: { r: Result }) {
   if (!r?.ok && !r?.error) return null;
   return (
     <p role={r.error ? "alert" : "status"} className={cx("flex items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px]", r.error ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700")}>
-      {r.error ? <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
+      {r.error ? <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white"><Check className="h-2.5 w-2.5" strokeWidth={4} /></span>}
       <span className="min-w-0 break-words">{r.error ?? r.ok}</span>
     </p>
   );
@@ -39,6 +39,7 @@ export function ActionForm({ action, children, className, reset, onOk }: { actio
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (state?.ok) { if (reset) ref.current?.reset(); onOk?.(); }
+    toast(state);
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <form
@@ -60,6 +61,7 @@ export function ActionForm({ action, children, className, reset, onOk }: { actio
 /** One-button action (delete, pause, approve...). Hidden fields carry the ids. */
 export function ActionButton({ action, fields = {}, children, className = "btn btn-sm", confirm, title }: { action: Action; fields?: Record<string, string | number>; children: ReactNode; className?: string; confirm?: string; title?: string }) {
   const [state, run] = useActionState(action, undefined);
+  useEffect(() => toast(state), [state]);
   return (
     <form action={run} className="inline-flex items-center gap-1.5" title={title}>
       {Object.entries(fields).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
@@ -69,17 +71,40 @@ export function ActionButton({ action, fields = {}, children, className = "btn b
   );
 }
 
+/**
+ * Popup form that opens right beside the button that opened it, kept inside the screen.
+ * On phones it slides up from the bottom instead (see dialog rules in globals.css).
+ */
 export function Modal({ label, title, children, className = "btn btn-sm", wide }: { label: ReactNode; title: string; children: ReactNode; className?: string; wide?: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDialogElement>(null), btn = useRef<HTMLButtonElement>(null);
+  const place = () => {
+    const d = ref.current, b = btn.current;
+    if (!d || !b || innerWidth < 640) { if (d) d.style.cssText = ""; return; }
+    const r = b.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight, gap = 8, pad = 12;
+    const left = Math.min(Math.max(pad, r.right - w), innerWidth - w - pad);
+    const below = r.bottom + gap, above = r.top - gap - h;
+    const top = below + h <= innerHeight - pad ? below : above >= pad ? above : Math.max(pad, innerHeight - h - pad);
+    d.style.cssText = `margin:0;left:${left}px;top:${top}px;transform-origin:${r.left + r.width / 2 - left}px ${top >= r.bottom ? "0" : "100%"}`;
+  };
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    const ro = new ResizeObserver(() => d.open && place());
+    ro.observe(d);
+    const onResize = () => d.open && place();
+    addEventListener("resize", onResize);
+    return () => { ro.disconnect(); removeEventListener("resize", onResize); };
+  }, []);
   return (
     <>
-      <button type="button" className={className} onClick={() => ref.current?.showModal()}>{label}</button>
-      <dialog ref={ref} className={cx("m-auto w-[calc(100vw-24px)] rounded-[14px] border border-line bg-white p-0 shadow-soft", wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
-        <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-          <h2 className="text-[14px] font-semibold text-ink">{title}</h2>
+      <button ref={btn} type="button" className={className} aria-haspopup="dialog" onClick={() => { ref.current?.showModal(); place(); }}>{label}</button>
+      <dialog ref={ref} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
+        className={cx("fixed w-[calc(100vw-24px)] rounded-[18px] border border-line bg-white p-0 shadow-2xl", wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
+        <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <h2 className="text-[14.5px] font-semibold text-ink">{title}</h2>
           <button type="button" className="rounded-full p-1 text-mute hover:bg-gray-100" aria-label="Close" onClick={() => ref.current?.close()}><X className="h-4 w-4" /></button>
         </div>
-        <div className="max-h-[75vh] overflow-y-auto p-4">{children}</div>
+        <div className="max-h-[min(75vh,640px)] overflow-y-auto p-4">{children}</div>
       </dialog>
     </>
   );
@@ -91,6 +116,111 @@ export function CopyButton({ text, label = "Copy link" }: { text: string; label?
     <button type="button" className="btn btn-sm" onClick={async () => { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500); }}>
       {done ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{done ? "Copied" : label}
     </button>
+  );
+}
+
+/** Shows a server action's result as a toast. Every ActionForm and ActionButton calls it. */
+export function toast(r: Result) {
+  if (typeof window !== "undefined" && (r?.ok || r?.error)) window.dispatchEvent(new CustomEvent("app:toast", { detail: r }));
+}
+/** Status messages: a green tick when something is done, red when it failed. Bottom right on desktop, above the tab bar on phones. */
+export function Toaster() {
+  const [items, setItems] = useState<{ id: number; ok?: string; error?: string }[]>([]);
+  useEffect(() => {
+    let n = 0;
+    const on = (e: Event) => {
+      const r = (e as CustomEvent<Result>).detail, id = ++n;
+      setItems((x) => [...x.slice(-3), { id, ...r }]);
+      setTimeout(() => setItems((x) => x.filter((i) => i.id !== id)), r?.error ? 6000 : 3200);
+    };
+    const err = () => on(new CustomEvent("app:toast", { detail: { error: "Something went wrong. Please try again." } }));
+    window.addEventListener("app:toast", on); window.addEventListener("unhandledrejection", err);
+    return () => { window.removeEventListener("app:toast", on); window.removeEventListener("unhandledrejection", err); };
+  }, []);
+  return (
+    <div className="pointer-events-none fixed inset-x-3 bottom-[76px] z-[70] flex flex-col items-end gap-2 sm:left-auto sm:right-4 sm:w-[360px] lg:bottom-4" aria-live="polite">
+      {items.map((t) => (
+        <div key={t.id} role={t.error ? "alert" : "status"} className="toast-in pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border border-line bg-white px-3.5 py-3 text-[13px] text-ink shadow-xl">
+          {t.error ? <CircleX className="h-5 w-5 shrink-0 text-red-500" /> : <CircleCheck className="h-5 w-5 shrink-0 text-emerald-500" />}
+          <span className="min-w-0 flex-1 break-words">{t.error ?? t.ok}</span>
+          <button type="button" aria-label="Dismiss" className="rounded p-0.5 text-mute hover:bg-gray-100" onClick={() => setItems((x) => x.filter((i) => i.id !== t.id))}><X className="h-3.5 w-3.5" /></button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** "i" button that explains a feature: what it does and how to use it. Opens as a small card, or a bottom sheet on phones. */
+export function InfoTip({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  return (
+    <span ref={box} className="relative inline-flex align-middle">
+      <button type="button" aria-label={`How ${title} works`} aria-expanded={open} onClick={() => setOpen(!open)}
+        className={cx("flex h-5 w-5 items-center justify-center rounded-full border transition", open ? "border-brand bg-brand text-white" : "border-line bg-white text-mute hover:border-brand hover:text-brand")}><Info className="h-3 w-3" strokeWidth={2.5} /></button>
+      {open && (
+        <span role="dialog" aria-label={title} className="info-pop pop-in z-50 rounded-2xl border border-line bg-white p-4 text-left text-[13px] font-normal leading-relaxed text-copy shadow-2xl">
+          <span className="mb-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 text-brand"><Info className="h-3.5 w-3.5" /></span>{title}</span>
+          <span className="block space-y-1.5 [&_li]:ml-4 [&_li]:list-disc">{children}</span>
+          <button type="button" className="btn btn-sm mt-3 w-full sm:hidden" onClick={() => setOpen(false)}>Got it</button>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Phone navigation: four main pages in a bottom tab bar, everything else in a "More" bottom sheet. */
+function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
+  const [more, setMore] = useState(false);
+  const path = usePathname();
+  useEffect(() => setMore(false), [path]);
+  const main = nav.slice(0, 4);
+  const isOn = (i: NavItem) => (i.exact ? path === i.href : path === i.href || path.startsWith(i.href + "/"));
+  const groups = [...new Set(nav.map((n) => n.group ?? ""))];
+  return (
+    <>
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+        {main.map((i) => (
+          <Link key={i.href} href={i.href} aria-current={isOn(i) ? "page" : undefined} className="relative flex h-[60px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute active:scale-95 aria-[current]:text-brand">
+            <span className={cx("flex h-7 w-12 items-center justify-center rounded-full transition [&>svg]:h-[20px] [&>svg]:w-[20px]", isOn(i) && "bg-indigo-100")}><PendingIcon icon={i.icon} /></span>
+            <span className="max-w-full truncate px-1">{i.label}</span>
+            {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
+          </Link>
+        ))}
+        <button type="button" onClick={() => setMore(true)} className={cx("flex h-[60px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium active:scale-95", more ? "text-brand" : "text-mute")}>
+          <span className="flex h-7 w-12 items-center justify-center rounded-full"><LayoutGrid className="h-5 w-5" /></span>More
+        </button>
+      </nav>
+      {more && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-label="All pages">
+          <button aria-label="Close" className="absolute inset-0 bg-gray-900/40 backdrop-blur-[2px]" onClick={() => setMore(false)} />
+          <div className="sheet-in absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-[24px] bg-white px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2 shadow-2xl">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-gray-200" />
+            {groups.map((g) => (
+              <div key={g} className="mb-3">
+                {g && <div className="mb-1.5 px-1 text-[11px] font-semibold text-mute">{g}</div>}
+                <div className="grid grid-cols-4 gap-1.5">
+                  {nav.filter((n) => (n.group ?? "") === g).map((i) => (
+                    <Link key={i.href} href={i.href} className={cx("relative flex flex-col items-center gap-1.5 rounded-2xl px-1 py-2.5 text-center text-[11px] leading-tight active:scale-95", isOn(i) ? "bg-indigo-50 text-brand" : "text-ink")}>
+                      <span className={cx("flex h-11 w-11 items-center justify-center rounded-2xl [&>svg]:h-5 [&>svg]:w-5", TILE[i.tone ?? "indigo"])}><PendingIcon icon={i.icon} /></span>
+                      <span className="line-clamp-2">{i.label}</span>
+                      {i.isNew && <span className="absolute right-2 top-1.5 rounded-full bg-pink-500 px-1 text-[8.5px] font-bold text-white">NEW</span>}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {footer && <div className="border-t border-line pt-3">{footer}</div>}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -112,11 +242,11 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
   const tone = item.tone ?? "indigo";
   return (
     <Link href={item.href} aria-current={on ? "page" : undefined} title={item.label} onClick={(e) => editing && e.preventDefault()}
-      className={cx("nav-link group/l relative flex h-9 items-center gap-2.5 rounded-xl px-1.5 text-[12.5px] font-medium transition-colors", on ? "bg-white text-ink shadow-soft ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>
-      <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition [&>svg]:h-[15px] [&>svg]:w-[15px]", on ? cx(TILE_ON[tone], "text-white") : TILE[tone])}>{item.icon}</span>
+      className={cx("nav-link group/l relative flex h-10 items-center gap-2.5 rounded-xl px-1.5 text-[13px] font-medium transition-colors", on ? "bg-white text-ink shadow-soft ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>
+      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", on ? cx(TILE_ON[tone], "text-white") : TILE[tone])}><PendingIcon icon={item.icon} /></span>
       <span className="nav-label min-w-0 flex-1 truncate">{item.label}</span>
       {item.isNew && <span className="nav-label chip bg-gradient-to-r from-pink-500 to-orange-400 px-1.5 py-0 text-[9.5px] text-white">NEW</span>}
-      {item.isNew && <span className="nav-dot absolute left-7 top-1 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-white" />}
+      {item.isNew && <span className="nav-dot absolute left-8 top-1 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-white" />}
       {item.count ? <span className="nav-label chip bg-indigo-50 text-brand">{item.count}</span> : null}
       {editing && onMove && (
         <span className="nav-label flex shrink-0 gap-0.5">
@@ -126,6 +256,17 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
       )}
     </Link>
   );
+}
+
+/** Shows a spinner instead of the icon while this link's page is loading. Must sit inside a <Link>. */
+function PendingIcon({ icon }: { icon: ReactNode }) {
+  const { pending } = useLinkStatus();
+  return pending ? <Loader2 className="animate-spin" /> : <>{icon}</>;
+}
+/** Small spinner that appears inside a <Link> while its page loads (tabs, cards, row links). */
+export function LinkSpinner() {
+  const { pending } = useLinkStatus();
+  return pending ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-label="Loading" /> : null;
 }
 
 /** Thin bar at the top while the next page loads after a link click. */
@@ -145,7 +286,7 @@ function NavProgress() {
   }, []);
   useEffect(() => { setState((s) => (s === "busy" ? "done" : s)); const t = setTimeout(() => setState("idle"), 400); return () => clearTimeout(t); }, [path]);
   if (state === "idle") return null;
-  return <div aria-hidden className={cx("fixed inset-x-0 top-0 z-[60] h-[2.5px] origin-left bg-brand", state === "busy" ? "nav-progress" : "w-full opacity-0 transition-opacity duration-300")} />;
+  return <div aria-hidden className={cx("fixed inset-x-0 top-0 z-[60] h-[3px] origin-left bg-brand shadow-[0_0_8px_rgba(79,70,229,.6)]", state === "busy" ? "nav-progress" : "w-full opacity-0 transition-opacity duration-300")} />;
 }
 
 /**
@@ -155,49 +296,54 @@ function NavProgress() {
 export function Shell({ nav, brand, mark, footer, top, banner, children, scope, initialPinned = false, initialOrder = [] }: {
   nav: NavItem[]; brand: ReactNode; mark: ReactNode; footer?: ReactNode; top: ReactNode; banner?: ReactNode; children: ReactNode; scope: string; initialPinned?: boolean; initialOrder?: string[];
 }) {
-  const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(initialPinned);
+  const [hover, setHover] = useState(false);
   const [editing, setEditing] = useState(false);
   const [order, setOrder] = useState<string[]>(initialOrder);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const path = usePathname();
-  useEffect(() => setOpen(false), [path]);
+  useEffect(() => { setHover(false); clearTimeout(timer.current); }, [path]); // a click on a menu item closes the hover panel
   const rank = (h: string) => { const i = order.indexOf(h); return i < 0 ? 1e3 + nav.findIndex((n) => n.href === h) : i; };
   const groups = [...new Set(nav.map((n) => n.group ?? ""))];
   const sorted = groups.map((g) => [g, nav.filter((n) => (n.group ?? "") === g).sort((a, b) => rank(a.href) - rank(b.href))] as const);
+  const flat = sorted.flatMap(([, items]) => items);
   const move = (href: string, dir: -1 | 1) => {
-    const flat = sorted.flatMap(([, items]) => items.map((i) => i.href));
+    const hrefs = flat.map((i) => i.href);
     const g = nav.find((n) => n.href === href)?.group ?? "";
-    const i = flat.indexOf(href), j = i + dir;
-    if (j < 0 || j >= flat.length || (nav.find((n) => n.href === flat[j])?.group ?? "") !== g) return; // reorder within a section
-    [flat[i], flat[j]] = [flat[j], flat[i]];
-    setOrder(flat); setCookie(`nav_order_${scope}`, flat.join(","));
+    const i = hrefs.indexOf(href), j = i + dir;
+    if (j < 0 || j >= hrefs.length || (nav.find((n) => n.href === hrefs[j])?.group ?? "") !== g) return; // reorder within a section
+    [hrefs[i], hrefs[j]] = [hrefs[j], hrefs[i]];
+    setOrder(hrefs); setCookie(`nav_order_${scope}`, hrefs.join(","));
   };
-  const pin = (v: boolean) => { setPinned(v); setCookie("nav_pin", v ? "1" : "0"); };
-  const wide = pinned || open;
+  const pin = (v: boolean) => { setPinned(v); setHover(false); setCookie("nav_pin", v ? "1" : "0"); };
+  const wide = pinned || hover;
+  // Hover intent: open after the pointer rests 180 ms, close as soon as it leaves. The page shrinks beside it instead of being covered.
+  const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 180); };
+  const leave = () => { clearTimeout(timer.current); if (!editing) setHover(false); };
 
   return (
-    <div className={cx("min-h-screen transition-[padding] duration-300", pinned ? "lg:pl-[240px]" : "lg:pl-[72px]")}>
+    <div className={cx("min-h-screen pb-[76px] transition-[padding] duration-300 ease-out lg:pb-0", wide ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
       <NavProgress />
-      {open && <button aria-label="Close menu" className="fixed inset-0 z-30 bg-gray-900/40 backdrop-blur-[2px] lg:hidden" onClick={() => setOpen(false)} />}
-      <aside data-wide={wide || undefined}
-        className={cx("sidebar group/s fixed inset-y-0 left-0 z-40 flex w-[240px] flex-col border-r border-line bg-[#f6f7fc]/95 backdrop-blur transition-[width,transform,box-shadow] duration-300 ease-out",
-          open ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0", !pinned && "lg:w-[72px] lg:hover:w-[240px] lg:hover:shadow-2xl lg:focus-within:w-[240px]")}>
-        <div className="flex h-12 items-center gap-2 px-3.5">
+      <Toaster />
+      <aside data-wide={wide || undefined} onMouseEnter={enter} onMouseLeave={leave}
+        onFocus={(e) => { if (e.target.matches(":focus-visible")) setHover(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !editing) setHover(false); }}
+        className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-[#f6f7fc] transition-[width] duration-300 ease-out lg:flex", wide ? "w-[248px]" : "w-[76px]")}>
+        <div className="flex h-14 shrink-0 items-center gap-2 px-[18px]">
           <div className="min-w-0 flex-1"><span className="nav-full">{brand}</span><span className="nav-mark">{mark}</span></div>
-          <button type="button" onClick={() => pin(!pinned)} className="nav-label hidden rounded-lg p-1.5 text-mute hover:bg-white hover:text-ink lg:block" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
-            {pinned ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
+          <button type="button" onClick={() => pin(!pinned)} className="nav-label rounded-lg p-1.5 text-mute hover:bg-white hover:text-ink" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
+            {pinned ? <PanelLeftClose className="h-[18px] w-[18px]" /> : <PanelLeftOpen className="h-[18px] w-[18px]" />}
           </button>
-          <button className="rounded-lg p-1.5 text-mute hover:bg-white lg:hidden" aria-label="Close menu" onClick={() => setOpen(false)}><X className="h-4 w-4" /></button>
         </div>
-        <nav className="nav-scroll flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-2.5 pb-3" aria-label="Main">
+        <nav className="nav-scroll flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-3 pb-3" aria-label="Main">
           {sorted.map(([g, items]) => (
             <div key={g} className="space-y-0.5">
-              {g && <div className="nav-label px-2 pb-0.5 pt-1 text-[10.5px] font-semibold text-mute/80">{g}</div>}
+              {g && <div className="nav-label h-5 truncate px-2 pt-1 text-[11px] font-semibold text-mute/80">{g}</div>}
+              {!wide && g && <div className="mx-auto my-1 h-px w-6 bg-line" />}
               {items.map((item) => <NavLink key={item.href} item={item} editing={editing} onMove={(d) => move(item.href, d)} />)}
             </div>
           ))}
         </nav>
-        <div className="border-t border-line p-2.5">
+        <div className="shrink-0 border-t border-line p-3">
           <div className="nav-label mb-1 flex gap-1">
             <button type="button" onClick={() => setEditing(!editing)} className={cx("btn btn-sm flex-1", editing && "border-brand text-brand")}><ArrowUpDown className="h-3.5 w-3.5" />{editing ? "Done" : "Arrange menu"}</button>
             {editing && order.length > 0 && <button type="button" className="btn btn-sm" onClick={() => { setOrder([]); setCookie(`nav_order_${scope}`, ""); }}>Reset</button>}
@@ -205,8 +351,9 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
           {footer}
         </div>
       </aside>
-      <header className="sticky top-0 z-20 flex h-12 items-center gap-2 border-b border-line bg-white/80 px-3 backdrop-blur-md sm:px-4">
-        <button className="rounded-lg p-1.5 text-ink hover:bg-gray-100 lg:hidden" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}><Menu className="h-4 w-4" /></button>
+      <MobileTabs nav={flat} footer={footer} />
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-line bg-white/85 px-3 backdrop-blur-md sm:px-5">
+        <span className="lg:hidden">{mark}</span>
         {top}
       </header>
       {banner}
@@ -259,57 +406,121 @@ export function CountUp({ value }: { value: string | number }) {
   return <>{shown}</>;
 }
 
+/** Plain text of a server-rendered cell, for sorting. */
+function textOf(n: ReactNode): string {
+  if (n == null || typeof n === "boolean") return "";
+  if (typeof n === "string" || typeof n === "number") return String(n);
+  if (Array.isArray(n)) return n.map(textOf).join(" ");
+  if (isValidElement(n)) return textOf((n.props as { children?: ReactNode }).children);
+  return "";
+}
+const sortKey = (t: string) => { const v = t.replace(/[₹,%×\s]/g, ""); return /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : t.trim().toLowerCase(); };
+
+export type Bulk = { action: Action; options: [string, string][]; withText?: string; noun?: string };
+
 /**
- * Table with resizable columns, show/hide columns and a density switch. Preferences are kept per table in this browser.
- * Rows stay server-rendered; this only wraps them.
+ * Every table: numbered rows, click a header to sort, resize/hide columns, compact rows, and stacked cards on phones.
+ * With `bulk`, each row (needs a data-id on its <tr>) gets a checkbox and a bar applies an action to all selected rows.
  */
-export function DataTable({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode }) {
+export function DataTable({ head, children, empty, start = 0, bulk, numbered = true }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean }) {
   const key = "tbl:" + head.map((h, i) => (typeof h === "string" ? h : i)).join("|");
   const [hidden, setHidden] = useState<number[]>([]);
   const [widths, setWidths] = useState<Record<number, number>>({});
   const [dense, setDense] = useState(false);
+  const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [op, setOp] = useState("");
+  const [state, run, busy] = useActionState(bulk?.action ?? (async () => undefined), undefined);
   const tid = useId().replace(/[^a-z0-9]/gi, "");
   useEffect(() => { try { const v = JSON.parse(localStorage.getItem(key) || "{}"); setHidden(v.h ?? []); setWidths(v.w ?? {}); setDense(!!v.d); } catch { /* private mode */ } }, [key]);
+  useEffect(() => { toast(state); if (state?.ok) setPicked([]); }, [state]);
   const save = (h = hidden, w = widths, d = dense) => { try { localStorage.setItem(key, JSON.stringify({ h, w, d })); } catch { /* ignore */ } };
   const drag = (i: number, e: React.PointerEvent) => {
-    e.preventDefault();
+    e.preventDefault(); e.stopPropagation();
     const th = (e.target as HTMLElement).parentElement!, x0 = e.clientX, w0 = th.offsetWidth;
     let w = w0;
     const mv = (ev: PointerEvent) => { w = Math.max(48, w0 + ev.clientX - x0); th.style.width = th.style.minWidth = `${w}px`; };
     const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); const next = { ...widths, [i]: w }; setWidths(next); save(hidden, next); };
     addEventListener("pointermove", mv); addEventListener("pointerup", up);
   };
-  const named = head.map((h, i) => [i, typeof h === "string" ? h : ""] as const).filter(([, l]) => l);
-  const css = hidden.map((i) => `[data-t="${tid}"] tr > :nth-child(${i + 1}){display:none}`).join("");
+  const labels = head.map((h) => (typeof h === "string" ? h : ""));
+  let rows = Children.toArray(children).filter(isValidElement) as React.ReactElement<{ children?: ReactNode; "data-id"?: string | number }>[];
+  if (sort) rows = [...rows].sort((a, b) => {
+    const x = sortKey(textOf(Children.toArray(a.props.children)[sort.col])), y = sortKey(textOf(Children.toArray(b.props.children)[sort.col]));
+    return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "en-IN", { numeric: true })) * sort.dir;
+  });
+  const ids = bulk ? rows.map((r) => String(r.props["data-id"] ?? "")).filter(Boolean) : [];
+  const all = ids.length > 0 && ids.every((i) => picked.includes(i));
+  const pick = (id: string, on: boolean) => setPicked((p) => (on ? [...new Set([...p, id])] : p.filter((x) => x !== id)));
+  const body = rows.map((r, ri) => {
+    const cells = Children.toArray(r.props.children).filter(isValidElement).map((td, ci) => cloneElement(td as React.ReactElement<Record<string, unknown>>, { "data-label": labels[ci] || undefined }));
+    const id = String(r.props["data-id"] ?? "");
+    const lead = (
+      <td key="_n" className="w-px whitespace-nowrap pr-0 text-[11px] tabular-nums text-mute" data-n>
+        <span className="flex items-center gap-2">
+          {bulk && id && <input type="checkbox" aria-label={`Select row ${start + ri + 1}`} checked={picked.includes(id)} onChange={(e) => pick(id, e.target.checked)} />}
+          {numbered && <span className="min-w-[1.5em]">{start + ri + 1}</span>}
+        </span>
+      </td>
+    );
+    return cloneElement(r, { key: r.key ?? ri, className: cx((r.props as { className?: string }).className, picked.includes(id) && "bg-indigo-50/60") } as never, ...[(numbered || bulk) ? lead : null, ...cells].filter(Boolean));
+  });
+  const named = head.map((h, i) => [i, labels[i]] as const).filter(([, l]) => l);
+  const off = numbered || bulk ? 2 : 1; // nth-child offset for the number column
+  const css = hidden.map((i) => `[data-t="${tid}"] tr > :nth-child(${i + off}){display:none}`).join("");
   return (
     <div className="group/t relative">
       {css && <style>{css}</style>}
+      {bulk && picked.length > 0 && (
+        <form action={run} className="sticky top-14 z-10 flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50/95 px-3 py-2 text-[12.5px] backdrop-blur">
+          {picked.map((id) => <input key={id} type="hidden" name="ids" value={id} />)}
+          <b className="text-ink">{picked.length} {bulk.noun ?? "selected"}</b>
+          <button type="button" className="text-brand underline" onClick={() => setPicked([])}>Clear</button>
+          <select name="op" required value={op} onChange={(e) => setOp(e.target.value)} className="input h-8 w-auto max-w-[220px]" aria-label="Bulk action"><option value="">Choose action…</option>{bulk.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          {bulk.withText && op.startsWith("tag") && <input name="text" required placeholder={bulk.withText} className="input h-8 w-[160px]" />}
+          <button className="btn-primary btn-sm" disabled={busy || !op} onClick={(e) => { if (op === "delete" && !confirm(`Delete ${picked.length} records? This cannot be undone.`)) e.preventDefault(); }}>{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Apply</button>
+        </form>
+      )}
       {named.length > 3 && (
-        <div className="absolute right-1.5 top-1 z-10 flex gap-0.5 opacity-60 transition group-hover/t:opacity-100">
+        <div className="absolute right-1.5 top-1 z-10 hidden gap-0.5 opacity-70 transition group-hover/t:opacity-100 sm:flex">
           <MoreMenu label="Table options" icon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
             <div className="px-2 pb-1 pt-1.5 text-[10.5px] font-semibold text-mute">Columns</div>
             {named.map(([i, l]) => (
               <label key={i} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink hover:bg-gray-50">
-                <input type="checkbox" className="accent-indigo-600" checked={!hidden.includes(i)} onChange={(e) => { const h = e.target.checked ? hidden.filter((x) => x !== i) : [...hidden, i]; setHidden(h); save(h); }} />{l}
+                <input type="checkbox" checked={!hidden.includes(i)} onChange={(e) => { const h = e.target.checked ? hidden.filter((x) => x !== i) : [...hidden, i]; setHidden(h); save(h); }} />{l}
               </label>
             ))}
             <div className="my-1 border-t border-line" />
             <button type="button" onClick={() => { setDense(!dense); save(hidden, widths, !dense); }}>{dense ? "Comfortable rows" : "Compact rows"}</button>
-            <button type="button" onClick={() => { setHidden([]); setWidths({}); setDense(false); try { localStorage.removeItem(key); } catch { /* ignore */ } }}>Reset table</button>
+            <button type="button" onClick={() => { setHidden([]); setWidths({}); setDense(false); setSort(null); try { localStorage.removeItem(key); } catch { /* ignore */ } }}>Reset table</button>
           </MoreMenu>
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className={cx("tbl", dense && "tbl-dense")} data-t={tid}>
-          <thead><tr>{head.map((h, i) => <th key={i} scope="col" className={cx("group/h relative", named.length > 3 && i === head.length - 1 && "pr-10")} style={widths[i] ? { width: widths[i], minWidth: widths[i] } : undefined}>{h}<span aria-hidden onPointerDown={(e) => drag(i, e)} className="col-grip" /></th>)}</tr></thead>
-          <tbody className="rows-in">{children}</tbody>
+        <table className={cx("tbl cards", dense && "tbl-dense")} data-t={tid}>
+          <thead>
+            <tr>
+              {(numbered || bulk) && <th scope="col" className="w-px pr-0">{bulk && ids.length > 0 ? <input type="checkbox" aria-label="Select all rows" checked={all} onChange={(e) => setPicked(e.target.checked ? ids : [])} /> : "#"}</th>}
+              {head.map((h, i) => (
+                <th key={i} scope="col" aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+                  className={cx("group/h relative", named.length > 3 && i === head.length - 1 && "pr-10")} style={widths[i] ? { width: widths[i], minWidth: widths[i] } : undefined}>
+                  {labels[i] ? (
+                    <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-ink" onClick={() => setSort(sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 })} title="Sort">
+                      {h}<span className={cx("text-[9px]", sort?.col === i ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sort?.col === i && sort.dir === -1 ? "▼" : "▲"}</span>
+                    </button>
+                  ) : h}
+                  <span aria-hidden onPointerDown={(e) => drag(i, e)} className="col-grip" />
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="rows-in">{body}</tbody>
         </table>
         {empty}
       </div>
     </div>
   );
 }
-
 
 /** <select> that navigates on change (workspace switcher, filters). */
 export function JumpSelect({ options, value, label }: { options: [string, string][]; value: string; label: string }) {

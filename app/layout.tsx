@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Roboto } from "next/font/google";
 import { getSetting } from "@/lib/db";
 import "./globals.css";
 
-const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
+// Roboto: the Android system font, so the panel reads like a native app.
+const roboto = Roboto({ subsets: ["latin"], weight: ["400", "500", "700"], variable: "--font-app", display: "swap" });
 // Every page reads live data (plans, sessions, tenant records), so nothing is prerendered at build time.
 export const dynamic = "force-dynamic";
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f7f8fc" };
@@ -23,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={jakarta.variable}>
+    <html lang="en" className={roboto.variable}>
       <body>{children}</body>
     </html>
   );

@@ -133,3 +133,31 @@ export const recordEnrollment = act(async (slug: string, _p: Result, fd: FormDat
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: "Enrollment recorded. Pending admission reminders for this course were stopped." };
 });
+
+/** Bulk action on selected students: change status, add or remove a tag, or delete. Ids are always re-checked against the workspace. */
+export const bulkLeads = act(async (slug: string, _p: Result, fd: FormData) => {
+  const op = s(fd, "op"), text = cleanTags(s(fd, "text")).split(",")[0] ?? "";
+  const ctx = await wsAction(slug, "leads.edit", `lead.bulk_${op.split(":")[0]}`);
+  const ids = [...new Set(fd.getAll("ids").map(Number).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 1000);
+  if (!ids.length) throw new Fail("Select at least one student.");
+  const mine = (await q("SELECT id FROM leads WHERE workspace_id=? AND id IN (?)", [ctx.ws.id, ids])).map((r) => r.id as number);
+  if (!mine.length) throw new Fail("Those students were not found.");
+  let msg: string;
+  if (op.startsWith("status:") && LEAD_STATUSES.includes(op.slice(7))) {
+    await run("UPDATE leads SET status=? WHERE workspace_id=? AND id IN (?)", [op.slice(7), ctx.ws.id, mine]);
+    msg = `Status set to “${op.slice(7)}” for ${mine.length}`;
+  } else if (op === "tag" || op === "untag") {
+    if (!text) throw new Fail("Type the tag.");
+    if (op === "tag") await run("UPDATE leads SET tags = TRIM(BOTH ',' FROM CONCAT_WS(',', NULLIF(tags,''), ?)) WHERE workspace_id=? AND id IN (?) AND NOT FIND_IN_SET(?, tags)", [text, ctx.ws.id, mine, text]);
+    else await run("UPDATE leads SET tags = TRIM(BOTH ',' FROM REPLACE(CONCAT(',', tags, ','), CONCAT(',', ?, ','), ',')) WHERE workspace_id=? AND id IN (?)", [text, ctx.ws.id, mine]);
+    msg = `${op === "tag" ? "Tagged" : "Removed tag from"} ${mine.length}`;
+  } else if (op === "delete") {
+    // Opt-outs and bounces stay in `suppressions`, so deleting cannot resubscribe anyone.
+    await run("DELETE FROM lead_activities WHERE workspace_id=? AND lead_id IN (?)", [ctx.ws.id, mine]);
+    await run("DELETE FROM leads WHERE workspace_id=? AND id IN (?)", [ctx.ws.id, mine]);
+    msg = `Deleted ${mine.length}`;
+  } else throw new Fail("Choose an action.");
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `lead.bulk_${op.split(":")[0]}`, target: `${mine.length} leads` });
+  revalidatePath(`/w/${slug}/leads`); revalidatePath(`/w/${slug}/customers`);
+  return { ok: `${msg} student${mine.length === 1 ? "" : "s"}.` };
+});

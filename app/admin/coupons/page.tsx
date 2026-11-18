@@ -22,7 +22,7 @@ export default async function Coupons() {
       <Field label="Max redemptions" name="max_redemptions" type="number" min={1} defaultValue={c?.max_redemptions ?? ""} hint="Empty = unlimited" />
       <Field label="Expires (UTC)" name="expires_at" type="datetime-local" defaultValue={toLocalInput(c?.expires_at, "UTC")} />
       <Field label="Razorpay offer ID" name="provider_offer_id" defaultValue={c?.provider_offer_id ?? ""} maxLength={80} wrap="sm:col-span-2" hint="Live mode only: the matching offer created in the Razorpay dashboard, so the provider charges the discounted amount." />
-      <div className="sm:col-span-2"><Check name="active" defaultChecked={c ? !!c.active : true} label="Active" /></div>
+      <div className="sm:col-span-2"><Check toggle name="active" defaultChecked={c ? !!c.active : true} label="Active" /></div>
       <div className="sm:col-span-2"><Submit>{c ? "Save coupon" : "Create coupon"}</Submit></div>
     </ActionForm>
   );

@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { HELP } from "@/components/help";
 import { BookOpen as BookOpenIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
@@ -25,7 +26,7 @@ export default async function Courses({ params }: { params: Promise<{ slug: stri
       <Field label="Fee (₹)" name="fee" type="number" min={0} defaultValue={c?.fee ?? 0} hint="Shown on landing pages and used for offer pricing." />
       <Field label="Purchase link in your app" name="purchase_url" type="url" defaultValue={c?.purchase_url ?? ""} placeholder="https://" hint="Where students buy this course (your Appx course link). Used by landing pages and the {{purchase_link}} email field." />
       <Area label="Description" name="description" defaultValue={c?.description ?? ""} rows={3} />
-      {c && <Check name="active" defaultChecked={!!c.active} label="Active (shown in forms and filters)" />}
+      {c && <Check toggle name="active" defaultChecked={!!c.active} label="Active (shown in forms and filters)" />}
       <Submit>{c ? "Save course" : "Add course"}</Submit>
     </ActionForm>
   );
@@ -44,7 +45,7 @@ export default async function Courses({ params }: { params: Promise<{ slug: stri
 
   return (
     <>
-      <PageHeader icon={<BookOpenIcon />} tone="orange" title="Courses & Batches" desc="Courses are what leads are interested in. Batches are dated intakes of a course.">
+      <PageHeader info={HELP.courses} icon={<BookOpenIcon />} tone="orange" title="Courses & Batches" desc="Courses are what leads are interested in. Batches are dated intakes of a course.">
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add batch</>} title="Add batch" className="btn">{courseOpts.length ? <BatchForm /> : <p className="text-[13px]">Add a course first.</p>}</Modal>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm /></Modal>
       </PageHeader>

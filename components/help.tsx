@@ -1,0 +1,22 @@
+// Text for the "i" buttons beside page titles: what each feature does and how to use it. Edit here, not in the pages.
+import type { ReactNode } from "react";
+
+export const HELP: Record<string, ReactNode> = {
+  dashboard: <><p>Your day at a glance: leads, enrollments, emails and today&apos;s app sales.</p><ul><li>The chart shows the last 14 days of sales and signups from your app.</li><li>Use the four quick cards to jump to the Growth plan, Student database, a new campaign or Ads &amp; ROI.</li></ul></>,
+  analytics: <><p>Everything your Appx app reports through webhooks, split into tabs.</p><ul><li><b>Overview</b>: sales, signups, funnel and top courses.</li><li><b>Revenue</b>: net sales by month, refunds, payment modes and your monthly goal.</li><li><b>Products &amp; categories</b>: each category separately; click a card to filter.</li><li><b>Ads &amp; ROI</b>: add what you spend on ads to see the return.</li></ul><p>Pick dates, a category or a course at the top. Numbers refresh every minute.</p></>,
+  growth: <><p>Suggestions ranked by how much they can earn you, based on your own data.</p><ul><li>Press a suggestion&apos;s button to open a ready campaign draft. Nothing sends until you press Send.</li><li>The health score combines conversion, payment recovery, refunds and repeat buyers.</li></ul></>,
+  leads: <><p>Every enquiry and app student.</p><ul><li>Filter by status, source, course, tag or a smart audience, then save it as a segment.</li><li>Tick rows to change status, add or remove a tag, or delete in bulk.</li><li>Click a column name to sort; the settings button hides columns.</li></ul></>,
+  campaigns: <><p>One-off emails you send yourself.</p><ul><li>New campaign: pick who gets it, for example a course&apos;s non-paid batch.</li><li>Preview, send yourself a test, then send now or schedule.</li><li>Only students with consent who have not unsubscribed or bounced receive it.</li></ul></>,
+  appxMarketing: <><p>Ready audiences built from your app&apos;s webhooks, like &ldquo;demo taken, not bought&rdquo;.</p><ul><li>&ldquo;Email them&rdquo; opens a draft aimed at that audience.</li><li>Install the automation pack to follow up automatically (also switch it on in Email automation).</li></ul></>,
+  automations: <><p>Email sequences that run by themselves when something happens, like a signup or a cancelled payment.</p><ul><li>An automation sends only when it is active <b>and</b> its type is switched on in Email automation.</li><li>Open one to edit steps, waits and conditions, or send a test run.</li></ul></>,
+  emailAutomation: <><p>The master control for automatic emails. Everything is off until you switch it on.</p><ul><li>Turn on the main switch, then switch on each type you want.</li><li>Switching a type off also stops waiting runs and cancels their queued emails.</li><li>Account emails like password reset always send.</li></ul></>,
+  courses: <><p>Your courses and batches. Courses from Appx are added automatically when you publish them.</p><ul><li>Switch a course off to hide it from forms and filters.</li><li>Add batches with start dates and seats to send launch reminders.</li></ul></>,
+  enrollments: <><p>Every purchase: from the app automatically, or recorded by hand.</p><ul><li>Refunds from Appx mark the enrollment as refunded.</li></ul></>,
+  offers: <><p>Discounts, early-bird prices and scholarships.</p><ul><li>Set dates and a redemption limit; the offer closes itself when either is reached.</li><li>Scholarship applications wait for review here.</li></ul></>,
+  pages: <><p>Landing pages that collect enquiries straight into Leads.</p><ul><li>Publish a page, share its link in ads or WhatsApp, and track who signs up.</li></ul></>,
+  integrations: <><p>Connects your Appx app. Each event has its own webhook link and secret.</p><ul><li>Copy each link into Appx&apos;s webhook settings with the X-Webhook-Secret header.</li><li>Use &ldquo;Send test&rdquo; to check each event arrives.</li></ul></>,
+  reports: <><p>How your emails perform: sent, opened, clicked, bounced, and enrollments from campaigns.</p></>,
+  team: <><p>Invite staff and choose what each person can see and do.</p><ul><li>Use a custom role to give exact permissions, for example reports only.</li></ul></>,
+  billing: <><p>Your plan, usage and invoices.</p></>,
+  settings: <><p>Institute name, timezone, brand colour, logo and the email sender.</p><ul><li>Paste an https:// link to your logo to show it in the sidebar.</li></ul></>,
+};

@@ -47,10 +47,18 @@ export function parseBody(raw: string, contentType = ""): Record<string, string>
 }
 
 const UNFILLED = /^\{\{.*\}\}$/; // a placeholder Appx had no value for
+const squash = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+const LOWERED = new WeakMap<Record<string, string>, Record<string, string>>();
+/** Body keys normalised once per body, so many picks on the same body stay cheap. */
+const lowered = (b: Record<string, string>) => {
+  let l = LOWERED.get(b);
+  if (!l) { l = {}; for (const k in b) l[squash(k)] = b[k]; LOWERED.set(b, l); }
+  return l;
+};
 export function pick(b: Record<string, string>, ...keys: string[]) {
-  const lower = Object.fromEntries(Object.entries(b).map(([k, v]) => [k.toLowerCase().replace(/[^a-z0-9]/g, ""), v]));
+  const lower = lowered(b);
   for (const k of keys) {
-    const v = (lower[k.toLowerCase().replace(/[^a-z0-9]/g, "")] ?? "").trim();
+    const v = (lower[squash(k)] ?? "").trim();
     if (v && !UNFILLED.test(v) && v.toLowerCase() !== "null" && v.toLowerCase() !== "undefined") return v;
   }
   return "";
@@ -129,9 +137,17 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string; category?: string; categoryOf?: Record<string, string> } = {}) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: opt.tz || "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23", weekday: "short" });
   const catOf = (c: string) => (c && opt.categoryOf?.[c.toLowerCase()]) || "Uncategorised";
+  // Formatting dates in a zone is slow; every zone offset is a multiple of 15 minutes, so cache per quarter hour.
+  const zoneCache = new Map<number, { day: string; hour: number; wd: number }>();
   const local = (d: Date) => {
-    const p = Object.fromEntries(parts.formatToParts(d).map((x) => [x.type, x.value]));
-    return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24, wd: WEEKDAYS.indexOf(p.weekday) };
+    const key = Math.floor(+d / 9e5);
+    let v = zoneCache.get(key);
+    if (!v) {
+      const p = Object.fromEntries(parts.formatToParts(new Date(key * 9e5)).map((x) => [x.type, x.value]));
+      v = { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24, wd: WEEKDAYS.indexOf(p.weekday) };
+      zoneCache.set(key, v);
+    }
+    return v;
   };
   const count: Record<string, number> = {};
   const emails: Record<string, Set<string>> = { signup: new Set(), "demo-lead": new Set(), contact: new Set(), purchase: new Set(), "test-submitted": new Set() };
@@ -191,7 +207,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
         spend.set(d.email, (spend.get(d.email) ?? 0) + d.amount);
       }
       const key = `${d.email}|${courseName}`;
-      bought.set(key, [...(bought.get(key) ?? []), at]);
+      const list = bought.get(key); if (list) list.push(at); else bought.set(key, [at]);
       purchases.push({ email: d.email, name: d.name, course: courseName, amount: d.amount, mode: d.mode, coupon: d.coupon, at });
     }
     if (r.event === "payment-cancelled") {
@@ -219,7 +235,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
   }
   // A cancelled payment is recovered when the same student later buys the same course.
   const recovered = cancels.filter((c) => (bought.get(`${c.email}|${c.course}`) ?? []).some((t) => t >= c.at));
-  const open = cancels.filter((c) => !recovered.includes(c)).reverse();
+  const rec = new Set(recovered), open = cancels.filter((c) => !rec.has(c)).reverse();
   const reach = new Set([...emails.signup, ...emails["demo-lead"], ...emails.contact]);
   const demoed = new Set(emails["demo-lead"]);
   const buyers = emails.purchase, testTakers = emails["test-submitted"];

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HELP } from "@/components/help";
 import { ToggleRight as ToggleRightIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -22,13 +23,13 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
 
   return (
     <>
-      <PageHeader icon={<ToggleRightIcon />} tone="green" title="Email automation" desc="Choose which emails go out automatically. Nothing is sent automatically until you switch it on here." />
+      <PageHeader info={HELP.emailAutomation} icon={<ToggleRightIcon />} tone="green" title="Email automation" desc="Choose which emails go out automatically. Nothing is sent automatically until you switch it on here." />
       <div className={`mb-3 rounded-lg px-3 py-2 text-[12.5px] font-medium ${live ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`} role="status">
         {live ? "Automatic emails are ON for the types ticked below." : "Automatic emails are OFF. No student receives an automatic email until you turn them on and tick a type."}
       </div>
       <ActionForm action={saveAutoMail.bind(null, slug)} className="space-y-3">
         <Card title="Main switch">
-          <Check name="on" value="1" defaultChecked={am.on} label={<><b className="text-ink">Send automatic emails</b> for the types ticked below. Untick to stop every automatic email at once.</>} />
+          <Check toggle name="on" value="1" defaultChecked={am.on} label={<><b className="text-ink">Send automatic emails</b> for the types ticked below. Untick to stop every automatic email at once.</>} />
         </Card>
         <Card title="Email types" pad={false}>
           <Table head={["Send", "When it sends", "Automations", "Sent (30 days)"]}>
@@ -36,7 +37,7 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
               const mine = flows.filter((f) => f.trigger_type === key);
               return (
                 <tr key={key}>
-                  <td className="w-[60px]"><input type="checkbox" name={`t:${key}`} value="1" defaultChecked={am.types[key] === true} aria-label={`Send ${t.label} emails`} className="h-4 w-4 accent-indigo-600" /></td>
+                  <td className="w-[70px]"><input type="checkbox" role="switch" name={`t:${key}`} value="1" defaultChecked={am.types[key] === true} aria-label={`Send ${t.label} emails`} className="switch" /></td>
                   <td><div className="font-semibold text-ink">{t.label}</div><div className="text-[11.5px] text-mute">{t.hint}</div></td>
                   <td className="min-w-[160px]">
                     {mine.length === 0 ? <span className="text-mute">None set up</span> : mine.map((f) => (

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HELP } from "@/components/help";
 import { GraduationCap as GraduationCapIcon } from "lucide-react";
 import { Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -26,7 +27,7 @@ export default async function Enrollments({ params }: { params: Promise<{ slug: 
 
   return (
     <>
-      <PageHeader icon={<GraduationCapIcon />} tone="teal" title="Enrollments" desc={`${rows.length} recorded · ${money(total)} collected`}>
+      <PageHeader info={HELP.enrollments} icon={<GraduationCapIcon />} tone="teal" title="Enrollments" desc={`${rows.length} recorded · ${money(total)} collected`}>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Record enrollment</>} title="Record enrollment" className="btn-primary">
           {courses.length === 0 ? <p className="text-[13px]">Add a course first under Courses & Batches.</p> : (
             <ActionForm action={recordEnrollment.bind(null, slug)} reset className="grid gap-3 sm:grid-cols-2">

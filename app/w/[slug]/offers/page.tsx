@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HELP } from "@/components/help";
 import { Tag as TagIcon } from "lucide-react";
 import { Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -42,7 +43,7 @@ export default async function Offers({ params, searchParams }: { params: Promise
 
   return (
     <>
-      <PageHeader icon={<TagIcon />} tone="pink" title="Offers" desc="Student discounts and scholarships. These are separate from your subscription coupons.">
+      <PageHeader info={HELP.offers} icon={<TagIcon />} tone="pink" title="Offers" desc="Student discounts and scholarships. These are separate from your subscription coupons.">
         {canManage && <Modal label={<><Plus className="h-3.5 w-3.5" />New offer</>} title="New offer" className="btn-primary" wide><OfferForm /></Modal>}
       </PageHeader>
       {canManage && <Tabs current={tab === "scholarships" ? `${base}?tab=scholarships` : base} items={[[base, "Offers"], [`${base}?tab=scholarships`, `Scholarship review (${pending})`]]} />}

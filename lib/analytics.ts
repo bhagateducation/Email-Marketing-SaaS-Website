@@ -3,8 +3,27 @@ import { appxStats, normalize, parseBody, type EventRow } from "./appx-map";
 import { appxRange } from "./appx-range";
 import type { WsCtx } from "./auth";
 
-/** Everything the analytics and growth pages need, from stored Appx webhooks plus ad spend. */
+type Loaded = Awaited<ReturnType<typeof compute>>;
+const CACHE = new Map<string, { at: number; val: Loaded }>();
+const TTL = 60_000;
+/** Drop a workspace's cached analytics, e.g. after ad spend or a goal changes. */
+export const clearAnalyticsCache = (wsId: number) => { for (const k of CACHE.keys()) if (k.startsWith(`${wsId}|`)) CACHE.delete(k); };
+
+/**
+ * Everything the analytics and growth pages need. Cached per workspace and filter for a minute, so switching tabs is instant;
+ * new webhooks show up within that minute.
+ */
 export async function loadAnalytics(ctx: WsCtx, sp: Record<string, string>) {
+  const key = `${ctx.ws.id}|${ctx.ws.timezone}|${ctx.ws.goals ?? ""}|${["days", "from", "to", "course", "category"].map((k) => sp[k] ?? "").join("|")}`;
+  const hit = CACHE.get(key);
+  if (hit && Date.now() - hit.at < TTL) return hit.val;
+  const val = await compute(ctx, sp);
+  if (CACHE.size > 200) CACHE.delete(CACHE.keys().next().value!);
+  CACHE.set(key, { at: Date.now(), val });
+  return val;
+}
+
+async function compute(ctx: WsCtx, sp: Record<string, string>) {
   const wsId = ctx.ws.id, tz = ctx.ws.timezone;
   const range = appxRange(sp, tz);
   const span = +range.to - +range.from, prevFrom = new Date(+range.from - span);

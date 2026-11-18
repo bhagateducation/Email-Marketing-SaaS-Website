@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HELP } from "@/components/help";
 import { LayoutDashboard as LayoutDashboardIcon } from "lucide-react";
 import { GraduationCap, Mail, MousePointerClick, Rocket, UserPlus, Users } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -40,7 +41,7 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
 
   return (
     <>
-      <PageHeader icon={<LayoutDashboardIcon />} tone="blue" title={`Welcome, ${ctx.user.name.split(" ")[0]}`} desc={`${ws.name} · ${ws.timezone}`}>
+      <PageHeader info={HELP.dashboard} icon={<LayoutDashboardIcon />} tone="blue" title={`Welcome, ${ctx.user.name.split(" ")[0]}`} desc={`${ws.name} · ${ws.timezone}`}>
         {ctx.can("leads.edit") && <Link href={`${base}/leads?new=1`} className="btn-primary"><UserPlus className="h-3.5 w-3.5" />Add lead</Link>}
       </PageHeader>
       {setupLeft && (

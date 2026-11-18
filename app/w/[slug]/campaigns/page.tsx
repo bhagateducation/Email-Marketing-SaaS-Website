@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HELP } from "@/components/help";
 import { Mail as MailIcon } from "lucide-react";
 import { Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -39,7 +40,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <PageHeader icon={<MailIcon />} tone="pink" title="Campaigns" desc="Manual broadcasts: pick a course’s non-paid batch, paid students, an app audience or any saved segment.">
+      <PageHeader info={HELP.campaigns} icon={<MailIcon />} tone="pink" title="Campaigns" desc="Manual broadcasts: pick a course’s non-paid batch, paid students, an app audience or any saved segment.">
         {tab === "templates"
           ? <Modal label={<><Plus className="h-3.5 w-3.5" />New template</>} title="New template" className="btn-primary" wide><TemplateForm /></Modal>
           : (

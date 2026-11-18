@@ -44,8 +44,8 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
             </div>
             <Area label="Consent wording" name="consent" defaultValue={d.consent} rows={2} wrap="sm:col-span-2" hint="Shown next to an unticked checkbox. Leads who do not tick it are saved without marketing consent." />
             <div className="space-y-2 sm:col-span-2">
-              <Check name="askPhone" defaultChecked={d.askPhone} label="Ask for phone number" />
-              <Check name="checkout" defaultChecked={d.checkout} label={p.purchase_url ? "After the form, send the student to the course purchase link in your app" : "After the form, send the student to the course purchase link (add the link on the course first)"} />
+              <Check toggle name="askPhone" defaultChecked={d.askPhone} label="Ask for phone number" />
+              <Check toggle name="checkout" defaultChecked={d.checkout} label={p.purchase_url ? "After the form, send the student to the course purchase link in your app" : "After the form, send the student to the course purchase link (add the link on the course first)"} />
             </div>
             <Field label="Search title" name="seoTitle" defaultValue={d.seoTitle} maxLength={70} />
             <Field label="Search description" name="seoDescription" defaultValue={d.seoDescription} maxLength={160} />
