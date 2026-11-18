@@ -175,7 +175,7 @@ export default async function Home() {
 
       <section className="mx-auto max-w-6xl px-4 pb-16">
         <Reveal>
-          <div className="relative overflow-hidden rounded-[24px] bg-gradient-to-br from-indigo-600 to-indigo-800 p-7 text-white sm:p-10">
+          <div className="relative overflow-hidden rounded-[24px] bg-indigo-700 p-7 text-white sm:p-10">
             <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-emerald-400/30 blur-3xl" aria-hidden />
             <div className="relative flex flex-wrap items-center justify-between gap-5">
               <div className="max-w-xl">
