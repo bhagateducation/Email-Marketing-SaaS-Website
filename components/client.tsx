@@ -522,13 +522,18 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const named = head.map((h, i) => [i, labels[i]] as const).filter(([, l]) => l);
   const off = numbered || bulk ? 2 : 1; // nth-child offset for the number column
   const css = hidden.map((i) => `[data-t="${tid}"] tr > :nth-child(${i + off}){display:none}`).join("");
+  // Hidden columns go in a <style> we own in <head>; a <style> rendered by React was not always re-inserted after a reload.
+  useLayoutEffect(() => {
+    const el = document.getElementById(`tblcss-${tid}`) ?? Object.assign(document.head.appendChild(document.createElement("style")), { id: `tblcss-${tid}` });
+    el.textContent = css;
+  }, [css, tid]);
+  useEffect(() => () => document.getElementById(`tblcss-${tid}`)?.remove(), [tid]);
   return (
     <div className="group/t relative">
-      {css && <style>{css}</style>}
       {bulk && selecting && (
         <form action={run} className="sticky top-14 z-10 flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50/95 px-3 py-2 text-[12.5px] backdrop-blur">
           {picked.map((id) => <input key={id} type="hidden" name="ids" value={id} />)}
-          <b className="text-ink">{picked.length ? `${picked.length} ${bulk.noun ?? "selected"}` : "Tick rows, or tap a row, to select it"}</b>
+          <b className="text-ink">{picked.length ? `${picked.length} ${picked.length === 1 ? (bulk.noun ?? "rows").replace(/s$/, "") : bulk.noun ?? "rows"} selected` : "Tick rows, or tap a row, to select it"}</b>
           {picked.length > 0 && <button type="button" className="text-brand underline" onClick={() => setPicked([])}>Clear</button>}
           <button type="button" className="ml-auto text-mute underline sm:order-last" onClick={toggleSelect}>Done</button>
           <select name="op" required value={op} onChange={(e) => setOp(e.target.value)} className="input h-8 w-auto max-w-[220px]" aria-label="Bulk action"><option value="">Choose action…</option>{bulk.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>

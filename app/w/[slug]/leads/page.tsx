@@ -92,7 +92,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         {rows.length === 0 ? (
           <Empty title={active.length || seg ? "No leads match these filters" : "No leads yet"} desc={active.length || seg ? "Try removing a filter." : "Add a lead, import a CSV or publish a landing page to capture enquiries."} />
         ) : (
-          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students selected", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${x}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined} head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Status", "Added", ""]}>
+          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${x}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined} head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Status", "Added", ""]}>
             {rows.map((l) => (
               <tr key={l.id} data-id={l.id}>
                 <td className="max-w-[230px]"><Link href={`${base}/${l.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={l.name}>{l.name || "(no name)"}</Link><span className="block truncate text-[11px] text-mute">{l.email}</span></td>
