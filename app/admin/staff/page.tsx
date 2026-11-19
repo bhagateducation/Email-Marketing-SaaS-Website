@@ -6,6 +6,7 @@ import { PLATFORM_PERMS } from "@/lib/perm";
 import { Badge, Card, Check, Field, PageHeader, Table } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { saveStaff } from "@/app/actions/admin";
+import { LabelIcon } from "@/components/icons";
 
 export const metadata = { title: "Staff" };
 
@@ -14,7 +15,7 @@ export default async function Staff() {
   const staff = await q("SELECT id, name, email, platform_perms, totp_enabled, disabled FROM users WHERE is_platform=1 ORDER BY disabled, name");
   const Perms = ({ s }: { s?: Row }) => {
     const has = pj<string[]>(s?.platform_perms, []);
-    return <fieldset className="grid gap-1.5 sm:grid-cols-2"><legend className="label">Permissions</legend>{Object.entries(PLATFORM_PERMS).map(([k, l]) => <Check key={k} name={`perm:${k}`} defaultChecked={has.includes(k)} label={l} />)}</fieldset>;
+    return <fieldset className="grid gap-1.5 sm:grid-cols-2"><legend className="label"><LabelIcon text="Permissions" />Permissions</legend>{Object.entries(PLATFORM_PERMS).map(([k, l]) => <Check key={k} name={`perm:${k}`} defaultChecked={has.includes(k)} label={l} />)}</fieldset>;
   };
   return (
     <>

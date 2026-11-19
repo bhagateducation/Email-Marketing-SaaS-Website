@@ -8,6 +8,7 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Field, Meter, PageHeader, Table, cx } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
 import { choosePlan, subscriptionAction } from "@/app/actions/account";
+import { LabelIcon } from "@/components/icons";
 
 export const metadata = { title: "Billing" };
 
@@ -77,7 +78,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
                   const isCurrent = live && p.id === ws.plan_id && annual === (ws.billing_interval === "annual");
                   return (
                     <div key={p.id} className={cx("rounded-xl border p-3", sp.plan === p.code || isCurrent ? "border-brand ring-1 ring-brand" : "border-line")}>
-                      <div className="flex items-center justify-between gap-2"><h3 className="text-[13.5px]">{p.name}</h3>{isCurrent && <Badge tone="blue">current</Badge>}</div>
+                      <div className="flex items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-[13.5px]"><LabelIcon text="Plan" />{p.name}</h3>{isCurrent && <Badge tone="blue">current</Badge>}</div>
                       <div className="mt-1 text-[18px] font-bold text-ink">{money(annual ? p.price_annual : p.price_monthly, p.currency)}<span className="text-[11.5px] font-normal text-mute"> / {annual ? "year" : "month"}</span></div>
                       <ul className="mt-2 space-y-0.5 text-[11.5px]">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k}><b className="text-ink">{Number(pj<Limits>(p.limits, p.limits)[k] ?? 0).toLocaleString("en-IN")}</b> {LIMIT_LABELS[k].toLowerCase()}</li>)}</ul>
                       {!isCurrent && (

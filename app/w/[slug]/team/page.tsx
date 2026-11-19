@@ -9,6 +9,8 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Field, PageHeader, Select, Table } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { inviteMember, saveGroup, updateMember } from "@/app/actions/account";
+import { ShieldCheck } from "lucide-react";
+import { LabelIcon } from "@/components/icons";
 
 export const metadata = { title: "Team" };
 
@@ -34,7 +36,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
       <ActionForm action={saveGroup.bind(null, slug)} reset={!g} className="space-y-3">
         {g && <input type="hidden" name="id" value={g.id} />}
         <Field label="Group name" name="name" required defaultValue={g?.name} maxLength={80} />
-        <fieldset className="grid gap-1.5 sm:grid-cols-2"><legend className="label">Permissions</legend>
+        <fieldset className="grid gap-1.5 sm:grid-cols-2"><legend className="label"><LabelIcon text="Permissions" />Permissions</legend>
           {Object.entries(PERMS).map(([k, label]) => <Check key={k} name={`perm:${k}`} defaultChecked={has.includes(k)} label={label} disabled={k === "billing.manage" && ctx.role !== "owner"} />)}
         </fieldset>
         <div className="flex gap-2"><Submit>{g ? "Save group" : "Create group"}</Submit>{g && <button name="intent" value="delete" className="btn-danger">Delete</button>}</div>
@@ -85,7 +87,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
           </Card>
           <Card title="Built-in roles">
             <dl className="space-y-1.5 text-[12px]">
-              {Object.entries(ROLES).filter(([k]) => k !== "custom").map(([k, r]) => <div key={k}><dt className="font-semibold text-ink">{r.label}</dt><dd className="text-mute">{k === "owner" ? "Everything, including billing." : k === "admin" ? "Everything except billing." : r.perms.map((p) => PERMS[p].toLowerCase()).join("; ")}</dd></div>)}
+              {Object.entries(ROLES).filter(([k]) => k !== "custom").map(([k, r]) => <div key={k}><dt className="flex items-center gap-1.5 font-semibold text-ink"><ShieldCheck className="h-3.5 w-3.5 text-brand/70" aria-hidden />{r.label}</dt><dd className="text-mute">{k === "owner" ? "Everything, including billing." : k === "admin" ? "Everything except billing." : r.perms.map((p) => PERMS[p].toLowerCase()).join("; ")}</dd></div>)}
             </dl>
           </Card>
         </div>

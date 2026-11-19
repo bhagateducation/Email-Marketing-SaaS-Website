@@ -13,6 +13,7 @@ import { AreaChart } from "@/components/charts";
 import { appxStats, type EventRow } from "@/lib/appx-map";
 import { money } from "@/lib/billing";
 import { ChartPie, Contact, Megaphone, Rocket as RocketI, ShoppingCart, BadgeIndianRupee, XCircle } from "lucide-react";
+import { LabelIcon } from "@/components/icons";
 
 export const metadata = { title: "Dashboard" };
 
@@ -53,7 +54,7 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
       {setupLeft && (
         <div className="card mb-3 flex flex-wrap items-center gap-3 border-indigo-200 bg-indigo-50/60 px-3.5 py-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white"><Rocket className="h-4 w-4" /></span>
-          <div className="min-w-0 flex-1"><div className="text-[13px] font-semibold text-ink">Finish setting up your workspace</div><div className="text-[12px]">Step {Math.min(5, ws.onboarding_step + 1)} of 5: branding, team, sender, first page and first workflow.</div></div>
+          <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink"><LabelIcon text="Launch" />Finish setting up your workspace</div><div className="text-[12px]">Step {Math.min(5, ws.onboarding_step + 1)} of 5: branding, team, sender, first page and first workflow.</div></div>
           <Link href={`${base}/onboarding`} className="btn-primary btn-sm">Continue setup</Link>
         </div>
       )}

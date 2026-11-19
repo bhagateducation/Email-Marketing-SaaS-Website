@@ -2,10 +2,15 @@
 import {
   AtSign, BadgeIndianRupee, BarChart3, BookOpen, Building2, CalendarDays, ChevronRight, Clock, Code2, Contact, CreditCard, FileText, Globe, GraduationCap, Hash, Image, Inbox,
   KeyRound, Layers, Link2, ListChecks, Lock, Mail, MapPin, Megaphone, MessageSquare, Palette, Percent, Phone, Plug, Receipt, Repeat, Rocket, Search, Send, Settings, ShieldCheck,
-  ShoppingCart, Sparkles, Tag, Target, Ticket, Timer, ToggleRight, TrendingUp, Type, UserRound, Users, UsersRound, Wallet, Workflow, XCircle, type LucideIcon,
+  ShoppingCart, Sparkles, MousePointerClick, MailOpen, Radio, Zap, Activity, Gift, LogIn, Gauge, Crown, Eye, Tag, Target, Ticket, Timer, ToggleRight, TrendingUp, Type, UserRound, Users, UsersRound, Wallet, Workflow, XCircle, type LucideIcon,
 } from "lucide-react";
 
 const MAP: [RegExp, LucideIcon][] = [
+  // Table columns and short labels first, so they beat the broader rules below.
+  [/^(mail|mailable|can email)$/i, Mail], [/click/i, MousePointerClick], [/\bopen(ed|s)?\b|open rate/i, MailOpen], [/\bsent\b|\bsends?\b/i, Send], [/\bviews?\b|impression|\breach/i, Eye],
+  [/source|channel|platform|utm/i, Radio], [/\breturn|\broas\b|\broi\b|profit|growth|expected/i, TrendingUp], [/cost per|\bcpl\b|\bcpa\b/i, Wallet], [/enrol|bought|buyer|paying/i, GraduationCap],
+  [/offer|scholarship/i, Gift], [/added|joined|\bsince\b|created|last seen|last day/i, CalendarDays], [/\bruns?\b|in progress|activity/i, Activity], [/\baction\b|\bactor\b|\bevents?\b/i, Zap],
+  [/owner|client|institute/i, Building2], [/sign ?in|login/i, LogIn], [/health|speed|usage|\bused\b/i, Gauge], [/\btop\b|\bbest\b|\bvip\b/i, Crown],
   [/password|secret|token|mfa|two-step/i, KeyRound], [/e-?mail|inbox|sender|reply-to|from (name|email)|smtp|mailbox/i, Mail], [/phone|mobile|whats ?app|call/i, Phone],
   [/contact/i, Contact], [/team|staff|member|seat/i, UsersRound], [/student|lead|audience|customer|people|buyer/i, Users], [/name\b|first name|full name/i, UserRound],
   [/price|fee|amount|revenue|sales|spend|paid|value|mrp|₹/i, BadgeIndianRupee], [/plan|billing|invoice|subscription|payment/i, CreditCard], [/coupon|code/i, Ticket],

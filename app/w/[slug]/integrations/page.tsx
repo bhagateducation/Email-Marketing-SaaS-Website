@@ -47,7 +47,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
               <p className="mb-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12.5px] text-emerald-900"><b>Why it helps:</b> {APPX_EVENTS[ev].benefit}</p>
               <div className="space-y-2">
                 <div>
-                  <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0">Webhook URL</span><CopyButton text={`${base}/${ev}`} label="Copy URL" /></div>
+                  <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="Webhook URL" />Webhook URL</span><CopyButton text={`${base}/${ev}`} label="Copy URL" /></div>
                   <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{`${base}/${ev}`}</code>
                 </div>
                 <div>
@@ -65,7 +65,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
             <div className="space-y-2.5 text-[12.5px]">
               {integ.secret ? (
                 <div>
-                  <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0">X-Webhook-Secret value</span><CopyButton text={integ.secret} label="Copy" /></div>
+                  <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="X-Webhook-Secret value" />X-Webhook-Secret value</span><CopyButton text={integ.secret} label="Copy" /></div>
                   <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{integ.secret}</code>
                   <p className="hint">Requests without this header are refused.</p>
                 </div>

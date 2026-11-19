@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { parseCsv } from "@/lib/csv";
 import { ActionForm, Submit, type Result } from "./client";
+import { LabelIcon } from "./icons";
 
 const FIELDS: [string, string, RegExp][] = [
   ["email", "Email (required)", /e-?mail/i], ["name", "Name", /name|student/i], ["phone", "Phone", /phone|mobile|contact|whats/i],
@@ -89,7 +90,7 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
         <p className="hint">Existing leads with the same email are updated, not duplicated. Rows that cannot be imported are listed in a downloadable report.</p>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
-        <label className="block"><span className="label">Course interest for all rows</span>
+        <label className="block"><span className="label"><LabelIcon text="Course interest for all rows" />Course interest for all rows</span>
           <select name="course_id" className="input"><option value="">None</option>{courses.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
         </label>
       </div>

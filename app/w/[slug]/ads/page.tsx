@@ -215,11 +215,11 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
             {results.length === 0 ? <Empty title="No ad campaigns synced yet" desc="Connect Meta or Google above. Sales from your app are matched to campaigns automatically." /> : (
               <>
                 <div className="grid grid-cols-2 gap-3 border-b border-line p-3 md:grid-cols-5">
-                  <div><div className="text-[11.5px] text-mute">Spend</div><div className="text-[17px] font-bold text-ink">{money(t.spend)}</div></div>
-                  <div><div className="text-[11.5px] text-mute">Meta says</div><div className="text-[17px] font-bold text-ink">{n(t.claimed)} sales</div></div>
-                  <div><div className="text-[11.5px] text-mute">App recorded</div><div className="text-[17px] font-bold text-emerald-700">{n(Math.round(t.app))} sales · {money(Math.round(t.rev))}</div></div>
-                  <div><div className="text-[11.5px] text-mute">Real cost per sale</div><div className="text-[17px] font-bold text-ink">{t.app >= 1 ? money(Math.round(t.spend / t.app)) : "—"}</div></div>
-                  <div><div className="text-[11.5px] text-mute">Real return</div><div className="text-[17px] font-bold text-ink">{t.spend ? `${(t.rev / t.spend).toFixed(1)}×` : "—"}</div></div>
+                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Spend" />Spend</div><div className="text-[17px] font-bold text-ink">{money(t.spend)}</div></div>
+                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Meta says" />Meta says</div><div className="text-[17px] font-bold text-ink">{n(t.claimed)} sales</div></div>
+                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="App recorded" />App recorded</div><div className="text-[17px] font-bold text-emerald-700">{n(Math.round(t.app))} sales · {money(Math.round(t.rev))}</div></div>
+                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Real cost per sale" />Real cost per sale</div><div className="text-[17px] font-bold text-ink">{t.app >= 1 ? money(Math.round(t.spend / t.app)) : "—"}</div></div>
+                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Real return" />Real return</div><div className="text-[17px] font-bold text-ink">{t.spend ? `${(t.rev / t.spend).toFixed(1)}×` : "—"}</div></div>
                 </div>
                 {missed > 0 && t.claimed >= 0 && <p className="mx-3 mt-3 flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-[12.5px] text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />Meta reported {n(t.claimed)} sales, but your app recorded about {n(Math.round(t.app))} while these ads ran. Judge campaigns by the App recorded column, not Meta&apos;s count.</p>}
                 <Table head={["Campaign", "Platform", "Course", "Spend", "Clicks", "Leads", "Meta says", "App recorded", "Tracked exactly", "Cost per sale", "Return"]}>

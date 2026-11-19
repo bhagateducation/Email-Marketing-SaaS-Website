@@ -1,8 +1,9 @@
 "use client";
-import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
+import { iconFor } from "./icons";
 import { ArrowUpDown, Check, CircleCheck, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
 
 export type Result = { ok?: string; error?: string } | undefined;
@@ -72,6 +73,11 @@ export function ActionButton({ action, fields = {}, children, className = "btn b
 }
 
 /** Popup form: centred on the screen on desktop, a bottom sheet on phones. Always left-aligned, wherever its button sits. */
+function ModalIcon({ title }: { title: string }) {
+  const I = iconFor(title);
+  return <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-brand"><I className="h-4 w-4" aria-hidden /></span>;
+}
+
 export function Modal({ label, title, children, className = "btn btn-sm", wide }: { label: ReactNode; title: string; children: ReactNode; className?: string; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   return (
@@ -80,7 +86,7 @@ export function Modal({ label, title, children, className = "btn btn-sm", wide }
       <dialog ref={ref} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
         className={cx("m-auto w-[calc(100vw-24px)] rounded-[18px] border border-line bg-white p-0 text-left text-[13px] font-normal text-copy shadow-2xl", wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="text-[14.5px] font-semibold text-ink">{title}</h2>
+          <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><ModalIcon title={title} />{title}</h2>
           <button type="button" className="rounded-full p-1 text-mute hover:bg-gray-100" aria-label="Close" onClick={() => ref.current?.close()}><X className="h-4 w-4" /></button>
         </div>
         <div className="max-h-[min(80vh,720px)] overflow-y-auto p-4">{children}</div>
@@ -335,6 +341,21 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
   };
   const pin = (v: boolean) => { setPinned(v); setHover(false); setCookie("nav_pin", v ? "1" : "0"); };
   const wide = pinned || hover;
+  // The page makes room for the sidebar in one layout pass, then slides into place on the GPU, in step with the sidebar.
+  const content = useRef<HTMLDivElement>(null), firstPaint = useRef(true);
+  useLayoutEffect(() => {
+    if (firstPaint.current) { firstPaint.current = false; return; }
+    const el = content.current;
+    if (!el || innerWidth < 1024 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.style.transition = "none";
+    el.style.transform = `translateX(${wide ? -172 : 172}px)`;
+    void el.offsetWidth;
+    el.style.transition = "transform .22s cubic-bezier(.32,.72,0,1)";
+    el.style.transform = "";
+    const done = () => { el.style.transition = ""; };
+    el.addEventListener("transitionend", done, { once: true });
+    return () => el.removeEventListener("transitionend", done);
+  }, [wide]);
   // Hover intent: open after the pointer rests 180 ms, close as soon as it leaves. The page shrinks beside it instead of being covered.
   const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 150); };
   const leave = () => { clearTimeout(timer.current); if (!editing) timer.current = setTimeout(() => setHover(false), 250); };
@@ -369,12 +390,14 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
         </div>
       </aside>
       <MobileTabs nav={flat} footer={footer} />
+      <div ref={content}>
       <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-line bg-white/85 px-3 backdrop-blur-md sm:px-5">
         <span className="lg:hidden">{mark}</span>
         {top}
       </header>
       {banner}
       <main key={path} className="page-in mx-auto max-w-[1320px] px-3 py-4 sm:px-5 sm:py-5">{children}</main>
+      </div>
     </div>
   );
 }
@@ -440,6 +463,13 @@ export type Bulk = { action: Action; options: [string, string][]; withText?: str
  * Every table: numbered rows, click a header to sort, resize/hide columns, compact rows, and stacked cards on phones.
  * With `bulk`, each row (needs a data-id on its <tr>) gets a checkbox and a bar applies an action to all selected rows.
  */
+/** Small icon before a column title, picked from its words. */
+function ThIcon({ h }: { h: ReactNode }) {
+  if (typeof h !== "string" || !h.trim()) return null;
+  const I = iconFor(h);
+  return <I className="h-3 w-3 shrink-0 text-brand/60" aria-hidden />;
+}
+
 export function DataTable({ head, children, empty, start = 0, bulk, numbered = true }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean }) {
   const key = "tbl:" + head.map((h, i) => (typeof h === "string" ? h : i)).join("|");
   const [hidden, setHidden] = useState<number[]>([]);
@@ -524,9 +554,9 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
                   className={cx("group/h relative", named.length > 3 && i === head.length - 1 && "pr-10")} style={widths[i] ? { width: widths[i], minWidth: widths[i] } : undefined}>
                   {labels[i] ? (
                     <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-ink" onClick={() => setSort(sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 })} title="Sort">
-                      {h}<span className={cx("text-[9px]", sort?.col === i ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sort?.col === i && sort.dir === -1 ? "▼" : "▲"}</span>
+                      <ThIcon h={h} />{h}<span className={cx("text-[9px]", sort?.col === i ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sort?.col === i && sort.dir === -1 ? "▼" : "▲"}</span>
                     </button>
-                  ) : h}
+                  ) : <span className="inline-flex items-center gap-1"><ThIcon h={h} />{h}</span>}
                   {i < head.length - 1 && <span aria-hidden onPointerDown={(e) => drag(i, e)} className="col-grip" />}
                 </th>
               ))}

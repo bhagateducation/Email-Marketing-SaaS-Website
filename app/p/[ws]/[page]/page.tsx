@@ -7,6 +7,7 @@ import { money } from "@/lib/billing";
 import { activity, claimOffer, offerLive, offerPrice, trigger, upsertLead, type PageContent } from "@/lib/domain";
 import { accessFor, fmtDate, isEmail } from "@/lib/pure";
 import { ActionForm, Submit } from "@/components/client";
+import { LabelIcon } from "@/components/icons";
 
 type P = { params: Promise<{ ws: string; page: string }>; searchParams: Promise<Record<string, string>> };
 
@@ -127,10 +128,10 @@ export default async function PublicPage({ params, searchParams }: P) {
             <>
               <h2 className="text-[17px]">{c.cta}</h2>
               <ActionForm action={submit} className="mt-3 space-y-3">
-                <label className="block"><span className="label">Full name</span><input name="name" required maxLength={120} autoComplete="name" className="input h-10" /></label>
-                <label className="block"><span className="label">Email</span><input name="email" type="email" required autoComplete="email" className="input h-10" /></label>
-                {c.askPhone && <label className="block"><span className="label">Phone</span><input name="phone" type="tel" maxLength={30} autoComplete="tel" className="input h-10" /></label>}
-                {row.type === "scholarship" && <label className="block"><span className="label">Why are you applying?</span><textarea name="statement" required rows={4} maxLength={3000} className="input" /></label>}
+                <label className="block"><span className="label"><LabelIcon text="Full name" />Full name</span><input name="name" required maxLength={120} autoComplete="name" className="input h-10" /></label>
+                <label className="block"><span className="label"><LabelIcon text="Email" />Email</span><input name="email" type="email" required autoComplete="email" className="input h-10" /></label>
+                {c.askPhone && <label className="block"><span className="label"><LabelIcon text="Phone" />Phone</span><input name="phone" type="tel" maxLength={30} autoComplete="tel" className="input h-10" /></label>}
+                {row.type === "scholarship" && <label className="block"><span className="label"><LabelIcon text="Why are you applying?" />Why are you applying?</span><textarea name="statement" required rows={4} maxLength={3000} className="input" /></label>}
                 <input type="text" name="company" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
                 {["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"].map((k) => <input key={k} type="hidden" name={k} value={sp[k] ?? ""} />)}
                 {c.consent && <label className="flex items-start gap-2 text-[12.5px]"><input type="checkbox" name="consent" className="mt-0.5 h-4 w-4" /><span>{c.consent}</span></label>}

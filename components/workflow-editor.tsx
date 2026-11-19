@@ -3,6 +3,7 @@ import { EmailToolbar } from "./email-toolbar";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Clock, GitBranch, Mail, Plus, Tag, Trash2, UserCheck, Zap } from "lucide-react";
 import { ActionForm, type Result } from "./client";
+import { LabelIcon } from "./icons";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Step = Record<string, any>;
@@ -51,7 +52,7 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
       <input type="hidden" name="id" value={wf.id} />
       <input type="hidden" name="steps" value={JSON.stringify(steps)} />
       <div className="mx-auto max-w-xl">
-        <label className="mb-3 block"><span className="label">Workflow name</span><input name="name" defaultValue={wf.name} maxLength={160} className="input" /></label>
+        <label className="mb-3 block"><span className="label"><LabelIcon text="Workflow name" />Workflow name</span><input name="name" defaultValue={wf.name} maxLength={160} className="input" /></label>
         <div className="card border-indigo-200 p-3">
           <div className="mb-2 flex items-center gap-2 text-[12.5px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-500 text-white"><Zap className="h-3.5 w-3.5" /></span>Trigger: when this happens</div>
           <select name="trigger_type" value={trig} onChange={(e) => setTrig(e.target.value)} className="input" aria-label="Trigger">
@@ -59,10 +60,10 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
           </select>
           <p className="hint">{triggers.find((t) => t[0] === trig)?.[2]}</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            <label className="block"><span className="label">Only for course</span>
+            <label className="block"><span className="label"><LabelIcon text="Only for course" />Only for course</span>
               <select name="trigger_course_id" defaultValue={wf.course_id} className="input"><option value="">Any course</option>{courses.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
             </label>
-            {trig === "batch.launch" && <label className="block"><span className="label">Days before batch start</span><input name="days_before" type="number" min={1} max={60} defaultValue={wf.days_before} className="input" /></label>}
+            {trig === "batch.launch" && <label className="block"><span className="label"><LabelIcon text="Days before batch start" />Days before batch start</span><input name="days_before" type="number" min={1} max={60} defaultValue={wf.days_before} className="input" /></label>}
           </div>
         </div>
         {steps.map((s, i) => {

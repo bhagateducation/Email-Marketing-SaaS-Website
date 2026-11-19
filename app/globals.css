@@ -35,8 +35,13 @@
   input.switch:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; border-radius: 6px; }
   a { @apply text-inherit; }
-  dialog::backdrop { background: rgba(17, 24, 39, 0.45); backdrop-filter: blur(3px); }
-  dialog[open] { animation: pop 0.22s cubic-bezier(.2,.9,.3,1.2) both; }
+  /* Form popups fade and rise in, and fade out on close (browsers without @starting-style just open instantly). */
+  dialog { opacity: 0; transform: scale(.97) translateY(10px); transition: opacity .2s ease, transform .3s cubic-bezier(.22,1,.36,1), overlay .3s allow-discrete, display .3s allow-discrete; }
+  dialog[open] { opacity: 1; transform: none; }
+  @starting-style { dialog[open] { opacity: 0; transform: scale(.97) translateY(10px); } }
+  dialog::backdrop { background: rgba(17, 24, 39, 0); backdrop-filter: blur(0); transition: background .25s ease, backdrop-filter .25s ease, overlay .3s allow-discrete, display .3s allow-discrete; }
+  dialog[open]::backdrop { background: rgba(17, 24, 39, 0.45); backdrop-filter: blur(3px); }
+  @starting-style { dialog[open]::backdrop { background: rgba(17, 24, 39, 0); backdrop-filter: blur(0); } }
 }
 
 @layer components {
@@ -85,7 +90,7 @@
   .page-in > *:nth-child(5), .stagger > *:nth-child(5) { animation-delay: 160ms; }
   .page-in > *:nth-child(n+6), .stagger > *:nth-child(n+6) { animation-delay: 200ms; }
   .rows-in > tr { animation: fade 0.3s ease-out backwards; }
-  .pop-in { animation: pop 0.16s ease-out both; transform-origin: top right; }
+  .pop-in { animation: pop 0.2s cubic-bezier(.22,1,.36,1) both; transform-origin: top right; }
   .toast-in { animation: toast 0.25s cubic-bezier(.2,.9,.3,1.2) both; }
   .sheet-in { animation: sheet 0.28s cubic-bezier(.2,.9,.3,1) both; }
   .nav-progress { animation: progress 6s cubic-bezier(.05,.8,.2,1) forwards; }
@@ -119,7 +124,13 @@
 /* Rail: each heading folds into a thin divider, so icons sit evenly with no empty rows. */
 .sidebar:not([data-wide]) .nav-group-label { height: 1px; margin: 0 10px 6px; padding: 0; background: var(--color-line, #e5e7eb); color: transparent; transition: height .22s cubic-bezier(.32,.72,0,1); }
 .sidebar:not([data-wide]) .nav-group:first-child .nav-group-label { height: 0; margin-bottom: 0; }
-@media (prefers-reduced-motion: reduce) { .sidebar, .sidebar * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .sidebar, .sidebar *, dialog, dialog::backdrop { transition: none !important; } }
+/* Every expandable section header gets a chevron that turns when it opens. */
+details > summary { list-style: none; display: flex; align-items: center; gap: 6px; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: ""; width: 14px; height: 14px; flex: none; background: currentColor; opacity: .55; transition: transform .2s cubic-bezier(.22,1,.36,1);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
+details[open] > summary::before { transform: rotate(90deg); }
 .sidebar .nav-dot { display: none; }
 .sidebar:not([data-wide]) .nav-hide { display: none; }
 .sidebar:not([data-wide]) .nav-dot { display: block; }
@@ -130,7 +141,9 @@
   .ph-actions > * { flex: 1 1 0; justify-content: center; }
   /* Empty states, form footers and lone buttons sit in the middle on phones. */
   form > .btn-primary:last-child, form > div:last-child > .btn-primary:only-child { width: 100%; }
-  dialog { margin: auto 0 0 !important; width: 100% !important; max-width: 100% !important; border-radius: 24px 24px 0 0 !important; animation: sheet .28s cubic-bezier(.2,.9,.3,1) both !important; }
+  dialog { margin: auto 0 0 !important; width: 100% !important; max-width: 100% !important; border-radius: 24px 24px 0 0 !important; transform: translateY(100%); transition: transform .32s cubic-bezier(.22,1,.36,1), overlay .32s allow-discrete, display .32s allow-discrete; opacity: 1; }
+  dialog[open] { transform: none; }
+  @starting-style { dialog[open] { transform: translateY(100%); } }
   .info-pop { position: fixed; inset: auto 0 0 0 !important; width: 100%; border-radius: 24px 24px 0 0; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); animation: sheet .28s cubic-bezier(.2,.9,.3,1) both; box-shadow: 0 -10px 40px rgba(0,0,0,.18); }
   /* Tables turn into stacked cards: each cell shows its column name (set by DataTable) beside the value. */
   .tbl.cards thead { display: none; }
@@ -152,7 +165,7 @@
 @keyframes sheet { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes tick { from { transform: scale(.7); } to { transform: none; } }
 @keyframes toast { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
-@keyframes pop { from { opacity: 0; transform: scale(.96) translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(.97) translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes progress { from { width: 0; } to { width: 85%; } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes grow { from { transform: scaleY(0); } to { transform: none; } }

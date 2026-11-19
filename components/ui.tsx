@@ -32,7 +32,7 @@ export function PageHeader({ title, desc, children, icon, tone = "blue", info }:
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
-        {icon && <span className={cx("flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft [&>svg]:h-5 [&>svg]:w-5", ICON_TONE[tone])}>{icon}</span>}
+        <span className={cx("flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft [&>svg]:h-5 [&>svg]:w-5", ICON_TONE[tone])}>{icon ?? (() => { const I = iconFor(title); return <I />; })()}</span>
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-[18px] leading-tight tracking-tight">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
           {desc && <p className="mt-0.5 text-[12.5px] text-mute">{desc}</p>}
