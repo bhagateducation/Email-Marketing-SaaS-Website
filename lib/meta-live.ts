@@ -1,6 +1,8 @@
 // Live Meta report: asks the Graph API on demand (cached 10 minutes per workspace and question), so nothing extra is stored.
 import { decrypt } from "./mail";
-import { readAds } from "./ads";
+import { campaignResults, readAds } from "./ads";
+import { q } from "./db";
+import { zoneOffset } from "./pure";
 import { metaNumbers, scaleNumbers, type MetaNumbers } from "./pure";
 
 const GRAPH = () => `https://graph.facebook.com/${process.env.META_GRAPH_VERSION || "v23.0"}`;
@@ -75,4 +77,16 @@ export async function liveReport(wsId: number, adsRaw: unknown, period: Period, 
       hours: slices(hours, (r) => String(r.hourly_stats_aggregated_by_advertiser_time_zone ?? "").slice(0, 5)).sort((a, b) => a.label.localeCompare(b.label)),
     };
   });
+}
+
+/** Purchases your app recorded in the same window Meta uses (last_7d and last_30d end yesterday), plus each Meta
+ *  campaign's share of them (credited by course and day, see attributeSales). */
+export async function appPurchases(wsId: number, tz: string, period: Period) {
+  const day = (back: number) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(Date.now() - back * 86_400_000));
+  const [from, to] = period === "today" ? [day(0), day(0)] : period === "yesterday" ? [day(1), day(1)] : period === "last_7d" ? [day(7), day(1)] : [day(30), day(1)];
+  const r = (await q(`SELECT COUNT(*) n, COALESCE(SUM(amount),0) amount FROM enrollments WHERE workspace_id=? AND amount > 0
+    AND DATE(CONVERT_TZ(created_at, '+00:00', ?)) BETWEEN ? AND ?`, [wsId, zoneOffset(tz), from, to]))[0] ?? {};
+  const days = period === "today" ? 1 : period === "yesterday" ? 2 : period === "last_7d" ? 8 : 31;
+  const byCampaign = new Map((await campaignResults(wsId, tz, days)).filter((c) => c.platform === "Meta").map((c) => [c.campaign.toLowerCase(), c]));
+  return { n: Number(r.n ?? 0), amount: Number(r.amount ?? 0), byCampaign };
 }

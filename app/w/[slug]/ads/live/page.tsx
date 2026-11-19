@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { Activity, BadgeIndianRupee, CircleAlert, Eye, Flame, MousePointerClick, Radio, RefreshCw, ShoppingCart, Smartphone, Target, TrendingDown, UserPlus, Users } from "lucide-react";
+import { Activity, BadgeIndianRupee, CircleAlert, GraduationCap, TrendingUp, Eye, Flame, MousePointerClick, Radio, RefreshCw, ShoppingCart, Smartphone, Target, TrendingDown, UserPlus, Users } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
-import { liveReport, type AdLine, type Period, type Slice } from "@/lib/meta-live";
+import { appPurchases, liveReport, type AdLine, type Period, type Slice } from "@/lib/meta-live";
 import { Badge, Card, Empty, PageHeader, Stat, Table, change } from "@/components/ui";
 import { Columns, RankBars } from "@/components/charts";
 
@@ -34,6 +34,11 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
   const period = (PERIODS.find(([k]) => k === sp.p)?.[0] ?? "today") as Period;
   let r: Awaited<ReturnType<typeof liveReport>> = null, error = "";
   try { r = await liveReport(ctx.ws.id, ctx.ws.ads, period, sp.fresh === "1"); } catch (e) { error = (e as Error).message; }
+  const app = r ? await appPurchases(ctx.ws.id, ctx.ws.timezone, period) : null;
+  // An ad's share of its campaign's app sales, by its share of the campaign's spend.
+  const campSpend = new Map<string, number>();
+  for (const a of r?.ads ?? []) campSpend.set(a.campaign.toLowerCase(), (campSpend.get(a.campaign.toLowerCase()) ?? 0) + a.spend);
+  const adSales = (a: AdLine) => { const c = app?.byCampaign.get(a.campaign.toLowerCase()); const t = campSpend.get(a.campaign.toLowerCase()) ?? 0; return c && t ? { n: c.appSales * a.spend / t, amount: c.appRevenue * a.spend / t } : null; };
   const base = `/w/${slug}/ads/live`;
   const cur = r?.currency ?? "INR";
   const m = (v: number) => money(Math.round(v), cur);
@@ -55,7 +60,7 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
           <p className="mt-2 text-[12.5px]">If the login expired or permissions changed, press <b>Reconnect with Facebook</b> on the <Link className="text-brand underline" href={`/w/${slug}/ads`}>Ads page</Link>.</p></Card>
       ) : r && (
         <>
-          <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+          <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
             <Stat icon={<BadgeIndianRupee />} tone="pink" label="Spend" value={m(r.now.spend)} change={change(r.now.spend, r.before.spend)} sub={vsLabel} />
             <Stat icon={<Users />} tone="blue" label="Reach" value={n(r.now.reach)} sub={`Seen ${r.now.frequency.toFixed(1)}× each`} />
             <Stat icon={<Eye />} tone="purple" label="Impressions" value={n(r.now.impressions)} sub={`${m(r.now.cpm)} per 1,000`} />
@@ -63,6 +68,8 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
             <Stat icon={<Target />} tone="teal" label="Cost per click" value={m(r.now.cpc)} change={r.before.cpc ? -(change(r.now.cpc, r.before.cpc) ?? 0) : null} sub="Lower is better" />
             <Stat icon={<UserPlus />} tone="green" label="Leads" value={n(r.now.leads)} change={change(r.now.leads, r.before.leads)} sub={r.now.leads ? `${m(r.now.cpl)} each` : "—"} />
             <Stat icon={<ShoppingCart />} tone="blue" label="Purchases (Meta)" value={n(r.now.purchases)} sub={r.now.value ? `${m(r.now.value)} value` : r.now.purchases ? `${m(r.now.cpp)} each` : "Turn on the Pixel"} />
+            <Stat icon={<GraduationCap />} tone="green" label="Purchases (your app)" value={n(app?.n ?? 0)} sub={app?.n ? `${m(app.amount)} · ${m(r.now.spend / app.n)} ad cost each` : "No sales recorded in this period"} />
+            <Stat icon={<TrendingUp />} tone="teal" label="Real return" value={r.now.spend && app?.amount ? `${(app.amount / r.now.spend).toFixed(1)}×` : "—"} sub="App sales ÷ Meta spend" />
             <Stat icon={<Smartphone />} tone="gray" label="App installs" value={n(r.now.installs)} sub={r.now.installs ? `${m(r.now.spend / r.now.installs)} each` : r.now.landing ? `${n(r.now.landing)} page views` : undefined} />
           </div>
 
@@ -70,7 +77,7 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
             {r.ads.length === 0 ? <Empty title="No ad delivery in this period" /> : (() => {
               const avgCpl = r.now.cpl, avgCtr = r.now.ctr, avgCpi = r.now.installs ? r.now.spend / r.now.installs : 0;
               return (
-                <Table head={["Ad", "Status", "Spend", "Reach", "Freq.", "CTR", "CPC", "Installs", "Cost per install", "Leads", "Cost per lead", "Purchases", "What to do"]}>
+                <Table head={["Ad", "Status", "Spend", "Reach", "Freq.", "CTR", "CPC", "Installs", "Cost per install", "Leads", "Cost per lead", "Purchases (Meta)", "App sales (est.)", "What to do"]}>
                   {r.ads.map((a) => (
                     <tr key={a.id}>
                       <td className="max-w-[300px]"><div className="flex items-center gap-2.5">
@@ -80,7 +87,7 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
                       <td className="tabular-nums font-semibold text-ink">{m(a.spend)}</td><td className="tabular-nums">{n(a.reach)}</td>
                       <td className={`tabular-nums ${a.frequency >= 3.5 ? "font-semibold text-amber-700" : ""}`}>{a.frequency.toFixed(1)}</td>
                       <td className="tabular-nums">{pc(a.ctr)}</td><td className="tabular-nums">{m(a.cpc)}</td><td className="tabular-nums">{n(a.installs)}</td><td className="tabular-nums">{a.installs ? m(a.spend / a.installs) : "—"}</td><td className="tabular-nums">{n(a.leads)}</td>
-                      <td className="tabular-nums">{a.leads ? m(a.cpl) : "—"}</td><td className="tabular-nums">{n(a.purchases)}</td>
+                      <td className="tabular-nums">{a.leads ? m(a.cpl) : "—"}</td><td className="tabular-nums">{n(a.purchases)}</td><td className="tabular-nums font-semibold text-emerald-700">{(() => { const s = adSales(a); return s && s.n >= 0.05 ? `${s.n.toFixed(1)} · ${m(s.amount)}` : "—"; })()}</td>
                       <td><div className="flex max-w-[260px] flex-wrap gap-1">{flags(a, avgCpl, avgCtr, avgCpi).map(([t, l]) => <Badge key={l} tone={t}>{l}</Badge>)}</div></td>
                     </tr>
                   ))}
