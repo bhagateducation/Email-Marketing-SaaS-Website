@@ -138,3 +138,16 @@ export function zoneOffset(tz: string) {
 }
 export const fmtDate = (d: Date | string | null | undefined, timeZone = "Asia/Kolkata", time = false) =>
   d ? new Intl.DateTimeFormat("en-IN", { timeZone, dateStyle: "medium", ...(time ? { timeStyle: "short" } : {}) }).format(new Date(d)) : "—";
+
+/** Signed login state "ws.user.expiry.sig" for third-party logins (Facebook). Valid for 15 minutes. */
+export function signState(secret: string, wsId: number, userId: number, now = Date.now()) {
+  const body = `${wsId}.${userId}.${now + 15 * 60_000}`;
+  return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
+}
+export function readState(secret: string, state: string, now = Date.now()) {
+  const [ws, user, exp, sig] = state.split(".");
+  if (!sig) return null;
+  const want = createHmac("sha256", secret).update(`${ws}.${user}.${exp}`).digest("base64url");
+  if (want.length !== sig.length || !timingSafeEqual(Buffer.from(want), Buffer.from(sig)) || Number(exp) < now) return null;
+  return { wsId: Number(ws), userId: Number(user) };
+}

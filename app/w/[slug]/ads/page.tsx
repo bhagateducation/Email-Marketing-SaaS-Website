@@ -4,7 +4,9 @@ import { BadgeIndianRupee, CircleCheck, CircleAlert, ExternalLink, RefreshCw, Ro
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money, APP_URL } from "@/lib/billing";
-import { googleScript, META_AUDIENCES, readAds } from "@/lib/ads";
+import { googleScript, META_AUDIENCES, metaChoices, readAds } from "@/lib/ads";
+import { metaApp } from "@/lib/meta-oauth";
+import { decrypt } from "@/lib/mail";
 import { SMART_SEGMENTS } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, PageHeader, Stat, Table } from "@/components/ui";
@@ -18,8 +20,14 @@ const Step = ({ i, children }: { i: number; children: React.ReactNode }) => (
   <li className="flex gap-2.5"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[11.5px] font-bold text-brand">{i}</span><span className="min-w-0 flex-1 pt-0.5">{children}</span></li>
 );
 
-export default async function Ads({ params }: { params: Promise<{ slug: string }> }) {
+/** Facebook's "f" mark for the login buttons. */
+const FacebookMark = ({ className = "h-4 w-4" }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden><path d="M24 12.07C24 5.41 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.5h-2.8V24C19.62 23.1 24 18.1 24 12.07" /></svg>
+);
+
+export default async function Ads({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug } = await params;
+  const sp = await searchParams;
   const ctx = await wsPage(slug, "settings.manage");
   const tz = ctx.ws.timezone, cfg = readAds(ctx.ws.ads);
   const act = adsAction.bind(null, slug);
@@ -28,12 +36,18 @@ export default async function Ads({ params }: { params: Promise<{ slug: string }
   const by = (src: string) => sum.find((r) => r.source === src) ?? { spend: 0, clicks: 0, leads: 0, campaigns: 0 };
   const recent = await q(`SELECT campaign, channel, course, SUM(amount) spend, SUM(clicks) clicks, SUM(leads) leads, MAX(spent_on) last FROM ad_spend
     WHERE workspace_id=? AND source IN ('meta','google') AND spent_on > DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY campaign, channel, course ORDER BY spend DESC LIMIT 50`, [ctx.ws.id]);
+  const fbReady = !!(await metaApp());
+  const fbLink = `/w/${slug}/ads/facebook`;
+  // After "Continue with Facebook": list what the login can reach, so the institute only picks from a list.
+  let choices: Awaited<ReturnType<typeof metaChoices>> | null = null, choiceError = "";
+  if (cfg.metaPending) { try { choices = await metaChoices(decrypt(cfg.metaPending.token)); } catch (e) { choiceError = (e as Error).message; } }
+  const daysLeft = cfg.meta?.via === "facebook" && cfg.meta.expires ? Math.floor((new Date(cfg.meta.expires).getTime() - Date.now()) / 86_400_000) : null;
   const hook = cfg.google ? `${APP_URL()}/api/integrations/ads/${cfg.google.token}` : "";
 
   return (
     <>
       <PageHeader title="Ads: Meta & Google" icon={<BadgeIndianRupee />} tone="orange" desc="Bring in your ad spend automatically, so Analytics shows what each rupee of ads returns in course sales."
-        info={<><p>Connect once; spend updates by itself.</p><ul><li><b>Meta</b>: the panel reads your ad account every 6 hours with a permanent System User token.</li><li><b>Google Ads</b>: a small script inside your Google Ads account sends cost to the panel every day. No Google approval needed.</li><li>Each campaign is matched to a course when the campaign name contains the course name, for example “NDA Foundation - Leads”.</li></ul><p>See the results in Analytics → Ads &amp; ROI.</p></>}>
+        info={<><p>Connect once; spend updates by itself.</p><ul><li><b>Meta</b>: log in with Facebook once (or use a System User token); the panel reads your ad account every 6 hours.</li><li><b>Google Ads</b>: a small script inside your Google Ads account sends cost to the panel every day. No Google approval needed.</li><li>Each campaign is matched to a course when the campaign name contains the course name, for example “NDA Foundation - Leads”.</li></ul><p>See the results in Analytics → Ads &amp; ROI.</p></>}>
         <Link href={`/w/${slug}/appx-analytics?tab=ads`} className="btn btn-sm">See ROI in Analytics</Link>
       </PageHeader>
 
@@ -47,6 +61,7 @@ export default async function Ads({ params }: { params: Promise<{ slug: string }
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Meta Ads (Facebook & Instagram)" icon={<span className="text-[11px] font-bold">f</span>}
           actions={cfg.meta ? (cfg.meta.lastError ? <Badge tone="red">needs attention</Badge> : <Badge tone="green">connected</Badge>) : <Badge tone="gray">not connected</Badge>}>
+          {sp.meta_error && <p className="mb-3 flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-[12.5px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{sp.meta_error.slice(0, 200)}</p>}
           {cfg.meta ? (
             <div className="space-y-3 text-[12.5px]">
               <div className="rounded-xl bg-gray-50 p-3">
@@ -55,13 +70,65 @@ export default async function Ads({ params }: { params: Promise<{ slug: string }
                 {cfg.meta.currency && cfg.meta.currency !== "INR" && <div className="mt-1 text-amber-800">This account spends in {cfg.meta.currency}; amounts are stored as they are, not converted to rupees.</div>}
               </div>
               {cfg.meta.lastError && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{cfg.meta.lastError}</p>}
+              {daysLeft != null && (daysLeft <= 10
+                ? <p className="flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{daysLeft < 0 ? "Your Facebook login has expired." : `Your Facebook login expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"}.`} Press Reconnect with Facebook to keep spend syncing.</p>
+                : <p className="text-mute">Connected with Facebook login, valid until {fmtDate(cfg.meta.expires!, tz)}. Facebook asks you to log in again every 60 days; we remind you here.</p>)}
               <div className="flex flex-wrap gap-2">
                 <ActionButton action={act} fields={{ intent: "meta_sync" }} className="btn-primary btn-sm"><RefreshCw className="h-3.5 w-3.5" />Sync now</ActionButton>
+                {fbReady && <a href={fbLink} className="btn btn-sm"><FacebookMark />Reconnect with Facebook</a>}
                 <ActionButton action={act} fields={{ intent: "meta_disconnect" }} className="btn btn-sm" confirm="Disconnect Meta? Imported spend stays."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>
               </div>
             </div>
+          ) : cfg.metaPending ? (
+            <div className="space-y-3 text-[12.5px]">
+              <p className="flex items-center gap-1.5 font-semibold text-emerald-700"><CircleCheck className="h-4 w-4" />Logged in with Facebook. Now choose what to connect.</p>
+              {choiceError || !choices?.accounts.length ? (
+                <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{choiceError ? `Facebook said: ${choiceError}` : "This Facebook login has no ad accounts. Log in with the profile that runs your ads, or ask the account owner to add you in Business settings."}</p>
+              ) : (
+                <ActionForm action={act} className="space-y-2.5">
+                  <input type="hidden" name="intent" value="meta_pick" />
+                  <label className="block"><span className="label"><LabelIcon text="Ad account" />Ad account</span>
+                    <select name="account" className="input" defaultValue={choices.accounts.find((x) => x.active)?.id}>{choices.accounts.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.id.slice(4)}{x.currency ? ` · ${x.currency}` : ""}){x.active ? "" : " · not active"}</option>)}</select></label>
+                  <label className="block"><span className="label"><LabelIcon text="Pixel" />Pixel (dataset)</span>
+                    <select name="pixel" className="input" defaultValue={choices.pixels[0]?.id ?? ""}><option value="">No Pixel, only read spend</option>{choices.pixels.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.account})</option>)}</select>
+                    <span className="hint">With a Pixel, purchases from your app go to Meta so it finds more buyers like them.</span></label>
+                  <Submit>Connect</Submit>
+                </ActionForm>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <a href={fbLink} className="btn btn-sm"><FacebookMark />Log in again</a>
+                <ActionButton action={act} fields={{ intent: "meta_cancel" }} className="btn btn-sm">Cancel</ActionButton>
+              </div>
+            </div>
+          ) : fbReady ? (
+            <div className="space-y-3 text-[12.5px]">
+              <p>Log in with the Facebook profile that runs your ads and press <b>Continue</b>. Then pick your ad account and Pixel from a list. That&apos;s all.</p>
+              <a href={fbLink} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1877F2] px-4 text-[14px] font-semibold text-white shadow-sm transition hover:bg-[#166FE5] sm:w-auto"><FacebookMark className="h-5 w-5" />Continue with Facebook</a>
+              <ul className="space-y-1 text-mute">
+                <li className="flex gap-1.5"><CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />Spend for the last 30 days comes in straight away, then every 6 hours.</li>
+                <li className="flex gap-1.5"><CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />We read your ads and send purchases to your Pixel. We never change your campaigns or budgets.</li>
+              </ul>
+              <details className="rounded-xl border border-line p-3">
+                <summary className="cursor-pointer font-semibold text-ink">Advanced: connect with a System User token instead</summary>
+                <p className="mb-2 mt-2 text-mute">A token never expires, so you don&apos;t need to log in again every 60 days. It takes about 5 minutes in Business settings.</p>
+              <ol className="space-y-2 text-[12.5px]">
+                <Step i={1}>Open <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand underline">Business settings → System users <ExternalLink className="h-3 w-3" /></a> and add a system user (role: Employee is enough).</Step>
+                <Step i={2}>Press <b>Assign assets</b>: your <b>Ad account</b> with <b>Manage campaigns</b>, and your <b>Pixel / Dataset</b> (Data sources → Datasets) with <b>Manage</b>.</Step>
+                <Step i={3}>Press <b>Generate new token</b>, choose any app, tick <b>ads_read</b> and <b>ads_management</b>, set expiry to <b>Never</b>, and copy the token.</Step>
+                <Step i={4}>Copy your ad account ID from <a href="https://adsmanager.facebook.com" target="_blank" rel="noreferrer" className="text-brand underline">Ads Manager</a> (the number in the top account menu, or after <code>act=</code> in the address bar).</Step>
+                <Step i={5}>Paste both below and press Connect. The last 30 days come in straight away.</Step>
+              </ol>
+              <ActionForm action={act} className="mt-3 space-y-2.5">
+                <input type="hidden" name="intent" value="meta_connect" />
+                <label className="block"><span className="label"><LabelIcon text="Ad account ID" />Ad account ID</span><input name="account" required placeholder="act_1234567890 or 1234567890" className="input" autoComplete="off" /></label>
+                <label className="block"><span className="label"><LabelIcon text="System User access token" />System User access token</span><input name="token" required type="password" placeholder="EAAG…" className="input" autoComplete="off" /><span className="hint block">Stored encrypted and never shown again. Used only to read results, send sales events and update audiences.</span></label>
+                <Submit>Connect Meta</Submit>
+              </ActionForm>
+              </details>
+            </div>
           ) : (
             <>
+              {ctx.user.is_platform ? <p className="mb-3 rounded-lg bg-indigo-50 px-2.5 py-2 text-[12.5px] text-indigo-900">Want one-click <b>Continue with Facebook</b> instead of a token? Set it up once in <Link href="/admin/settings" className="underline">Super Admin → Site settings</Link>.</p> : null}
               <ol className="space-y-2 text-[12.5px]">
                 <Step i={1}>Open <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand underline">Business settings → System users <ExternalLink className="h-3 w-3" /></a> and add a system user (role: Employee is enough).</Step>
                 <Step i={2}>Press <b>Assign assets</b>: your <b>Ad account</b> with <b>Manage campaigns</b>, and your <b>Pixel / Dataset</b> (Data sources → Datasets) with <b>Manage</b>.</Step>

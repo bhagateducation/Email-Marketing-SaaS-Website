@@ -8,7 +8,10 @@ import { randomToken } from "./pure";
 export type AdsConfig = {
   meta?: { account: string; token: string; name?: string; currency?: string; lastSync?: string; lastError?: string; rows?: number;
     pixel?: string; capi?: boolean; capiSent?: number; capiLast?: string; capiError?: string | null;
-    sync?: string[]; aud?: Record<string, { id?: string; count?: number; at?: string; error?: string }>; audSync?: string };
+    sync?: string[]; aud?: Record<string, { id?: string; count?: number; at?: string; error?: string }>; audSync?: string;
+    via?: "facebook" | "token"; expires?: string };
+  /** Token from "Continue with Facebook", waiting for the institute to pick an ad account. */
+  metaPending?: { token: string; expires: string };
   google?: { token: string; account?: string; currency?: string; lastSync?: string; rows?: number };
 };
 export const readAds = (raw: unknown): AdsConfig => pj<AdsConfig>(raw as string, {});
@@ -49,6 +52,17 @@ async function graph(path: string, token: string) {
   return body;
 }
 export const metaAccountId = (v: string) => { const d = v.replace(/\D/g, ""); return d ? `act_${d}` : ""; };
+
+/** Ad accounts and Pixels the logged-in Facebook user can use, for the pick list after "Continue with Facebook". */
+export async function metaChoices(token: string) {
+  const acc = await graph(`/me/adaccounts?fields=name,account_id,currency,account_status&limit=100`, token);
+  const accounts = ((acc.data ?? []) as Row[]).map((a) => ({ id: `act_${a.account_id}`, name: String(a.name ?? a.account_id), currency: String(a.currency ?? ""), active: Number(a.account_status) === 1 }));
+  const pixels: { id: string; name: string; account: string }[] = [];
+  for (const a of accounts.slice(0, 15)) {
+    try { for (const p of ((await graph(`/${a.id}/adspixels?fields=name,id&limit=50`, token)).data ?? []) as Row[]) if (!pixels.some((x) => x.id === p.id)) pixels.push({ id: String(p.id), name: String(p.name ?? p.id), account: a.name }); } catch { /* account without Pixel access */ }
+  }
+  return { accounts, pixels };
+}
 
 /** Checks the token can read the ad account. Returns its name and currency. */
 export async function metaTest(account: string, token: string) {

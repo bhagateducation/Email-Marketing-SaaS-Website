@@ -1,0 +1,27 @@
+import { redirect } from "next/navigation";
+import { audit, currentUser, wsCtx } from "@/lib/auth";
+import { one } from "@/lib/db";
+import { encrypt, readAds, saveAds } from "@/lib/ads";
+import { exchangeCode, metaApp, readState } from "@/lib/meta-oauth";
+
+// Facebook sends the institute back here after login. The token is kept until they pick an ad account on the Ads page.
+export async function GET(req: Request) {
+  const sp = new URL(req.url).searchParams;
+  const app = await metaApp();
+  const st = app ? readState(app.secret, sp.get("state") ?? "") : null;
+  const user = await currentUser();
+  if (!app || !st || !user || user.id !== st.userId) redirect("/app");
+  const ws = await one("SELECT slug FROM workspaces WHERE id=?", [st.wsId]);
+  if (!ws) redirect("/app");
+  const back = (msg?: string) => redirect(`/w/${ws.slug}/ads${msg ? `?meta_error=${encodeURIComponent(msg)}` : "?meta=pick"}`);
+  const ctx = await wsCtx(ws.slug);
+  if (!ctx.can("settings.manage") || ctx.access !== "full") back("You do not have permission to connect ads.");
+  if (sp.get("error")) back(sp.get("error_reason") === "user_denied" ? "Facebook login was cancelled." : "Facebook did not allow the connection. Try again.");
+  let got;
+  try { got = await exchangeCode(app, sp.get("code") ?? ""); } catch (e) { back(`Facebook login failed: ${(e as Error).message}`); }
+  const cfg = readAds(ctx.ws.ads);
+  cfg.metaPending = { token: encrypt(got!.token), expires: got!.expires };
+  await saveAds(ctx.ws.id, cfg);
+  await audit({ actor: user.id, ws: ctx.ws.id, action: "ads.meta_login" });
+  back();
+}

@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { one, run, setSetting, isDup } from "@/lib/db";
+import { getSetting, one, run, setSetting, isDup } from "@/lib/db";
 import { act, adminCtx, audit, Fail, n, d, s, type Result } from "@/lib/auth";
 import { APP_URL, logSub, provider, providerName, reconcile, sandboxCharge } from "@/lib/billing";
 import { button, sendSystem } from "@/lib/mail";
@@ -230,4 +230,20 @@ export const saveStaff = act(async (_p: Result, fd: FormData) => {
   }
   revalidatePath("/admin/staff");
   return { ok: id ? "Saved" : "Staff account created. A set-password link was emailed." };
+});
+
+/** The owner's Meta app, so every institute can connect Meta Ads with "Continue with Facebook". */
+export const saveMetaApp = act(async (_p: Result, fd: FormData) => {
+  const { user } = await adminCtx("site.manage");
+  const id = s(fd, "id").replace(/\D/g, ""), secret = s(fd, "secret");
+  const cur = await getSetting<{ id?: string; secret?: string }>("meta_app", {});
+  if (fd.get("clear")) { await setSetting("meta_app", {}); await audit({ actor: user.id, type: "platform", action: "site.meta_app_removed" }); revalidatePath("/admin/settings"); return { ok: "Facebook login removed." }; }
+  if (!id) throw new Fail("Enter the App ID from your Meta app's Basic settings.");
+  if (!secret && !cur.secret) throw new Fail("Enter the App secret.");
+  if (secret && !/^[0-9a-f]{32}$/i.test(secret)) throw new Fail("The App secret is 32 letters and numbers. Press Show next to it in Meta and copy it again.");
+  const { encrypt } = await import("@/lib/mail");
+  await setSetting("meta_app", { id, secret: secret ? encrypt(secret) : cur.secret });
+  await audit({ actor: user.id, type: "platform", action: "site.meta_app_saved", target: id });
+  revalidatePath("/admin/settings");
+  return { ok: "Saved. Institutes now see Continue with Facebook on their Ads page." };
 });

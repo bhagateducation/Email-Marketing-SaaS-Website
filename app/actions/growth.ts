@@ -48,7 +48,7 @@ export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
     if (token.length < 30) throw new Fail("Paste the System User access token.");
     let info;
     try { info = await metaTest(account, token); } catch (e) { throw new Fail(`Meta did not accept this: ${(e as Error).message}`); }
-    cfg.meta = { account, token: encrypt(token), name: info.name, currency: info.currency };
+    cfg.meta = { account, token: encrypt(token), name: info.name, currency: info.currency, via: "token" };
     await saveAds(ctx.ws.id, cfg);
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "ads.meta_connected", target: account });
     let rows = 0;
@@ -85,7 +85,27 @@ export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
     if (bad) throw new Fail(`Some audiences failed: ${bad.error}`);
     return { ok: `Audiences copied to Meta: ${Object.values(aud).map((a) => a.count ?? 0).reduce((x, y) => x + y, 0)} people.` };
   }
-  if (intent === "meta_disconnect") { delete cfg.meta; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}/ads`); return { ok: "Meta disconnected. Imported spend is kept." }; }
+  if (intent === "meta_pick") {
+    // Second half of "Continue with Facebook": the institute chose an ad account (and maybe a Pixel) from the list.
+    if (!cfg.metaPending) throw new Fail("The Facebook login expired. Press Continue with Facebook again.");
+    const { decrypt } = await import("@/lib/mail");
+    const account = metaAccountId(s(fd, "account")), pixel = s(fd, "pixel").replace(/\D/g, "");
+    if (!account) throw new Fail("Choose an ad account.");
+    const token = decrypt(cfg.metaPending.token);
+    let info;
+    try { info = await metaTest(account, token); } catch (e) { throw new Fail(`Meta did not allow this account: ${(e as Error).message}`); }
+    cfg.meta = { ...cfg.meta, account, token: cfg.metaPending.token, name: info.name, currency: info.currency, via: "facebook", expires: cfg.metaPending.expires, lastError: undefined,
+      pixel: pixel || cfg.meta?.pixel, capi: pixel ? true : cfg.meta?.capi };
+    delete cfg.metaPending;
+    await saveAds(ctx.ws.id, cfg);
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "ads.meta_connected", target: account });
+    let rows = 0;
+    try { rows = await metaSync(ctx.ws.id); } catch (e) { throw new Fail(`Connected to ${info.name}, but the first sync failed: ${(e as Error).message}`); }
+    revalidatePath(`/w/${slug}/ads`);
+    return { ok: `Connected to ${info.name}. Imported ${rows} days of campaign spend.${pixel ? " Purchases from your app now go to your Pixel." : ""}` };
+  }
+  if (intent === "meta_cancel") { delete cfg.metaPending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}/ads`); return { ok: "Cancelled." }; }
+  if (intent === "meta_disconnect") { delete cfg.meta; delete cfg.metaPending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}/ads`); return { ok: "Meta disconnected. Imported spend is kept." }; }
   if (intent === "google_link") { cfg.google = { token: newGoogleToken() }; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}/ads`); return { ok: "Your Google Ads script is ready to copy." }; }
   if (intent === "google_disconnect") { delete cfg.google; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}/ads`); return { ok: "Google Ads link removed. The old script will stop working." }; }
   throw new Fail("Unknown action.");
