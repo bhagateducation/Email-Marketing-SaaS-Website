@@ -26,4 +26,11 @@ test("ad sales: same-day credit split by spend, day-before fallback, other cours
   assert.deepEqual(r.A, { sales: 3, revenue: 3000 });
   assert.deepEqual(r.B, { sales: 1, revenue: 1000 });
   assert.deepEqual(r.C, { sales: 1, revenue: 500 });
+  // A whole-app campaign (no course) gets only the sales no course campaign claimed.
+  const w = attributeSales([...runs, { key: "APP", course: "", day: "2026-11-10", spend: 10 }], [
+    { course: "Navy MR", day: "2026-11-10", n: 4, amount: 4000 },
+    { course: "Airforce", day: "2026-11-10", n: 2, amount: 900 },
+  ]);
+  assert.deepEqual(w.APP, { sales: 2, revenue: 900 });
+  assert.deepEqual(w.A, { sales: 3, revenue: 3000 });
 });

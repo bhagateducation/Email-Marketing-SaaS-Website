@@ -154,6 +154,7 @@ export function readState(secret: string, state: string, now = Date.now()) {
 
 /** Credits each app sale of a course to the ad campaigns promoting that course on the sale day (else the day before),
  *  split by each campaign's spend that day. Days are "YYYY-MM-DD"; course names match without case.
+ *  Campaigns with no course promote the whole app: they get the sales no course campaign claimed.
  *  shortcut: counts every sale of the course while ads ran, organic ones too; exact per-student tracking needs utm_campaign links. */
 export function attributeSales(runs: { key: string; course: string; day: string; spend: number }[], sales: { course: string; day: string; n: number; amount: number }[], windowDays = 1) {
   const out: Record<string, { sales: number; revenue: number }> = {};
@@ -162,6 +163,7 @@ export function attributeSales(runs: { key: string; course: string; day: string;
     const c = s.course.toLowerCase();
     let pool: typeof runs = [];
     for (let k = 0; k <= windowDays && !pool.length; k++) { const d = back(s.day, k); pool = runs.filter((r) => r.course && r.course.toLowerCase() === c && r.day === d && r.spend > 0); }
+    for (let k = 0; k <= windowDays && !pool.length; k++) { const d = back(s.day, k); pool = runs.filter((r) => !r.course && r.day === d && r.spend > 0); }
     const total = pool.reduce((a, r) => a + r.spend, 0);
     for (const r of pool) {
       const o = (out[r.key] ??= { sales: 0, revenue: 0 });

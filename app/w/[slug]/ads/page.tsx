@@ -210,7 +210,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
         return (
           <Card title="What your ads really sold (30 days)" icon={<BadgeIndianRupee />} pad={false} className="mt-3"
             sub="Meta's own count next to the sales your app recorded"
-            info={<><p>Meta misses many sales: iPhone privacy, ad blockers, and students who see the ad and buy later inside the app. This table puts the sales your app <b>really</b> recorded next to what Meta claims.</p><ul><li><b>Meta says</b>: purchases Meta reports for the campaign.</li><li><b>App recorded</b>: sales of the campaign&apos;s course on the days the ad ran (or the day after), split between campaigns by spend. It also counts students who would have bought anyway, so treat it as the upper limit.</li><li><b>Tracked exactly</b>: students who came through a link tagged with the campaign name and then bought. This is the most accurate number.</li><li>The course comes from the campaign name, so put the course name in each campaign&apos;s name.</li></ul></>}>
+            info={<><p>Meta misses many sales: iPhone privacy, ad blockers, and students who see the ad and buy later inside the app. This table puts the sales your app <b>really</b> recorded next to what Meta claims.</p><ul><li><b>Meta says</b>: purchases Meta reports for the campaign.</li><li><b>App recorded</b>: sales of the campaign&apos;s course on the days the ad ran (or the day after), split between campaigns by spend. It also counts students who would have bought anyway, so treat it as the upper limit.</li><li><b>Tracked exactly</b>: students who came through a link tagged with the campaign name and then bought. This is the most accurate number.</li><li>The course comes from the campaign name, so put the course name in each campaign&apos;s name. A campaign without a course name counts as promoting the whole app and gets the sales no course campaign claimed.</li></ul></>}>
             {results.length === 0 ? <Empty title="No ad campaigns synced yet" desc="Connect Meta or Google above. Sales from your app are matched to campaigns automatically." /> : (
               <>
                 <div className="grid grid-cols-2 gap-3 border-b border-line p-3 md:grid-cols-5">
@@ -226,10 +226,10 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
                     <tr key={i}>
                       <td className="max-w-[240px] truncate font-semibold text-ink" title={r.campaign}>{r.campaign || "—"}</td>
                       <td><Badge tone={r.platform === "Meta" ? "blue" : "green"}>{r.platform}</Badge></td>
-                      <td className="max-w-[180px] truncate">{r.course || <span className="text-amber-700" title="Put the course name in the campaign name">Not matched</span>}</td>
+                      <td className="max-w-[180px] truncate">{r.course || <span className="text-mute" title="No course name in the campaign, so it counts as promoting the whole app">Whole app</span>}</td>
                       <td className="tabular-nums font-semibold text-ink">{money(r.spend)}</td><td className="tabular-nums">{n(r.clicks)}</td><td className="tabular-nums">{n(r.leads)}</td>
                       <td className="tabular-nums">{r.platform === "Meta" ? <>{n(r.claimed)}{r.claimedValue ? <span className="text-mute"> · {money(r.claimedValue)}</span> : null}</> : "—"}</td>
-                      <td className="tabular-nums font-semibold text-emerald-700">{r.course ? <>{n(Math.round(r.appSales))} · {money(Math.round(r.appRevenue))}</> : "—"}</td>
+                      <td className="tabular-nums font-semibold text-emerald-700">{n(Math.round(r.appSales))} · {money(Math.round(r.appRevenue))}</td>
                       <td className="tabular-nums">{r.tagLeads ? <>{n(r.tagBuyers)} of {n(r.tagLeads)} · {money(r.tagRevenue)}</> : <span className="text-mute">no tagged link</span>}</td>
                       <td className="tabular-nums">{r.appSales >= 1 ? money(Math.round(r.spend / r.appSales)) : "—"}</td>
                       <td className="tabular-nums">{r.spend && r.appRevenue ? `${(r.appRevenue / r.spend).toFixed(1)}×` : "—"}</td>
