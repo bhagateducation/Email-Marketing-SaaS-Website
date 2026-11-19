@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { one, pj, q, run, type Row } from "./db";
 import { decrypt, encrypt } from "./mail";
-import { randomToken } from "./pure";
+import { attributeSales, randomToken, zoneOffset } from "./pure";
 
 export type AdsConfig = {
   meta?: { account: string; token: string; name?: string; currency?: string; lastSync?: string; lastError?: string; rows?: number;
@@ -16,6 +16,7 @@ export type AdsConfig = {
 };
 export const readAds = (raw: unknown): AdsConfig => pj<AdsConfig>(raw as string, {});
 const GRAPH = () => `https://graph.facebook.com/${process.env.META_GRAPH_VERSION || "v23.0"}`;
+const META_SALE_ACTIONS = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase", "app_custom_event.fb_mobile_purchase", "onsite_web_purchase", "onsite_conversion.purchase"];
 const META_LEAD_ACTIONS = ["lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead", "complete_registration", "offsite_conversion.fb_pixel_complete_registration"];
 
 export async function saveAds(wsId: number, cfg: AdsConfig) {
@@ -28,7 +29,7 @@ export function courseFor(campaign: string, courses: string[]) {
   return courses.filter((n) => n.length >= 3 && c.includes(n.toLowerCase())).sort((a, b) => b.length - a.length)[0] ?? "";
 }
 
-type AdRow = { date: string; campaignId: string; campaign: string; amount: number; clicks: number; impressions: number; leads: number };
+type AdRow = { date: string; campaignId: string; campaign: string; amount: number; clicks: number; impressions: number; leads: number; sales?: number; value?: number };
 /** Insert or refresh one row per day and campaign. Platforms revise recent numbers, so a later sync overwrites. */
 async function upsert(wsId: number, source: "meta" | "google", rows: AdRow[]) {
   const courses = (await q("SELECT name FROM courses WHERE workspace_id=?", [wsId])).map((r) => r.name as string);
@@ -36,9 +37,10 @@ async function upsert(wsId: number, source: "meta" | "google", rows: AdRow[]) {
   for (const r of rows) {
     if (!/^\d{4}-\d\d-\d\d$/.test(r.date) || !(r.amount >= 0)) continue;
     await run(
-      `INSERT INTO ad_spend (workspace_id, spent_on, channel, course, amount, leads, note, source, campaign, impressions, clicks, ext_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-       ON DUPLICATE KEY UPDATE amount=VALUES(amount), leads=VALUES(leads), impressions=VALUES(impressions), clicks=VALUES(clicks), campaign=VALUES(campaign), course=IF(course='', VALUES(course), course)`,
-      [wsId, r.date, channel, courseFor(r.campaign, courses), Math.round(r.amount), r.leads, null, source, r.campaign.slice(0, 190), r.impressions, r.clicks, `${source}|${r.date}|${r.campaignId}`.slice(0, 190)],
+      `INSERT INTO ad_spend (workspace_id, spent_on, channel, course, amount, leads, note, source, campaign, impressions, clicks, ext_key, platform_sales, platform_value) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE amount=VALUES(amount), leads=VALUES(leads), impressions=VALUES(impressions), clicks=VALUES(clicks), campaign=VALUES(campaign), course=IF(course='', VALUES(course), course),
+       platform_sales=VALUES(platform_sales), platform_value=VALUES(platform_value)`,
+      [wsId, r.date, channel, courseFor(r.campaign, courses), Math.round(r.amount), r.leads, null, source, r.campaign.slice(0, 190), r.impressions, r.clicks, `${source}|${r.date}|${r.campaignId}`.slice(0, 190), r.sales ?? null, r.value ?? null],
     );
   }
   const { clearAnalyticsCache } = await import("./analytics");
@@ -78,12 +80,14 @@ export async function metaSync(wsId: number) {
   const token = decrypt(cfg.meta.token);
   const rows: AdRow[] = [];
   try {
-    let url: string | undefined = `${GRAPH()}/${cfg.meta.account}/insights?level=campaign&time_increment=1&date_preset=last_30d&limit=500&fields=campaign_id,campaign_name,spend,impressions,clicks,actions,date_start`;
+    let url: string | undefined = `${GRAPH()}/${cfg.meta.account}/insights?level=campaign&time_increment=1&date_preset=last_30d&limit=500&fields=campaign_id,campaign_name,spend,impressions,clicks,actions,action_values,date_start`;
     for (let page = 0; url && page < 40; page++) {
       const body: Row = await graph(url, token);
       for (const r of body.data ?? []) {
         const leads = (r.actions ?? []).filter((x: Row) => META_LEAD_ACTIONS.includes(x.action_type)).reduce((a: number, x: Row) => Math.max(a, Number(x.value) || 0), 0);
-        rows.push({ date: r.date_start, campaignId: String(r.campaign_id), campaign: String(r.campaign_name ?? ""), amount: Number(r.spend) || 0, clicks: Number(r.clicks) || 0, impressions: Number(r.impressions) || 0, leads });
+        // Meta repeats one purchase under several action types, so take the largest, never the sum.
+        const top = (list: Row[] | undefined) => (list ?? []).filter((x) => META_SALE_ACTIONS.includes(x.action_type)).reduce((a, x) => Math.max(a, Number(x.value) || 0), 0);
+        rows.push({ date: r.date_start, campaignId: String(r.campaign_id), campaign: String(r.campaign_name ?? ""), amount: Number(r.spend) || 0, clicks: Number(r.clicks) || 0, impressions: Number(r.impressions) || 0, leads, sales: top(r.actions), value: Math.round(top(r.action_values)) });
       }
       url = body.paging?.next;
     }
@@ -234,4 +238,33 @@ export async function metaAudienceSync(wsId: number) {
   const fresh = readAds((await one("SELECT ads FROM workspaces WHERE id=?", [wsId]))?.ads);
   if (fresh.meta) { fresh.meta.aud = aud; fresh.meta.audSync = new Date().toISOString(); await saveAds(wsId, fresh); }
   return aud;
+}
+
+/** Per campaign for the last `days`: spend, what the platform claims, and what the app really recorded. */
+export async function campaignResults(wsId: number, tz: string, days = 30) {
+  const runs = await q(`SELECT source, channel, campaign, course, DATE_FORMAT(spent_on, '%Y-%m-%d') day, amount, clicks, leads, platform_sales, platform_value
+    FROM ad_spend WHERE workspace_id=? AND source IN ('meta','google') AND spent_on > DATE_SUB(CURDATE(), INTERVAL ? DAY)`, [wsId, days]);
+  const sales = await q(`SELECT c.name course, DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ?), '%Y-%m-%d') day, COUNT(*) n, COALESCE(SUM(e.amount),0) amount
+    FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.workspace_id=? AND e.amount > 0 AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY) GROUP BY course, day`, [zoneOffset(tz), wsId, days + 2]);
+  const key = (r: Row) => `${r.source}|${r.campaign}`;
+  const credit = attributeSales(runs.map((r) => ({ key: key(r), course: String(r.course ?? ""), day: String(r.day), spend: Number(r.amount) })), sales.map((r) => ({ course: String(r.course), day: String(r.day), n: Number(r.n), amount: Number(r.amount) })));
+  // Exact: students who arrived through a link tagged utm_campaign=<campaign name>, and what they bought afterwards.
+  const tagged = await q(`SELECT LOWER(JSON_UNQUOTE(JSON_EXTRACT(l.utm, '$.utm_campaign'))) c, COUNT(DISTINCT l.id) leads, COUNT(DISTINCT e.lead_id) buyers, COALESCE(SUM(e.amount),0) revenue
+    FROM leads l LEFT JOIN enrollments e ON e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.created_at >= l.created_at AND e.amount > 0
+    WHERE l.workspace_id=? AND l.utm LIKE '%utm_campaign%' AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY) GROUP BY c`, [wsId, days + 30]);
+  const byTag = new Map(tagged.map((t) => [String(t.c ?? ""), t]));
+  const out = new Map<string, { campaign: string; platform: string; course: string; spend: number; clicks: number; leads: number; claimed: number; claimedValue: number; appSales: number; appRevenue: number; tagLeads: number; tagBuyers: number; tagRevenue: number; last: string }>();
+  for (const r of runs) {
+    const k = key(r);
+    const o = out.get(k) ?? { campaign: String(r.campaign), platform: r.source === "meta" ? "Meta" : "Google", course: String(r.course ?? ""), spend: 0, clicks: 0, leads: 0, claimed: 0, claimedValue: 0, appSales: 0, appRevenue: 0, tagLeads: 0, tagBuyers: 0, tagRevenue: 0, last: "" };
+    o.spend += Number(r.amount); o.clicks += Number(r.clicks ?? 0); o.leads += Number(r.leads ?? 0); o.claimed += Number(r.platform_sales ?? 0); o.claimedValue += Number(r.platform_value ?? 0);
+    if (String(r.day) > o.last) o.last = String(r.day);
+    out.set(k, o);
+  }
+  for (const [k, o] of out) {
+    o.appSales = credit[k]?.sales ?? 0; o.appRevenue = credit[k]?.revenue ?? 0;
+    const t = byTag.get(o.campaign.toLowerCase());
+    if (t) { o.tagLeads = Number(t.leads); o.tagBuyers = Number(t.buyers); o.tagRevenue = Number(t.revenue); }
+  }
+  return [...out.values()].sort((a, b) => b.spend - a.spend);
 }

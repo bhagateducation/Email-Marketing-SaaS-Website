@@ -134,4 +134,6 @@ export const MIGRATIONS: Record<number, string[]> = {
     `ALTER TABLE ad_spend ADD COLUMN IF NOT EXISTS source VARCHAR(12) NOT NULL DEFAULT 'manual', ADD COLUMN IF NOT EXISTS campaign VARCHAR(190) NOT NULL DEFAULT '',
        ADD COLUMN IF NOT EXISTS impressions INT NULL, ADD COLUMN IF NOT EXISTS clicks INT NULL, ADD COLUMN IF NOT EXISTS ext_key VARCHAR(190) NULL, ADD UNIQUE INDEX IF NOT EXISTS ext_key_u (workspace_id, ext_key)`,
   ],
+  // Purchases the ad platform says it caused, to compare with the purchases the app really recorded.
+  8: ["ALTER TABLE ad_spend ADD COLUMN IF NOT EXISTS platform_sales INT NULL, ADD COLUMN IF NOT EXISTS platform_value INT NULL"],
 };

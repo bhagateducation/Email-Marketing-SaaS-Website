@@ -4,7 +4,7 @@ import { BadgeIndianRupee, CircleCheck, CircleAlert, ExternalLink, RefreshCw, Ro
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money, APP_URL } from "@/lib/billing";
-import { googleScript, META_AUDIENCES, metaChoices, readAds } from "@/lib/ads";
+import { campaignResults, googleScript, META_AUDIENCES, metaChoices, readAds } from "@/lib/ads";
 import { metaApp } from "@/lib/meta-oauth";
 import { decrypt } from "@/lib/mail";
 import { SMART_SEGMENTS } from "@/lib/domain";
@@ -34,8 +34,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
   const sum = await q(`SELECT source, COALESCE(SUM(amount),0) spend, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(leads),0) leads, COUNT(DISTINCT campaign) campaigns
     FROM ad_spend WHERE workspace_id=? AND spent_on > DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY source`, [ctx.ws.id]);
   const by = (src: string) => sum.find((r) => r.source === src) ?? { spend: 0, clicks: 0, leads: 0, campaigns: 0 };
-  const recent = await q(`SELECT campaign, channel, course, SUM(amount) spend, SUM(clicks) clicks, SUM(leads) leads, MAX(spent_on) last FROM ad_spend
-    WHERE workspace_id=? AND source IN ('meta','google') AND spent_on > DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY campaign, channel, course ORDER BY spend DESC LIMIT 50`, [ctx.ws.id]);
+  const results = await campaignResults(ctx.ws.id, tz, 30);
   const fbReady = !!(await metaApp());
   const fbLink = `/w/${slug}/ads/facebook`;
   // After "Continue with Facebook": list what the login can reach, so the institute only picks from a list.
@@ -205,21 +204,52 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
         </Card>
       )}
 
-      <Card title="Campaigns in the last 30 days" icon={<BadgeIndianRupee />} pad={false} className="mt-3" sub="Course is found from the campaign name; edit names in your ad account to match a course">
-        {recent.length === 0 ? <Empty title="No ad campaigns synced yet" desc="Connect Meta or Google above. You can still add spend by hand in Analytics → Ads & ROI." /> : (
-          <Table head={["Campaign", "Platform", "Course", "Spend", "Clicks", "Leads", "Cost per lead", "Last day"]}>
-            {recent.map((r, i) => (
-              <tr key={i}>
-                <td className="max-w-[260px] truncate font-semibold text-ink" title={r.campaign}>{r.campaign || "—"}</td>
-                <td><Badge tone={String(r.channel).startsWith("Meta") ? "blue" : "green"}>{String(r.channel).startsWith("Meta") ? "Meta" : "Google"}</Badge></td>
-                <td className="max-w-[200px] truncate">{r.course || <span className="text-mute">Not matched</span>}</td>
-                <td className="tabular-nums font-semibold text-ink">{money(Number(r.spend))}</td><td className="tabular-nums">{n(r.clicks)}</td><td className="tabular-nums">{n(r.leads)}</td>
-                <td className="tabular-nums">{Number(r.leads) ? money(Math.round(Number(r.spend) / Number(r.leads))) : "—"}</td>
-                <td className="whitespace-nowrap">{fmtDate(r.last, "UTC")}</td>
-              </tr>
-            ))}
-          </Table>
-        )}
+      {(() => {
+        const t = results.reduce((a, r) => ({ spend: a.spend + r.spend, claimed: a.claimed + r.claimed, app: a.app + r.appSales, rev: a.rev + r.appRevenue, tag: a.tag + r.tagBuyers }), { spend: 0, claimed: 0, app: 0, rev: 0, tag: 0 });
+        const missed = Math.round(t.app - t.claimed);
+        return (
+          <Card title="What your ads really sold (30 days)" icon={<BadgeIndianRupee />} pad={false} className="mt-3"
+            sub="Meta's own count next to the sales your app recorded"
+            info={<><p>Meta misses many sales: iPhone privacy, ad blockers, and students who see the ad and buy later inside the app. This table puts the sales your app <b>really</b> recorded next to what Meta claims.</p><ul><li><b>Meta says</b>: purchases Meta reports for the campaign.</li><li><b>App recorded</b>: sales of the campaign&apos;s course on the days the ad ran (or the day after), split between campaigns by spend. It also counts students who would have bought anyway, so treat it as the upper limit.</li><li><b>Tracked exactly</b>: students who came through a link tagged with the campaign name and then bought. This is the most accurate number.</li><li>The course comes from the campaign name, so put the course name in each campaign&apos;s name.</li></ul></>}>
+            {results.length === 0 ? <Empty title="No ad campaigns synced yet" desc="Connect Meta or Google above. Sales from your app are matched to campaigns automatically." /> : (
+              <>
+                <div className="grid grid-cols-2 gap-3 border-b border-line p-3 md:grid-cols-5">
+                  <div><div className="text-[11.5px] text-mute">Spend</div><div className="text-[17px] font-bold text-ink">{money(t.spend)}</div></div>
+                  <div><div className="text-[11.5px] text-mute">Meta says</div><div className="text-[17px] font-bold text-ink">{n(t.claimed)} sales</div></div>
+                  <div><div className="text-[11.5px] text-mute">App recorded</div><div className="text-[17px] font-bold text-emerald-700">{n(Math.round(t.app))} sales · {money(Math.round(t.rev))}</div></div>
+                  <div><div className="text-[11.5px] text-mute">Real cost per sale</div><div className="text-[17px] font-bold text-ink">{t.app >= 1 ? money(Math.round(t.spend / t.app)) : "—"}</div></div>
+                  <div><div className="text-[11.5px] text-mute">Real return</div><div className="text-[17px] font-bold text-ink">{t.spend ? `${(t.rev / t.spend).toFixed(1)}×` : "—"}</div></div>
+                </div>
+                {missed > 0 && t.claimed >= 0 && <p className="mx-3 mt-3 flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-[12.5px] text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />Meta reported {n(t.claimed)} sales, but your app recorded about {n(Math.round(t.app))} while these ads ran. Judge campaigns by the App recorded column, not Meta&apos;s count.</p>}
+                <Table head={["Campaign", "Platform", "Course", "Spend", "Clicks", "Leads", "Meta says", "App recorded", "Tracked exactly", "Cost per sale", "Return"]}>
+                  {results.map((r, i) => (
+                    <tr key={i}>
+                      <td className="max-w-[240px] truncate font-semibold text-ink" title={r.campaign}>{r.campaign || "—"}</td>
+                      <td><Badge tone={r.platform === "Meta" ? "blue" : "green"}>{r.platform}</Badge></td>
+                      <td className="max-w-[180px] truncate">{r.course || <span className="text-amber-700" title="Put the course name in the campaign name">Not matched</span>}</td>
+                      <td className="tabular-nums font-semibold text-ink">{money(r.spend)}</td><td className="tabular-nums">{n(r.clicks)}</td><td className="tabular-nums">{n(r.leads)}</td>
+                      <td className="tabular-nums">{r.platform === "Meta" ? <>{n(r.claimed)}{r.claimedValue ? <span className="text-mute"> · {money(r.claimedValue)}</span> : null}</> : "—"}</td>
+                      <td className="tabular-nums font-semibold text-emerald-700">{r.course ? <>{n(Math.round(r.appSales))} · {money(Math.round(r.appRevenue))}</> : "—"}</td>
+                      <td className="tabular-nums">{r.tagLeads ? <>{n(r.tagBuyers)} of {n(r.tagLeads)} · {money(r.tagRevenue)}</> : <span className="text-mute">no tagged link</span>}</td>
+                      <td className="tabular-nums">{r.appSales >= 1 ? money(Math.round(r.spend / r.appSales)) : "—"}</td>
+                      <td className="tabular-nums">{r.spend && r.appRevenue ? `${(r.appRevenue / r.spend).toFixed(1)}×` : "—"}</td>
+                    </tr>
+                  ))}
+                </Table>
+              </>
+            )}
+          </Card>
+        );
+      })()}
+
+      <Card title="Track every sale exactly" icon={<CircleCheck />} className="mt-3">
+        <ol className="space-y-2 text-[12.5px]">
+          <Step i={1}>Name each campaign with its course, for example <b>Navy MR Foundation Batch - Nov</b>. Spend and sales then match to that course on their own.</Step>
+          <Step i={2}>In Ads Manager, open each ad → <b>Tracking</b> → <b>URL parameters</b> and paste:
+            <div className="mt-1 flex items-center gap-2 rounded-lg bg-gray-50 px-2 py-1.5"><code className="min-w-0 flex-1 truncate text-[11.5px]">{"utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}"}</code><CopyButton text="utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}" label="Copy" /></div>
+            Students who open the ad then carry the campaign name, and the &ldquo;Tracked exactly&rdquo; column counts who bought. This works when the ad opens one of your panel&apos;s landing pages.</Step>
+          <Step i={3}>Turn on the Pixel above. Every purchase in your app goes to Meta through the Conversions API, so Meta counts more sales and finds more buyers like them.</Step>
+        </ol>
       </Card>
     </>
   );

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readState, signState } from "../lib/pure.ts";
+import { attributeSales, readState, signState } from "../lib/pure.ts";
 
 test("Facebook login state: round trip, tamper, wrong secret, expiry", () => {
   const st = signState("s3cret", 12, 34, 1_000);
@@ -9,4 +9,21 @@ test("Facebook login state: round trip, tamper, wrong secret, expiry", () => {
   assert.equal(readState("s3cret", st.replace("12.", "13."), 2_000), null);
   assert.equal(readState("s3cret", st, 1_000 + 16 * 60_000), null);
   assert.equal(readState("s3cret", "garbage", 2_000), null);
+});
+
+test("ad sales: same-day credit split by spend, day-before fallback, other courses ignored", () => {
+  const runs = [
+    { key: "A", course: "Navy MR", day: "2026-11-10", spend: 300 },
+    { key: "B", course: "navy mr", day: "2026-11-10", spend: 100 },
+    { key: "C", course: "Army GD", day: "2026-11-09", spend: 50 },
+  ];
+  const r = attributeSales(runs, [
+    { course: "Navy MR", day: "2026-11-10", n: 4, amount: 4000 },
+    { course: "Army GD", day: "2026-11-10", n: 1, amount: 500 },
+    { course: "Army GD", day: "2026-11-12", n: 1, amount: 500 },
+    { course: "Airforce", day: "2026-11-10", n: 2, amount: 900 },
+  ]);
+  assert.deepEqual(r.A, { sales: 3, revenue: 3000 });
+  assert.deepEqual(r.B, { sales: 1, revenue: 1000 });
+  assert.deepEqual(r.C, { sales: 1, revenue: 500 });
 });
