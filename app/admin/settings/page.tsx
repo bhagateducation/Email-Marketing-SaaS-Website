@@ -45,13 +45,13 @@ export default async function SiteSettings() {
       </Card>
       <Card title="Facebook login for Meta Ads" actions={metaApp.id ? <Badge tone="green">on</Badge> : <Badge tone="gray">off</Badge>} className="lg:col-span-2"
         info={<p>Set this up once. Every institute then connects Meta Ads with one button, &ldquo;Continue with Facebook&rdquo;, and picks its ad account and Pixel from a list. No tokens to copy.</p>}>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
           <ol className="list-decimal space-y-1.5 pl-5 text-[12.5px]">
             <li>Open <a className="text-brand underline" href="https://developers.facebook.com/apps/creation/" target="_blank" rel="noreferrer">Meta for Developers → Create app</a>. Choose <b>Other</b>, then type <b>Business</b>, and connect your Business portfolio.</li>
             <li>In the app, add the products <b>Facebook Login for Business</b> and <b>Marketing API</b>. Under <b>Facebook Login for Business → Configurations</b>, create one and copy its ID into the form.</li>
             <li>Under <b>Facebook Login for Business → Settings</b>, paste this in <b>Valid OAuth Redirect URIs</b> and save:
               <div className="mt-1 flex items-center gap-2 rounded-lg bg-gray-50 px-2 py-1.5"><code className="min-w-0 flex-1 truncate text-[11.5px]">{metaRedirect()}</code><CopyButton text={metaRedirect()} label="Copy" /></div></li>
-            <li>Under <b>App settings → Basic</b>, set the App domain to <code className="whitespace-nowrap">{new URL(APP_URL()).hostname}</code>, the Privacy Policy URL to <code className="whitespace-nowrap">{APP_URL()}/privacy</code> and the Data deletion URL to <code className="whitespace-nowrap">{APP_URL()}/data-deletion</code>. Then copy the <b>App ID</b> and <b>App secret</b> into the form.</li>
+            <li>Under <b>App settings → Basic</b>, set the App domain to <code className="break-all">{new URL(APP_URL()).hostname}</code>, the Privacy Policy URL to <code className="break-all">{APP_URL()}/privacy</code> and the Data deletion URL to <code className="break-all">{APP_URL()}/data-deletion</code>. Then copy the <b>App ID</b> and <b>App secret</b> into the form.</li>
             <li>Your own institute can connect straight away. For other institutes, switch the app to <b>Live</b> and request <b>Advanced access</b> for <b>ads_read</b>, <b>ads_management</b> and <b>business_management</b> in App Review.</li>
           </ol>
           <ActionForm action={saveMetaApp} className="space-y-3">
