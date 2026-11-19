@@ -172,3 +172,31 @@ export function attributeSales(runs: { key: string; course: string; day: string;
   }
   return out;
 }
+
+/** Totals from one Meta insights row. Ratios are worked out from the totals, so they stay right after adding or scaling rows. */
+export type MetaNumbers = { spend: number; impressions: number; reach: number; clicks: number; linkClicks: number; leads: number; purchases: number; value: number; installs: number; landing: number;
+  frequency: number; ctr: number; cpc: number; cpm: number; cpl: number; cpp: number };
+const META_ACTS = {
+  leads: ["lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead", "complete_registration", "offsite_conversion.fb_pixel_complete_registration"],
+  purchases: ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase", "app_custom_event.fb_mobile_purchase", "onsite_web_purchase", "onsite_conversion.purchase"],
+  installs: ["mobile_app_install", "omni_app_install", "app_install"],
+  landing: ["landing_page_view", "omni_landing_page_view"],
+};
+// Meta repeats one result under several action types, so take the largest, never the sum.
+const pickAct = (list: unknown, types: string[]) => (Array.isArray(list) ? list : []).filter((x) => types.includes(String(x?.action_type))).reduce((a: number, x) => Math.max(a, Number(x?.value) || 0), 0);
+function ratios(n: Omit<MetaNumbers, "frequency" | "ctr" | "cpc" | "cpm" | "cpl" | "cpp">): MetaNumbers {
+  const d = (a: number, b: number, k = 1) => (b > 0 ? (a / b) * k : 0);
+  return { ...n, frequency: d(n.impressions, n.reach), ctr: d(n.clicks, n.impressions, 100), cpc: d(n.spend, n.clicks), cpm: d(n.spend, n.impressions, 1000), cpl: d(n.spend, n.leads), cpp: d(n.spend, n.purchases) };
+}
+export function metaNumbers(r: Record<string, unknown>): MetaNumbers {
+  const num = (k: string) => Number(r[k]) || 0;
+  return ratios({ spend: num("spend"), impressions: num("impressions"), reach: num("reach"), clicks: num("clicks"), linkClicks: num("inline_link_clicks"),
+    leads: pickAct(r.actions, META_ACTS.leads), purchases: pickAct(r.actions, META_ACTS.purchases), value: pickAct(r.action_values, META_ACTS.purchases),
+    installs: pickAct(r.actions, META_ACTS.installs), landing: pickAct(r.actions, META_ACTS.landing) });
+}
+/** Counts multiplied by k (e.g. a 14-day total halved to compare with 7 days); ratios unchanged. */
+export function scaleNumbers(n: MetaNumbers, k: number): MetaNumbers {
+  if (k === 1) return n;
+  const { spend, impressions, reach, clicks, linkClicks, leads, purchases, value, installs, landing } = n;
+  return ratios({ spend: spend * k, impressions: impressions * k, reach: reach * k, clicks: clicks * k, linkClicks: linkClicks * k, leads: leads * k, purchases: purchases * k, value: value * k, installs: installs * k, landing: landing * k });
+}

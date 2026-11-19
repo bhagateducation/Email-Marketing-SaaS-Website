@@ -101,12 +101,12 @@ export async function metaSync(wsId: number) {
   return rows.length;
 }
 
-/** Runs from the job loop: each connected Meta account is refreshed every 6 hours. */
+/** Runs from the job loop: each connected Meta account is refreshed every hour. */
 export async function adsSync() {
   for (const ws of await q("SELECT id, ads FROM workspaces WHERE ads LIKE '%\"meta\"%' AND status <> 'suspended'")) {
     const m = readAds(ws.ads).meta;
     if (!m) continue;
-    if (!m.lastSync || Date.now() - Date.parse(m.lastSync) >= 6 * 3600_000) { try { await metaSync(ws.id); } catch { /* stored on the config and shown in the panel */ } }
+    if (!m.lastSync || Date.now() - Date.parse(m.lastSync) >= 3600_000) { try { await metaSync(ws.id); } catch { /* stored on the config and shown in the panel */ } }
     // Audiences once a day.
     if (m.sync?.length && (!m.audSync || Date.now() - Date.parse(m.audSync) >= 24 * 3600_000)) { try { await metaAudienceSync(ws.id); } catch { /* per-audience errors are stored */ } }
   }

@@ -46,7 +46,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
   return (
     <>
       <PageHeader title="Ads: Meta & Google" icon={<BadgeIndianRupee />} tone="orange" desc="Bring in your ad spend automatically, so Analytics shows what each rupee of ads returns in course sales."
-        info={<><p>Connect once; spend updates by itself.</p><ul><li><b>Meta</b>: log in with Facebook once (or use a System User token); the panel reads your ad account every 6 hours.</li><li><b>Google Ads</b>: a small script inside your Google Ads account sends cost to the panel every day. No Google approval needed.</li><li>Each campaign is matched to a course when the campaign name contains the course name, for example “NDA Foundation - Leads”.</li></ul><p>See the results in Analytics → Ads &amp; ROI.</p></>}>
+        info={<><p>Connect once; spend updates by itself.</p><ul><li><b>Meta</b>: log in with Facebook once (or use a System User token); the panel reads your ad account every hour.</li><li><b>Google Ads</b>: a small script inside your Google Ads account sends cost to the panel every day. No Google approval needed.</li><li>Each campaign is matched to a course when the campaign name contains the course name, for example “NDA Foundation - Leads”.</li></ul><p>See the results in Analytics → Ads &amp; ROI.</p></>}>
         <Link href={`/w/${slug}/appx-analytics?tab=ads`} className="btn btn-sm">See ROI in Analytics</Link>
       </PageHeader>
 
@@ -65,7 +65,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
             <div className="space-y-3 text-[12.5px]">
               <div className="rounded-xl bg-gray-50 p-3">
                 <div className="font-semibold text-ink">{cfg.meta.name} <span className="font-normal text-mute">({cfg.meta.account}{cfg.meta.currency ? ` · ${cfg.meta.currency}` : ""})</span></div>
-                <div className="mt-0.5 text-mute">Last sync: {cfg.meta.lastSync ? fmtDate(cfg.meta.lastSync, tz, true) : "never"}{cfg.meta.rows != null ? ` · ${n(cfg.meta.rows)} rows` : ""}. Refreshes every 6 hours.</div>
+                <div className="mt-0.5 text-mute">Last sync: {cfg.meta.lastSync ? fmtDate(cfg.meta.lastSync, tz, true) : "never"}{cfg.meta.rows != null ? ` · ${n(cfg.meta.rows)} rows` : ""}. Refreshes every hour.</div>
                 {cfg.meta.currency && cfg.meta.currency !== "INR" && <div className="mt-1 text-amber-800">This account spends in {cfg.meta.currency}; amounts are stored as they are, not converted to rupees.</div>}
               </div>
               {cfg.meta.lastError && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{cfg.meta.lastError}</p>}
@@ -74,7 +74,8 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
                 ? <p className="flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{daysLeft < 0 ? "Your Facebook login has expired." : `Your Facebook login expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"}.`} Press Reconnect with Facebook to keep spend syncing.</p>
                 : <p className="text-mute">Connected with Facebook login, valid until {fmtDate(cfg.meta.expires!, tz)}. Facebook asks you to log in again every 60 days; we remind you here.</p>)}
               <div className="flex flex-wrap gap-2">
-                <ActionButton action={act} fields={{ intent: "meta_sync" }} className="btn-primary btn-sm"><RefreshCw className="h-3.5 w-3.5" />Sync now</ActionButton>
+                <Link href={`/w/${slug}/ads/live`} className="btn-primary btn-sm"><Rocket className="h-3.5 w-3.5" />Live report</Link>
+                <ActionButton action={act} fields={{ intent: "meta_sync" }} className="btn btn-sm"><RefreshCw className="h-3.5 w-3.5" />Sync now</ActionButton>
                 {fbReady && <a href={fbLink} className="btn btn-sm"><FacebookMark />Reconnect with Facebook</a>}
                 <ActionButton action={act} fields={{ intent: "meta_disconnect" }} className="btn btn-sm" confirm="Disconnect Meta? Imported spend stays."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>
               </div>
@@ -105,7 +106,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
               <p>Log in with the Facebook profile that runs your ads and press <b>Continue</b>. Then pick your ad account and Pixel from a list. That&apos;s all.</p>
               <a href={fbLink} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1877F2] px-4 text-[14px] font-semibold text-white shadow-sm transition hover:bg-[#166FE5] sm:w-auto"><FacebookMark className="h-5 w-5" />Continue with Facebook</a>
               <ul className="space-y-1 text-mute">
-                <li className="flex gap-1.5"><CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />Spend for the last 30 days comes in straight away, then every 6 hours.</li>
+                <li className="flex gap-1.5"><CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />Spend for the last 30 days comes in straight away, then every hour.</li>
                 <li className="flex gap-1.5"><CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />We read your ads and send purchases to your Pixel. We never change your campaigns or budgets.</li>
               </ul>
               <details className="rounded-xl border border-line p-3">

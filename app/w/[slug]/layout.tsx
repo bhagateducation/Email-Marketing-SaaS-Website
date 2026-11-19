@@ -26,7 +26,7 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/email-automation", "Email on/off", ToggleRight, "automations.manage", "emerald", "Email & marketing"],
   ["/appx-marketing", "App marketing", Smartphone, "campaigns.manage", "sky", "Email & marketing"],
   ["/offers", "Offers", Tag, "offers.manage", "pink", "Email & marketing"],
-  ["/ads", "Ads: Meta & Google", BadgeIndianRupee, "settings.manage", "amber", "Email & marketing"],
+  ["/ads", "Ads: Meta & Google", BadgeIndianRupee, "settings.manage", "amber", "Email & marketing", [["", "Connect & results"], ["/live", "Live report"]]],
   ["/pages", "Landing Pages", LayoutTemplate, "pages.manage", "indigo", "Email & marketing"],
   ["/reports", "Email reports", BarChart3, "reports.view", "teal", "Email & marketing"],
   ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],
