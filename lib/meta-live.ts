@@ -90,8 +90,9 @@ export async function appPurchases(wsId: number, tz: string, period: Period) {
     FROM enrollments e JOIN leads l ON l.id=e.lead_id LEFT JOIN courses c ON c.id=e.course_id
     WHERE e.workspace_id=? AND e.amount > 0 AND DATE(CONVERT_TZ(e.created_at, '+00:00', ?)) BETWEEN ? AND ? ORDER BY e.created_at DESC`, [off, off, wsId, off, from, to]);
   // Days any Meta or Google ad spent money, back far enough to cover a 30-day signup-to-purchase gap.
-  const adDays = new Set((await q(`SELECT DISTINCT DATE_FORMAT(spent_on, '%Y-%m-%d') d FROM ad_spend WHERE workspace_id=? AND source IN ('meta','google') AND amount > 0
-    AND spent_on >= DATE_SUB(?, INTERVAL 31 DAY)`, [wsId, from])).map((x) => String(x.d)));
+  // A day counts only when ads really ran (₹100+ that day), so a few rupees of leftover spend doesn't claim organic signups.
+  const adDays = new Set((await q(`SELECT DATE_FORMAT(spent_on, '%Y-%m-%d') d FROM ad_spend WHERE workspace_id=? AND source IN ('meta','google')
+    AND spent_on >= DATE_SUB(?, INTERVAL 31 DAY) GROUP BY spent_on HAVING SUM(amount) >= 100`, [wsId, from])).map((x) => String(x.d)));
   const split: Record<PurchaseOrigin, { n: number; amount: number }> = { tracked: { n: 0, amount: 0 }, likely: { n: 0, amount: 0 }, general: { n: 0, amount: 0 } };
   const list = rows.map((x) => {
     const origin = purchaseOrigin({ source: String(x.source ?? ""), utmSource: x.utm ? String(x.utm) : "", signupDay: String(x.signup), buyDay: String(x.buy) }, adDays);

@@ -68,7 +68,7 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
             <Stat icon={<Target />} tone="teal" label="Cost per click" value={m(r.now.cpc)} change={r.before.cpc ? -(change(r.now.cpc, r.before.cpc) ?? 0) : null} sub="Lower is better" />
             <Stat icon={<UserPlus />} tone="green" label="Leads" value={n(r.now.leads)} change={change(r.now.leads, r.before.leads)} sub={r.now.leads ? `${m(r.now.cpl)} each` : "—"} />
             <Stat icon={<ShoppingCart />} tone="blue" label="Purchases (Meta)" value={n(r.now.purchases)} sub={r.now.value ? `${m(r.now.value)} value` : r.now.purchases ? `${m(r.now.cpp)} each` : "Turn on the Pixel"} />
-            <Stat icon={<GraduationCap />} tone="green" label="Purchases (your app)" value={n(app?.n ?? 0)} sub={app?.n ? `${m(app.amount)} · ${m(r.now.spend / app.n)} ad cost each` : "No sales recorded in this period"} />
+            <Stat icon={<GraduationCap />} tone="green" label="Purchases (your app)" value={n(app?.n ?? 0)} sub={app?.n ? (r.now.spend > 0 ? `${m(app.amount)} · ${m(r.now.spend / app.n)} ad cost each` : m(app.amount)) : "No sales recorded in this period"} />
             <Stat icon={<TrendingUp />} tone="teal" label="Real return" value={r.now.spend && app?.amount ? `${(app.amount / r.now.spend).toFixed(1)}×` : "—"} sub="App sales ÷ Meta spend" />
             <Stat icon={<Smartphone />} tone="gray" label="App installs" value={n(r.now.installs)} sub={r.now.installs ? `${m(r.now.spend / r.now.installs)} each` : r.now.landing ? `${n(r.now.landing)} page views` : undefined} />
           </div>
