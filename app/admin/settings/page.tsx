@@ -15,7 +15,7 @@ export default async function SiteSettings() {
   await adminCtx("site.manage");
   const seo = await getSetting("seo", { title: "", description: "", ogImage: "" });
   const grace = await getSetting("grace_days", 5);
-  const metaApp = await getSetting<{ id?: string; secret?: string }>("meta_app", {});
+  const metaApp = await getSetting<{ id?: string; secret?: string; config?: string }>("meta_app", {});
   const brand = await getSetting("brand", { name: "", logo: "", icon: "", company: "", email: "", phone: "", address: "", website: "" });
   return (
     <>
@@ -48,15 +48,17 @@ export default async function SiteSettings() {
         <div className="grid gap-4 lg:grid-cols-2">
           <ol className="list-decimal space-y-1.5 pl-5 text-[12.5px]">
             <li>Open <a className="text-brand underline" href="https://developers.facebook.com/apps/creation/" target="_blank" rel="noreferrer">Meta for Developers → Create app</a>. Choose <b>Other</b>, then type <b>Business</b>, and connect your Business portfolio.</li>
-            <li>In the app, add the products <b>Facebook Login for Business</b> and <b>Marketing API</b>.</li>
+            <li>In the app, add the products <b>Facebook Login for Business</b> and <b>Marketing API</b>. Under <b>Facebook Login for Business → Configurations</b>, create one and copy its ID into the form.</li>
             <li>Under <b>Facebook Login for Business → Settings</b>, paste this in <b>Valid OAuth Redirect URIs</b> and save:
               <div className="mt-1 flex items-center gap-2 rounded-lg bg-gray-50 px-2 py-1.5"><code className="min-w-0 flex-1 truncate text-[11.5px]">{metaRedirect()}</code><CopyButton text={metaRedirect()} label="Copy" /></div></li>
-            <li>Under <b>App settings → Basic</b>, set the App domain to <code className="whitespace-nowrap">{new URL(APP_URL()).hostname}</code> and add a Privacy Policy URL, then copy the <b>App ID</b> and <b>App secret</b> into the form.</li>
+            <li>Under <b>App settings → Basic</b>, set the App domain to <code className="whitespace-nowrap">{new URL(APP_URL()).hostname}</code>, the Privacy Policy URL to <code className="whitespace-nowrap">{APP_URL()}/privacy</code> and the Data deletion URL to <code className="whitespace-nowrap">{APP_URL()}/data-deletion</code>. Then copy the <b>App ID</b> and <b>App secret</b> into the form.</li>
             <li>Your own institute can connect straight away. For other institutes, switch the app to <b>Live</b> and request <b>Advanced access</b> for <b>ads_read</b>, <b>ads_management</b> and <b>business_management</b> in App Review.</li>
           </ol>
           <ActionForm action={saveMetaApp} className="space-y-3">
             <Field label="App ID" name="id" defaultValue={metaApp.id ?? ""} inputMode="numeric" placeholder="1234567890123456" />
             <Field label="App secret" name="secret" type="password" placeholder={metaApp.secret ? "Saved. Leave empty to keep it." : "32 letters and numbers"} autoComplete="off" />
+            <Field label="Login configuration ID" name="config" defaultValue={metaApp.config ?? ""} inputMode="numeric" placeholder="Needed for Business-type apps"
+              hint="Facebook Login for Business → Configurations → Create. Pick System-user access token (never expires), assets Ad accounts and Pixels, permissions ads_read, ads_management, business_management." />
             <div className="flex flex-wrap gap-2"><Submit>Save</Submit>{metaApp.id && <button name="clear" value="1" className="btn">Remove</button>}</div>
           </ActionForm>
         </div>

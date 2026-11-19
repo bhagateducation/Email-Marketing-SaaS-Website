@@ -19,6 +19,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           <div className="space-y-1"><Logo name={b.name} logo={b.logo || undefined} />{(b.company || b.address || b.email || b.phone) && <p className="max-w-sm text-[12px]">{[b.company, b.address].filter(Boolean).join(", ")}{(b.email || b.phone) && <><br />{b.email && <a href={`mailto:${b.email}`} className="hover:text-ink">{b.email}</a>}{b.email && b.phone && " · "}{b.phone && <a href={`tel:${b.phone}`} className="hover:text-ink">{b.phone}</a>}</>}</p>}</div>
           <nav className="flex flex-wrap gap-4" aria-label="Footer">
             {NAV.map(([h, l]) => <Link key={h} href={h} className="hover:text-ink">{l}</Link>)}
+            <Link href="/privacy" className="hover:text-ink">Privacy</Link>
+            <Link href="/data-deletion" className="hover:text-ink">Data deletion</Link>
             <Link href="/login" className="hover:text-ink">Sign in</Link>
           </nav>
           <span>© {new Date().getFullYear()} {b.company || b.name}. Built for coaching institutes.</span>

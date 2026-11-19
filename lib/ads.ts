@@ -11,7 +11,7 @@ export type AdsConfig = {
     sync?: string[]; aud?: Record<string, { id?: string; count?: number; at?: string; error?: string }>; audSync?: string;
     via?: "facebook" | "token"; expires?: string };
   /** Token from "Continue with Facebook", waiting for the institute to pick an ad account. */
-  metaPending?: { token: string; expires: string };
+  metaPending?: { token: string; expires?: string };
   google?: { token: string; account?: string; currency?: string; lastSync?: string; rows?: number };
 };
 export const readAds = (raw: unknown): AdsConfig => pj<AdsConfig>(raw as string, {});

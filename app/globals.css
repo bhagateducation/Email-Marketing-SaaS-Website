@@ -99,6 +99,9 @@
   .seg-tab[aria-current] { @apply bg-ink text-white shadow-sm hover:bg-ink hover:text-white; }
   .prose-lite p { @apply mb-3; }
   .prose-lite ul { @apply list-disc pl-5 mb-3; }
+  .prose-lite ol { @apply list-decimal pl-5 mb-3; }
+  .prose-lite li { @apply mb-1; }
+  .prose-lite h2 { @apply font-semibold text-ink; }
   .prose-lite a { @apply text-brand underline; }
   .prose-lite h2 { @apply text-lg mt-4 mb-2; }
 }
