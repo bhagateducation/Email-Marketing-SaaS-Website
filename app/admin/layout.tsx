@@ -29,7 +29,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <Shell
       scope="admin" nav={nav} initialPinned={jar.get("nav_pin")?.value === "1"} initialOrder={(jar.get("nav_order_admin")?.value ?? "").split(",").filter(Boolean)}
-      brand={<Link href="/admin" className="flex min-w-0 items-center gap-2"><Logo name={b.name} color="#111827" logo={b.logo || undefined} /><span className="chip bg-ink text-white">Admin</span></Link>}
+      brand={<Link href="/admin" className="flex min-w-0 items-center gap-2"><Logo name={b.name} color="#111827" logo={b.logo || undefined} /><span className="nav-hide chip bg-ink text-white">Admin</span></Link>}
       mark={<Link href="/admin" aria-label="Super Admin"><LogoMark name={b.name} color="#111827" logo={b.logo || undefined} /></Link>}
       footer={
         <>

@@ -118,6 +118,7 @@
 .sidebar:not([data-wide]) .nav-group:first-child .nav-group-label { height: 0; margin-bottom: 0; }
 @media (prefers-reduced-motion: reduce) { .sidebar, .sidebar * { transition: none !important; } }
 .sidebar .nav-dot { display: none; }
+.sidebar:not([data-wide]) .nav-hide { display: none; }
 .sidebar:not([data-wide]) .nav-dot { display: block; }
 /* Popups become bottom sheets on phones; the "i" card too. */
 .info-pop { position: fixed; display: block; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; }
