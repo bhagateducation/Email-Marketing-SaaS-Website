@@ -84,7 +84,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
             <div className="space-y-3 text-[12.5px]">
               <p className="flex items-center gap-1.5 font-semibold text-emerald-700"><CircleCheck className="h-4 w-4" />Logged in with Facebook. Now choose what to connect.</p>
               {choiceError || !choices?.accounts.length ? (
-                <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{choiceError ? `Facebook said: ${choiceError}` : "This Facebook login has no ad accounts. Log in with the profile that runs your ads, or ask the account owner to add you in Business settings."}</p>
+                <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span>{choiceError ? `Facebook said: ${choiceError}` : "This Facebook login has no ad accounts. Log in with the profile that runs your ads, or ask the account owner to add you in Business settings."}{choices?.notes.length ? <span className="mt-1 block text-[11.5px] text-red-700/80">{choices.notes.join(" · ").slice(0, 600)}</span> : null}</span></p>
               ) : (
                 <ActionForm action={act} className="space-y-2.5">
                   <input type="hidden" name="intent" value="meta_pick" />

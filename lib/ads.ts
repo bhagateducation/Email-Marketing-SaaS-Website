@@ -63,8 +63,10 @@ async function grants(token: string) {
   if (!app) return {} as Record<string, string[]>;
   const res = await fetch(`${GRAPH()}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(`${app.id}|${app.secret}`)}`, { signal: AbortSignal.timeout(20_000) });
   const body = (await res.json().catch(() => ({}))) as Row;
+  if (body.error) throw new Error(`debug_token: ${body.error.message}`);
   const out: Record<string, string[]> = {};
   for (const g of (body.data?.granular_scopes ?? []) as Row[]) out[String(g.scope)] = ((g.target_ids ?? []) as unknown[]).map(String);
+  for (const sc of (body.data?.scopes ?? []) as string[]) out[sc] ??= [];
   return out;
 }
 
@@ -75,11 +77,13 @@ export async function metaChoices(token: string) {
   const toAcc = (a: Row): Acc => ({ id: `act_${String(a.account_id ?? a.id).replace(/^act_/, "")}`, name: String(a.name ?? a.account_id), currency: String(a.currency ?? ""), active: Number(a.account_status) === 1 });
   let accounts: Acc[] = [];
   let g: Record<string, string[]> | null = null;
-  try { accounts = ((await graph(`/me/adaccounts?fields=name,account_id,currency,account_status&limit=100`, token)).data ?? []).map(toAcc); } catch { /* system-user token */ }
+  const notes: string[] = []; // shown when nothing is found, so the owner can see what Meta granted
+  try { accounts = ((await graph(`/me/adaccounts?fields=name,account_id,currency,account_status&limit=100`, token)).data ?? []).map(toAcc); } catch (e) { notes.push(`List accounts: ${(e as Error).message}`); }
   if (!accounts.length) {
-    g = await grants(token);
+    try { g = await grants(token); } catch (e) { notes.push((e as Error).message); g = {}; }
+    notes.push(`Meta granted: ${Object.entries(g).map(([k, v]) => `${k}${v.length ? ` (${v.length})` : ""}`).join(", ") || "nothing"}`);
     const ids = [...new Set([...(g.ads_management ?? []), ...(g.ads_read ?? [])])].slice(0, 25);
-    for (const id of ids) { try { accounts.push(toAcc(await graph(`/act_${id.replace(/^act_/, "")}?fields=name,account_id,currency,account_status`, token))); } catch { /* not readable */ } }
+    for (const id of ids) { try { accounts.push(toAcc(await graph(`/act_${id.replace(/^act_/, "")}?fields=name,account_id,currency,account_status`, token))); } catch (e) { notes.push(`act_${id}: ${(e as Error).message}`); } }
   }
   const pixels: { id: string; name: string; account: string }[] = [];
   const add = (p: Row, where: string) => { if (!pixels.some((x) => x.id === String(p.id))) pixels.push({ id: String(p.id), name: String(p.name ?? p.id), account: where }); };
@@ -92,7 +96,7 @@ export async function metaChoices(token: string) {
       try { for (const p of ((await graph(`/${biz}/owned_pixels?fields=name,id&limit=50`, token)).data ?? []) as Row[]) add(p, "your business"); } catch { /* no pixel access */ }
     }
   }
-  return { accounts, pixels };
+  return { accounts, pixels, notes };
 }
 
 /** Checks the token can read the ad account. Returns its name and currency. */
