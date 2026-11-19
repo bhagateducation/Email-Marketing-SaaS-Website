@@ -16,7 +16,7 @@ export default async function SiteSettings() {
   return (
     <>
       <PageHeader icon={<SettingsIcon />} tone="gray" title="Site settings" desc="Search and social sharing for the public website, and billing policy." />
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid items-start gap-3 lg:grid-cols-2">
       <Card title="Platform brand" info={<p>Your product&apos;s name, logo and icon in the owner panel and on the public website, plus the company details shown in the site footer.</p>}>
         <ActionForm action={saveBrand} className="grid gap-3 sm:grid-cols-2">
           <Field label="Product name" name="name" defaultValue={brand.name || PRODUCT} maxLength={60} wrap="sm:col-span-2" />

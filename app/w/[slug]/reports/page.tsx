@@ -42,7 +42,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
         <Stat label="Conversion" value={`${k.leads ? Math.round((k.enr / k.leads) * 100) : 0}%`} />
         <Stat label="Sales in app (net of refunds)" value={money(Number(k.revenue))} />
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid items-start gap-3 lg:grid-cols-2">
         <Block title="By date" rows={byDate} note="Light bar: leads created. Dark bar: of those, enrolled." />
         <Block title="By source" rows={bySource} note="Source comes from the form's UTM source, an import column or manual entry." />
         <Block title="By course" rows={byCourse} note="Course interest recorded on the lead." />

@@ -55,7 +55,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
           </ActionForm>
         </Modal>
       </PageHeader>
-      <div className="grid gap-3 xl:grid-cols-[1fr_340px]">
+      <div className="grid items-start gap-3 xl:grid-cols-[1fr_340px]">
         <Card title="Members" pad={false}>
           <Table head={["Member", "Role", "Status", "Since", ""]}>
             {members.map((m) => (

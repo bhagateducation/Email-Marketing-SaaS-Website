@@ -50,7 +50,7 @@ export default async function Courses({ params }: { params: Promise<{ slug: stri
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add batch</>} title="Add batch" className="btn">{courseOpts.length ? <BatchForm /> : <p className="text-[13px]">Add a course first.</p>}</Modal>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm /></Modal>
       </PageHeader>
-      <div className="grid gap-3 xl:grid-cols-2">
+      <div className="grid items-start gap-3 xl:grid-cols-2">
         <Card title="Courses" pad={false}>
           {courses.length === 0 ? <Empty title="No courses yet" desc="Add the courses your institute offers to track interest and enrollments." /> : (
             <Table head={["Course", "Fee", "Leads", "Enrolled", ""]}>
