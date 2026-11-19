@@ -13,10 +13,14 @@ const n = (v: number) => Math.round(v).toLocaleString("en-IN");
 const pc = (v: number) => `${v.toFixed(2)}%`;
 
 /** Plain-language warnings for one ad, cheapest to act on first. */
-function flags(a: AdLine, avgCpl: number, avgCtr: number) {
+// Each ad is judged by its own result: installs for app-install ads, leads for lead ads.
+function flags(a: AdLine, avgCpl: number, avgCtr: number, avgCpi: number) {
   const f: [string, string][] = [];
   if (a.frequency >= 3.5) f.push(["orange", "Tired: same people saw it 3.5+ times"]);
-  if (a.spend >= 300 && a.leads === 0 && a.purchases === 0) f.push(["red", "Spending with no leads"]);
+  if (a.spend >= 300 && a.leads === 0 && a.purchases === 0 && a.installs === 0) f.push(["red", "Spending with no results"]);
+  const cpi = a.installs ? a.spend / a.installs : 0;
+  if (avgCpi && a.installs >= 20 && cpi > avgCpi * 1.5) f.push(["orange", "Install cost 50% above average"]);
+  if (avgCpi && a.installs >= 20 && cpi < avgCpi * 0.7) f.push(["green", "Winner: cheap installs, give it more budget"]);
   if (avgCpl && a.leads >= 2 && a.cpl > avgCpl * 1.6) f.push(["orange", "Lead cost 60% above average"]);
   if (avgCtr && a.impressions >= 2000 && a.ctr < avgCtr * 0.5) f.push(["gray", "Few clicks: try a new picture or first line"]);
   if (avgCpl && a.leads >= 3 && a.cpl < avgCpl * 0.7) f.push(["green", "Winner: cheap leads, give it more budget"]);
@@ -59,14 +63,14 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
             <Stat icon={<Target />} tone="teal" label="Cost per click" value={m(r.now.cpc)} change={r.before.cpc ? -(change(r.now.cpc, r.before.cpc) ?? 0) : null} sub="Lower is better" />
             <Stat icon={<UserPlus />} tone="green" label="Leads" value={n(r.now.leads)} change={change(r.now.leads, r.before.leads)} sub={r.now.leads ? `${m(r.now.cpl)} each` : "—"} />
             <Stat icon={<ShoppingCart />} tone="blue" label="Purchases (Meta)" value={n(r.now.purchases)} sub={r.now.value ? `${m(r.now.value)} value` : r.now.purchases ? `${m(r.now.cpp)} each` : "Turn on the Pixel"} />
-            <Stat icon={<Smartphone />} tone="gray" label="App installs" value={n(r.now.installs)} sub={r.now.landing ? `${n(r.now.landing)} page views` : undefined} />
+            <Stat icon={<Smartphone />} tone="gray" label="App installs" value={n(r.now.installs)} sub={r.now.installs ? `${m(r.now.spend / r.now.installs)} each` : r.now.landing ? `${n(r.now.landing)} page views` : undefined} />
           </div>
 
           <Card title="Every ad" icon={<Flame />} pad={false} sub="Sorted by spend · warnings help you decide what to pause or scale">
             {r.ads.length === 0 ? <Empty title="No ad delivery in this period" /> : (() => {
-              const avgCpl = r.now.cpl, avgCtr = r.now.ctr;
+              const avgCpl = r.now.cpl, avgCtr = r.now.ctr, avgCpi = r.now.installs ? r.now.spend / r.now.installs : 0;
               return (
-                <Table head={["Ad", "Status", "Spend", "Reach", "Freq.", "CTR", "CPC", "Leads", "Cost per lead", "Purchases", "What to do"]}>
+                <Table head={["Ad", "Status", "Spend", "Reach", "Freq.", "CTR", "CPC", "Installs", "Cost per install", "Leads", "Cost per lead", "Purchases", "What to do"]}>
                   {r.ads.map((a) => (
                     <tr key={a.id}>
                       <td className="max-w-[300px]"><div className="flex items-center gap-2.5">
@@ -75,9 +79,9 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
                       <td><Badge tone={a.status === "ACTIVE" ? "green" : a.status ? "gray" : "gray"}>{a.status ? a.status.toLowerCase().replace(/_/g, " ") : "—"}</Badge></td>
                       <td className="tabular-nums font-semibold text-ink">{m(a.spend)}</td><td className="tabular-nums">{n(a.reach)}</td>
                       <td className={`tabular-nums ${a.frequency >= 3.5 ? "font-semibold text-amber-700" : ""}`}>{a.frequency.toFixed(1)}</td>
-                      <td className="tabular-nums">{pc(a.ctr)}</td><td className="tabular-nums">{m(a.cpc)}</td><td className="tabular-nums">{n(a.leads)}</td>
+                      <td className="tabular-nums">{pc(a.ctr)}</td><td className="tabular-nums">{m(a.cpc)}</td><td className="tabular-nums">{n(a.installs)}</td><td className="tabular-nums">{a.installs ? m(a.spend / a.installs) : "—"}</td><td className="tabular-nums">{n(a.leads)}</td>
                       <td className="tabular-nums">{a.leads ? m(a.cpl) : "—"}</td><td className="tabular-nums">{n(a.purchases)}</td>
-                      <td><div className="flex max-w-[260px] flex-wrap gap-1">{flags(a, avgCpl, avgCtr).map(([t, l]) => <Badge key={l} tone={t}>{l}</Badge>)}</div></td>
+                      <td><div className="flex max-w-[260px] flex-wrap gap-1">{flags(a, avgCpl, avgCtr, avgCpi).map(([t, l]) => <Badge key={l} tone={t}>{l}</Badge>)}</div></td>
                     </tr>
                   ))}
                 </Table>
