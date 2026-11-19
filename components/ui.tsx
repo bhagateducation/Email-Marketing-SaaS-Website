@@ -67,7 +67,7 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
       <span className={cx("pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br opacity-[0.08]", ICON_TONE[tone])} />
       {icon && <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm [&>svg]:h-[17px] [&>svg]:w-[17px]", ICON_TONE[tone])}>{icon}</span>}
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-mute"><span className="truncate">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
+        <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-mute"><span className="line-clamp-2 leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
         <div className="mt-0.5 flex items-end justify-between gap-2">
           <div className="text-[19px] font-bold leading-tight tracking-tight text-ink tabular-nums">{typeof value === "string" || typeof value === "number" ? <CountUp value={value} /> : value}</div>
           {spark}
