@@ -56,12 +56,41 @@ async function graph(path: string, token: string) {
 export const metaAccountId = (v: string) => { const d = v.replace(/\D/g, ""); return d ? `act_${d}` : ""; };
 
 /** Ad accounts and Pixels the logged-in Facebook user can use, for the pick list after "Continue with Facebook". */
+/** What a token was granted, from Meta's debug_token: asset IDs per permission. Needs the owner's app (app id|secret). */
+async function grants(token: string) {
+  const { metaApp } = await import("./meta-oauth");
+  const app = await metaApp();
+  if (!app) return {} as Record<string, string[]>;
+  const res = await fetch(`${GRAPH()}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(`${app.id}|${app.secret}`)}`, { signal: AbortSignal.timeout(20_000) });
+  const body = (await res.json().catch(() => ({}))) as Row;
+  const out: Record<string, string[]> = {};
+  for (const g of (body.data?.granular_scopes ?? []) as Row[]) out[String(g.scope)] = ((g.target_ids ?? []) as unknown[]).map(String);
+  return out;
+}
+
+/** Ad accounts and Pixels the logged-in Facebook user can use, for the pick list after "Continue with Facebook".
+ *  A user token can list /me/adaccounts; a system-user token from a Business login cannot, so its granted assets are read from debug_token. */
 export async function metaChoices(token: string) {
-  const acc = await graph(`/me/adaccounts?fields=name,account_id,currency,account_status&limit=100`, token);
-  const accounts = ((acc.data ?? []) as Row[]).map((a) => ({ id: `act_${a.account_id}`, name: String(a.name ?? a.account_id), currency: String(a.currency ?? ""), active: Number(a.account_status) === 1 }));
+  type Acc = { id: string; name: string; currency: string; active: boolean };
+  const toAcc = (a: Row): Acc => ({ id: `act_${String(a.account_id ?? a.id).replace(/^act_/, "")}`, name: String(a.name ?? a.account_id), currency: String(a.currency ?? ""), active: Number(a.account_status) === 1 });
+  let accounts: Acc[] = [];
+  let g: Record<string, string[]> | null = null;
+  try { accounts = ((await graph(`/me/adaccounts?fields=name,account_id,currency,account_status&limit=100`, token)).data ?? []).map(toAcc); } catch { /* system-user token */ }
+  if (!accounts.length) {
+    g = await grants(token);
+    const ids = [...new Set([...(g.ads_management ?? []), ...(g.ads_read ?? [])])].slice(0, 25);
+    for (const id of ids) { try { accounts.push(toAcc(await graph(`/act_${id.replace(/^act_/, "")}?fields=name,account_id,currency,account_status`, token))); } catch { /* not readable */ } }
+  }
   const pixels: { id: string; name: string; account: string }[] = [];
+  const add = (p: Row, where: string) => { if (!pixels.some((x) => x.id === String(p.id))) pixels.push({ id: String(p.id), name: String(p.name ?? p.id), account: where }); };
   for (const a of accounts.slice(0, 15)) {
-    try { for (const p of ((await graph(`/${a.id}/adspixels?fields=name,id&limit=50`, token)).data ?? []) as Row[]) if (!pixels.some((x) => x.id === p.id)) pixels.push({ id: String(p.id), name: String(p.name ?? p.id), account: a.name }); } catch { /* account without Pixel access */ }
+    try { for (const p of ((await graph(`/${a.id}/adspixels?fields=name,id&limit=50`, token)).data ?? []) as Row[]) add(p, a.name); } catch { /* account without Pixel access */ }
+  }
+  if (!pixels.length) {
+    g ??= await grants(token);
+    for (const biz of (g.business_management ?? []).slice(0, 5)) {
+      try { for (const p of ((await graph(`/${biz}/owned_pixels?fields=name,id&limit=50`, token)).data ?? []) as Row[]) add(p, "your business"); } catch { /* no pixel access */ }
+    }
   }
   return { accounts, pixels };
 }
