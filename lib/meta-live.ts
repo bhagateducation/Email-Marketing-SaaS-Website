@@ -2,7 +2,7 @@
 import { decrypt } from "./mail";
 import { campaignResults, readAds } from "./ads";
 import { q } from "./db";
-import { zoneOffset } from "./pure";
+import { purchaseOrigin, zoneOffset, type PurchaseOrigin } from "./pure";
 import { metaNumbers, scaleNumbers, type MetaNumbers } from "./pure";
 
 const GRAPH = () => `https://graph.facebook.com/${process.env.META_GRAPH_VERSION || "v23.0"}`;
@@ -84,9 +84,22 @@ export async function liveReport(wsId: number, adsRaw: unknown, period: Period, 
 export async function appPurchases(wsId: number, tz: string, period: Period) {
   const day = (back: number) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(Date.now() - back * 86_400_000));
   const [from, to] = period === "today" ? [day(0), day(0)] : period === "yesterday" ? [day(1), day(1)] : period === "last_7d" ? [day(7), day(1)] : [day(30), day(1)];
-  const r = (await q(`SELECT COUNT(*) n, COALESCE(SUM(amount),0) amount FROM enrollments WHERE workspace_id=? AND amount > 0
-    AND DATE(CONVERT_TZ(created_at, '+00:00', ?)) BETWEEN ? AND ?`, [wsId, zoneOffset(tz), from, to]))[0] ?? {};
+  const off = zoneOffset(tz);
+  const rows = await q(`SELECT e.amount, l.source, JSON_UNQUOTE(JSON_EXTRACT(l.utm, '$.utm_source')) utm, l.email, c.name course,
+      DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ?), '%Y-%m-%d') signup, DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ?), '%Y-%m-%d') buy, e.created_at at
+    FROM enrollments e JOIN leads l ON l.id=e.lead_id LEFT JOIN courses c ON c.id=e.course_id
+    WHERE e.workspace_id=? AND e.amount > 0 AND DATE(CONVERT_TZ(e.created_at, '+00:00', ?)) BETWEEN ? AND ? ORDER BY e.created_at DESC`, [off, off, wsId, off, from, to]);
+  // Days any Meta or Google ad spent money, back far enough to cover a 30-day signup-to-purchase gap.
+  const adDays = new Set((await q(`SELECT DISTINCT DATE_FORMAT(spent_on, '%Y-%m-%d') d FROM ad_spend WHERE workspace_id=? AND source IN ('meta','google') AND amount > 0
+    AND spent_on >= DATE_SUB(?, INTERVAL 31 DAY)`, [wsId, from])).map((x) => String(x.d)));
+  const split: Record<PurchaseOrigin, { n: number; amount: number }> = { tracked: { n: 0, amount: 0 }, likely: { n: 0, amount: 0 }, general: { n: 0, amount: 0 } };
+  const list = rows.map((x) => {
+    const origin = purchaseOrigin({ source: String(x.source ?? ""), utmSource: x.utm ? String(x.utm) : "", signupDay: String(x.signup), buyDay: String(x.buy) }, adDays);
+    split[origin].n++; split[origin].amount += Number(x.amount);
+    return { origin, amount: Number(x.amount), email: String(x.email ?? ""), course: String(x.course ?? ""), at: x.at as Date, signup: String(x.signup) };
+  });
+  const r = { n: rows.length, amount: rows.reduce((a, x) => a + Number(x.amount), 0) };
   const days = period === "today" ? 1 : period === "yesterday" ? 2 : period === "last_7d" ? 8 : 31;
   const byCampaign = new Map((await campaignResults(wsId, tz, days)).filter((c) => c.platform === "Meta").map((c) => [c.campaign.toLowerCase(), c]));
-  return { n: Number(r.n ?? 0), amount: Number(r.amount ?? 0), byCampaign };
+  return { n: r.n, amount: r.amount, byCampaign, split, list: list.slice(0, 50) };
 }

@@ -200,3 +200,15 @@ export function scaleNumbers(n: MetaNumbers, k: number): MetaNumbers {
   const { spend, impressions, reach, clicks, linkClicks, leads, purchases, value, installs, landing } = n;
   return ratios({ spend: spend * k, impressions: impressions * k, reach: reach * k, clicks: clicks * k, linkClicks: linkClicks * k, leads: leads * k, purchases: purchases * k, value: value * k, installs: installs * k, landing: landing * k });
 }
+
+export type PurchaseOrigin = "tracked" | "likely" | "general";
+const AD_SOURCES = /^(facebook|fb|instagram|ig|meta|meta_lead|google|gads|adwords|youtube)/i;
+/** Where one purchase came from. tracked: the student arrived through a tagged ad link or a Meta lead form.
+ *  likely: a new app signup on a day ads were running, who bought within 30 days. general: everyone else
+ *  (older students, renewals, imports, signups on days without ads). Days are "YYYY-MM-DD" in the institute's zone. */
+export function purchaseOrigin(p: { source: string; utmSource?: string; signupDay: string; buyDay: string }, adDays: Set<string>): PurchaseOrigin {
+  if (AD_SOURCES.test(p.utmSource ?? "") || AD_SOURCES.test(p.source)) return "tracked";
+  if (p.source !== "appx_signup") return "general";
+  const gap = (Date.parse(`${p.buyDay}T00:00:00Z`) - Date.parse(`${p.signupDay}T00:00:00Z`)) / 86_400_000;
+  return adDays.has(p.signupDay) && gap >= 0 && gap <= 30 ? "likely" : "general";
+}

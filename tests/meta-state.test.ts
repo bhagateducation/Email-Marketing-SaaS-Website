@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attributeSales, metaNumbers, readState, scaleNumbers, signState } from "../lib/pure.ts";
+import { attributeSales, metaNumbers, purchaseOrigin, readState, scaleNumbers, signState } from "../lib/pure.ts";
 
 test("Facebook login state: round trip, tamper, wrong secret, expiry", () => {
   const st = signState("s3cret", 12, 34, 1_000);
@@ -44,4 +44,14 @@ test("Meta numbers: ratios from totals, duplicate action types not summed, scali
   const half = scaleNumbers(n, 0.5);
   assert.equal(half.spend, 250); assert.equal(half.ctr, 2); assert.equal(half.cpl, 50);
   assert.deepEqual(metaNumbers({}).cpc, 0);
+});
+
+test("purchase origin: tagged links and lead forms are tracked, new signups on ad days are likely, the rest general", () => {
+  const ads = new Set(["2026-11-10"]);
+  assert.equal(purchaseOrigin({ source: "landing_page", utmSource: "facebook", signupDay: "2026-11-01", buyDay: "2026-11-20" }, ads), "tracked");
+  assert.equal(purchaseOrigin({ source: "meta_lead", signupDay: "2026-11-01", buyDay: "2026-11-02" }, ads), "tracked");
+  assert.equal(purchaseOrigin({ source: "appx_signup", signupDay: "2026-11-10", buyDay: "2026-11-12" }, ads), "likely");
+  assert.equal(purchaseOrigin({ source: "appx_signup", signupDay: "2026-11-10", buyDay: "2026-12-25" }, ads), "general");
+  assert.equal(purchaseOrigin({ source: "appx_signup", signupDay: "2026-11-11", buyDay: "2026-11-12" }, ads), "general");
+  assert.equal(purchaseOrigin({ source: "appx", signupDay: "2026-11-10", buyDay: "2026-11-10" }, ads), "general");
 });

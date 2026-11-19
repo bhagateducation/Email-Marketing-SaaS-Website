@@ -73,6 +73,38 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
             <Stat icon={<Smartphone />} tone="gray" label="App installs" value={n(r.now.installs)} sub={r.now.installs ? `${m(r.now.spend / r.now.installs)} each` : r.now.landing ? `${n(r.now.landing)} page views` : undefined} />
           </div>
 
+          {app && (
+            <Card title="Where purchases came from" icon={<GraduationCap />} pad={false} className="mb-3"
+              sub="Every purchase in your app, split into ads and general"
+              info={<><ul><li><b>From ads (tracked)</b>: the student came through an ad link tagged with utm_source (facebook, instagram, google) or a Meta lead form. Exact.</li><li><b>Likely from ads</b>: a new student whose app signup arrived on a day your Meta or Google ads were spending, and who bought within 30 days. Your app does not tell us the ad itself, so this is the best estimate.</li><li><b>General</b>: older students, renewals, imported students and signups on days without ads.</li></ul><p>Tag every ad link with utm_source to move more sales into &ldquo;tracked&rdquo;.</p></>}>
+              <div className="grid gap-3 border-b border-line p-3 sm:grid-cols-3">
+                {([["tracked", "From ads (tracked)", "text-emerald-700", "green"], ["likely", "Likely from ads", "text-blue-700", "blue"], ["general", "General", "text-copy", "gray"]] as const).map(([k, l, c]) => (
+                  <div key={k} className="rounded-xl bg-gray-50 p-3">
+                    <div className="text-[11.5px] text-mute">{l}</div>
+                    <div className={`text-[18px] font-bold ${c}`}>{n(app.split[k].n)} <span className="text-[13px] font-semibold">· {m(app.split[k].amount)}</span></div>
+                    <div className="text-[11.5px] text-mute">{app.n ? Math.round((app.split[k].n / app.n) * 100) : 0}% of purchases</div>
+                  </div>
+                ))}
+              </div>
+              {(() => { const adSalesN = app.split.tracked.n + app.split.likely.n, adRev = app.split.tracked.amount + app.split.likely.amount;
+                return adSalesN > 0 && r.now.spend > 0 ? <p className="px-3 pt-3 text-[12.5px]">Ads brought <b>{n(adSalesN)}</b> purchases worth <b>{m(adRev)}</b> for <b>{m(r.now.spend)}</b> of Meta spend: <b>{m(r.now.spend / adSalesN)}</b> per ad sale, <b>{(adRev / r.now.spend).toFixed(1)}×</b> return.</p> : null; })()}
+              {app.list.length === 0 ? <Empty title="No purchases in this period" /> : (
+                <Table head={["When", "Student", "Course", "Amount", "Came from", "Signed up"]}>
+                  {app.list.map((x, i) => (
+                    <tr key={i}>
+                      <td className="whitespace-nowrap">{fmtDate(x.at, ctx.ws.timezone, true)}</td>
+                      <td className="max-w-[220px] truncate">{x.email}</td>
+                      <td className="max-w-[220px] truncate" title={x.course}>{x.course || "—"}</td>
+                      <td className="tabular-nums font-semibold text-ink">{m(x.amount)}</td>
+                      <td><Badge tone={x.origin === "tracked" ? "green" : x.origin === "likely" ? "blue" : "gray"}>{x.origin === "tracked" ? "Ads (tracked)" : x.origin === "likely" ? "Likely ads" : "General"}</Badge></td>
+                      <td className="whitespace-nowrap">{x.signup}</td>
+                    </tr>
+                  ))}
+                </Table>
+              )}
+            </Card>
+          )}
+
           <Card title="Every ad" icon={<Flame />} pad={false} sub="Sorted by spend · warnings help you decide what to pause or scale">
             {r.ads.length === 0 ? <Empty title="No ad delivery in this period" /> : (() => {
               const avgCpl = r.now.cpl, avgCtr = r.now.ctr, avgCpi = r.now.installs ? r.now.spend / r.now.installs : 0;
