@@ -345,18 +345,17 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
       <Toaster />
       <aside data-wide={wide || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setHover(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !editing) setHover(false); }}
-        className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-[#f6f7fc] transition-[width] duration-200 ease-out will-change-[width] lg:flex", wide ? "w-[248px]" : "w-[76px]")}>
-        <div className="flex h-14 shrink-0 items-center gap-2 px-[18px]">
-          <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap">{brand}</div>
-          <button type="button" onClick={() => pin(!pinned)} className="nav-label rounded-lg p-1.5 text-mute hover:bg-white hover:text-ink" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
+        className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-[#f6f7fc] lg:flex")}>
+        <div className="relative flex h-14 shrink-0 items-center px-[18px]">
+          <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap pr-8">{brand}</div>
+          <button type="button" onClick={() => pin(!pinned)} className="nav-label absolute right-3 rounded-lg p-1.5 text-mute hover:bg-white hover:text-ink" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
             {pinned ? <PanelLeftClose className="h-[18px] w-[18px]" /> : <PanelLeftOpen className="h-[18px] w-[18px]" />}
           </button>
         </div>
-        <nav className="nav-scroll flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-3 pb-3" aria-label="Main">
+        <nav className="nav-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3" aria-label="Main">
           {sorted.map(([g, items]) => (
-            <div key={g} className="space-y-0.5">
-              {g && <div className="nav-label h-5 truncate px-2 pt-1 text-[11px] font-semibold text-mute/80">{g}</div>}
-              
+            <div key={g} className="nav-group space-y-0.5">
+              {g && <div className="nav-group-label truncate px-2 text-[11px] font-semibold text-mute/80">{g}</div>}
               {items.map((item) => <NavLink key={item.href} item={item} editing={editing} onMove={(d) => move(item.href, d)} />)}
             </div>
           ))}
@@ -390,7 +389,8 @@ export function MoreMenu({ children, label = "More actions", icon }: { children:
     const opened = Date.now();
     const off = () => { if (Date.now() - opened > 250) setPos(null); }; // ignore the tail of a smooth scroll that brought the button into view
     document.addEventListener("mousedown", close); document.addEventListener("keydown", close); window.addEventListener("scroll", off, true); window.addEventListener("resize", off);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); window.removeEventListener("scroll", off, true); window.removeEventListener("resize", off); };
+    const ro = new ResizeObserver(off); ro.observe(btn.current?.closest("main") ?? document.body); // the page shrinks when the sidebar opens
+    return () => { ro.disconnect(); document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); window.removeEventListener("scroll", off, true); window.removeEventListener("resize", off); };
   }, [pos]);
   return (
     <>

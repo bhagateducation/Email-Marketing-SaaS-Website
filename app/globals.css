@@ -105,8 +105,17 @@
 @utility menu-item { @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-ink hover:bg-gray-50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-mute; }
 
 /* Sidebar rail: icons never move; labels fade in and out and are clipped by the narrow rail, so nothing jumps. */
-.sidebar .nav-label { transition: opacity .15s ease; white-space: nowrap; }
-.sidebar:not([data-wide]) .nav-label { opacity: 0; pointer-events: none; }
+/* One easing for the slide, the label fade and the group headings, so the rail opens as one movement. */
+.sidebar { width: 76px; transition: width .22s cubic-bezier(.32,.72,0,1); will-change: width; }
+.sidebar[data-wide] { width: 248px; }
+.sidebar .nav-label { white-space: nowrap; opacity: 1; transition: opacity .16s ease .06s; }
+.sidebar:not([data-wide]) .nav-label { opacity: 0; pointer-events: none; transition: opacity .08s ease; }
+.sidebar .nav-group + .nav-group { margin-top: 10px; }
+.sidebar .nav-group-label { height: 20px; line-height: 20px; overflow: hidden; transition: height .22s cubic-bezier(.32,.72,0,1), opacity .16s ease .06s; }
+/* Rail: each heading folds into a thin divider, so icons sit evenly with no empty rows. */
+.sidebar:not([data-wide]) .nav-group-label { height: 1px; margin: 0 10px 6px; padding: 0; background: var(--color-line, #e5e7eb); color: transparent; transition: height .22s cubic-bezier(.32,.72,0,1); }
+.sidebar:not([data-wide]) .nav-group:first-child .nav-group-label { height: 0; margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .sidebar, .sidebar * { transition: none !important; } }
 .sidebar .nav-dot { display: none; }
 .sidebar:not([data-wide]) .nav-dot { display: block; }
 /* Popups become bottom sheets on phones; the "i" card too. */
