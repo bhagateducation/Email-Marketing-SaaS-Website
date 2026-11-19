@@ -205,7 +205,7 @@ export function Logo({ name = PRODUCT, color = "#4f46e5", logo }: { name?: strin
 }
 export function LogoMark({ name = PRODUCT, color = "#4f46e5", logo }: { name?: string; color?: string; logo?: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  if (logo) return <img src={logo} alt="" className="h-8 w-8 shrink-0 rounded-xl bg-white object-contain ring-1 ring-line" />;
+  if (logo) return <img src={logo} alt="" className="h-8 w-8 max-w-none shrink-0 rounded-xl bg-white object-contain ring-1 ring-line" />;
   return <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[14px] font-bold text-white shadow-sm" style={{ background: `linear-gradient(135deg, ${color}, ${color}cc 60%, #ec4899)` }}>{name.slice(0, 1).toUpperCase()}</span>;
 }
 

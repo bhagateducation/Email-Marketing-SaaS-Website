@@ -61,7 +61,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
           <div className="flex flex-col items-center"><Ring pct={health} color={health >= 70 ? "#10b981" : health >= 40 ? "#f59e0b" : "#ef4444"} /></div>
           <ul className="mt-2 space-y-1 text-[12px]">{parts.map(([l, v]) => <li key={l} className="flex justify-between"><span>{l}</span><b className="tabular-nums text-ink">{Math.round(Math.min(100, v))}</b></li>)}</ul>
         </Card>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid auto-rows-fr grid-cols-2 gap-3">
           <Stat icon={<Target />} tone="green" label="This month so far" value={money(A.month.net)} sub={A.goals.monthly ? `Goal ${money(A.goals.monthly)}` : "No goal set"} />
           <Stat icon={<CalendarClock />} tone="blue" label="Projected this month" value={money(projected)} sub={A.goals.monthly ? `${pct(projected, A.goals.monthly)}% of goal` : undefined} />
           <Stat icon={<Lightbulb />} tone="orange" label="Open suggestions" value={String(insights.length)} />

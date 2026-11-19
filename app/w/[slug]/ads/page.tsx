@@ -96,7 +96,7 @@ export default async function Ads({ params }: { params: Promise<{ slug: string }
                 <Step i={4}>Press <b>Save</b>, then set <b>Frequency: Daily</b>. Done: cost arrives every morning.</Step>
               </ol>
               <div className="relative">
-                <pre className="max-h-64 overflow-auto rounded-xl bg-gray-900 p-3 text-[11px] leading-relaxed text-gray-100">{googleScript(hook)}</pre>
+                <pre className="max-h-64 overflow-auto rounded-xl bg-gray-900 p-3 pt-11 text-[11px] leading-relaxed text-gray-100">{googleScript(hook)}</pre>
                 <div className="absolute right-2 top-2"><CopyButton text={googleScript(hook)} label="Copy script" /></div>
               </div>
               <p className="hint">The link inside the script is private to your institute. If it leaks, disconnect and create a new one.</p>

@@ -41,26 +41,6 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             <div className="sm:col-span-2"><Submit>Save</Submit></div>
           </ActionForm>
         </Card>
-        <Card title="Email design" icon={<Palette />} className="lg:col-span-2" info={<><p>The look of every email you send: campaigns, automatic emails and tests.</p><ul><li><b>Header</b>: your logo, a colour band with your name, or just your name.</li><li><b>Signature</b>: added under every email. Put <code>{"{{no_signature}}"}</code> in an email to leave it out once.</li><li><b>Footer</b>: social links, address or a note, above the unsubscribe link.</li></ul><p>Use the toolbar to add images, buttons and coloured boxes.</p></>}>
-          <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-            <ActionForm action={saveEmailDesign.bind(null, slug)} className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Select label="Header" name="header" defaultValue={brand.mail?.header ?? "name"} options={[["logo", "Logo"], ["band", "Colour band"], ["name", "Institute name"], ["none", "No header"]]} />
-                <label className="block"><span className="label"><LabelIcon text="Accent colour" />Accent colour</span><input type="color" name="accent" defaultValue={brand.mail?.accent ?? brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
-                <label className="block"><span className="label"><LabelIcon text="Background" />Background</span><input type="color" name="bg" defaultValue={brand.mail?.bg ?? "#f5f6fb"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
-              </div>
-              <div data-email-editor><span className="label"><LabelIcon text="Signature" />Signature</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
-                <textarea name="signature" rows={4} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.signature ?? `<p style="margin:0">Warm regards,<br><b>Team ${ws.name}</b><br>📞 ${brand.phone ?? "Your phone"}</p>`} /></div>
-              <div data-email-editor><span className="label"><LabelIcon text="Footer" />Footer</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
-                <textarea name="footer" rows={3} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.footer ?? ""} placeholder='<p>Follow us: <a href="https://instagram.com/...">Instagram</a> · <a href="https://youtube.com/...">YouTube</a></p>' /></div>
-              <Submit>Save email design</Submit>
-            </ActionForm>
-            <div>
-              <span className="label"><LabelIcon text="Preview (saved design)" />Preview (saved design)</span>
-              <div className="overflow-hidden rounded-xl border border-line" dangerouslySetInnerHTML={{ __html: previewHtml(`<h2 style="color:${brand.mail?.accent ?? brand.color ?? "#4f46e5"};font-size:22px;margin:0 0 8px">A new batch starts Monday</h2><p>Hi there,</p><p>This is how your emails look to students, with your header, signature and footer.</p>`, ws) }} />
-            </div>
-          </div>
-        </Card>
         <div className="space-y-3">
           <Card title="Email sender" actions={sender.verified ? <Badge tone="green">domain verified</Badge> : <Badge tone="orange">not verified</Badge>}>
             <ActionForm action={saveSender.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
@@ -95,6 +75,26 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             )}
           </Card>
         </div>
+        <Card title="Email design" icon={<Palette />} className="lg:col-span-2" info={<><p>The look of every email you send: campaigns, automatic emails and tests.</p><ul><li><b>Header</b>: your logo, a colour band with your name, or just your name.</li><li><b>Signature</b>: added under every email. Put <code>{"{{no_signature}}"}</code> in an email to leave it out once.</li><li><b>Footer</b>: social links, address or a note, above the unsubscribe link.</li></ul><p>Use the toolbar to add images, buttons and coloured boxes.</p></>}>
+          <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+            <ActionForm action={saveEmailDesign.bind(null, slug)} className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Select label="Header" name="header" defaultValue={brand.mail?.header ?? "name"} options={[["logo", "Logo"], ["band", "Colour band"], ["name", "Institute name"], ["none", "No header"]]} />
+                <label className="block"><span className="label"><LabelIcon text="Accent colour" />Accent colour</span><input type="color" name="accent" defaultValue={brand.mail?.accent ?? brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
+                <label className="block"><span className="label"><LabelIcon text="Background" />Background</span><input type="color" name="bg" defaultValue={brand.mail?.bg ?? "#f5f6fb"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
+              </div>
+              <div data-email-editor><span className="label"><LabelIcon text="Signature" />Signature</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
+                <textarea name="signature" rows={4} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.signature ?? `<p style="margin:0">Warm regards,<br><b>Team ${ws.name}</b><br>📞 ${brand.phone ?? "Your phone"}</p>`} /></div>
+              <div data-email-editor><span className="label"><LabelIcon text="Footer" />Footer</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
+                <textarea name="footer" rows={3} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.footer ?? ""} placeholder='<p>Follow us: <a href="https://instagram.com/...">Instagram</a> · <a href="https://youtube.com/...">YouTube</a></p>' /></div>
+              <Submit>Save email design</Submit>
+            </ActionForm>
+            <div>
+              <span className="label"><LabelIcon text="Preview (saved design)" />Preview (saved design)</span>
+              <div className="overflow-hidden rounded-xl border border-line" dangerouslySetInnerHTML={{ __html: previewHtml(`<h2 style="color:${brand.mail?.accent ?? brand.color ?? "#4f46e5"};font-size:22px;margin:0 0 8px">A new batch starts Monday</h2><p>Hi there,</p><p>This is how your emails look to students, with your header, signature and footer.</p>`, ws) }} />
+            </div>
+          </div>
+        </Card>
       </div>
     </>
   );
