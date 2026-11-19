@@ -347,7 +347,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setHover(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !editing) setHover(false); }}
         className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-[#f6f7fc] lg:flex")}>
         <div className="relative flex h-14 shrink-0 items-center px-[18px]">
-          <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap pr-8">{brand}</div>
+          <div className={cx("min-w-0 flex-1 overflow-hidden whitespace-nowrap", wide && "pr-8")}>{brand}</div>
           <button type="button" onClick={() => pin(!pinned)} className="nav-label absolute right-3 rounded-lg p-1.5 text-mute hover:bg-white hover:text-ink" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
             {pinned ? <PanelLeftClose className="h-[18px] w-[18px]" /> : <PanelLeftOpen className="h-[18px] w-[18px]" />}
           </button>
