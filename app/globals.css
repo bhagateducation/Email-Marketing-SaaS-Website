@@ -69,7 +69,8 @@
   .filters .input { @apply w-auto max-sm:w-0 max-sm:min-w-0 max-sm:flex-1 max-sm:!max-w-none; }
   /* Phones: fields share the row and wrap at 140px; a long course name never widens the page. */
   .filters > .input, .filters .inline-label { @apply max-sm:min-w-[140px] max-sm:flex-1; }
-  .filters .grow-field { @apply min-w-[180px] flex-1; }
+  .filters .grow-field { @apply min-w-[180px] flex-1 max-sm:basis-full; }
+  .filters .grow-field .input { @apply !w-full; }
 
   .inline-label { @apply flex items-center gap-1.5 text-[12px] text-mute; }
   
