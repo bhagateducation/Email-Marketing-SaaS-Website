@@ -75,6 +75,12 @@
   
   .col-grip { @apply absolute inset-y-1 right-0 w-1.5 cursor-col-resize rounded-full opacity-0 transition hover:bg-indigo-300 group-hover/h:opacity-100; }
   .tbl tr:last-child td { @apply border-b-0; }
+  /* Grid lines: soft vertical lines between columns on screens wide enough for a real table. */
+  @media (min-width: 640px) {
+    .tbl-grid th, .tbl-grid td { border-right: 1px solid color-mix(in oklab, var(--color-line) 75%, transparent); }
+    .tbl-grid th:last-child, .tbl-grid td:last-child { border-right: 0; }
+  }
+  .tbl-selecting tbody tr { cursor: pointer; }
   .tbl tbody tr:hover td { @apply bg-indigo-50/30; }
   .chip { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap; }
   .grad-text { background: linear-gradient(90deg, #2563eb, #7c3aed); -webkit-background-clip: text; background-clip: text; color: transparent; }

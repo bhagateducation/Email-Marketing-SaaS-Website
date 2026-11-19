@@ -4,7 +4,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { iconFor } from "./icons";
-import { ArrowUpDown, Check, CircleCheck, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpDown, Check, CircleCheck, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
 
 export type Result = { ok?: string; error?: string } | undefined;
 type Action = (prev: Result, fd: FormData) => Promise<Result>;
@@ -471,18 +471,24 @@ function ThIcon({ h }: { h: ReactNode }) {
 }
 
 export function DataTable({ head, children, empty, start = 0, bulk, numbered = true }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean }) {
-  const key = "tbl:" + head.map((h, i) => (typeof h === "string" ? h : i)).join("|");
+  // Each table remembers its own layout in this browser: hidden columns, widths, compact rows and grid lines.
+  const path = usePathname();
+  const key = "tbl:" + path.replace(/^\/w\/[^/]+/, "") + ":" + head.map((h, i) => (typeof h === "string" ? h : i)).join("|");
   const [hidden, setHidden] = useState<number[]>([]);
   const [widths, setWidths] = useState<Record<number, number>>({});
   const [dense, setDense] = useState(false);
+  const [grid, setGrid] = useState(true);
+  const [selecting, setSelecting] = useState(false);
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [op, setOp] = useState("");
   const [state, run, busy] = useActionState(bulk?.action ?? (async () => undefined), undefined);
   const tid = useId().replace(/[^a-z0-9]/gi, "");
-  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(key) || "{}"); setHidden(v.h ?? []); setWidths(v.w ?? {}); setDense(!!v.d); } catch { /* private mode */ } }, [key]);
-  useEffect(() => { toast(state); if (state?.ok) setPicked([]); }, [state]);
-  const save = (h = hidden, w = widths, d = dense) => { try { localStorage.setItem(key, JSON.stringify({ h, w, d })); } catch { /* ignore */ } };
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(key) || "{}"); setHidden(v.h ?? []); setWidths(v.w ?? {}); setDense(!!v.d); setGrid(v.g ?? true); } catch { /* private mode */ } }, [key]);
+  useEffect(() => { toast(state); if (state?.ok) { setPicked([]); setSelecting(false); } }, [state]);
+  const save = (h = hidden, w = widths, d = dense, g = grid) => { try { localStorage.setItem(key, JSON.stringify({ h, w, d, g })); } catch { /* ignore */ } };
+  const canSelect = !!bulk;
+  const toggleSelect = () => { setSelecting(!selecting); setPicked([]); };
   const drag = (i: number, e: React.PointerEvent) => {
     e.preventDefault(); e.stopPropagation();
     const th = (e.target as HTMLElement).parentElement!, x0 = e.clientX, w0 = th.offsetWidth;
@@ -497,7 +503,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     const x = sortKey(textOf(Children.toArray(a.props.children)[sort.col])), y = sortKey(textOf(Children.toArray(b.props.children)[sort.col]));
     return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "en-IN", { numeric: true })) * sort.dir;
   });
-  const ids = bulk ? rows.map((r) => String(r.props["data-id"] ?? "")).filter(Boolean) : [];
+  const ids = bulk && selecting ? rows.map((r) => String(r.props["data-id"] ?? "")).filter(Boolean) : [];
   const all = ids.length > 0 && ids.every((i) => picked.includes(i));
   const pick = (id: string, on: boolean) => setPicked((p) => (on ? [...new Set([...p, id])] : p.filter((x) => x !== id)));
   const body = rows.map((r, ri) => {
@@ -506,12 +512,12 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     const lead = (
       <td key="_n" className="w-px whitespace-nowrap pr-0 text-[11px] tabular-nums text-mute" data-n>
         <span className="flex items-center gap-2">
-          {bulk && id && <input type="checkbox" aria-label={`Select row ${start + ri + 1}`} checked={picked.includes(id)} onChange={(e) => pick(id, e.target.checked)} />}
+          {bulk && selecting && id && <input type="checkbox" aria-label={`Select row ${start + ri + 1}`} checked={picked.includes(id)} onChange={(e) => pick(id, e.target.checked)} />}
           {numbered && <span className="min-w-[1.5em]">{start + ri + 1}</span>}
         </span>
       </td>
     );
-    return cloneElement(r, { key: r.key ?? ri, className: cx((r.props as { className?: string }).className, picked.includes(id) && "bg-indigo-50/60") } as never, ...[(numbered || bulk) ? lead : null, ...cells].filter(Boolean));
+    return cloneElement(r, { key: r.key ?? ri, className: cx((r.props as { className?: string }).className, picked.includes(id) && "bg-indigo-50/60"), onClick: selecting && id ? (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("a,button,input,select,label")) pick(id, !picked.includes(id)); } : undefined } as never, ...[(numbered || bulk) ? lead : null, ...cells].filter(Boolean));
   });
   const named = head.map((h, i) => [i, labels[i]] as const).filter(([, l]) => l);
   const off = numbered || bulk ? 2 : 1; // nth-child offset for the number column
@@ -519,39 +525,50 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   return (
     <div className="group/t relative">
       {css && <style>{css}</style>}
-      {bulk && picked.length > 0 && (
+      {bulk && selecting && (
         <form action={run} className="sticky top-14 z-10 flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50/95 px-3 py-2 text-[12.5px] backdrop-blur">
           {picked.map((id) => <input key={id} type="hidden" name="ids" value={id} />)}
-          <b className="text-ink">{picked.length} {bulk.noun ?? "selected"}</b>
-          <button type="button" className="text-brand underline" onClick={() => setPicked([])}>Clear</button>
+          <b className="text-ink">{picked.length ? `${picked.length} ${bulk.noun ?? "selected"}` : "Tick rows, or tap a row, to select it"}</b>
+          {picked.length > 0 && <button type="button" className="text-brand underline" onClick={() => setPicked([])}>Clear</button>}
+          <button type="button" className="ml-auto text-mute underline sm:order-last" onClick={toggleSelect}>Done</button>
           <select name="op" required value={op} onChange={(e) => setOp(e.target.value)} className="input h-8 w-auto max-w-[220px]" aria-label="Bulk action"><option value="">Choose action…</option>{bulk.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           {bulk.withText && op.startsWith("tag") && <input name="text" required placeholder={bulk.withText} className="input h-8 w-[160px]" />}
-          <button className="btn-primary btn-sm" disabled={busy || !op} onClick={(e) => { if (op === "delete" && !confirm(`Delete ${picked.length} records? This cannot be undone.`)) e.preventDefault(); }}>{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Apply</button>
+          <button className="btn-primary btn-sm" disabled={busy || !op || !picked.length} onClick={(e) => { if (op === "delete" && !confirm(`Delete ${picked.length} records? This cannot be undone.`)) e.preventDefault(); }}>{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Apply</button>
         </form>
       )}
-      {named.length > 3 && (
-        <div className="absolute right-1.5 top-1 z-10 hidden gap-0.5 opacity-70 transition group-hover/t:opacity-100 sm:flex">
+      {(named.length > 1 || canSelect) && (
+        <div className="flex items-center justify-end gap-1 border-b border-line/70 px-2 py-1 sm:absolute sm:right-1.5 sm:top-1 sm:z-10 sm:border-0 sm:p-0">
+          {canSelect && (
+            <button type="button" onClick={toggleSelect} aria-pressed={selecting} title={selecting ? "Stop selecting" : "Select rows for bulk actions"}
+              className={cx("inline-flex h-7 items-center gap-1 rounded-lg px-1.5 text-[11.5px] font-semibold transition", selecting ? "bg-brand text-white" : "text-mute hover:bg-gray-100 hover:text-ink")}>
+              <SquareCheck className="h-3.5 w-3.5" /><span className={cx(!selecting && "sm:sr-only")}>{selecting ? "Done" : "Select rows"}</span>
+            </button>
+          )}
           <MoreMenu label="Table options" icon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
-            <div className="px-2 pb-1 pt-1.5 text-[10.5px] font-semibold text-mute">Columns</div>
-            {named.map(([i, l]) => (
-              <label key={i} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink hover:bg-gray-50">
-                <input type="checkbox" checked={!hidden.includes(i)} onChange={(e) => { const h = e.target.checked ? hidden.filter((x) => x !== i) : [...hidden, i]; setHidden(h); save(h); }} />{l}
-              </label>
-            ))}
+            {canSelect && <button type="button" onClick={toggleSelect}><SquareCheck />{selecting ? "Stop selecting" : "Select rows (bulk actions)"}</button>}
+            {named.length > 1 && <>
+              <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[10.5px] font-semibold text-mute"><Columns3 className="h-3 w-3" />Show columns</div>
+              {named.map(([i, l]) => (
+                <label key={i} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink hover:bg-gray-50">
+                  <input type="checkbox" checked={!hidden.includes(i)} onChange={(e) => { const h = e.target.checked ? hidden.filter((x) => x !== i) : [...hidden, i]; setHidden(h); save(h); }} />{l}
+                </label>
+              ))}
+            </>}
             <div className="my-1 border-t border-line" />
-            <button type="button" onClick={() => { setDense(!dense); save(hidden, widths, !dense); }}>{dense ? "Comfortable rows" : "Compact rows"}</button>
-            <button type="button" onClick={() => { setHidden([]); setWidths({}); setDense(false); setSort(null); try { localStorage.removeItem(key); } catch { /* ignore */ } }}>Reset table</button>
+            <button type="button" onClick={() => { setDense(!dense); save(hidden, widths, !dense); }}><Rows3 />{dense ? "Comfortable rows" : "Compact rows"}</button>
+            <button type="button" onClick={() => { setGrid(!grid); save(hidden, widths, dense, !grid); }}><Grid3x3 />{grid ? "Hide grid lines" : "Show grid lines"}</button>
+            <button type="button" onClick={() => { setHidden([]); setWidths({}); setDense(false); setGrid(true); setSort(null); try { localStorage.removeItem(key); } catch { /* ignore */ } }}><RotateCcw />Reset table</button>
           </MoreMenu>
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className={cx("tbl cards", dense && "tbl-dense")} data-t={tid}>
+        <table className={cx("tbl cards", dense && "tbl-dense", grid && "tbl-grid", selecting && "tbl-selecting")} data-t={tid}>
           <thead>
             <tr>
               {(numbered || bulk) && <th scope="col" className="w-px pr-0">{bulk && ids.length > 0 ? <input type="checkbox" aria-label="Select all rows" checked={all} onChange={(e) => setPicked(e.target.checked ? ids : [])} /> : "#"}</th>}
               {head.map((h, i) => (
                 <th key={i} scope="col" aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
-                  className={cx("group/h relative", named.length > 3 && i === head.length - 1 && "pr-10")} style={widths[i] ? { width: widths[i], minWidth: widths[i] } : undefined}>
+                  className={cx("group/h relative", i === head.length - 1 && (canSelect ? "pr-24" : "pr-10"))} style={widths[i] ? { width: widths[i], minWidth: widths[i] } : undefined}>
                   {labels[i] ? (
                     <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-ink" onClick={() => setSort(sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 })} title="Sort">
                       <ThIcon h={h} />{h}<span className={cx("text-[9px]", sort?.col === i ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sort?.col === i && sort.dir === -1 ? "▼" : "▲"}</span>
