@@ -22,8 +22,10 @@ const STATUS_TONE: Record<string, string> = {
 export function Badge({ children, tone }: { children: ReactNode; tone?: string }) {
   const t = tone ?? STATUS_TONE[String(children)] ?? "gray";
   const done = typeof children === "string" && STATUS_TONE[children] === "green";
-  return <span className={cx("chip", TONES[t])}>{done && <Tick className="h-3.5 w-3.5" />}{typeof children === "string" ? children.replace(/_/g, " ") : children}</span>;
+  return <span className={cx("chip", TONES[t])}>{done && <Tick className="h-3.5 w-3.5" />}{typeof children === "string" ? titleCase(children) : children}</span>;
 }
+/** Badge text: "not_spending" → "Not Spending". Each word starts with a capital; the rest is left as written. */
+export const titleCase = (s: string) => s.replace(/_/g, " ").replace(/(^|[\s/(-])(\p{Ll})/gu, (_, a: string, b: string) => a + b.toUpperCase());
 
 const ICON_TONE: Record<string, string> = {
   blue: "from-blue-500 to-indigo-500", green: "from-emerald-500 to-teal-500", purple: "from-[#7c3a6e] to-[#7c3a6e]", orange: "from-amber-500 to-orange-500",
