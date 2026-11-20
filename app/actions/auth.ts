@@ -55,31 +55,76 @@ export const login = act(async (_p: Result, fd: FormData) => {
   await rateLimit(`login:${await clientIp()}`, 20, 900);
   await rateLimit(`login:${email}`, 8, 900);
   const u = await one("SELECT * FROM users WHERE email=?", [email]);
-  if (!u || u.disabled || !verifyPassword(pw, u.password_hash)) throw new Fail("Email or password is incorrect.");
+  // Owner (platform) accounts sign in only at /cmsone; here they get the same answer as a wrong password.
+  if (!u || u.disabled || !verifyPassword(pw, u.password_hash) || u.is_platform) throw new Fail("Email or password is incorrect.");
   if (!u.email_verified_at) {
     await rememberEmail(email);
     redirect("/check-email");
   }
-  await createSession(u.id, !!u.is_platform);
-  redirect(u.is_platform ? "/admin/mfa" : "/app");
+  await createSession(u.id, false);
+  redirect("/app");
+});
+
+/** Owner sign-in at /cmsone: platform accounts only, tight limits, every failure logged. A second step (email or app code) follows. */
+export const ownerLogin = act(async (_p: Result, fd: FormData) => {
+  const ip = await clientIp(), email = s(fd, "email").toLowerCase(), pw = s(fd, "password");
+  await rateLimit(`owner-login:${ip}`, 6, 1800);
+  await rateLimit(`owner-login:${email}`, 5, 1800);
+  const u = await one("SELECT * FROM users WHERE email=?", [email]);
+  if (!u || u.disabled || !u.is_platform || !verifyPassword(pw, u.password_hash)) {
+    await audit({ type: "system", action: "auth.owner_login_failed", target: email.slice(0, 190) }).catch(() => {});
+    throw new Fail("Email or password is incorrect.");
+  }
+  await run("DELETE FROM sessions WHERE user_id=? AND mfa_ok=0", [u.id]); // half-finished sign-ins elsewhere
+  await createSession(u.id, true);
+  await audit({ actor: u.id, type: "platform", action: "auth.owner_password_ok" });
+  redirect("/admin/mfa");
 });
 
 export async function logout() {
+  const u = await currentUser();
   await destroySession();
-  redirect("/login");
+  redirect(u?.is_platform ? "/cmsone" : "/login");
 }
 
 export const forgot = act(async (_p: Result, fd: FormData) => {
   const email = s(fd, "email").toLowerCase();
   await rateLimit(`forgot:${await clientIp()}`, 6, 900);
-  const u = isEmail(email) ? await one("SELECT id FROM users WHERE email=? AND disabled=0", [email]) : null;
+  if (!isEmail(email)) throw new Fail("Enter a valid email address.");
+  await rateLimit(`forgot:${email}`, 4, 900);
+  const u = await one("SELECT id FROM users WHERE email=? AND disabled=0", [email]);
   if (u) {
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='reset_code' AND email=? AND used_at IS NULL", [email]); // one live code at a time
+    await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES ('reset_code', ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE))", [resetKey(email, code), email]);
     const token = await issueToken("reset", email, {}, 1);
-    await sendSystem(email, "Reset your password", `<p>Use the button below to choose a new password. The link works once and expires in 1 hour.</p>${button(`${APP_URL()}/reset/${token}`, "Choose a new password")}<p>If you did not ask for this, you can ignore this email.</p>`);
-    await rememberEmail(email);
+    await sendSystem(email, `Your password reset code: ${code}`, `<p>Enter this code on the reset page to choose a new password:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It works once and expires in 15 minutes. Or use the button (valid 1 hour):</p>${button(`${APP_URL()}/reset/${token}`, "Choose a new password")}<p>If you did not ask for this, you can ignore this email.</p>`);
   }
-  // Same answer whether or not the account exists.
-  return { ok: "If an account exists for that email, a reset link has been sent." };
+  // Same next step whether or not the account exists.
+  await rememberEmail(email);
+  redirect("/forgot/code");
+});
+
+const resetKey = (email: string, code: string) => sha256(`reset-code:${email}:${code.replace(/\s/g, "")}`);
+
+/** Forgot password, step 2: the 6-digit code from the email plus a new password. */
+export const resetWithCode = act(async (_p: Result, fd: FormData) => {
+  const email = (s(fd, "email") || (await cookies()).get("pending_email")?.value || "").toLowerCase();
+  if (!isEmail(email)) throw new Fail("Start again from Forgot password.");
+  await rateLimit(`reset-code:${email}`, 6, 900);
+  await rateLimit(`reset-code-ip:${await clientIp()}`, 15, 900);
+  const pw = s(fd, "password");
+  checkPassword(pw);
+  if (pw !== s(fd, "confirm")) throw new Fail("The two passwords do not match.");
+  const r = await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='reset_code' AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [resetKey(email, s(fd, "code")), email]);
+  if (r.affectedRows !== 1) throw new Fail("That code is not correct or has expired. Request a new one.");
+  const u = await one("SELECT id, is_platform FROM users WHERE email=?", [email]);
+  if (!u) throw new Fail("Account not found.");
+  await run("UPDATE users SET password_hash=?, email_verified_at=COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id=?", [hashPassword(pw), u.id]);
+  await run("DELETE FROM sessions WHERE user_id=?", [u.id]);
+  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='reset' AND email=? AND used_at IS NULL", [email]);
+  await audit({ actor: u.id, action: "auth.password_reset_code" });
+  redirect(u.is_platform ? "/cmsone?reset=1" : "/login?reset=1");
 });
 
 export const resetPassword = act(async (token: string, _p: Result, fd: FormData) => {
@@ -93,7 +138,8 @@ export const resetPassword = act(async (token: string, _p: Result, fd: FormData)
   await run("UPDATE users SET password_hash=?, email_verified_at=COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id=?", [hashPassword(pw), u.id]);
   await run("DELETE FROM sessions WHERE user_id=?", [u.id]); // sign out everywhere
   await audit({ actor: u.id, action: "auth.password_reset" });
-  redirect("/login?reset=1");
+  const p = await one("SELECT is_platform FROM users WHERE id=?", [u.id]);
+  redirect(p?.is_platform ? "/cmsone?reset=1" : "/login?reset=1");
 });
 
 export const acceptInvite = act(async (token: string, _p: Result, fd: FormData) => {

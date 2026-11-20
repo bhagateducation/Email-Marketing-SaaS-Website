@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Mail, ShieldCheck, Smartphone } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import { currentUser } from "@/lib/auth";
 import { ensureTotpSecret } from "@/lib/tokens";
 import { AuthCard } from "@/components/site";
 import { Field, PRODUCT } from "@/components/ui";
@@ -12,8 +12,8 @@ export const metadata = { title: "Two-step verification" };
 
 // Step 1 asks how to get the code (email or authenticator app); step 2 asks for the code.
 export default async function Mfa({ searchParams }: { searchParams: Promise<{ via?: string }> }) {
-  const user = await requireUser();
-  if (!user.is_platform) notFound();
+  const user = await currentUser();
+  if (!user?.is_platform) notFound();
   if (user.mfa_ok) redirect("/admin");
   const via = (await searchParams).via;
   const { secret, enabled } = await ensureTotpSecret(user.id);

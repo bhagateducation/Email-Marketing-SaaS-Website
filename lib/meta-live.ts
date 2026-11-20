@@ -164,6 +164,9 @@ export async function appPurchases(wsId: number, tz: string, period: Period) {
   return { n: r.n, amount: r.amount, byCampaign, split, list: list.slice(0, 50) };
 }
 
+// Counters that only repeat others (net likes, unlikes, blocks), left out of the results list.
+const NOISE = /post_net_|post_un(like|save)|messaging_block|^omni_custom$|post_interaction_net/;
+
 export type CampaignDetail = {
   daily: (MetaNumbers & { date: string })[]; placement: Slice[]; platform: Slice[]; region: Slice[]; age: Slice[]; device: Slice[]; hours: Slice[];
   /** Per ad: where it ran (app · position), best first. */
@@ -200,7 +203,7 @@ export async function campaignDetail(wsId: number, adsRaw: unknown, period: Peri
       device: slices(device, (r) => title(String(r.device_platform ?? "Unknown"))),
       hours: slices(hours, (r) => String(r.hourly_stats_aggregated_by_advertiser_time_zone ?? "").slice(0, 5)).sort((a, b) => a.label.localeCompare(b.label)),
       adPlaces: Object.fromEntries([...byAd].map(([id, rows]) => [id, slices(rows, place)])),
-      actions: ((t.actions as Row[] | undefined) ?? []).map((a) => ({ type: String(a.action_type), n: Number(a.value) || 0, value: vals.get(String(a.action_type)) ?? 0 })).filter((a) => a.n > 0).sort((a, b) => b.n - a.n),
+      actions: ((t.actions as Row[] | undefined) ?? []).map((a) => ({ type: String(a.action_type), n: Number(a.value) || 0, value: vals.get(String(a.action_type)) ?? 0 })).filter((a) => a.n > 0 && !NOISE.test(a.type)).sort((a, b) => b.n - a.n),
     };
   });
 }

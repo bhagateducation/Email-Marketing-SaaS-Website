@@ -78,6 +78,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             )}
           </Card>
         </div>
+        <div id="domain" className="-mt-3 scroll-mt-20 lg:col-span-2" />
         <Card title="Your own domain" icon={<Globe />} className="lg:col-span-2"
           actions={own ? <Badge tone={live ? "green" : verified ? "blue" : "orange"}>{live ? "live" : verified ? "DNS ok · SSL pending" : "waiting for DNS"}</Badge> : undefined}
           info={<><p>Open this panel on your institute&apos;s own address, for example <b>panel.yourinstitute.com</b>, instead of {mainHost()}.</p><ul><li>Save the domain, then add the DNS record shown at your domain provider (GoDaddy, Hostinger, Cloudflare…).</li><li>Press <b>Check now</b>. When DNS is right, the secure connection (SSL) is set up for you, usually within an hour.</li><li>Logins, emails and links keep working on the main address too.</li><li>On Cloudflare, set the record to <b>DNS only</b> (grey cloud).</li></ul></>}>

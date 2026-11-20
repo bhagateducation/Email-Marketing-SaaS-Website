@@ -1,0 +1,79 @@
+"use server";
+// Your own account: name and mobile, email change with a code sent to the new address, set or change password.
+import { randomInt } from "node:crypto";
+import { redirect } from "next/navigation";
+import { one, run } from "@/lib/db";
+import { act, audit, currentUser, Fail, rateLimit, s, type Result } from "@/lib/auth";
+import { escapeHtml, hashPassword, isEmail, sha256, verifyPassword } from "@/lib/pure";
+import { sendSystem } from "@/lib/mail";
+
+const me = async () => { const u = await currentUser(); if (!u) redirect("/login"); return u; };
+const checkPassword = (pw: string) => {
+  if (pw.length < 10 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) throw new Fail("Use at least 10 characters with letters and numbers.");
+};
+/** Indian or international mobile: digits with an optional +, 8 to 15 digits. Empty clears it. */
+async function cleanPhone(v: string) {
+  const p = v.replace(/[\s()-]/g, "");
+  if (p && !/^\+?\d{8,15}$/.test(p)) throw new Fail("Enter a valid mobile number, for example +91 98765 43210.");
+  return p;
+}
+const codeKey = (uid: number, code: string) => sha256(`email-change:${uid}:${code.replace(/\s/g, "")}`);
+
+export const saveProfile = act(async (_p: Result, fd: FormData) => {
+  const u = await me();
+  const name = s(fd, "name").slice(0, 120);
+  if (!name) throw new Fail("Enter your name.");
+  await run("UPDATE users SET name=?, phone=? WHERE id=?", [name, await cleanPhone(s(fd, "phone")), u.id]);
+  await audit({ actor: u.id, action: "account.profile_saved" });
+  return { ok: "Profile saved." };
+});
+
+/** First password for an account that has none (created by the team or by invite link). */
+export const setPassword = act(async (_p: Result, fd: FormData) => {
+  const u = await me();
+  const row = await one("SELECT password_hash FROM users WHERE id=?", [u.id]);
+  if (row?.password_hash) throw new Fail("You already have a password. Use Change password.");
+  const pw = s(fd, "password");
+  checkPassword(pw);
+  if (pw !== s(fd, "confirm")) throw new Fail("The two passwords do not match.");
+  await run("UPDATE users SET password_hash=? WHERE id=?", [hashPassword(pw), u.id]);
+  await audit({ actor: u.id, action: "auth.password_set" });
+  return { ok: "Password set. Use it with your email to sign in." };
+});
+
+/** Step 1: checks the password and sends a 6-digit code to the NEW address. The email only changes once that code is entered. */
+export const emailChangeStart = act(async (_p: Result, fd: FormData) => {
+  const u = await me();
+  await rateLimit(`email-change:${u.id}`, 4, 900);
+  const to = s(fd, "email").toLowerCase();
+  if (!isEmail(to)) throw new Fail("Enter a valid email address.");
+  if (to === u.email) throw new Fail("That is already your email.");
+  const row = await one("SELECT password_hash FROM users WHERE id=?", [u.id]);
+  if (row?.password_hash && !verifyPassword(s(fd, "current"), row.password_hash)) throw new Fail("Your current password is not correct.");
+  if (await one("SELECT id FROM users WHERE email=?", [to])) throw new Fail("Another account already uses that email.");
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='email_change' AND email=? AND used_at IS NULL", [u.email]);
+  await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES ('email_change', ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE))", [codeKey(u.id, code), u.email, JSON.stringify({ to })]);
+  await sendSystem(to, `Your code: ${code}`, `<p>Enter this code in your panel to make this your sign-in email:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It works once and expires in 15 minutes. If you did not ask for this, ignore this email.</p>`);
+  return { ok: `Code sent to ${to}. Enter it below.` };
+});
+
+export const emailChangeVerify = act(async (_p: Result, fd: FormData) => {
+  const u = await me();
+  await rateLimit(`email-change-code:${u.id}`, 6, 900);
+  const t = await one("SELECT id, data FROM tokens WHERE kind='email_change' AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [codeKey(u.id, s(fd, "code")), u.email]);
+  if (!t) throw new Fail("That code is not correct or has expired.");
+  const to = String(JSON.parse(t.data || "{}").to ?? "");
+  if (!isEmail(to) || (await one("SELECT id FROM users WHERE email=?", [to]))) throw new Fail("That email cannot be used any more. Start again.");
+  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE id=?", [t.id]);
+  await run("UPDATE users SET email=?, email_verified_at=UTC_TIMESTAMP() WHERE id=?", [to, u.id]);
+  await audit({ actor: u.id, action: "account.email_changed", meta: { from: u.email, to } });
+  await sendSystem(u.email, "Your sign-in email was changed", `<p>Hi ${escapeHtml(u.name || "there")},</p><p>Your account now signs in with <b>${escapeHtml(to)}</b> instead of this address. If this was not you, contact support right away.</p>`).catch(() => {});
+  return { ok: `Email changed. Sign in with ${to} from now on.` };
+});
+
+export const emailChangeCancel = act(async () => {
+  const u = await me();
+  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='email_change' AND email=? AND used_at IS NULL", [u.email]);
+  return { ok: "Email change cancelled." };
+});

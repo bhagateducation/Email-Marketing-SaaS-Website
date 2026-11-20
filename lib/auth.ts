@@ -78,8 +78,8 @@ export async function requireUser() {
 
 // Platform staff must have completed TOTP in this session before any Super Admin access.
 export async function adminCtx(perm?: PlatformPerm) {
-  const user = await requireUser();
-  if (!user.is_platform) notFound();
+  const user = await currentUser();
+  if (!user?.is_platform) notFound(); // never point strangers to a sign-in page
   if (!user.mfa_ok) redirect("/admin/mfa");
   const can = (p: PlatformPerm) => user.platform_perms.includes(p);
   if (perm && !can(perm)) redirect("/admin/restricted");

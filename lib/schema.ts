@@ -153,4 +153,5 @@ export const MIGRATIONS: Record<number, string[]> = {
     "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE leads ADD INDEX IF NOT EXISTS course_ix (course_id), ALGORITHM=INPLACE, LOCK=NONE",
   ],
   9: ["ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS custom_domain VARCHAR(190) NULL, ADD COLUMN IF NOT EXISTS domain_verified_at DATETIME NULL, ADD UNIQUE INDEX IF NOT EXISTS custom_domain_u (custom_domain)"],
+  12: ["ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20) NULL"],
 };

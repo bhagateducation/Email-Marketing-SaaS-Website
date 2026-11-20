@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Activity, Building2, CreditCard, Inbox, LayoutDashboard, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Tag, Ticket } from "lucide-react";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
-import { currentUser, requireUser } from "@/lib/auth";
+import { currentUser } from "@/lib/auth";
 import { platformBrand } from "@/lib/db";
 import type { PlatformPerm } from "@/lib/perm";
 import { Logo, LogoMark, PRODUCT } from "@/components/ui";
@@ -18,9 +18,8 @@ const NAV: [string, string, typeof Inbox, PlatformPerm | null][] = [
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  await requireUser();
-  const user = (await currentUser())!;
-  if (!user.is_platform) notFound();
+  const user = await currentUser();
+  if (!user?.is_platform) notFound(); // signed out or a client: the admin area does not exist for them
   // Before MFA is passed only the MFA page renders, with no navigation and no data.
   if (!user.mfa_ok) return <div className="min-h-screen">{children}</div>;
   const jar = await cookies();

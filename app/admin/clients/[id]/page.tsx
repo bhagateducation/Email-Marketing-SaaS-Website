@@ -20,7 +20,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
   const ws = await one("SELECT w.*, p.name plan, p.currency FROM workspaces w LEFT JOIN plans p ON p.id=w.plan_id WHERE w.id=?", [id]);
   if (!ws) notFound();
   const [lim, use] = [await limitsFor(id), await usageFor(id)];
-  const members = await q("SELECT m.role, m.status, COALESCE(u.email, m.invited_email) email, u.name FROM memberships m LEFT JOIN users u ON u.id=m.user_id WHERE m.workspace_id=? AND m.status<>'revoked'", [id]);
+  const members = await q("SELECT m.role, m.status, COALESCE(u.email, m.invited_email) email, u.name, u.phone FROM memberships m LEFT JOIN users u ON u.id=m.user_id WHERE m.workspace_id=? AND m.status<>'revoked'", [id]);
   const history = can("billing.manage") ? await q("SELECT * FROM subscription_events WHERE workspace_id=? ORDER BY id DESC LIMIT 30", [id]) : [];
   const invoices = can("billing.manage") ? await q("SELECT * FROM invoices WHERE workspace_id=? ORDER BY id DESC LIMIT 20", [id]) : [];
   const audit = can("audit.view") ? await q("SELECT a.*, u.email actor FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id WHERE a.workspace_id=? ORDER BY a.id DESC LIMIT 30", [id]) : [];
@@ -136,6 +136,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
             <Card title="Logins & passwords" icon={<KeyRound />}>
               {emails.length === 0 ? <p className="text-[12.5px] text-mute">No members with an account yet.</p> : (
                 <div className="flex flex-wrap gap-1.5">
+                  <Modal label="Edit profile" title="Edit a member's profile" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="edit_member" /><Select label="Member" name="email" options={emails} /><Field label="Name" name="name" maxLength={120} hint="Leave a field blank to keep it." /><Field label="New sign-in email" name="new_email" type="email" autoComplete="off" hint="They are signed out and the old address is told." /><Field label="Mobile number" name="phone" type="tel" maxLength={20} placeholder="+91 98765 43210" />{R}<Submit>Save profile</Submit></ActionForm></Modal>
                   <Modal label="Send reset link" title="Email a password reset link" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="reset_link" /><Select label="Member" name="email" options={emails} />{R}<Submit>Send link</Submit></ActionForm></Modal>
                   <Modal label="Set new password" title="Set a new password" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="set_password" /><Select label="Member" name="email" options={emails} /><Field label="New password" name="password" type="text" required minLength={10} autoComplete="off" hint="At least 10 characters with letters and numbers. They are signed out everywhere." />{R}<Submit>Set password</Submit></ActionForm></Modal>
                   <Modal label="Block / unblock login" title="Block or unblock a login" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><Select label="Member" name="email" options={emails} />{R}<div className="flex gap-2"><button name="intent" value="block_login" className="btn-danger">Block</button><button name="intent" value="unblock_login" className="btn">Unblock</button></div></ActionForm></Modal>
@@ -160,7 +161,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
             </Card>
           )}
           <Card title="Members">
-            <ul className="space-y-1.5 text-[12px]">{members.map((m, i) => <li key={i} className="flex justify-between gap-2"><span className="min-w-0 truncate" title={m.email}>{m.name || m.email}</span><span className="whitespace-nowrap text-mute">{ROLES[m.role]?.label}{m.status === "invited" ? " · invited" : ""}</span></li>)}</ul>
+            <ul className="space-y-1.5 text-[12px]">{members.map((m, i) => <li key={i} className="flex justify-between gap-2"><span className="min-w-0"><span className="block truncate text-ink" title={m.email}>{m.name || m.email}</span><span className="block truncate text-[11px] text-mute">{m.email}{m.phone ? ` · ${m.phone}` : ""}</span></span><span className="whitespace-nowrap text-mute">{ROLES[m.role]?.label}{m.status === "invited" ? " · invited" : ""}</span></li>)}</ul>
           </Card>
           {can("clients.manage") && (
             <Card title="Danger zone" icon={<Trash2 />}>

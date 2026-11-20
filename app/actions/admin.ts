@@ -102,13 +102,25 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     if (providerName() !== "sandbox" || !ws.provider_subscription_id) throw new Fail("Only available for sandbox subscriptions.");
     await sandboxCharge(ws.provider_subscription_id, intent === "sim_renew");
     msg = intent === "sim_renew" ? "Sandbox: renewal payment succeeded." : "Sandbox: renewal payment failed. Grace period started.";
-  } else if (intent === "reset_link" || intent === "set_password" || intent === "block_login" || intent === "unblock_login") {
+  } else if (intent === "reset_link" || intent === "set_password" || intent === "block_login" || intent === "unblock_login" || intent === "edit_member") {
     // Only people who belong to this client: staff accounts are never touched from here.
     const email = s(fd, "email").toLowerCase();
     const u = await one("SELECT u.id, u.email, u.is_platform FROM users u JOIN memberships m ON m.user_id=u.id WHERE m.workspace_id=? AND u.email=? AND m.status<>'revoked'", [wsId, email]);
     if (!u) throw new Fail("Choose a member of this client.");
     if (u.is_platform) throw new Fail("Staff accounts are managed on the Staff page.");
-    if (intent === "reset_link") {
+    if (intent === "edit_member") {
+      // Blank fields keep what is there. A new email is marked verified: staff changed it on the client's request.
+      const name = s(fd, "name").slice(0, 120), to = s(fd, "new_email").toLowerCase(), phone = s(fd, "phone").replace(/[\s()-]/g, "");
+      if (phone && !/^\+?\d{8,15}$/.test(phone)) throw new Fail("Enter a valid mobile number, for example +91 98765 43210.");
+      if (to && !isEmail(to)) throw new Fail("Enter a valid new email.");
+      if (to && to !== u.email && (await one("SELECT id FROM users WHERE email=?", [to]))) throw new Fail("Another account already uses that email.");
+      await run("UPDATE users SET name=COALESCE(NULLIF(?, ''), name), phone=COALESCE(NULLIF(?, ''), phone), email=COALESCE(NULLIF(?, ''), email), email_verified_at=IF(NULLIF(?, '') IS NULL, email_verified_at, UTC_TIMESTAMP()) WHERE id=?", [name, phone, to, to, u.id]);
+      if (to && to !== u.email) {
+        await run("DELETE FROM sessions WHERE user_id=?", [u.id]);
+        await sendSystem(u.email, "Your sign-in email was changed", `<p>Our team changed the sign-in email of your panel account to <b>${escapeHtml(to)}</b>. If you did not ask for this, reply to this email right away.</p>`).catch(() => {});
+      }
+      msg = `Profile of ${to || u.email} updated.`;
+    } else if (intent === "reset_link") {
       const token = await issueToken("reset", u.email, {}, 24);
       await sendSystem(u.email, "Reset your password", `<p>Our team sent you a link to choose a new password for your panel.</p>${button(`${APP_URL()}/reset/${token}`, "Choose a new password")}<p>The link works once and expires in 24 hours.</p>`);
       msg = `Reset link emailed to ${u.email}.`;
@@ -303,7 +315,7 @@ export const saveStaff = act(async (_p: Result, fd: FormData) => {
     // No usable password is set: the new staff member chooses one through the reset link, then enrols MFA on first sign-in.
     await run("INSERT INTO users (email, name, password_hash, email_verified_at, is_platform, platform_perms) VALUES (?,?,?, UTC_TIMESTAMP(), 1, ?)", [email, name, hashPassword(randomToken(24)), JSON.stringify(perms)]);
     const token = await issueToken("reset", email, {}, 48);
-    await sendSystem(email, "Your staff account", `<p>${escapeHtml(user.name)} created a platform staff account for you.</p>${button(`${APP_URL()}/reset/${token}`, "Set your password")}<p>You will be asked to set up an authenticator app when you first sign in.</p>`);
+    await sendSystem(email, "Your staff account", `<p>${escapeHtml(user.name)} created a platform staff account for you.</p>${button(`${APP_URL()}/reset/${token}`, "Set your password")}<p>Staff sign in at ${APP_URL()}/cmsone (not the client login page). After your password you confirm with a code from your email or an authenticator app.</p>`);
     await audit({ actor: user.id, type: "platform", action: "staff.created", target: email, meta: { perms } });
   }
   revalidatePath("/admin/staff");
