@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { run } from "./db";
 import { Fail } from "./auth";
+import { limitsFor, usageFor } from "./billing";
+import { addFileBytes, fmtMb } from "./storage";
 
 // Uploaded logos and icons live in the database (the app folder is replaced on every deploy) and are served from /a/<hash>.
 const TYPES: [string, (b: Buffer) => boolean][] = [
@@ -18,8 +20,13 @@ export async function saveImage(file: FormDataEntryValue | null, wsId: number | 
   const data = Buffer.from(await file.arrayBuffer());
   const mime = data.length >= 12 ? TYPES.find(([, ok]) => ok(data))?.[0] : undefined;
   if (!mime) throw new Fail("Upload a PNG, JPG, WebP or ICO image.");
+  if (wsId) {
+    const [lim, use] = await Promise.all([limitsFor(wsId), usageFor(wsId)]);
+    if (use.storage + data.length / 1048576 > lim.storage) throw new Fail(`Storage is full (${fmtMb(use.storage)} of ${fmtMb(lim.storage)}). Free some space or upgrade your plan.`);
+  }
   const hash = createHash("sha256").update(data).digest("hex");
-  await run("INSERT IGNORE INTO assets (workspace_id, hash, mime, data) VALUES (?,?,?,?)", [wsId, hash, mime, data]);
+  const r = await run("INSERT IGNORE INTO assets (workspace_id, hash, mime, data) VALUES (?,?,?,?)", [wsId, hash, mime, data]);
+  if (wsId && r.affectedRows) addFileBytes(wsId, data.length);
   return `/a/${hash}`;
 }
 

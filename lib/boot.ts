@@ -23,6 +23,7 @@ export async function boot() {
       await setSetting("schema_version", SCHEMA_VERSION);
     }
     await seedBase();
+    await planStorage();
     // Fictional institutes are for local development only, never a live database.
     if (process.env.SEED_DEMO === "1" && process.env.NODE_ENV !== "production") { await seedDemo(); await demoWorkflows(); }
   } catch (e) {
@@ -143,4 +144,14 @@ async function seedDemo() {
 
   await run("INSERT INTO demo_requests (name, email, phone, institute, message) VALUES ('Sunil Agarwal', 'sunil@example.test', '+91 98888 12345', 'Agarwal Classes', 'We have 3 branches and about 4,000 enquiries a year. Can we import from Excel?')");
   if (process.env.SEED_PASSWORD) await user("support@admitflow.test", "Support Staff", { is_platform: 1, platform_perms: JSON.stringify(["clients.view", "support.view"]) }).catch(() => {});
+}
+
+/** Plans saved before storage existed get a size: Starter 1 GB, Growth 1.5 GB, Pro 5 GB (others 1 GB). Runs once per plan. */
+async function planStorage() {
+  const SIZE: Record<string, number> = { starter: 1024, growth: 1536, pro: 5120 };
+  for (const p of await q("SELECT id, code, limits FROM plans")) {
+    const l = JSON.parse(String(p.limits || "{}"));
+    if (l.storage != null || l.unlimited) continue;
+    await run("UPDATE plans SET limits=? WHERE id=?", [JSON.stringify({ ...l, storage: SIZE[String(p.code)] ?? 1024 }), p.id]);
+  }
 }

@@ -42,7 +42,7 @@ export function PlanCards({ plans: all, annual = false }: { plans: Awaited<Retur
           </Link>
           <ul className="mt-4 space-y-1.5 text-[12.5px]">
             {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => (
-              <li key={k} className="flex gap-2"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span><b className="text-ink">{fmtLimit(p.limits[k])}</b> {LIMIT_LABELS[k].toLowerCase()}</span></li>
+              <li key={k} className="flex gap-2"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span><b className="text-ink">{fmtLimit(p.limits[k], k)}</b> {LIMIT_LABELS[k].toLowerCase()}</span></li>
             ))}
             {p.features.map((f) => <li key={f} className="flex gap-2"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />{f}</li>)}
           </ul>
@@ -65,7 +65,7 @@ export function LifetimeCard({ p, href, action }: { p: Awaited<ReturnType<typeof
           <h3 className="mt-2 text-[17px]">{p.name}</h3>
           <p className="mt-0.5 text-[12.5px] text-mute">{p.description}</p>
           <ul className="mt-3 grid gap-1.5 text-[12.5px] sm:grid-cols-2">
-            {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k} className="flex gap-2"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span><b className="text-ink">{fmtLimit(p.limits[k])}</b> {LIMIT_LABELS[k].toLowerCase()}</span></li>)}
+            {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k} className="flex gap-2"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span><b className="text-ink">{fmtLimit(p.limits[k], k)}</b> {LIMIT_LABELS[k].toLowerCase()}</span></li>)}
             {p.features.map((f) => <li key={f} className="flex gap-2"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />{f}</li>)}
           </ul>
         </div>

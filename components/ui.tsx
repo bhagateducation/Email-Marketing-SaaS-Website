@@ -3,6 +3,7 @@ import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTML
 import { Check as Tick, ChevronRight, Inbox, Lock, TrendingDown, TrendingUp } from "lucide-react";
 import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
 import { iconFor, LabelIcon, toneOf } from "./icons";
+import { fmtMb } from "@/lib/fmt";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export const PRODUCT = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow";
@@ -173,12 +174,12 @@ export function Check({ label, toggle, ...p }: { label: ReactNode; toggle?: bool
   );
 }
 
-export function Meter({ label, used, limit, sub }: { label: string; used: number; limit: number; sub?: string }) {
+export function Meter({ label, used, limit, sub, mb }: { label: string; used: number; limit: number; sub?: string; mb?: boolean }) {
   const unlimited = limit >= 1_000_000_000; // UNLIMITED in lib/billing
   const pct = unlimited ? 0 : limit ? Math.min(100, Math.round((used / limit) * 100)) : used ? 100 : 0;
   return (
     <div>
-      <div className="flex justify-between text-[12px]"><span className="font-semibold text-ink">{label}</span><span>{used.toLocaleString("en-IN")} / {unlimited ? "Unlimited" : limit.toLocaleString("en-IN")}</span></div>
+      <div className="flex justify-between text-[12px]"><span className="font-semibold text-ink">{label}</span><span>{mb ? fmtMb(used) : used.toLocaleString("en-IN")} / {unlimited ? "Unlimited" : mb ? fmtMb(limit) : limit.toLocaleString("en-IN")}</span></div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <div className={cx("h-full rounded-full", pct >= 100 ? "bg-red-500" : pct >= 80 ? "bg-amber-500" : "bg-brand")} style={{ width: `${pct}%` }} />
       </div>

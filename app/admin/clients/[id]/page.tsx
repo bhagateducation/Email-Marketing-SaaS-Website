@@ -131,7 +131,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
           )}
         </div>
         <div className="space-y-3">
-          <Card title="Usage"><div className="space-y-2.5">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <Meter key={k} label={LIMIT_LABELS[k]} used={use[k]} limit={lim[k]} />)}</div></Card>
+          <Card title="Usage"><div className="space-y-2.5">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <Meter key={k} mb={k === "storage"} label={LIMIT_LABELS[k]} used={use[k]} limit={lim[k]} />)}</div></Card>
           {can("clients.manage") && (
             <Card title="Logins & passwords" icon={<KeyRound />}>
               {emails.length === 0 ? <p className="text-[12.5px] text-mute">No members with an account yet.</p> : (

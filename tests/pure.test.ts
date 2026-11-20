@@ -130,3 +130,11 @@ test("automatic emails are opt-in: main switch and type switch both required", a
   assert.equal(autoMailAllowed('{"on":true,"types":{"app.signup":true}}', "payment.cancelled"), false);
   assert.deepEqual(readAutoMail(undefined), { on: false, types: {} });
 });
+
+test("storage sizes read as MB, GB or Unlimited", async () => {
+  const { fmtMb } = await import("../lib/fmt.ts");
+  assert.equal(fmtMb(512), "512 MB");
+  assert.equal(fmtMb(1536), "1.5 GB");
+  assert.equal(fmtMb(5120), "5 GB");
+  assert.equal(fmtMb(1_000_000_000), "Unlimited");
+});

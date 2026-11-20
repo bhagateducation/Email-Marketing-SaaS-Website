@@ -82,7 +82,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
                     <div key={p.id} className={cx("rounded-xl border p-3", sp.plan === p.code || isCurrent ? "border-brand ring-1 ring-brand" : "border-line")}>
                       <div className="flex items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-[13.5px]"><LabelIcon text="Plan" />{p.name}</h3>{isCurrent && <Badge tone="blue">current</Badge>}</div>
                       <div className="mt-1 text-[18px] font-bold text-ink">{money(annual ? p.price_annual : p.price_monthly, p.currency)}<span className="text-[11.5px] font-normal text-mute"> / {annual ? "year" : "month"}</span></div>
-                      <ul className="mt-2 space-y-0.5 text-[11.5px]">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k}><b className="text-ink">{fmtLimit(p.limits[k])}</b> {LIMIT_LABELS[k].toLowerCase()}</li>)}</ul>
+                      <ul className="mt-2 space-y-0.5 text-[11.5px]">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k}><b className="text-ink">{fmtLimit(p.limits[k], k)}</b> {LIMIT_LABELS[k].toLowerCase()}</li>)}</ul>
                       {!isCurrent && (
                         <ActionForm action={choosePlan.bind(null, slug)} className="mt-2.5 space-y-1.5">
                           <input type="hidden" name="plan_id" value={p.id} /><input type="hidden" name="interval" value={annual ? "annual" : "monthly"} />
@@ -119,7 +119,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
         </div>
         <div className="space-y-3">
           <Card title="Usage">
-            <div className="space-y-2.5">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <Meter key={k} label={LIMIT_LABELS[k]} used={use[k]} limit={lim[k]} sub={k === "sends" ? `Resets ${fmtDate(resetDate(), tz)}` : undefined} />)}</div>
+            <div className="space-y-2.5">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <Meter key={k} mb={k === "storage"} label={LIMIT_LABELS[k]} used={use[k]} limit={lim[k]} sub={k === "sends" ? `Resets ${fmtDate(resetDate(), tz)}` : undefined} />)}</div>
           </Card>
           <Card title="Subscription history">
             {history.length === 0 ? <p className="text-[12.5px] text-mute">Nothing yet.</p> : (

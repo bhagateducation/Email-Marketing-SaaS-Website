@@ -29,7 +29,7 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
                 <tr><td className="font-semibold text-ink">Yearly price</td>{plans.filter((p) => !p.price_lifetime).map((p) => <td key={p.id}>{money(p.price_annual, p.currency)}</td>)}</tr>
                 <tr><td className="font-semibold text-ink">Free trial</td>{plans.filter((p) => !p.price_lifetime).map((p) => <td key={p.id}>{p.trial_days ? `${p.trial_days} days` : "Not included"}</td>)}</tr>
                 {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => (
-                  <tr key={k}><td className="font-semibold text-ink">{LIMIT_LABELS[k]}</td>{plans.filter((p) => !p.price_lifetime).map((p) => <td key={p.id}>{fmtLimit(p.limits[k])}</td>)}</tr>
+                  <tr key={k}><td className="font-semibold text-ink">{LIMIT_LABELS[k]}</td>{plans.filter((p) => !p.price_lifetime).map((p) => <td key={p.id}>{fmtLimit(p.limits[k], k)}</td>)}</tr>
                 ))}
               </tbody>
             </table>

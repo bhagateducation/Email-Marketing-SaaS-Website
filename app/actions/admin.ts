@@ -222,7 +222,7 @@ export const savePlan = act(async (_p: Result, fd: FormData) => {
   const id = n(fd, "id"), code = slugify(s(fd, "code")), name = s(fd, "name").slice(0, 80);
   if (!code || !name) throw new Fail("Enter a code and a name.");
   const num = (k: string) => Math.max(0, n(fd, k) ?? 0);
-  const limits = JSON.stringify({ unlimited: fd.get("unlimited") === "on", contacts: num("contacts"), seats: num("seats"), sends: num("sends"), pages: num("pages"), workflows: num("workflows") });
+  const limits = JSON.stringify({ unlimited: fd.get("unlimited") === "on", contacts: num("contacts"), seats: num("seats"), sends: num("sends"), pages: num("pages"), workflows: num("workflows"), storage: num("storage") || 1024 });
   const features = JSON.stringify(s(fd, "features").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12));
   const vals = [name, s(fd, "description").slice(0, 250), s(fd, "currency").toUpperCase().slice(0, 3) || "INR", num("price_monthly"), num("price_annual"), num("trial_days"), limits, features, fd.get("is_public") === "on" ? 1 : 0, fd.get("active") === "on" ? 1 : 0, num("sort"), num("price_lifetime")];
   try {

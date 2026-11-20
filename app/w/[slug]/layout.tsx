@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket, Smartphone, BadgeIndianRupee, Infinity as MetaIcon, Target } from "lucide-react";
+import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket, Smartphone, BadgeIndianRupee, Infinity as MetaIcon, Target, HardDrive } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
 import { one, pj } from "@/lib/db";
 import { ROLES, type Perm } from "@/lib/perm";
@@ -34,6 +34,7 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],
   ["/integrations", "Appx integration", Plug, "settings.manage", "teal", "Workspace"],
   ["/billing", "Billing", CreditCard, "billing.manage", "amber", "Workspace"],
+  ["/storage", "Storage", HardDrive, "settings.manage", "slate", "Workspace"],
   ["/settings", "Settings", Settings, "settings.manage", "slate", "Workspace"],
 ];
 

@@ -2,12 +2,16 @@ import type { PoolConnection } from "mysql2/promise";
 import { one, q, run, tx, pj, isDup, getSetting, type Row } from "./db";
 import { Fail, audit } from "./auth";
 import { accessFor, discounted, hmac, randomToken, sha256, verifyHmac } from "./pure";
+import { fmtMb, storageOf, storageOverride, usedMb } from "./storage";
 
-export type Limits = { contacts: number; seats: number; sends: number; pages: number; workflows: number };
-export const LIMIT_LABELS: Record<keyof Limits, string> = { contacts: "Contacts", seats: "Team seats", sends: "Emails this month", pages: "Published pages", workflows: "Active workflows" };
-const ZERO: Limits = { contacts: 0, seats: 0, sends: 0, pages: 0, workflows: 0 };
+/** storage is in MB. */
+export type Limits = { contacts: number; seats: number; sends: number; pages: number; workflows: number; storage: number };
+export const LIMIT_LABELS: Record<keyof Limits, string> = { contacts: "Contacts", seats: "Team seats", sends: "Emails this month", pages: "Published pages", workflows: "Active workflows", storage: "Storage" };
+const ZERO: Limits = { contacts: 0, seats: 0, sends: 0, pages: 0, workflows: 0, storage: 0 };
+/** Storage for a plan saved before storage existed: 1 GB. */
+export const DEFAULT_STORAGE_MB = 1024;
 /** What a workspace without a live subscription may use: enough to try the panel, not to run on it. */
-export const FREE_LIMITS: Limits = { contacts: 100, seats: 1, sends: 50, pages: 1, workflows: 0 };
+export const FREE_LIMITS: Limits = { contacts: 100, seats: 1, sends: 50, pages: 1, workflows: 0, storage: 100 };
 /** A plan with "unlimited" set gets this for every limit: high enough never to be reached, and still a plain number for SQL. */
 export const UNLIMITED = 1_000_000_000;
 /** GST added on top of one-time (lifetime) prices. */
@@ -16,19 +20,25 @@ export const withGst = (amount: number) => Math.round((amount * (100 + GST_RATE)
 /** A plan's limits as numbers, with "unlimited" plans expanded. */
 export function planLimits(raw: unknown): Limits {
   const l = pj<Partial<Limits> & { unlimited?: boolean }>(raw, {});
-  if (l.unlimited) return { contacts: UNLIMITED, seats: UNLIMITED, sends: UNLIMITED, pages: UNLIMITED, workflows: UNLIMITED };
-  return { ...ZERO, ...l };
+  if (l.unlimited) return { contacts: UNLIMITED, seats: UNLIMITED, sends: UNLIMITED, pages: UNLIMITED, workflows: UNLIMITED, storage: UNLIMITED };
+  return { ...ZERO, storage: DEFAULT_STORAGE_MB, ...l };
 }
 export const isUnlimited = (v: number) => v >= UNLIMITED;
 /** "1,000" or "Unlimited". */
-export const fmtLimit = (v: number) => (isUnlimited(v) ? "Unlimited" : Number(v ?? 0).toLocaleString("en-IN"));
+export const fmtLimit = (v: number, k?: keyof Limits) => (isUnlimited(v) ? "Unlimited" : k === "storage" ? fmtMb(v) : Number(v ?? 0).toLocaleString("en-IN"));
 export const APP_URL = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 export const period = (d = new Date()) => d.toISOString().slice(0, 7);
 export const money = (amount: number, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
 
 export async function limitsFor(wsId: number, c?: PoolConnection): Promise<Limits> {
-  const r = await one("SELECT p.limits, w.status, w.override_until, w.cancel_at_period_end, w.current_period_end, w.trial_ends_at, w.grace_ends_at FROM workspaces w LEFT JOIN plans p ON p.id = w.plan_id WHERE w.id=?", [wsId], c);
-  return r && accessFor(r as never) === "free" ? FREE_LIMITS : planLimits(r?.limits);
+  const r = await one("SELECT p.limits, w.status, w.override_until, w.billing_interval, w.cancel_at_period_end, w.current_period_end, w.trial_ends_at, w.grace_ends_at FROM workspaces w LEFT JOIN plans p ON p.id = w.plan_id WHERE w.id=?", [wsId], c);
+  const lim = r && accessFor(r as never) === "free" ? { ...FREE_LIMITS } : planLimits(r?.limits);
+  // Lifetime clients get unlimited storage; a size the owner set for this client wins over everything.
+  const lifetime = r?.billing_interval === "lifetime" || (r?.override_until && new Date(r.override_until as string) >= new Date("2099-01-01"));
+  if (lifetime && lim !== FREE_LIMITS) lim.storage = UNLIMITED;
+  const own = await storageOverride(wsId);
+  if (own != null && own > 0) lim.storage = own;
+  return lim;
 }
 export async function usageFor(wsId: number, c?: PoolConnection): Promise<Limits> {
   const r = await one(
@@ -39,7 +49,7 @@ export async function usageFor(wsId: number, c?: PoolConnection): Promise<Limits
             (SELECT COUNT(*) FROM workflows WHERE workspace_id=? AND status='active') workflows`,
     [wsId, wsId, wsId, period(), wsId, wsId], c,
   );
-  return { contacts: +r!.contacts, seats: +r!.seats, sends: +r!.sends, pages: +r!.pages, workflows: +r!.workflows };
+  return { contacts: +r!.contacts, seats: +r!.seats, sends: +r!.sends, pages: +r!.pages, workflows: +r!.workflows, storage: usedMb(await storageOf(wsId)) };
 }
 export const resetDate = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); };
 
@@ -48,7 +58,8 @@ export async function withLimit<T>(wsId: number, kind: Exclude<keyof Limits, "se
   return tx(async (c) => {
     await c.query("SELECT id FROM workspaces WHERE id=? FOR UPDATE", [wsId]);
     const [lim, use] = [await limitsFor(wsId, c), await usageFor(wsId, c)];
-    if (use[kind] + add > lim[kind]) throw new Fail(`${LIMIT_LABELS[kind]} limit reached (${use[kind]} of ${lim[kind]}). Upgrade your plan to add more.`);
+    if (use[kind] + add > lim[kind]) throw new Fail(`${LIMIT_LABELS[kind]} limit reached (${fmtLimit(use[kind], kind)} of ${fmtLimit(lim[kind], kind)}). Upgrade your plan to add more.`);
+    if (use.storage >= lim.storage) throw new Fail(`Storage is full (${fmtMb(use.storage)} of ${fmtMb(lim.storage)}). Free some space or upgrade your plan.`);
     return fn(c);
   });
 }
