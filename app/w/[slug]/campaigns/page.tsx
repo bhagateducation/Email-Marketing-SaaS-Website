@@ -52,7 +52,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
               <ActionForm action={createCampaign.bind(null, slug)} className="space-y-3">
                 <Field label="Campaign name" name="name" required maxLength={160} hint="Only your team sees this." />
                 <label className="block">
-                  <span className="label"><LabelIcon text="Send to" />Send to</span>
+                  <span className="label"><LabelIcon text="Send to" />Send to <Note title="Who receives it">Only leads with marketing consent who have not unsubscribed or bounced receive it. You see the exact count before sending.</Note></span>
                   <select name="audience" className="input" defaultValue="">
                     <option value="">Everyone who can be emailed</option>
                     <optgroup label="Non-paid batch for a course">
@@ -67,7 +67,6 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
                     </optgroup>
                     {segs.length > 0 && <optgroup label="Saved segments">{segs.map((g) => <option key={g.id} value={`seg:${g.id}`}>{g.name}</option>)}</optgroup>}
                   </select>
-                  <Note>Only leads with marketing consent who have not unsubscribed or bounced receive it. You see the exact count before sending.</Note>
                 </label>
                 <Select label="Start from" name="template_id" blank="Blank email" options={templates.map((t) => [t.id, t.name] as [number, string])} />
                 <Submit>Create draft</Submit>

@@ -73,8 +73,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
                   <div className="rounded-lg bg-gray-50 p-2"><div className="flex items-center justify-between"><b className="text-ink">TXT @ (SPF)</b>{sender.checks && <Badge tone={sender.checks.spf ? "green" : "red"}>{sender.checks.spf ? "found" : "missing"}</Badge>}</div><code className="break-all">v=spf1 include:_spf.mail.hostinger.com ~all</code></div>
                   <div className="rounded-lg bg-gray-50 p-2"><div className="flex items-center justify-between"><b className="text-ink">TXT _dmarc (DMARC)</b>{sender.checks && <Badge tone={sender.checks.dmarc ? "green" : "red"}>{sender.checks.dmarc ? "found" : "missing"}</Badge>}</div><code className="break-all">v=DMARC1; p=none</code></div>
                 </div>
-                <div className="mt-2.5"><ActionButton action={verifyDomain.bind(null, slug)} className="btn">Check DNS now</ActionButton></div>
-                <Note>DKIM is switched on in your mail provider&apos;s panel. The SPF value above is for Hostinger mail; use your provider&apos;s value if different.</Note>
+                <div className="mt-2.5 flex items-center gap-2"><ActionButton action={verifyDomain.bind(null, slug)} className="btn">Check DNS now</ActionButton><Note title="DNS check">DKIM is switched on in your mail provider&apos;s panel. The SPF value above is for Hostinger mail; use your provider&apos;s value if different.</Note></div>
               </>
             )}
           </Card>

@@ -68,7 +68,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
             )}
           </Card>
 
-          <Card title={live ? "Change plan" : "Choose a plan"} actions={
+          <Card title={live ? "Change plan" : "Choose a plan"} info={<p>Upgrades apply immediately. Downgrades apply at the end of the current period and never delete data.</p>} actions={
             <div className="inline-flex rounded-full border border-line p-0.5" role="group" aria-label="Billing period">
               {[["monthly", "Monthly"], ["annual", "Yearly"]].map(([k, l]) => <a key={k} href={`?interval=${k}${sp.plan ? `&plan=${sp.plan}` : ""}`} aria-current={(k === "annual") === annual ? "true" : undefined} className={cx("rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold", (k === "annual") === annual ? "bg-ink text-white" : "text-copy")}>{l}</a>)}
             </div>}>
@@ -94,7 +94,6 @@ export default async function Billing({ params, searchParams }: { params: Promis
                 })}
               </div>
             )}
-            <Note className="mt-2">Upgrades apply immediately. Downgrades apply at the end of the current period and never delete data.</Note>
           </Card>
 
           <Card title="Invoices" pad={false}>

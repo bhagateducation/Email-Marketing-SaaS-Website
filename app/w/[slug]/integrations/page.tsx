@@ -39,7 +39,6 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
               <li>Under <b className="text-ink">Custom Headers</b>, add Header Key <code className="whitespace-nowrap rounded bg-gray-100 px-1">X-Webhook-Secret</code> with the value shown on the right.</li>
               <li>Save. Repeat for each event you want. Received events appear in the log below within seconds.</li>
             </ol>
-            <Note className="mt-2">Students buy courses inside your app. This tool never takes course payments; it records purchases that Appx reports and sends students to each course&apos;s purchase link.</Note>
           </Card>
           {events.map((ev) => (
             <Card key={ev} title={APPX_EVENTS[ev].label} actions={seen.has(ev) ? <Badge tone="green">receiving</Badge> : <Badge tone="gray">not connected yet</Badge>}>
@@ -65,9 +64,8 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
             <div className="space-y-2.5 text-[12.5px]">
               {integ.secret ? (
                 <div>
-                  <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="X-Webhook-Secret value" />X-Webhook-Secret value</span><CopyButton text={integ.secret} label="Copy" /></div>
+                  <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="X-Webhook-Secret value" />X-Webhook-Secret value <Note title="Secret header">Requests without this header are refused.</Note></span><CopyButton text={integ.secret} label="Copy" /></div>
                   <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{integ.secret}</code>
-                  <Note>Requests without this header are refused.</Note>
                 </div>
               ) : <p className="rounded-lg bg-amber-50 p-2 text-amber-900">Secret header is off. Anyone with your URLs could send events. Turn it on below.</p>}
               <div className="flex flex-wrap gap-1.5">
@@ -79,15 +77,13 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
           </Card>
           <Card title="Email consent">
             <ActionForm action={save} className="space-y-2">
-              <Check name="consent" defaultChecked={integ.consent} label="Students from my app agreed to receive emails from us (in my app's sign-up terms)." />
-              <Note>When on, students arriving from Appx can receive campaigns and automations. When off, they are saved but not emailed until consent is recorded. Unsubscribes are always respected.</Note>
+              <Check name="consent" defaultChecked={integ.consent} label={<>Students from my app agreed to receive emails from us (in my app&apos;s sign-up terms). <Note title="Email consent">When on, students arriving from Appx can receive campaigns and automations. When off, they are saved but not emailed until consent is recorded. Unsubscribes are always respected.</Note></>} />
               <Submit className="btn btn-sm">Save</Submit>
             </ActionForm>
           </Card>
           <Card title="Send a test event">
             <ActionForm action={sendSampleEvent.bind(null, slug)} className="space-y-2">
-              <Select label="Event" name="event" options={events.map((e) => [e, APPX_EVENTS[e].label] as [string, string])} />
-              <Note>Runs a fictional sample through the real receiver. It creates a sample lead you can delete afterwards.</Note>
+              <Select label="Event" name="event" options={events.map((e) => [e, APPX_EVENTS[e].label] as [string, string])} hint="Runs a fictional sample through the real receiver. It creates a sample lead you can delete afterwards." />
               <Submit className="btn btn-sm">Send test</Submit>
             </ActionForm>
           </Card>

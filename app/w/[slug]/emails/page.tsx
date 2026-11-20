@@ -131,9 +131,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
               <Check toggle name="daily" value="1" defaultChecked={prefs.daily.on} label={<><b className="text-ink">Daily report email</b>: today&apos;s sales, signups and email results</>} />
               <div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr]">
                 <label><span className="label"><LabelIcon text="Send at" />Send at</span><input name="time" type="time" defaultValue={prefs.daily.time} className="input" /></label>
-                <label><span className="label"><LabelIcon text="Send to" />Send to</span><input name="to" defaultValue={prefs.daily.to || ctx.user.email} placeholder="you@example.com, partner@example.com" className="input" /></label>
+                <label><span className="label"><LabelIcon text="Send to" />Send to <Note title="Daily report">Up to 5 addresses, separated by commas. Times use {tz}. The report does not use your sending limit.</Note></span><input name="to" defaultValue={prefs.daily.to || ctx.user.email} placeholder="you@example.com, partner@example.com" className="input" /></label>
               </div>
-              <Note>Up to 5 addresses, separated by commas. Times use {tz}. The report does not use your sending limit.</Note>
             </div>
             <Submit>Save delivery settings</Submit>
           </ActionForm>

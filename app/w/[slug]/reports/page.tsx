@@ -3,7 +3,7 @@ import { HELP } from "@/components/help";
 import { BarChart3 as BarChart3Icon } from "lucide-react";
 import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
-import { Bars, Card, Empty, PageHeader, Stat, Note } from "@/components/ui";
+import { Bars, Card, Empty, PageHeader, Stat } from "@/components/ui";
 
 export const metadata = { title: "Reports" };
 const RANGES: [string, string][] = [["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["365", "12 months"]];
@@ -27,7 +27,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const byOffer = (await q("SELECT name label, claimed_count a, redeemed_count b FROM offers WHERE workspace_id=? AND claimed_count > 0 ORDER BY claimed_count DESC LIMIT 10", [id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
   const k = (await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND status='active') enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND status='active') revenue", [id, since, id, since, id, since]))!;
   const Block = ({ title, rows, note }: { title: string; rows: { label: string; a: number; b: number }[]; note: string }) => (
-    <Card title={title}>{rows.length === 0 ? <Empty title="No data in this period" /> : <><Bars rows={rows} /><Note className="mt-2">{note}</Note></>}</Card>
+    <Card title={title} info={<p>{note}</p>}>{rows.length === 0 ? <Empty title="No data in this period" /> : <Bars rows={rows} />}</Card>
   );
   return (
     <>

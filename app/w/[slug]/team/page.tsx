@@ -52,8 +52,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
           <ActionForm action={inviteMember.bind(null, slug)} reset className="space-y-3">
             <Field label="Email" name="email" type="email" required />
             <RoleFields />
-            <Note>Invitations expire after 7 days and can be withdrawn at any time.</Note>
-            <Submit>Send invitation</Submit>
+            <div className="flex items-center gap-2"><Submit>Send invitation</Submit><Note title="Invitations">Invitations expire after 7 days and can be withdrawn at any time.</Note></div>
           </ActionForm>
         </Modal>
       </PageHeader>

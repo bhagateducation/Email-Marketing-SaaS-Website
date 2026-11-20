@@ -27,8 +27,7 @@ export default async function Plans() {
         {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <Field key={k} label={LIMIT_LABELS[k]} name={k} type="number" min={0} defaultValue={l[k]} />)}
         <Field label="Sort order" name="sort" type="number" defaultValue={p?.sort ?? 0} />
         <Area label="Feature bullets" name="features" rows={4} defaultValue={pj<string[]>(p?.features, []).join("\n")} wrap="sm:col-span-3" hint="One per line. Shown on pricing pages." />
-        <div className="flex gap-4 sm:col-span-3"><Check toggle name="is_public" defaultChecked={p ? !!p.is_public : true} label="Shown on public pricing" /><Check name="active" defaultChecked={p ? !!p.active : true} label="Available for new subscriptions" /></div>
-        <Note className="sm:col-span-3">Changing a price creates a new price at the payment provider for new sign-ups. Existing subscribers keep their current price.</Note>
+        <div className="flex items-center gap-4 sm:col-span-3"><Check toggle name="is_public" defaultChecked={p ? !!p.is_public : true} label="Shown on public pricing" /><Check name="active" defaultChecked={p ? !!p.active : true} label="Available for new subscriptions" /><Note title="Prices">Changing a price creates a new price at the payment provider for new sign-ups. Existing subscribers keep their current price.</Note></div>
         <div className="sm:col-span-3"><Submit>{p ? "Save plan" : "Create plan"}</Submit></div>
       </ActionForm>
     );

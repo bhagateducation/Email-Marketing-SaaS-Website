@@ -83,9 +83,9 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
   );
 }
 
-/** Instructions behind an "i" button, so pages show data instead of paragraphs of help text. */
+/** How an option works, behind a small "i" placed right beside that option. Takes no extra line. */
 export function Note({ children, title = "How it works", className }: { children: ReactNode; title?: string; className?: string }) {
-  return <div className={cx("mt-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-mute", className)}><InfoTip title={title}>{children}</InfoTip>{title}</div>;
+  return <span className={cx("inline-flex shrink-0 align-middle", className)}><InfoTip title={title}>{children}</InfoTip></span>;
 }
 
 export const NewBadge = ({ children = "NEW" }: { children?: ReactNode }) => <span className="chip bg-gradient-to-r from-pink-500 to-orange-400 px-1.5 py-0 text-[9.5px] text-white">{children}</span>;

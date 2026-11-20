@@ -90,9 +90,8 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
                   <input type="hidden" name="intent" value="meta_pick" />
                   <label className="block"><span className="label"><LabelIcon text="Ad account" />Ad account</span>
                     <select name="account" className="input" defaultValue={choices.accounts.find((x) => x.active)?.id}>{choices.accounts.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.id.slice(4)}{x.currency ? ` · ${x.currency}` : ""}){x.active ? "" : " · not active"}</option>)}</select></label>
-                  <label className="block"><span className="label"><LabelIcon text="Pixel" />Pixel (dataset)</span>
-                    <select name="pixel" className="input" defaultValue={choices.pixels[0]?.id ?? ""}><option value="">No Pixel, only read spend</option>{choices.pixels.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.account})</option>)}</select>
-                    <Note>With a Pixel, purchases from your app go to Meta so it finds more buyers like them.</Note></label>
+                  <label className="block"><span className="label"><LabelIcon text="Pixel" />Pixel (dataset) <Note title="Pixel">With a Pixel, purchases from your app go to Meta so it finds more buyers like them.</Note></span>
+                    <select name="pixel" className="input" defaultValue={choices.pixels[0]?.id ?? ""}><option value="">No Pixel, only read spend</option>{choices.pixels.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.account})</option>)}</select></label>
                   <Submit>Connect</Submit>
                 </ActionForm>
               )}
@@ -165,9 +164,8 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
               </ol>
               <div className="relative">
                 <pre className="max-h-64 overflow-auto rounded-xl bg-gray-900 p-3 pt-11 text-[11px] leading-relaxed text-gray-100">{googleScript(hook)}</pre>
-                <div className="absolute right-2 top-2"><CopyButton text={googleScript(hook)} label="Copy script" /></div>
+                <div className="absolute right-2 top-2 flex items-center gap-1.5"><Note title="Keep it private">The link inside the script is private to your institute. If it leaks, disconnect and create a new one.</Note><CopyButton text={googleScript(hook)} label="Copy script" /></div>
               </div>
-              <Note>The link inside the script is private to your institute. If it leaks, disconnect and create a new one.</Note>
               <ActionButton action={act} fields={{ intent: "google_disconnect" }} className="btn btn-sm" confirm="Remove the Google Ads link? The current script will stop working."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>
             </div>
           )}

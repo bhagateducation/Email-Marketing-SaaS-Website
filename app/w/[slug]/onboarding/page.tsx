@@ -6,7 +6,7 @@ import { Check } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one } from "@/lib/db";
 import { ROLES, TIMEZONES } from "@/lib/perm";
-import { Card, Field, PageHeader, Select, cx, Note } from "@/components/ui";
+import { Card, Field, PageHeader, Select, cx } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
 import { inviteMember, onboardingStep, saveSender, saveSettings } from "@/app/actions/account";
 
@@ -65,7 +65,6 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
             <input type="hidden" name="from_email" value={sender.from_email ?? ""} /><input type="hidden" name="smtp_host" value={sender.smtp_host ?? ""} /><input type="hidden" name="smtp_user" value={sender.smtp_user ?? ""} />
             <div className="flex gap-2 sm:col-span-2"><Submit>Save and continue</Submit></div>
           </ActionForm>
-          <Note className="mt-2">You can connect your own domain mailbox later in Settings.</Note>
           <div className="mt-2"><Skip to={3} /></div>
         </Card>
       )}

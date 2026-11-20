@@ -12,6 +12,10 @@ export async function boot() {
   g.__booted = true;
   if (!process.env.DATABASE_URL) return console.warn("[boot] DATABASE_URL not set; skipping database setup");
   try {
+    // A schema change left waiting by an earlier start queues every query on its table behind it: stop our own.
+    const stuck = await q("SELECT ID FROM information_schema.PROCESSLIST WHERE USER = SUBSTRING_INDEX(CURRENT_USER(), '@', 1) AND ID <> CONNECTION_ID() AND INFO LIKE 'ALTER TABLE%'").catch(() => []);
+    for (const p of stuck) await run(`KILL QUERY ${Number(p.ID)}`).catch(() => {});
+    if (stuck.length) console.warn(`[boot] stopped ${stuck.length} waiting schema change(s)`);
     const v = await getSetting("schema_version", 0).catch(() => 0);
     if (v < SCHEMA_VERSION) {
       for (const sql of SCHEMA) await run(sql);

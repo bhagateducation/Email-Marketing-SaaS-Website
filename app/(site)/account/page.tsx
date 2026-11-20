@@ -17,9 +17,9 @@ export default async function Account() {
         <Field label="Current password" name="current" type="password" required autoComplete="current-password" />
         <Field label="New password" name="password" type="password" required minLength={10} autoComplete="new-password" hint="At least 10 characters with letters and numbers." />
         <Field label="Confirm new password" name="confirm" type="password" required minLength={10} autoComplete="new-password" />
-        <Submit className="btn-primary btn-lg w-full">Change password</Submit>
+        <div className="flex items-center gap-2"><Submit className="btn-primary btn-lg flex-1">Change password</Submit><Note title="Change password">Other devices are signed out and you get an email confirming the change.</Note></div>
       </ActionForm>
-      <Note className="mt-2">Other devices are signed out and you get an email confirming the change. Forgot your current password? <Link href="/forgot" className="font-semibold text-brand">Reset it by email</Link>.</Note>
+      <Link href="/forgot" className="mt-2 inline-block text-[12px] font-semibold text-brand">Forgot your current password?</Link>
       <div className="mt-4 flex flex-wrap gap-1.5 border-t border-line pt-3">
         {spaces.map((w) => <Link key={w.slug} href={`/w/${w.slug}`} className="btn btn-sm">Back to {w.name}</Link>)}
         {user.is_platform ? <Link href="/admin" className="btn btn-sm">Super Admin</Link> : null}

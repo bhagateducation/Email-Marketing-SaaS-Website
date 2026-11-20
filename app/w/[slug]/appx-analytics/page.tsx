@@ -91,8 +91,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             {(range.custom || A.opt.course || A.opt.category) && <Link href={`${base}/appx-analytics?tab=${tab}`} className="btn">Reset</Link>}
           </form>
         </div>
-        <p className="hint mt-1.5 inline">{fmtDate(range.from, tz)} to {fmtDate(new Date(+range.to - 1), tz)}{A.opt.category ? ` · category “${A.opt.category}”` : ""}{A.opt.course ? ` · course “${A.opt.course}”` : ""}</p>
-        <Note title="About these numbers">Changes compare with the same length of time just before. While a course or category is selected, signups, contacts and tests are hidden because they are not tied to one course.</Note>
+        <p className="hint mt-1.5">{fmtDate(range.from, tz)} to {fmtDate(new Date(+range.to - 1), tz)}{A.opt.category ? ` · category “${A.opt.category}”` : ""}{A.opt.course ? ` · course “${A.opt.course}”` : ""}</p>
       </Card>
 
       <nav className="seg-tabs" aria-label="Analytics sections">

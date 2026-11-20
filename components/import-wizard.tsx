@@ -42,7 +42,7 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
     return (
       <label className="flex cursor-pointer flex-col items-center rounded-xl border border-dashed border-line bg-gray-50/60 px-4 py-9 text-center hover:border-brand">
         <span className="text-[13px] font-semibold text-ink">Choose a CSV file</span>
-        <Note>First row must be column headings. Up to 5,000 rows per file.</Note>
+        <span className="text-[11.5px] text-mute">First row: column headings · up to 5,000 rows</span>
         <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
         <span className="btn btn-sm mt-3">Browse</span>
       </label>
@@ -88,7 +88,6 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
             </tbody>
           </table>
         </div>
-        <Note>Existing leads with the same email are updated, not duplicated. Rows that cannot be imported are listed in a downloadable report.</Note>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block"><span className="label"><LabelIcon text="Course interest for all rows" />Course interest for all rows</span>
@@ -99,7 +98,7 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
         <input type="checkbox" name="consent" className="mt-0.5 h-3.5 w-3.5 accent-indigo-600" />
         <span>Everyone in this file agreed to receive marketing email from us. Leave unticked to import without consent; those leads will not be emailed.</span>
       </label>
-      <Submit>{`Import ${stats.valid.toLocaleString("en-IN")} leads`}</Submit>
+      <div className="flex items-center gap-2"><Submit>{`Import ${stats.valid.toLocaleString("en-IN")} leads`}</Submit><Note title="Import">Existing leads with the same email are updated, not duplicated. Rows that cannot be imported are listed in a downloadable report.</Note></div>
     </ActionForm>
   );
 }
