@@ -23,7 +23,7 @@ export function Tabs({ tabs, tab, qs, label }: { tabs: readonly (readonly [strin
 }
 
 export function PeriodTabs({ period, qs }: { period: AdPeriod; qs: (c: Record<string, string>) => string }) {
-  return <nav className="seg-tabs mb-0 min-w-0 max-w-full" aria-label="Period">{AD_PERIODS.map(([k, l]) => <Link key={k} href={qs({ p: k })} aria-current={period === k ? "page" : undefined} className="seg-tab">{l}</Link>)}</nav>;
+  return <nav className="seg-tabs mb-0 min-w-0 max-w-full !flex-1" aria-label="Period">{AD_PERIODS.map(([k, l]) => <Link key={k} href={qs({ p: k })} aria-current={period === k ? "page" : undefined} className="seg-tab">{l}</Link>)}</nav>;
 }
 
 /** Status groups for the filter: Meta says ACTIVE/PAUSED/CAMPAIGN_PAUSED..., Google says ENABLED/PAUSED. */
