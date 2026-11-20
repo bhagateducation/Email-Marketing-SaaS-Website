@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { HELP } from "@/components/help";
-import { ArrowRight, CalendarClock, ChartPie, CircleCheck, Gauge, Lightbulb, Rocket, Target } from "lucide-react";
+import { ArrowRight, CalendarClock, ChartPie, Gauge, Lightbulb, Rocket, Target } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
 import { loadAnalytics } from "@/lib/analytics";
@@ -9,7 +9,7 @@ import { Badge, Card, Empty, PageHeader, SectionTitle, Stat, Upgrade } from "@/c
 import { Ring } from "@/components/charts";
 import { ActionButton } from "@/components/client";
 import { emailAudience } from "@/app/actions/email";
-import { Tick } from "@/components/tick";
+import { Tick, TickIcon } from "@/components/tick";
 
 export const metadata = { title: "Growth plan" };
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
@@ -67,7 +67,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
           <Stat href={`/${slug}/appx-analytics?tab=revenue`} icon={<Target />} tone="green" label="This month so far" value={money(A.month.net)} sub={A.goals.monthly ? `Goal ${money(A.goals.monthly)}` : "No goal set"} />
           <Stat href={`/${slug}/appx-analytics?tab=revenue`} icon={<CalendarClock />} tone="blue" label="Projected this month" value={money(projected)} sub={A.goals.monthly ? `${pct(projected, A.goals.monthly)}% of goal` : undefined} />
           <Stat icon={<Lightbulb />} tone="orange" label="Open suggestions" value={String(insights.length)} />
-          <Stat href={`/${slug}/leads?smart=cancelled_not_bought`} icon={<CircleCheck />} tone="purple" label="Students to win back" value={String(s.recovery.cancelled - s.recovery.recovered + (s.funnel.reached - s.funnel.bought))} sub="Not recovered + not bought" />
+          <Stat href={`/${slug}/leads?smart=cancelled_not_bought`} icon={<TickIcon />} tone="purple" label="Students to win back" value={String(s.recovery.cancelled - s.recovery.recovered + (s.funnel.reached - s.funnel.bought))} sub="Not recovered + not bought" />
         </div>
       </div>
 

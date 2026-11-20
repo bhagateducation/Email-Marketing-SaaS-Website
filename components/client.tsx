@@ -517,13 +517,31 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const save = (h = hidden, w = widths, d = dense, g = grid) => { try { localStorage.setItem(key, JSON.stringify({ h, w, d, g })); } catch { /* ignore */ } };
   const canSelect = !!bulk;
   const toggleSelect = () => { setSelecting(!selecting); setPicked([]); };
+  const [dragging, setDragging] = useState<number | null>(null);
+  const clampW = (w: number) => Math.round(Math.min(900, Math.max(56, w)));
+  const setWidth = (i: number, w: number | null, store = true) => setWidths((cur) => {
+    const next = { ...cur }; if (w == null) delete next[i]; else next[i] = clampW(w);
+    if (store) save(hidden, next);
+    return next;
+  });
+  // Drag the right edge of a header: the width follows the pointer (one update per frame) and is saved on release.
   const drag = (i: number, e: React.PointerEvent) => {
     e.preventDefault(); e.stopPropagation();
-    const th = (e.target as HTMLElement).parentElement!, x0 = e.clientX, w0 = th.offsetWidth;
-    let w = w0;
-    const mv = (ev: PointerEvent) => { w = Math.max(48, w0 + ev.clientX - x0); th.style.width = th.style.minWidth = `${w}px`; };
-    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); const next = { ...widths, [i]: w }; setWidths(next); save(hidden, next); };
-    addEventListener("pointermove", mv); addEventListener("pointerup", up);
+    const th = (e.target as HTMLElement).parentElement!, x0 = e.clientX, w0 = th.getBoundingClientRect().width;
+    let w = w0, raf = 0;
+    setDragging(i); document.documentElement.dataset.colDrag = "1";
+    const mv = (ev: PointerEvent) => { w = w0 + ev.clientX - x0; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => setWidth(i, w, false)); };
+    const up = () => {
+      cancelAnimationFrame(raf); removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+      delete document.documentElement.dataset.colDrag; setDragging(null); setWidth(i, w);
+    };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  };
+  /** Arrow keys on a focused handle: 16px a step (Shift: 64px); Delete or Enter puts the column back to automatic. */
+  const keyResize = (i: number, e: React.KeyboardEvent) => {
+    const th = (e.target as HTMLElement).parentElement!, cur = widths[i] ?? th.getBoundingClientRect().width, step = e.shiftKey ? 64 : 16;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setWidth(i, cur + (e.key === "ArrowRight" ? step : -step)); }
+    else if (e.key === "Delete" || e.key === "Backspace" || e.key === "Enter") { e.preventDefault(); setWidth(i, null); }
   };
   const labels = head.map((h) => (typeof h === "string" ? h : ""));
   let rows = Children.toArray(children).filter(isValidElement) as React.ReactElement<{ children?: ReactNode; "data-id"?: string | number }>[];
@@ -549,7 +567,9 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   });
   const named = head.map((h, i) => [i, labels[i]] as const).filter(([, l]) => l);
   const off = numbered || bulk ? 2 : 1; // nth-child offset for the number column
-  const css = hidden.map((i) => `[data-t="${tid}"] tr > :nth-child(${i + off}){display:none}`).join("");
+  // Fixed widths apply on screens wide enough for a real table (phones show cards); long text is cut with … inside the column.
+  const widthCss = Object.entries(widths).map(([i, w]) => `[data-t="${tid}"] tr > :nth-child(${Number(i) + off}){width:${w}px;min-width:${w}px;max-width:${w}px;overflow:hidden;text-overflow:ellipsis}[data-t="${tid}"] td:nth-child(${Number(i) + off}) *{max-width:100%}`).join("");
+  const css = hidden.map((i) => `[data-t="${tid}"] tr > :nth-child(${i + off}){display:none}`).join("") + (widthCss ? `@media (min-width:640px){${widthCss}}` : "");
   // Hidden columns go in a <style> we own in <head>; a <style> rendered by React was not always re-inserted after a reload.
   useLayoutEffect(() => {
     const el = document.getElementById(`tblcss-${tid}`) ?? Object.assign(document.head.appendChild(document.createElement("style")), { id: `tblcss-${tid}` });
@@ -588,6 +608,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
               ))}
             </>}
             <div className="my-1 border-t border-line" />
+            {Object.keys(widths).length > 0 && <button type="button" onClick={() => { setWidths({}); save(hidden, {}); }}><Columns3 />Reset column widths</button>}
             <button type="button" onClick={() => { setDense(!dense); save(hidden, widths, !dense); }}><Rows3 />{dense ? "Comfortable rows" : "Compact rows"}</button>
             <button type="button" onClick={() => { setGrid(!grid); save(hidden, widths, dense, !grid); }}><Grid3x3 />{grid ? "Hide grid lines" : "Show grid lines"}</button>
             <button type="button" onClick={() => { setHidden([]); setWidths({}); setDense(false); setGrid(true); setSort(null); try { localStorage.removeItem(key); } catch { /* ignore */ } }}><RotateCcw />Reset table</button>
@@ -601,13 +622,14 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
               {(numbered || bulk) && <th scope="col" className="w-px pr-0">{bulk && ids.length > 0 ? <input type="checkbox" aria-label="Select all rows" checked={all} onChange={(e) => setPicked(e.target.checked ? ids : [])} /> : "#"}</th>}
               {head.map((h, i) => (
                 <th key={i} scope="col" aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
-                  className={cx("group/h relative", i === head.length - 1 && (canSelect ? "pr-24" : "pr-10"))} style={widths[i] ? { width: widths[i], minWidth: widths[i] } : undefined}>
+                  className={cx("group/h relative", i === head.length - 1 && (canSelect ? "pr-24" : "pr-10"))}>
                   {labels[i] ? (
                     <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-ink" onClick={() => setSort(sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 })} title="Sort">
                       <ThIcon h={h} />{h}<span className={cx("text-[9px]", sort?.col === i ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sort?.col === i && sort.dir === -1 ? "▼" : "▲"}</span>
                     </button>
                   ) : <span className="inline-flex items-center gap-1"><ThIcon h={h} />{h}</span>}
-                  {i < head.length - 1 && <span aria-hidden onPointerDown={(e) => drag(i, e)} className="col-grip" />}
+                  {i < head.length - 1 && <span role="separator" aria-orientation="vertical" aria-label={`Resize ${labels[i] || "column"}: drag, arrow keys, double-click to reset`} title="Drag to resize · double-click to reset"
+                    tabIndex={0} data-on={dragging === i ? "" : undefined} onPointerDown={(e) => drag(i, e)} onDoubleClick={() => setWidth(i, null)} onKeyDown={(e) => keyResize(i, e)} onClick={(e) => e.stopPropagation()} className="col-grip" />}
                 </th>
               ))}
             </tr>

@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Check } from "lucide-react";
 import { Section } from "@/components/site";
 import { Tick } from "@/components/tick";
 

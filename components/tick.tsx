@@ -9,3 +9,6 @@ export function Tick({ className = "h-4 w-4", color = "#16a34a", label }: { clas
     </svg>
   );
 }
+
+/** The same tick as an icon in a coloured tile: takes the tile's text colour and size. */
+export const TickIcon = ({ className }: { className?: string }) => <Tick className={className} color="currentColor" />;

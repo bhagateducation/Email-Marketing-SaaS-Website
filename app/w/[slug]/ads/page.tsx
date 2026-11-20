@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LabelIcon } from "@/components/icons";
-import { BadgeIndianRupee, CircleCheck, CircleAlert, ExternalLink, RefreshCw, Rocket, Unplug, UsersRound } from "lucide-react";
+import { BadgeIndianRupee, CircleAlert, ExternalLink, RefreshCw, Rocket, Unplug, UsersRound } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money, APP_URL } from "@/lib/billing";
@@ -12,7 +12,7 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, PageHeader, Stat, Table, Note, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, Submit, InfoTip } from "@/components/client";
 import { adsAction } from "@/app/actions/growth";
-import { Tick } from "@/components/tick";
+import { Tick, TickIcon } from "@/components/tick";
 
 export const metadata = { title: "Ads: Meta & Google" };
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
@@ -244,7 +244,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
         );
       })()}
 
-      <Card title="Track every sale exactly" icon={<CircleCheck />} className="mt-3">
+      <Card title="Track every sale exactly" icon={<TickIcon />} className="mt-3">
         <ol className="space-y-2 text-[12.5px]">
           <Step i={1}>Name each campaign with its course, for example <b>Navy MR Foundation Batch - Nov</b>. Spend and sales then match to that course on their own.</Step>
           <Step i={2}>In Ads Manager, open each ad → <b>Tracking</b> → <b>URL parameters</b> and paste:

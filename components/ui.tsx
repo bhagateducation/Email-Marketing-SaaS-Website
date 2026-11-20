@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
-import { Check as Tick, ChevronRight, Inbox, Lock, TrendingDown, TrendingUp } from "lucide-react";
+import { ChevronRight, Inbox, Lock, TrendingDown, TrendingUp } from "lucide-react";
 import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
 import { iconFor, LabelIcon, toneOf } from "./icons";
 import { fmtMb } from "@/lib/fmt";
+import { Tick } from "@/components/tick";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export const PRODUCT = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow";
@@ -21,7 +22,7 @@ const STATUS_TONE: Record<string, string> = {
 export function Badge({ children, tone }: { children: ReactNode; tone?: string }) {
   const t = tone ?? STATUS_TONE[String(children)] ?? "gray";
   const done = typeof children === "string" && STATUS_TONE[children] === "green";
-  return <span className={cx("chip", TONES[t])}>{done && <Tick className="h-3 w-3" strokeWidth={3} />}{typeof children === "string" ? children.replace(/_/g, " ") : children}</span>;
+  return <span className={cx("chip", TONES[t])}>{done && <Tick className="h-3.5 w-3.5" />}{typeof children === "string" ? children.replace(/_/g, " ") : children}</span>;
 }
 
 const ICON_TONE: Record<string, string> = {
@@ -94,7 +95,7 @@ export function Upgrade({ slug, feature, points = [] }: { slug: string; feature:
         <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-soft"><Lock className="h-7 w-7" /></span>
         <h1 className="mt-3 text-[20px] font-bold text-ink">{feature} is a paid feature</h1>
         <p className="mt-1 text-[13px] text-copy">You are on the free plan: 100 students, 50 emails a month and 1 landing page. Choose a plan to unlock {feature.toLowerCase()} and everything else. It opens the moment your payment goes through.</p>
-        {points.length > 0 && <ul className="mx-auto mt-3 max-w-sm space-y-1 text-left text-[12.5px] text-ink">{points.map((p) => <li key={p} className="flex gap-2"><Tick className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />{p}</li>)}</ul>}
+        {points.length > 0 && <ul className="mx-auto mt-3 max-w-sm space-y-1 text-left text-[12.5px] text-ink">{points.map((p) => <li key={p} className="flex gap-2"><Tick className="mt-0.5 h-4 w-4" />{p}</li>)}</ul>}
         <div className="mt-4 flex flex-wrap justify-center gap-2"><Link href={`/${slug}/billing`} className="btn-primary">See plans and upgrade</Link><Link href={`/${slug}`} className="btn">Back to dashboard</Link></div>
       </section>
     </div>

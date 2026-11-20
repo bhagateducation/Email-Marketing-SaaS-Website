@@ -25,7 +25,7 @@
   /* Checkboxes: rounded box with a crisp white tick that pops in. */
   input[type="checkbox"]:not(.switch) { appearance: none; width: 17px; height: 17px; flex-shrink: 0; border: 1.5px solid #c5cad8; border-radius: 5px; background: #fff center/12px no-repeat; cursor: pointer; transition: background-color .15s, border-color .15s, transform .1s; }
   input[type="checkbox"]:not(.switch):hover { border-color: var(--color-brand); }
-  input[type="checkbox"]:not(.switch):checked { border-color: var(--color-brand); background-color: var(--color-brand); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); animation: tick .18s ease-out; }
+  input[type="checkbox"]:not(.switch):checked { border-color: transparent; background-color: transparent; background-size: 19px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='46' cy='54' r='37' fill='none' stroke='%2316a34a' stroke-width='9' pathLength='100' stroke-dasharray='84 16' transform='rotate(-28 46 54)'/%3E%3Cpath fill='%2316a34a' d='M20 44c9 1.5 16 6 21.5 16.5C52 39 70 18 97 6c-9 9-15.5 17-19 22.5C64 47 52 67 43.5 90c-1 2.5-4 2.5-5-.2C35 73 29 60 23 55.5c-1.6-3-2.6-7-3-11.5Z'/%3E%3C/svg%3E"); animation: tick .18s ease-out; }
   input[type="checkbox"]:disabled { opacity: .5; cursor: not-allowed; }
   /* On/off switch (a checkbox with class "switch"). */
   input.switch { appearance: none; position: relative; width: 38px; height: 22px; flex-shrink: 0; border-radius: 999px; background: #d4d8e3; cursor: pointer; transition: background-color .2s; }
@@ -74,7 +74,12 @@
 
   .inline-label { @apply flex items-center gap-1.5 text-[12px] text-mute; }
   
-  .col-grip { @apply absolute inset-y-1 right-0 w-1.5 cursor-col-resize rounded-full opacity-0 transition hover:bg-indigo-300 group-hover/h:opacity-100; }
+  .col-grip { @apply absolute -right-1.5 top-0 bottom-0 z-[2] w-3 cursor-col-resize touch-none outline-none; }
+  .col-grip::after { content: ""; @apply absolute inset-y-1.5 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-indigo-300 opacity-0 transition; }
+  .group\/h:hover .col-grip::after { opacity: .55; }
+  .col-grip:hover::after, .col-grip:focus-visible::after, .col-grip[data-on]::after { @apply bg-brand opacity-100; }
+  /* While a column is being resized: one cursor everywhere and no accidental text selection. */
+  html[data-col-drag], html[data-col-drag] * { cursor: col-resize !important; user-select: none !important; }
   .tbl tr:last-child td { @apply border-b-0; }
   /* Grid lines: soft vertical lines between columns on screens wide enough for a real table. */
   @media (min-width: 640px) {

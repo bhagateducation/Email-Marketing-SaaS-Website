@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  ArrowRight, BadgeIndianRupee, BarChart3, Bell, Bot, CalendarClock, ChartPie, CircleCheck, Contact, CreditCard, Crosshair, Flame, Gauge, GraduationCap, Mail, Megaphone,
+  ArrowRight, BadgeIndianRupee, BarChart3, Bell, Bot, CalendarClock, ChartPie, Contact, CreditCard, Crosshair, Flame, Gauge, GraduationCap, Mail, Megaphone,
   MousePointerClick, Palette, Phone, PlugZap, Rocket, ShoppingCart, Smartphone, Sparkles, Target, UserPlus, Users, Workflow, XCircle, Zap,
 } from "lucide-react";
 import { Faqs, PlanCards, Section, getPlans, FAQS } from "@/components/site";
@@ -9,7 +9,7 @@ import { platformBrand } from "@/lib/db";
 import { hostWorkspace } from "@/lib/host";
 import { redirect } from "next/navigation";
 import { CountIn, Float, GrowBars, Item, Marquee, Reveal, ScrollProgress, Stagger, Tilt } from "@/components/motion";
-import { Tick } from "@/components/tick";
+import { Tick, TickIcon } from "@/components/tick";
 
 const FEATURES: [typeof Users, string, string, string][] = [
   [PlugZap, "bg-indigo-500", "Connects to your Appx app", "Signups, demos, purchases, cancelled payments, refunds and test results arrive live through webhooks. No CSV uploads."],
@@ -45,7 +45,7 @@ function Hero() {
             <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />Live</span>
           </div>
           <div className="grid grid-cols-3 gap-2 p-3">
-            {([["Net sales", "₹4,52,300", "from-emerald-500 to-teal-600", BadgeIndianRupee, "+18%"], ["Signups", "1,920", "from-indigo-500 to-violet-600", UserPlus, "+22%"], ["Recovered", "61", "from-amber-500 to-orange-600", CircleCheck, "+9%"]] as const).map(([l, v, c, I, d]) => (
+            {([["Net sales", "₹4,52,300", "from-emerald-500 to-teal-600", BadgeIndianRupee, "+18%"], ["Signups", "1,920", "from-indigo-500 to-violet-600", UserPlus, "+22%"], ["Recovered", "61", "from-amber-500 to-orange-600", TickIcon, "+9%"]] as const).map(([l, v, c, I, d]) => (
               <div key={l} className="rounded-xl border border-line p-2.5 transition hover:-translate-y-0.5 hover:shadow-md">
                 <span className={`mb-1.5 flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br text-white ${c}`}><I className="h-3.5 w-3.5" /></span>
                 <div className="text-[10.5px] text-mute">{l}</div>
