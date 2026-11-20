@@ -4,7 +4,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { iconFor, toneOf } from "./icons";
-import { ArrowUpDown, CalendarRange, Check, CircleCheck, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio } from "lucide-react";
+import { ArrowUpDown, CalendarRange, Check, CircleCheck, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type Result = { ok?: string; error?: string } | undefined;
@@ -242,6 +242,8 @@ const SUB_ICON: Record<string, LucideIcon> = {
   Overview: LayoutDashboard, "All metrics": ListChecks, Revenue: BadgeIndianRupee, "Products & categories": Package, "Students & funnel": Users, Tests: ClipboardCheck, "Ads & ROI": Megaphone,
   "All students": Users, "Paid customers": Crown, "Email database": MailOpen, "Who to email": Crosshair, "Every email": Inbox, "Automatic emails": Bot, "Campaign emails": Megaphone,
   "Delivery settings": Settings2, "All campaigns": Megaphone, Templates: LayoutTemplate, "Connect & results": Plug, "Live report": Radio,
+  Campaigns: Megaphone, "Ad sets": Layers, "Ad groups": Layers, Ads: Flame, Creatives: ImageIcon, "Images, videos & text": ImageIcon, "Audience & placements": Users, "Networks, devices & places": Radio,
+  "Sales from ads": BadgeIndianRupee, Conversions: ListChecks,
 };
 /** Sidebar link with a coloured icon tile. The label hides when the rail is collapsed. */
 /** Sub-pages under a menu item. A child is active when its path and its ?tab match the current page. */

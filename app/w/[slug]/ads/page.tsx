@@ -74,7 +74,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
                 ? <p className="flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{daysLeft < 0 ? "Your Facebook login has expired." : `Your Facebook login expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"}.`} Press Reconnect with Facebook to keep spend syncing.</p>
                 : <p className="text-mute">Connected with Facebook login, valid until {fmtDate(cfg.meta.expires!, tz)}. Facebook asks you to log in again every 60 days; we remind you here.</p>)}
               <div className="flex flex-wrap gap-2">
-                <Link href={`/w/${slug}/ads/live`} className="btn-primary btn-sm"><Rocket className="h-3.5 w-3.5" />Live report</Link>
+                <Link href={`/w/${slug}/meta-ads`} className="btn-primary btn-sm"><Rocket className="h-3.5 w-3.5" />Meta Ads report</Link>
                 <ActionButton action={act} fields={{ intent: "meta_sync" }} className="btn btn-sm"><RefreshCw className="h-3.5 w-3.5" />Sync now</ActionButton>
                 {fbReady && <a href={fbLink} className="btn btn-sm"><FacebookMark />Reconnect with Facebook</a>}
                 <ActionButton action={act} fields={{ intent: "meta_disconnect" }} className="btn btn-sm" confirm="Disconnect Meta? Imported spend stays."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>

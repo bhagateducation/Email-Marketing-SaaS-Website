@@ -216,3 +216,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 .btn-shine::after { content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%); transform: translateX(-120%); transition: transform .7s; }
 .btn-shine:hover::after { transform: translateX(120%); }
 @media (prefers-reduced-motion: reduce) { .marquee-track, .text-shimmer { animation: none; } }
+
+/* Numbers and phone numbers stay on one line everywhere (tables, cards, phone layouts). */
+.tabular-nums, a[href^="tel:"], .tel { white-space: nowrap; }

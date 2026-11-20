@@ -110,7 +110,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Stat href={qs({ tab: "revenue" })} icon={<Receipt />} tone="teal" label="Average order" value={money(aov)} change={change(aov, aovP)} />
             <Stat href={`${base}/leads?smart=demo_not_bought`} icon={<MousePointerClick />} tone="orange" label="Demo leads" value={n(c("demo-lead"))} change={change(c("demo-lead"), c("demo-lead", p))} sub={`${n(c("contact"))} contact forms`} />
             <Stat href={`${base}/leads?smart=cancelled_not_bought`} icon={<XCircle />} tone="red" label="Cancelled payments" value={n(s.recovery.cancelled)} sub={`${pct(s.recovery.recovered, s.recovery.cancelled)}% recovered`} />
-            <Stat href={`${base}/ads/live`} icon={<Megaphone />} tone="gray" label="Ad return (ROAS)" value={A.spendTotal ? `${roas.toFixed(1)}×` : "—"} sub={A.spendTotal ? `${money(A.spendTotal)} spent` : "Add ad spend on Ads & ROI"} />
+            <Stat href={`${base}/meta-ads`} icon={<Megaphone />} tone="gray" label="Ad return (ROAS)" value={A.spendTotal ? `${roas.toFixed(1)}×` : "—"} sub={A.spendTotal ? `${money(A.spendTotal)} spent` : "Add ad spend on Ads & ROI"} />
           </div>
           <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
             <Card title="Sales and signups" icon={<TrendingUp />} sub="Each line has its own scale; hover a day for numbers">
@@ -298,8 +298,8 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         <>
           <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-5">
             <Stat href={`${base}/ads`} icon={<Megaphone />} tone="pink" label="Ad spend" value={money(A.spendTotal)} change={change(A.spendTotal, A.prevSpend)} />
-            <Stat href={`${base}/ads/live`} icon={<TrendingUp />} tone="green" label="Return on ad spend" value={A.spendTotal ? `${roas.toFixed(2)}×` : "—"} sub="Net sales ÷ spend" />
-            <Stat href={`${base}/ads/live`} icon={<UserPlus />} tone="blue" label="Cost per lead" value={A.spendTotal && reachedLeads ? money(Math.round(A.spendTotal / reachedLeads)) : "—"} sub={`${n(reachedLeads)} leads`} />
+            <Stat href={`${base}/meta-ads`} icon={<TrendingUp />} tone="green" label="Return on ad spend" value={A.spendTotal ? `${roas.toFixed(2)}×` : "—"} sub="Net sales ÷ spend" />
+            <Stat href={`${base}/meta-ads`} icon={<UserPlus />} tone="blue" label="Cost per lead" value={A.spendTotal && reachedLeads ? money(Math.round(A.spendTotal / reachedLeads)) : "—"} sub={`${n(reachedLeads)} leads`} />
             <Stat href={`${base}/customers?tab=customers`} icon={<ShoppingCart />} tone="purple" label="Cost per buyer" value={A.spendTotal && s.buyers.count ? money(Math.round(A.spendTotal / s.buyers.count)) : "—"} sub={`${n(s.buyers.count)} buyers`} />
             <Stat href={qs({ tab: "revenue" })} icon={<Wallet />} tone="teal" label="Profit after ads" value={money(s.net - A.spendTotal)} />
           </div>

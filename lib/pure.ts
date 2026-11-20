@@ -177,12 +177,18 @@ export function attributeSales(runs: { key: string; course: string; day: string;
 
 /** Totals from one Meta insights row. Ratios are worked out from the totals, so they stay right after adding or scaling rows. */
 export type MetaNumbers = { spend: number; impressions: number; reach: number; clicks: number; linkClicks: number; leads: number; purchases: number; value: number; installs: number; landing: number;
+  signups: number; calls: number; messages: number; videoViews: number; thruplays: number; engagement: number;
   frequency: number; ctr: number; cpc: number; cpm: number; cpl: number; cpp: number };
 const META_ACTS = {
   leads: ["lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead", "complete_registration", "offsite_conversion.fb_pixel_complete_registration"],
   purchases: ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase", "app_custom_event.fb_mobile_purchase", "onsite_web_purchase", "onsite_conversion.purchase"],
   installs: ["mobile_app_install", "omni_app_install", "app_install"],
   landing: ["landing_page_view", "omni_landing_page_view"],
+  signups: ["complete_registration", "omni_complete_registration", "offsite_conversion.fb_pixel_complete_registration", "app_custom_event.fb_mobile_complete_registration"],
+  calls: ["click_to_call_native_call_placed", "click_to_call_call_confirm", "onsite_conversion.call_confirm_grouped", "click_to_call_native_20s_call_connect"],
+  messages: ["onsite_conversion.messaging_conversation_started_7d", "onsite_conversion.total_messaging_connection", "onsite_conversion.messaging_first_reply"],
+  videoViews: ["video_view"],
+  engagement: ["post_engagement", "page_engagement"],
 };
 // Meta repeats one result under several action types, so take the largest, never the sum.
 const pickAct = (list: unknown, types: string[]) => (Array.isArray(list) ? list : []).filter((x) => types.includes(String(x?.action_type))).reduce((a: number, x) => Math.max(a, Number(x?.value) || 0), 0);
@@ -194,14 +200,30 @@ export function metaNumbers(r: Record<string, unknown>): MetaNumbers {
   const num = (k: string) => Number(r[k]) || 0;
   return ratios({ spend: num("spend"), impressions: num("impressions"), reach: num("reach"), clicks: num("clicks"), linkClicks: num("inline_link_clicks"),
     leads: pickAct(r.actions, META_ACTS.leads), purchases: pickAct(r.actions, META_ACTS.purchases), value: pickAct(r.action_values, META_ACTS.purchases),
-    installs: pickAct(r.actions, META_ACTS.installs), landing: pickAct(r.actions, META_ACTS.landing) });
+    installs: pickAct(r.actions, META_ACTS.installs), landing: pickAct(r.actions, META_ACTS.landing),
+    signups: pickAct(r.actions, META_ACTS.signups), calls: pickAct(r.actions, META_ACTS.calls), messages: pickAct(r.actions, META_ACTS.messages),
+    videoViews: pickAct(r.actions, META_ACTS.videoViews), thruplays: pickAct(r.video_thruplay_watched_actions, ["video_view"]), engagement: pickAct(r.actions, META_ACTS.engagement) });
 }
-/** Counts multiplied by k (e.g. a 14-day total halved to compare with 7 days); ratios unchanged. */
-export function scaleNumbers(n: MetaNumbers, k: number): MetaNumbers {
-  if (k === 1) return n;
-  const { spend, impressions, reach, clicks, linkClicks, leads, purchases, value, installs, landing } = n;
-  return ratios({ spend: spend * k, impressions: impressions * k, reach: reach * k, clicks: clicks * k, linkClicks: linkClicks * k, leads: leads * k, purchases: purchases * k, value: value * k, installs: installs * k, landing: landing * k });
+/** Results an ad produced, whatever its goal: purchases, installs, leads (incl. signups), calls and messages. */
+export const metaResults = (n: MetaNumbers) => n.purchases + n.installs + n.leads + n.calls + n.messages;
+export type AdPeriod = "today" | "yesterday" | "last_7d" | "last_14d" | "last_30d" | "this_month" | "last_month";
+export const AD_PERIODS: [AdPeriod, string][] = [["today", "Today"], ["yesterday", "Yesterday"], ["last_7d", "7 days"], ["last_14d", "14 days"], ["last_30d", "30 days"], ["this_month", "This month"], ["last_month", "Last month"]];
+/** Dates (YYYY-MM-DD) a report period covers and the period just before it, of equal length, for "vs before".
+ *  `today` is today's date in the institute's zone. N-day periods end yesterday, like Ads Manager. */
+export function periodRange(p: AdPeriod, today: string) {
+  const t = Date.parse(`${today}T00:00:00Z`), D = 86_400_000;
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const monthStart = (ms: number, back = 0) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1); };
+  let a: number, b: number, pa: number, pb: number;
+  if (p === "today" || p === "yesterday") { a = b = p === "today" ? t : t - D; pa = pb = a - D; }
+  else if (p === "this_month") { a = monthStart(t); b = t; pa = monthStart(t, 1); pb = Math.min(pa + (b - a), a - D); }
+  else if (p === "last_month") { a = monthStart(t, 1); b = monthStart(t) - D; pa = monthStart(t, 2); pb = a - D; }
+  else { const n = p === "last_7d" ? 7 : p === "last_14d" ? 14 : 30; a = t - n * D; b = t - D; pa = a - n * D; pb = a - D; }
+  return { since: iso(a), until: iso(b), prevSince: iso(pa), prevUntil: iso(pb), days: Math.round((b - a) / D) + 1 };
 }
+export const vsLabel = (p: AdPeriod) => p === "today" ? "vs yesterday" : p === "yesterday" ? "vs day before" : p === "this_month" ? "vs same days last month" : p === "last_month" ? "vs month before" : "vs previous period";
+/** Today's date (YYYY-MM-DD) in a time zone. */
+export const todayIn = (tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
 
 export type PurchaseOrigin = "tracked" | "likely" | "general";
 const AD_SOURCES = /^(facebook|fb|instagram|ig|meta|meta_lead|google|gads|adwords|youtube)/i;

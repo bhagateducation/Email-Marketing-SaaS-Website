@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attributeSales, metaNumbers, purchaseOrigin, readState, scaleNumbers, signState } from "../lib/pure.ts";
+import { attributeSales, metaNumbers, purchaseOrigin, readState, signState, periodRange } from "../lib/pure.ts";
 
 test("Facebook login state: round trip, tamper, wrong secret, expiry", () => {
   const st = signState("s3cret", 12, 34, 1_000);
@@ -41,8 +41,8 @@ test("Meta numbers: ratios from totals, duplicate action types not summed, scali
     action_values: [{ action_type: "omni_purchase", value: "1497" }] });
   assert.equal(n.leads, 10); assert.equal(n.purchases, 3); assert.equal(n.value, 1497);
   assert.equal(n.ctr, 2); assert.equal(n.cpc, 2.5); assert.equal(n.cpm, 50); assert.equal(n.frequency, 2.5); assert.equal(n.cpl, 50);
-  const half = scaleNumbers(n, 0.5);
-  assert.equal(half.spend, 250); assert.equal(half.ctr, 2); assert.equal(half.cpl, 50);
+  const c = metaNumbers({ actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: "4" }, { action_type: "click_to_call_native_call_placed", value: "2" }, { action_type: "video_view", value: "900" }], video_thruplay_watched_actions: [{ action_type: "video_view", value: "120" }] });
+  assert.equal(c.messages, 4); assert.equal(c.calls, 2); assert.equal(c.videoViews, 900); assert.equal(c.thruplays, 120);
   assert.deepEqual(metaNumbers({}).cpc, 0);
 });
 
@@ -54,4 +54,11 @@ test("purchase origin: tagged links and lead forms are tracked, new signups on a
   assert.equal(purchaseOrigin({ source: "appx_signup", signupDay: "2026-11-10", buyDay: "2026-12-25" }, ads), "general");
   assert.equal(purchaseOrigin({ source: "appx_signup", signupDay: "2026-11-11", buyDay: "2026-11-12" }, ads), "general");
   assert.equal(purchaseOrigin({ source: "appx", signupDay: "2026-11-10", buyDay: "2026-11-10" }, ads), "general");
+});
+
+test("report periods: equal-length window before, months handled", () => {
+  assert.deepEqual(periodRange("today", "2026-11-20"), { since: "2026-11-20", until: "2026-11-20", prevSince: "2026-11-19", prevUntil: "2026-11-19", days: 1 });
+  assert.deepEqual(periodRange("last_7d", "2026-11-20"), { since: "2026-11-13", until: "2026-11-19", prevSince: "2026-11-06", prevUntil: "2026-11-12", days: 7 });
+  assert.deepEqual(periodRange("this_month", "2026-03-31"), { since: "2026-03-01", until: "2026-03-31", prevSince: "2026-02-01", prevUntil: "2026-02-28", days: 31 });
+  assert.deepEqual(periodRange("last_month", "2026-01-15"), { since: "2025-12-01", until: "2025-12-31", prevSince: "2025-11-01", prevUntil: "2025-11-30", days: 31 });
 });

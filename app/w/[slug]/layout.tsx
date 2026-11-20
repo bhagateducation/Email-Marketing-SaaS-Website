@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket, Smartphone, BadgeIndianRupee } from "lucide-react";
+import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket, Smartphone, BadgeIndianRupee, Infinity as MetaIcon, Target } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
 import { one, pj } from "@/lib/db";
 import { ROLES, type Perm } from "@/lib/perm";
@@ -26,7 +26,9 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/email-automation", "Email on/off", ToggleRight, "automations.manage", "emerald", "Email & marketing"],
   ["/appx-marketing", "App marketing", Smartphone, "campaigns.manage", "sky", "Email & marketing"],
   ["/offers", "Offers", Tag, "offers.manage", "pink", "Email & marketing"],
-  ["/ads", "Ads: Meta & Google", BadgeIndianRupee, "settings.manage", "amber", "Email & marketing", [["", "Connect & results"], ["/live", "Live report"]]],
+  ["/meta-ads", "Meta Ads", MetaIcon, "settings.manage", "sky", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adsets", "Ad sets"], ["?tab=ads", "Ads"], ["?tab=creatives", "Creatives"], ["?tab=audience", "Audience & placements"], ["?tab=sales", "Sales from ads"]]],
+  ["/google-ads", "Google Ads", Target, "settings.manage", "emerald", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adgroups", "Ad groups"], ["?tab=ads", "Ads"], ["?tab=assets", "Images, videos & text"], ["?tab=audience", "Networks, devices & places"], ["?tab=conversions", "Conversions"]]],
+  ["/ads", "Ads setup & ROI", BadgeIndianRupee, "settings.manage", "amber", "Ads"],
   ["/pages", "Landing Pages", LayoutTemplate, "pages.manage", "indigo", "Email & marketing"],
   ["/reports", "Email reports", BarChart3, "reports.view", "teal", "Email & marketing"],
   ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],

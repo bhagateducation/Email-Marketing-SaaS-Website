@@ -1,7 +1,7 @@
 // Ad platform sync: Meta (pulled with a System User token) and Google Ads (pushed by a Google Ads Script).
 // Every row lands in ad_spend, one per day and campaign, so Analytics → Ads & ROI shows the real return.
 import { createHash } from "node:crypto";
-import { one, pj, q, run, type Row } from "./db";
+import { one, pj, q, run, setSetting, type Row } from "./db";
 import { decrypt, encrypt } from "./mail";
 import { attributeSales, randomToken, zoneOffset } from "./pure";
 
@@ -156,6 +156,11 @@ export async function googleIngest(token: string, body: Row) {
     amount: Number(r.cost) || 0, clicks: Number(r.clicks) || 0, impressions: Number(r.impressions) || 0, leads: Math.round(Number(r.conversions) || 0) }));
   await upsert(ws.id, "google", rows);
   cfg.google = { ...cfg.google!, lastSync: new Date().toISOString(), rows: rows.length, account: String(body.account ?? "").slice(0, 40), currency: String(body.currency ?? "").slice(0, 8) };
+  // The full report from the new script; an older script sends only rows and keeps the previous report.
+  if (body.report && typeof body.report === "object") {
+    const { cleanReport } = await import("./google-report");
+    await setSetting(`gads:${ws.id}`, cleanReport(body.report as Row, cfg.google.account ?? "", cfg.google.currency ?? ""));
+  }
   await saveAds(ws.id, cfg);
   return rows.length;
 }
@@ -163,31 +168,8 @@ export async function googleIngest(token: string, body: Row) {
 export const newGoogleToken = () => randomToken(20);
 export { encrypt };
 
-/** The script the institute pastes into Google Ads → Tools → Scripts. It posts the last 30 days of cost per campaign. */
-export const googleScript = (url: string) => `// Sends Google Ads cost per campaign to your marketing panel. Schedule it Daily.
-var PANEL_URL = '${url}';
-
-function main() {
-  var rows = [];
-  var it = AdsApp.search(
-    "SELECT segments.date, campaign.id, campaign.name, metrics.cost_micros, metrics.clicks, metrics.impressions, metrics.conversions " +
-    "FROM campaign WHERE segments.date DURING LAST_30_DAYS AND metrics.impressions > 0");
-  while (it.hasNext()) {
-    var r = it.next();
-    rows.push({
-      date: r.segments.date, campaignId: String(r.campaign.id), campaign: r.campaign.name,
-      cost: Number(r.metrics.costMicros) / 1000000, clicks: Number(r.metrics.clicks),
-      impressions: Number(r.metrics.impressions), conversions: Number(r.metrics.conversions || 0)
-    });
-  }
-  var account = AdsApp.currentAccount();
-  var res = UrlFetchApp.fetch(PANEL_URL, {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    payload: JSON.stringify({ account: account.getCustomerId(), currency: account.getCurrencyCode(), rows: rows })
-  });
-  Logger.log('Panel replied ' + res.getResponseCode() + ': ' + res.getContentText());
-}
-`;
+/** The script the institute pastes into Google Ads → Tools → Scripts: the full report (campaigns, ad groups, ads, assets, networks, devices, conversions). */
+export { googleScriptV2 as googleScript } from "./google-report";
 
 // ---------------------------------------------------------------- Meta Conversions API and audiences
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
