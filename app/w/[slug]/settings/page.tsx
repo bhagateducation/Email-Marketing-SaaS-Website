@@ -50,7 +50,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             <ActionForm action={saveSender.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
               <Field label="From name" name="from_name" defaultValue={sender.from_name ?? ws.name} maxLength={80} />
               <Field label="Reply-to email" name="reply_to" type="email" defaultValue={sender.reply_to ?? ""} hint="Where student replies go." />
-              <Field label="From email" name="from_email" type="email" defaultValue={sender.from_email ?? ""} wrap="sm:col-span-2" hint="Your own domain address, for example admissions@yourinstitute.in. Needs your own mailbox below." />
+              <Field label="From email" name="from_email" type="email" defaultValue={sender.from_email ?? ""} wrap="sm:col-span-2" hint="Your own domain address, for example admissions@yourinstitute.in. Needs your own mailbox below: emails are sent only through your own email account." />
               <details className="sm:col-span-2" open={ownSmtp}>
                 <summary className="cursor-pointer text-[12.5px] font-semibold text-ink">Send through your own mailbox (SMTP)</summary>
                 <div className="mt-2 grid gap-3 sm:grid-cols-2">

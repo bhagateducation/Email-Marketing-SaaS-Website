@@ -49,7 +49,7 @@ export function PlanCards({ plans: all, annual = false }: { plans: Awaited<Retur
         </div>
       ))}
     </div>
-    {lifetime.map((p) => <LifetimeCard key={p.id} p={p} href={`/signup?plan=${p.code}&interval=lifetime`} />)}
+    {lifetime.map((p) => <LifetimeCard key={p.id} p={p} href="/demo" />)}
     </>
   );
 }
@@ -61,7 +61,7 @@ export function LifetimeCard({ p, href, action }: { p: Awaited<ReturnType<typeof
       <span className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-amber-100/70" />
       <div className="relative grid items-center gap-4 md:grid-cols-[1fr_auto]">
         <div>
-          <span className="chip bg-gradient-to-r from-amber-500 to-orange-500 text-white">Pay once · use forever</span>
+          <span className="chip bg-amber-500 text-white">Pay once · 3 year validity</span>
           <h3 className="mt-2 text-[17px]">{p.name}</h3>
           <p className="mt-0.5 text-[12.5px] text-mute">{p.description}</p>
           <ul className="mt-3 grid gap-1.5 text-[12.5px] sm:grid-cols-2">
@@ -72,8 +72,9 @@ export function LifetimeCard({ p, href, action }: { p: Awaited<ReturnType<typeof
         <div className="text-center md:min-w-[220px]">
           <div className="text-[30px] font-bold leading-none text-ink">{money(p.price_lifetime, p.currency)}</div>
           <div className="mt-1 text-[12.5px] font-semibold text-amber-700">+ {GST_RATE}% GST · one-time</div>
-          <div className="text-[11.5px] text-mute">{money(withGst(p.price_lifetime), p.currency)} total, no renewals</div>
-          {action ?? (href && <Link href={href} className="btn-primary mt-3 w-full">Get lifetime access</Link>)}
+          <div className="text-[11.5px] text-mute">{money(withGst(p.price_lifetime), p.currency)} total · valid 3 years</div>
+          {action ?? (href && <Link href={href} className="btn-primary mt-3 w-full">Talk to us to get it</Link>)}
+          <div className="mt-1.5 text-[11px] text-mute">Activated by our team after payment</div>
         </div>
       </div>
     </div>

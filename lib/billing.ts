@@ -14,13 +14,16 @@ export const DEFAULT_STORAGE_MB = 1024;
 export const FREE_LIMITS: Limits = { contacts: 100, seats: 1, sends: 50, pages: 1, workflows: 0, storage: 100 };
 /** A plan with "unlimited" set gets this for every limit: high enough never to be reached, and still a plain number for SQL. */
 export const UNLIMITED = 1_000_000_000;
+/** A Lifetime plan is valid this long from activation, and has this much storage (MB). */
+export const LIFETIME_YEARS = 3;
+export const LIFETIME_STORAGE_MB = 3072;
 /** GST added on top of one-time (lifetime) prices. */
 export const GST_RATE = 18;
 export const withGst = (amount: number) => Math.round((amount * (100 + GST_RATE)) / 100);
 /** A plan's limits as numbers, with "unlimited" plans expanded. */
 export function planLimits(raw: unknown): Limits {
   const l = pj<Partial<Limits> & { unlimited?: boolean }>(raw, {});
-  if (l.unlimited) return { contacts: UNLIMITED, seats: UNLIMITED, sends: UNLIMITED, pages: UNLIMITED, workflows: UNLIMITED, storage: UNLIMITED };
+  if (l.unlimited) return { contacts: UNLIMITED, seats: UNLIMITED, sends: UNLIMITED, pages: UNLIMITED, workflows: UNLIMITED, storage: Number(l.storage) || UNLIMITED };
   return { ...ZERO, storage: DEFAULT_STORAGE_MB, ...l };
 }
 export const isUnlimited = (v: number) => v >= UNLIMITED;
@@ -33,9 +36,7 @@ export const money = (amount: number, currency = "INR") => new Intl.NumberFormat
 export async function limitsFor(wsId: number, c?: PoolConnection): Promise<Limits> {
   const r = await one("SELECT p.limits, w.status, w.override_until, w.billing_interval, w.cancel_at_period_end, w.current_period_end, w.trial_ends_at, w.grace_ends_at FROM workspaces w LEFT JOIN plans p ON p.id = w.plan_id WHERE w.id=?", [wsId], c);
   const lim = r && accessFor(r as never) === "free" ? { ...FREE_LIMITS } : planLimits(r?.limits);
-  // Lifetime clients get unlimited storage; a size the owner set for this client wins over everything.
-  const lifetime = r?.billing_interval === "lifetime" || (r?.override_until && new Date(r.override_until as string) >= new Date("2099-01-01"));
-  if (lifetime && lim !== FREE_LIMITS) lim.storage = UNLIMITED;
+  // A size the owner set for this client wins over the plan.
   const own = await storageOverride(wsId);
   if (own != null && own > 0) lim.storage = own;
   return lim;
@@ -190,6 +191,8 @@ export async function startSubscriptionCheckout(ws: Row, planId: number, interva
 
 /** One-time payment for a lifetime plan: the plan price plus GST, through a hosted payment link. */
 export async function startLifetimeCheckout(ws: Row, planId: number, couponCode = "") {
+  // Lifetime is activated by the owner only, after talking to the client (Owner panel → client → Upgrade to Lifetime).
+  if (process.env.LIFETIME_ONLINE !== "1") throw new Fail("Lifetime is activated by our team. Contact us and we will set it up for you.");
   const plan = await one("SELECT * FROM plans WHERE id=? AND active=1 AND price_lifetime > 0", [planId]);
   if (!plan) throw new Fail("That lifetime plan is not available.");
   if (ws.billing_interval === "lifetime" && ws.plan_id === plan.id && ws.status === "active") throw new Fail("This workspace already has lifetime access.");
@@ -210,7 +213,7 @@ async function activateLifetime(cs: Row, paymentId: string) {
   if (!ws) return;
   const oldSub = ws.provider_subscription_id as string | null;
   await run(`UPDATE workspaces SET status=IF(status='suspended','suspended','active'), plan_id=?, billing_interval='lifetime', provider_subscription_id=NULL,
-    current_period_end=NULL, cancel_at_period_end=0, grace_ends_at=NULL, trial_ends_at=NULL, pending_plan_id=NULL WHERE id=?`, [cs.plan_id, ws.id]);
+    override_until=DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${LIFETIME_YEARS} YEAR), override_reason='Lifetime (paid online)', current_period_end=NULL, cancel_at_period_end=0, grace_ends_at=NULL, trial_ends_at=NULL, pending_plan_id=NULL WHERE id=?`, [cs.plan_id, ws.id]);
   await run("INSERT IGNORE INTO invoices (workspace_id, provider_invoice_id, amount, currency, status, description, paid_at) VALUES (?,?,?,?, 'paid', ?, UTC_TIMESTAMP())", [
     ws.id, paymentId, cs.amount, cs.currency ?? "INR", `Lifetime plan (incl. ${GST_RATE}% GST)`,
   ]);

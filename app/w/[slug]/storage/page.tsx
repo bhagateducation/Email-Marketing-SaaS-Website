@@ -31,7 +31,7 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
 
       <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">
         <Stat icon={<HardDrive />} tone="blue" label="Used" value={fmtMb(used)} sub={unl ? "No limit" : `${pct}% of ${fmtMb(max)}`} />
-        <Stat icon={<HardDrive />} tone="green" label="Your storage" value={fmtMb(max)} sub={own != null ? "Set for you by our team" : unl ? "Lifetime / unlimited" : "From your plan"} />
+        <Stat icon={<HardDrive />} tone="green" label="Your storage" value={fmtMb(max)} sub={own != null ? "Set for you by our team" : "From your plan"} />
         <Stat icon={<ImageIcon />} tone="pink" label="Uploaded files" value={fmtBytes(use.files)} sub={`${use.fileCount.toLocaleString("en-IN")} files`} />
         <Stat icon={<Database />} tone="purple" label="Saved data" value={fmtBytes(use.data)} sub="Students, emails, events" />
       </div>

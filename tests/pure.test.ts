@@ -138,3 +138,12 @@ test("storage sizes read as MB, GB or Unlimited", async () => {
   assert.equal(fmtMb(5120), "5 GB");
   assert.equal(fmtMb(1_000_000_000), "Unlimited");
 });
+
+test("Lifetime is full access until its end date, then free", async () => {
+  const { accessFor } = await import("../lib/pure.ts");
+  const base = { status: "active", trial_ends_at: null, current_period_end: null, cancel_at_period_end: 0, grace_ends_at: null, billing_interval: "lifetime" };
+  assert.equal(accessFor({ ...base, override_until: new Date(Date.now() + 864e5) }), "full");
+  assert.equal(accessFor({ ...base, override_until: new Date(Date.now() - 864e5) }), "free");
+  assert.equal(accessFor({ ...base, override_until: null }), "free");
+  assert.equal(accessFor({ ...base, status: "suspended", override_until: new Date(Date.now() + 864e5) }), "blocked");
+});

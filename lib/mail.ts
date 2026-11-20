@@ -51,6 +51,10 @@ export function emailDocument(fragment: string) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${styles.length ? `<style>${styles.join("\n")}</style>` : ""}</head><body style="margin:0;padding:0">${body}</body></html>`;
 }
 
+/** Workspaces allowed to send through the platform mailbox (the owner's own business). Everyone else must connect their own email. */
+export const platformMailAllowed = (slug: unknown) => (process.env.PLATFORM_MAIL_SLUGS || "army-study").split(",").map((x) => x.trim()).includes(String(slug));
+/** True when this workspace can send emails right now: its own mailbox, or the owner's workspace on the platform mailbox. */
+export const canSend = (ws: { slug?: unknown; sender?: unknown }) => { const s = pj<Row>(ws.sender, {}); return !!(s.smtp_host && s.smtp_user && s.smtp_pass) || platformMailAllowed(ws.slug); };
 export const smtpConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 const platformFrom = () => process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@example.test";
 
@@ -129,6 +133,7 @@ export async function deliver(id: number) {
   }
   if (await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email=?", [ws.id, m.to_email])) return skip(id, "Suppressed address");
   if (m.run_id && (await one("SELECT 1 FROM workflow_runs WHERE id=? AND status='cancelled'", [m.run_id]))) return skip(id, "Automation run cancelled");
+  if (!canSend(ws)) return skip(id, "Connect your own email in Settings → Email sender to send emails");
   // Sending is paused after the provider refused our account, and spread out so bursts do not get the mailbox blocked.
   const lane = sender_lane(ws);
   const hold = await one("SELECT reset_at FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailblock:${lane}`]);

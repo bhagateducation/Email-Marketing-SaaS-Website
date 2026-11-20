@@ -16,10 +16,10 @@ export default async function AdminHome() {
   const k = (await one(
     `SELECT (SELECT COUNT(*) FROM workspaces) clients, (SELECT COUNT(*) FROM workspaces WHERE status='active') active, (SELECT COUNT(*) FROM workspaces WHERE status='trialing') trials,
             (SELECT COUNT(*) FROM workspaces WHERE status IN ('past_due','expired')) atrisk, (SELECT COUNT(*) FROM workspaces WHERE status IN ('pending','expired','cancelled')) free,
-            (SELECT COUNT(*) FROM workspaces WHERE override_until >= '2099-01-01') lifetime, (SELECT COUNT(*) FROM demo_requests WHERE status='new') demos,
+            (SELECT COUNT(*) FROM workspaces WHERE billing_interval='lifetime' AND override_until > UTC_TIMESTAMP()) lifetime, (SELECT COUNT(*) FROM demo_requests WHERE status='new') demos,
             (SELECT COUNT(*) FROM jobs WHERE status='failed') failed,
             (SELECT COUNT(*) FROM workspaces WHERE created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) new30, (SELECT COUNT(*) FROM workspaces WHERE created_at BETWEEN DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY) AND DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) new60,
-            (SELECT COALESCE(SUM(IF(w.billing_interval='annual', p.price_annual/12, p.price_monthly)),0) FROM workspaces w JOIN plans p ON p.id=w.plan_id WHERE w.status='active' AND (w.override_until IS NULL OR w.override_until < '2099-01-01')) mrr,
+            (SELECT COALESCE(SUM(IF(w.billing_interval='annual', p.price_annual/12, p.price_monthly)),0) FROM workspaces w JOIN plans p ON p.id=w.plan_id WHERE w.status='active' AND w.billing_interval<>'lifetime' AND (w.override_until IS NULL OR w.override_until < '2099-01-01')) mrr,
             (SELECT COUNT(*) FROM leads) leads`))!;
   const billing = can("billing.manage");
   const [rev, months, signups, plans, statuses, ending, risk] = await Promise.all([

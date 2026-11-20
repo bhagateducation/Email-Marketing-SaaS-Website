@@ -69,7 +69,7 @@ export const PREMIUM_PAGES: Record<string, string> = { "/meta-ads": "Meta Ads re
   "/email-automation": "Automatic emails", "/appx-marketing": "App marketing", "/growth": "Growth plan", "/offers": "Offers & scholarships" };
 export type WsBilling = {
   status: string; trial_ends_at: Date | null; current_period_end: Date | null; cancel_at_period_end: number | boolean;
-  grace_ends_at: Date | null; override_until: Date | null;
+  grace_ends_at: Date | null; override_until: Date | null; billing_interval?: string;
 };
 // Single source of truth for what a workspace may do, from verified billing state only.
 /** Automatic emails are opt-in: both the master switch and that trigger type's switch must be on. */
@@ -95,6 +95,8 @@ export const autoMailAllowed = (raw: unknown, trigger: string) => { const a = re
 
 export function accessFor(w: WsBilling, now = new Date()): Access {
   if (w.status === "suspended") return "blocked";
+  // Lifetime = 3 years from activation (override_until holds the end date); after that the plan is free again.
+  if (w.billing_interval === "lifetime") return w.override_until && new Date(w.override_until) > now ? "full" : "free";
   if (w.override_until && w.override_until > now) return "full";
   // A scheduled cancellation keeps paid access until the period ends, even if the provider's final event never arrives.
   if (w.status === "active") return w.cancel_at_period_end && w.current_period_end && w.current_period_end < now ? "free" : "full";

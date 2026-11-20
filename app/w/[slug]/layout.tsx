@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket, Smartphone, BadgeIndianRupee, Infinity as MetaIcon, Target, HardDrive } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
 import { one, pj } from "@/lib/db";
+import { canSend } from "@/lib/mail";
 import { ROLES, type Perm } from "@/lib/perm";
 import { fmtDate, PREMIUM_PAGES } from "@/lib/pure";
 import { Logo, LogoMark } from "@/components/ui";
@@ -96,6 +97,12 @@ export default async function WorkspaceLayout({ children, params }: { children: 
               <LifeBuoy className="h-4 w-4 shrink-0" />
               <span><b>Support view</b> by {user.name} ({user.email}). Reason: {ctx.support.reason}. Every action here is logged. Ends {fmtDate(ctx.support.expires_at, tz, true)}.</span>
               <form action={endSupport.bind(null, ws.id)} className="ml-auto"><button className="btn btn-sm">End support view</button></form>
+            </div>
+          )}
+          {!canSend(ws) && (
+            <div className="flex flex-wrap items-center gap-2 bg-amber-50 px-3 py-1.5 text-[12.5px] text-amber-900" role="status">
+              <TriangleAlert className="h-3.5 w-3.5 shrink-0" /><span><b>Emails are off</b> until you connect your own email account (for example admissions@yourinstitute.in). It takes 2 minutes.</span>
+              {ctx.can("settings.manage") && <Link href={`${base}/settings`} className="btn-primary btn-sm ml-auto">Connect email</Link>}
             </div>
           )}
           {billingNote && (

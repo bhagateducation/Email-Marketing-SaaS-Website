@@ -27,7 +27,7 @@ export default async function AdminStorage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader icon={<HardDrive />} tone="slate" title="Storage" desc="Every client's storage, their limit, and controls to change it"
-        info={<><p>Limits come from the plan (Storage in Plans). Lifetime clients get unlimited. A size you set here wins over both.</p><p>Files are counted exactly; saved data is estimated from row counts and refreshed every 10 minutes.</p></>}>
+        info={<><p>Limits come from the plan (Storage in Plans; Lifetime has 3 GB). A size you set here wins over the plan.</p><p>Files are counted exactly; saved data is estimated from row counts and refreshed every 10 minutes.</p></>}>
         <Link href="/admin/storage?fresh=1" prefetch={false} className="btn btn-sm !flex-none"><RefreshCw className="h-3.5 w-3.5" />Recount now</Link>
       </PageHeader>
       <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">
@@ -45,7 +45,7 @@ export default async function AdminStorage({ searchParams }: { searchParams: Pro
                 <td className="max-w-[220px]"><Link href={`/admin/clients/${r.id}`} className="block truncate font-semibold text-ink hover:text-brand">{r.name}</Link><div className="truncate text-[11px] text-mute">/{r.slug} · {r.status}</div></td>
                 <td className="whitespace-nowrap">{r.plan ?? "—"}</td>
                 <td className="tabular-nums font-semibold text-ink">{fmtMb(r.used)}</td>
-                <td className="whitespace-nowrap">{fmtMb(r.max)} {r.own != null ? <Badge tone="purple">custom</Badge> : isUnlimited(r.max) ? <Badge tone="green">lifetime</Badge> : null}</td>
+                <td className="whitespace-nowrap">{fmtMb(r.max)} {r.own != null ? <Badge tone="purple">custom</Badge> : null}</td>
                 <td className="min-w-[120px]">{isUnlimited(r.max) ? <span className="text-mute">—</span> : <div className="flex items-center gap-2"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100"><div className={`h-full rounded-full ${r.pct >= 100 ? "bg-red-500" : r.pct >= 80 ? "bg-amber-500" : "bg-brand"}`} style={{ width: `${Math.min(100, Math.max(2, r.pct))}%` }} /></div><span className="w-9 text-right text-[11.5px] tabular-nums">{r.pct}%</span></div>}</td>
                 <td className="tabular-nums">{fmtBytes(r.u.files)} <span className="text-mute">· {r.u.fileCount}</span></td>
                 <td className="tabular-nums">{fmtBytes(r.u.data)}</td>
@@ -53,7 +53,7 @@ export default async function AdminStorage({ searchParams }: { searchParams: Pro
                   <Modal label="Change" title={`Storage for ${r.name}`} className="btn btn-sm">
                     <ActionForm action={setClientStorage.bind(null, Number(r.id))} className="space-y-3">
                       <p className="text-[12.5px]">Now: <b className="text-ink">{fmtMb(r.used)}</b> used of <b className="text-ink">{fmtMb(r.max)}</b>.</p>
-                      <Select label="Storage" name="mode" defaultValue={r.own == null ? "plan" : isUnlimited(r.own) ? "unlimited" : "custom"} options={[["plan", "Follow the plan (lifetime = unlimited)"], ["custom", "Custom size"], ["unlimited", "Unlimited"]]} />
+                      <Select label="Storage" name="mode" defaultValue={r.own == null ? "plan" : isUnlimited(r.own) ? "unlimited" : "custom"} options={[["plan", "Follow the plan"], ["custom", "Custom size"], ["unlimited", "Unlimited"]]} />
                       <Field label="Custom size (GB)" name="gb" type="number" step="0.1" min={0.1} defaultValue={r.own != null && !isUnlimited(r.own) ? String(Math.round((r.own / 1024) * 10) / 10) : "5"} hint="Used only with Custom size. 1 = 1 GB, 0.5 = 512 MB." />
                       <Field label="Reason" name="reason" required minLength={5} maxLength={250} placeholder="Why, for the audit log" />
                       <Submit>Save storage</Submit>

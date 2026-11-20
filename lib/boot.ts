@@ -151,6 +151,12 @@ async function planStorage() {
   const SIZE: Record<string, number> = { starter: 1024, growth: 1536, pro: 5120 };
   for (const p of await q("SELECT id, code, limits FROM plans")) {
     const l = JSON.parse(String(p.limits || "{}"));
+    if (p.code === "lifetime" && l.storage == null) {
+      await run("UPDATE plans SET limits=?, description=IF(description LIKE 'Pay once, use forever%', ?, description), features=? WHERE id=?", [JSON.stringify({ ...l, unlimited: true, storage: 3072 }),
+        "Pay once, valid for 3 years. Unlimited contacts, emails, pages and automations, with 3 GB storage.",
+        JSON.stringify(["Valid for 3 years from activation", "Unlimited contacts, team seats and emails", "Unlimited landing pages and automations", "3 GB storage", "Emails go from your own email account (set up once in Settings)", "Activated by our team"]), p.id]);
+      continue;
+    }
     if (l.storage != null || l.unlimited) continue;
     await run("UPDATE plans SET limits=? WHERE id=?", [JSON.stringify({ ...l, storage: SIZE[String(p.code)] ?? 1024 }), p.id]);
   }
