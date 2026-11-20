@@ -32,7 +32,7 @@ export function PageHeader({ title, desc, children, icon, tone = "blue", info }:
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
-        <span className={cx("flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft [&>svg]:h-5 [&>svg]:w-5", ICON_TONE[tone])}>{icon ?? (() => { const I = iconFor(title); return <I />; })()}</span>
+        <span className={cx("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft [&>svg]:h-[22px] [&>svg]:w-[22px]", ICON_TONE[tone])}>{icon ?? (() => { const I = iconFor(title); return <I />; })()}</span>
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-[18px] leading-tight tracking-tight">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
           {desc && <p className="mt-0.5 text-[12.5px] text-mute">{desc}</p>}
@@ -49,8 +49,8 @@ export function Card({ title, actions, children, className, pad = true, icon, su
       {(title || actions) && (
         <div className="flex items-center justify-between gap-2 border-b border-line/80 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
-            <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] [&>svg]:h-4 [&>svg]:w-4", toneOf(title))}>{icon ?? (() => { const I = iconFor(title); return <I />; })()}</span>
-            <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-1.5 text-[13px]"><span className="truncate">{title}</span>{info && <InfoTip title={typeof title === "string" ? title : "About this"}>{info}</InfoTip>}</h2>{sub && <div className="truncate text-[11px] text-mute">{sub}</div>}</div>
+            <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] [&>svg]:h-[17px] [&>svg]:w-[17px]", toneOf(title))}>{icon ?? (() => { const I = iconFor(title); return <I />; })()}</span>
+            <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-1.5 text-[14px]"><span className="truncate">{title}</span>{info && <InfoTip title={typeof title === "string" ? title : "About this"}>{info}</InfoTip>}</h2>{sub && <div className="truncate text-[11px] text-mute">{sub}</div>}</div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
         </div>
@@ -61,11 +61,11 @@ export function Card({ title, actions, children, className, pad = true, icon, su
 }
 
 /** KPI tile: gradient icon, animated number, optional change vs the previous period and a sparkline. */
-export function Stat({ label, value, sub, icon, tone = "blue", change, spark, isNew, invert }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: string; change?: number | null; spark?: ReactNode; isNew?: boolean; invert?: boolean }) {
-  return (
-    <div className="card lift relative flex items-start gap-3 overflow-hidden px-3.5 py-3">
+export function Stat({ label, value, sub, icon, tone = "blue", change, spark, isNew, invert, href }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: string; change?: number | null; spark?: ReactNode; isNew?: boolean; invert?: boolean; href?: string }) {
+  const body = (
+    <div className={cx("card lift relative flex h-full items-start gap-3 overflow-hidden px-3.5 py-3", href && "transition hover:border-brand/50 hover:shadow-md")}>
       <span className={cx("pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br opacity-[0.08]", ICON_TONE[tone])} />
-      {icon && <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm [&>svg]:h-[17px] [&>svg]:w-[17px]", ICON_TONE[tone])}>{icon}</span>}
+      {icon && <span className={cx("flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br text-white shadow-sm [&>svg]:h-[15px] [&>svg]:w-[15px]", ICON_TONE[tone])}>{icon}</span>}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-mute"><span className="line-clamp-2 leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
         <div className="mt-0.5 flex items-end justify-between gap-2">
@@ -75,12 +75,13 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
         {(sub || change != null) && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-mute">
             {change != null && <span className={cx("inline-flex items-center gap-0.5 rounded-full px-1.5 font-semibold", (invert ? change <= 0 : change >= 0) ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span>}
-            {sub && <span className="min-w-0 truncate">{sub}</span>}
+            {sub && <span className="min-w-0 truncate">{sub}</span>}{href && <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 text-mute transition group-hover/stat:translate-x-0.5 group-hover/stat:text-brand" />}
           </div>
         )}
       </div>
     </div>
   );
+  return href ? <Link href={href} className="group/stat block rounded-[16px]" title={`Open: ${label}`}>{body}</Link> : body;
 }
 
 /** How an option works, behind a small "i" placed right beside that option. Takes no extra line. */
@@ -235,5 +236,5 @@ export function ScoreBadge({ score }: { score: number }) {
 
 /** Section heading between cards, always with an icon so it never looks bare. */
 export function SectionTitle({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
-  return <h2 className="mb-2 mt-5 flex items-center gap-2 text-[14px]"><span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] [&>svg]:h-4 [&>svg]:w-4", toneOf(typeof children === "string" ? children : String(Array.isArray(children) ? children[0] : "")))}>{icon ?? (() => { const I = iconFor(children); return <I />; })()}</span>{children}</h2>;
+  return <h2 className="mb-2.5 mt-6 flex items-center gap-2.5 text-[16px] font-bold"><span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl [&>svg]:h-5 [&>svg]:w-5", toneOf(typeof children === "string" ? children : String(Array.isArray(children) ? children[0] : "")))}>{icon ?? (() => { const I = iconFor(children); return <I />; })()}</span>{children}</h2>;
 }

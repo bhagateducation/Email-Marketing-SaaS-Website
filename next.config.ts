@@ -4,7 +4,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["mysql2", "nodemailer", "sanitize-html"],
   // Shared hosting caps threads per account; a parallel build aborts with EAGAIN.
-  experimental: { serverActions: { bodySizeLimit: "4mb" }, cpus: 1, workerThreads: false },
+  experimental: { serverActions: { bodySizeLimit: "4mb" }, cpus: 1, workerThreads: false, staleTimes: { dynamic: 30, static: 300 } },
   async headers() {
     return [{ source: "/(.*)", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },

@@ -439,7 +439,7 @@ export function CountUp({ value }: { value: string | number }) {
     if (!Number.isFinite(target) || target === 0) return setShown(text);
     let raf = 0;
     const step = (t: number) => {
-      const k = Math.min(1, (t - start) / 700), v = target * (1 - Math.pow(1 - k, 3));
+      const k = Math.min(1, (t - start) / 380), v = target * (1 - Math.pow(1 - k, 3));
       setShown(text.replace(m[0], v.toLocaleString("en-IN", { minimumFractionDigits: dec, maximumFractionDigits: dec })));
       if (k < 1) raf = requestAnimationFrame(step);
     };
@@ -649,5 +649,32 @@ export function InstallApp() {
       onClick={async () => { await ev.prompt(); await ev.userChoice.catch(() => null); setEv(null); }}>
       <Download className="h-3.5 w-3.5 text-brand" /><span className="hidden sm:inline">Install app</span>
     </button>
+  );
+}
+
+/** One "Filters" button that opens every filter option in a small panel, so the page shows data instead of a row of
+ *  dropdowns. Place it inside the filter <form>: the fields stay in the form while the panel is closed. */
+export function FilterMenu({ count = 0, clearHref, children }: { count?: number; clearHref?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  return (
+    <div ref={box} className="relative">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cx("btn", (open || count > 0) && "border-brand text-brand")}>
+        <SlidersHorizontal className="h-3.5 w-3.5" />Filters{count > 0 && <span className="chip bg-brand px-1.5 py-0 text-[10.5px] text-white">{count}</span>}
+      </button>
+      <div hidden={!open} className="pop-in absolute right-0 top-10 z-40 w-[min(300px,calc(100vw-24px))] space-y-2.5 rounded-2xl border border-line bg-white p-3 text-left shadow-2xl [&_.input]:w-full [&_select]:max-w-none">
+        {children}
+        <div className="flex gap-2 border-t border-line pt-2.5">
+          <button className="btn-primary btn-sm flex-1">Apply filters</button>
+          {clearHref && count > 0 && <a href={clearHref} className="btn btn-sm">Clear all</a>}
+        </div>
+      </div>
+    </div>
   );
 }

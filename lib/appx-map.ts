@@ -166,6 +166,8 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
   const published: { title: string; price: number; mrp: number; category: string; at: Date }[] = [];
   const course = new Map<string, typeof C>(), mode = new Map<string, { n: number; amt: number }>(), coupon = new Map<string, { n: number; amt: number }>(), product = new Map<string, { n: number; amt: number }>();
   const place = new Map<string, { signups: number; purchases: number }>();
+  const stateMap = new Map<string, { signups: number; purchases: number; revenue: number }>();
+  const ST = { signups: 0, purchases: 0, revenue: 0 };
   const test = new Map<string, { n: number; pct: number; best: number; low: number }>();
   const series = new Map<string, { signups: number; purchases: number; revenue: number; cancelled: number }>();
   const S = { signups: 0, purchases: 0, revenue: 0, cancelled: 0 };
@@ -195,7 +197,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
     if (d.email && r.event !== "purchase" && r.event !== "refund" && !firstTouch.has(d.email)) firstTouch.set(d.email, at);
     const L = local(at);
     const loc = d.state || d.district;
-    if (r.event === "signup") { inc(series, L.day, S, { signups: 1 }); if (loc) inc(place, loc, { signups: 0, purchases: 0 }, { signups: 1 }); }
+    if (r.event === "signup") { inc(series, L.day, S, { signups: 1 }); if (loc) inc(place, loc, { signups: 0, purchases: 0 }, { signups: 1 }); if (d.state) inc(stateMap, d.state, ST, { signups: 1 }); }
     if (r.event === "demo-lead" && courseName) { inc(course, courseName, C, { demos: 1 }); inc(category, cat, CB, { demos: 1 }); }
     if (r.event === "course-published") published.push({ title: d.course, price: d.price, mrp: d.mrp, category: d.category || cat, at });
     if (r.event === "purchase") {
@@ -209,6 +211,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
       if (d.coupon) inc(coupon, d.coupon.toUpperCase(), { n: 0, amt: 0 }, { n: 1, amt: d.amount });
       if (d.product) inc(product, d.product, { n: 0, amt: 0 }, { n: 1, amt: d.amount });
       if (loc) inc(place, loc, { signups: 0, purchases: 0 }, { purchases: 1 });
+      if (d.state) inc(stateMap, d.state, ST, { purchases: 1, revenue: d.amount });
       if (L.wd >= 0) heat[L.wd][L.hour]++;
       if (d.email) {
         if (!firstBuy.has(d.email)) firstBuy.set(d.email, at);
@@ -264,6 +267,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
     published: published.reverse(),
     byMode: sorted(mode, (v) => v.amt), byCoupon: sorted(coupon, (v) => v.n), byProduct: sorted(product, (v) => v.amt),
     byPlace: sorted(place, (v) => v.signups + v.purchases, 20),
+    byState: sorted(stateMap, (v) => v.purchases * 1e6 + v.signups, 200),
     byTest: sorted(test, (v) => v.n, 30).map((t) => ({ ...t, avg: t.n ? Math.round(t.pct / t.n) : 0 })),
     byStatus: sorted(new Map([...status].map(([k, n]) => [k, { n }])), (v) => v.n),
     scoreBuckets, heat,

@@ -3,13 +3,13 @@ import { LabelIcon } from "@/components/icons";
 import { Crosshair } from "lucide-react";
 import { leadWhere, MAILABLE, SMART_SEGMENTS } from "@/lib/domain";
 import { emailAudience } from "@/app/actions/email";
-import { ActionButton } from "@/components/client";
+import { ActionButton, FilterMenu } from "@/components/client";
 import { BadgeIndianRupee, Bot, CalendarClock, CircleCheck, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { limitsFor, money, resetDate, usageFor } from "@/lib/billing";
 import { dayNumbers, startOfDay } from "@/lib/reports";
-import { fmtDate, readMailPrefs, zoneOffset } from "@/lib/pure";
+import { fmtDate, readMailPrefs, zoneOffset, hour12 } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from "@/components/ui";
 import { AreaChart, Donut } from "@/components/charts";
 import { ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
@@ -95,7 +95,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
     const PRIORITY: Record<string, string> = { cancelled_not_bought: "Today", hot_score_not_bought: "Today", hot_not_bought: "Today", demo_not_bought: "Within 24 hours", high_score_not_bought: "This week", lapsed_buyers: "This week" };
     const avgOrder = Number((await one("SELECT COALESCE(AVG(amount),0) a FROM enrollments WHERE workspace_id=? AND status='active' AND amount > 0 AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)", [id]))?.a ?? 0);
     const peak = await one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ?)) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ?)) h, COUNT(*) n FROM inbound_events WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [zoneOffset(tz), zoneOffset(tz), id]);
-    const best = peak ? `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][Number(peak.wd) - 1]} ${String((Number(peak.h) + 23) % 24).padStart(2, "0")}:00` : "Evenings";
+    const best = peak ? `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][Number(peak.wd) - 1]} ${hour12(Number(peak.h) + 23)}` : "Evenings";
     const rows = [];
     for (const [key, def] of Object.entries(SMART_SEGMENTS)) {
       const { where, params } = leadWhere(id, { smart: key });
@@ -168,8 +168,9 @@ export default async function Emails({ params, searchParams }: { params: Promise
         <form className="filters border-b border-line/80 p-3" role="search">
           <input type="hidden" name="tab" value={tab} />
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search email address or subject" className="input pl-8" /></span></label>
-          <select name="status" defaultValue={sp.status ?? ""} className="input w-auto" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select>
-          <button className="btn">Apply</button>
+          <FilterMenu count={sp.status ? 1 : 0} clearHref={`${base}?tab=log`}>
+            <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select></label>
+          </FilterMenu>
           <span className="ml-auto text-[12px] text-mute">{n(total)} emails</span>
         </form>
         {rows.length === 0 ? <Empty title="No emails match" desc="Emails appear here as soon as they are queued." /> : (
@@ -209,12 +210,12 @@ export default async function Emails({ params, searchParams }: { params: Promise
         <Link href={`/w/${slug}/campaigns`} className="btn-primary btn-sm"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
       </PageHeader>
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat icon={<MailCheck />} tone="green" label="Delivered today" value={n(today.sent)} sub={`${n(today.auto)} automatic · ${n(today.campaign)} campaign`} />
-        <Stat icon={<Eye />} tone="teal" label="Opened today" value={n(today.opened)} sub={`${pct(today.opened, today.sent)}% of delivered`} />
-        <Stat icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} />
-        <Stat icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
-        <Stat icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
-        <Stat icon={<CalendarClock />} tone="purple" label="Sends left" value={n(left)} sub={`of ${n(lim.sends)} this month`} />
+        <Stat href={`${base}?tab=log&status=sent`} icon={<MailCheck />} tone="green" label="Delivered today" value={n(today.sent)} sub={`${n(today.auto)} automatic · ${n(today.campaign)} campaign`} />
+        <Stat href={`${base}?tab=log&status=opened`} icon={<Eye />} tone="teal" label="Opened today" value={n(today.opened)} sub={`${pct(today.opened, today.sent)}% of delivered`} />
+        <Stat href={`${base}?tab=log&status=clicked`} icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} />
+        <Stat href={`${base}?tab=log&status=queued`} icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
+        <Stat href={`${base}?tab=log&status=failed`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
+        <Stat href={`/w/${slug}/billing`} icon={<CalendarClock />} tone="purple" label="Sends left" value={n(left)} sub={`of ${n(lim.sends)} this month`} />
       </div>
       <nav className="seg-tabs" aria-label="Email sections">
         {TABS.map(([k, l, Icon]) => <Link key={k} href={`${base}?tab=${k}`} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}

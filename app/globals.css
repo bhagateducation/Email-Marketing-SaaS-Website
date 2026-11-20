@@ -88,23 +88,23 @@
   .hero-grid { background-image: linear-gradient(#e6e9f2 1px, transparent 1px), linear-gradient(90deg, #e6e9f2 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at 50% 20%, #000 20%, transparent 72%); }
   .lift { @apply transition hover:-translate-y-0.5 hover:shadow-soft; }
   .fade-in { animation: fade 0.35s ease-out both; }
-  .page-in { animation: fade 0.38s cubic-bezier(.2,.7,.2,1) backwards; }
+  .page-in { animation: fade 0.18s ease-out backwards; }
   /* Children appear one after another: cards, stat grids and table rows. */
-  .page-in > *, .stagger > * { animation: rise 0.45s cubic-bezier(.2,.7,.2,1) backwards; }
-  .page-in > *:nth-child(2), .stagger > *:nth-child(2) { animation-delay: 40ms; }
-  .page-in > *:nth-child(3), .stagger > *:nth-child(3) { animation-delay: 80ms; }
-  .page-in > *:nth-child(4), .stagger > *:nth-child(4) { animation-delay: 120ms; }
-  .page-in > *:nth-child(5), .stagger > *:nth-child(5) { animation-delay: 160ms; }
-  .page-in > *:nth-child(n+6), .stagger > *:nth-child(n+6) { animation-delay: 200ms; }
-  .rows-in > tr { animation: fade 0.3s ease-out backwards; }
+  .page-in > *, .stagger > * { animation: rise 0.24s cubic-bezier(.2,.7,.2,1) backwards; }
+  .page-in > *:nth-child(2), .stagger > *:nth-child(2) { animation-delay: 15ms; }
+  .page-in > *:nth-child(3), .stagger > *:nth-child(3) { animation-delay: 30ms; }
+  .page-in > *:nth-child(4), .stagger > *:nth-child(4) { animation-delay: 45ms; }
+  .page-in > *:nth-child(5), .stagger > *:nth-child(5) { animation-delay: 60ms; }
+  .page-in > *:nth-child(n+6), .stagger > *:nth-child(n+6) { animation-delay: 70ms; }
+  .rows-in > tr { animation: fade 0.16s ease-out backwards; }
   .pop-in { animation: pop 0.2s cubic-bezier(.22,1,.36,1) both; transform-origin: top right; }
   .toast-in { animation: toast 0.25s cubic-bezier(.2,.9,.3,1.2) both; }
   .sheet-in { animation: sheet 0.28s cubic-bezier(.2,.9,.3,1) both; }
   .nav-progress { animation: progress 6s cubic-bezier(.05,.8,.2,1) forwards; }
-  .chart-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1s cubic-bezier(.4,0,.2,1) forwards; }
-  .chart-fade { animation: fade 0.7s ease-out both; }
-  .chart-grow { transform-origin: bottom; animation: grow 0.6s cubic-bezier(.2,.8,.2,1) both; }
-  .chart-bar { transform-origin: left; animation: growx 0.7s cubic-bezier(.2,.8,.2,1) both; }
+  .chart-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .6s cubic-bezier(.4,0,.2,1) forwards; }
+  .chart-fade { animation: fade 0.35s ease-out both; }
+  .chart-grow { transform-origin: bottom; animation: grow 0.4s cubic-bezier(.2,.8,.2,1) both; }
+  .chart-bar { transform-origin: left; animation: growx 0.4s cubic-bezier(.2,.8,.2,1) both; }
   .skeleton { @apply rounded-[16px] bg-gradient-to-r from-gray-100 via-gray-50 to-gray-100 bg-[length:200%_100%]; animation: shimmer 1.2s linear infinite; }
   .seg-tabs { @apply mb-4 flex gap-1.5 overflow-x-auto rounded-2xl border border-line/80 bg-white/90 p-1.5 shadow-soft; scrollbar-width: none; }
   .seg-tab { @apply inline-flex h-9 shrink-0 items-center gap-2 rounded-xl py-0 pl-1.5 pr-3 text-[12.5px] font-semibold text-copy transition hover:bg-gray-50 hover:text-ink; }

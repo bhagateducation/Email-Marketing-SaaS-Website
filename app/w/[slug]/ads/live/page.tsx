@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Activity, BadgeIndianRupee, CircleAlert, GraduationCap, TrendingUp, Eye, Flame, MousePointerClick, Radio, RefreshCw, ShoppingCart, Smartphone, Target, TrendingDown, UserPlus, Users } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
-import { fmtDate } from "@/lib/pure";
+import { fmtDate, hour12 } from "@/lib/pure";
 import { appPurchases, liveReport, type AdLine, type Period, type Slice } from "@/lib/meta-live";
 import { Badge, Card, Empty, PageHeader, Stat, Table, change } from "@/components/ui";
 import { AutoRefresh } from "@/components/client";
@@ -180,7 +180,7 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
           </div>
 
           <Card title="Hour of day" icon={<Activity />} className="mt-3" sub="Clicks by hour in your ad account's time zone · put more budget where the tall bars are">
-            {r.hours.length === 0 ? <Empty title="No hourly data for this period" /> : <Columns data={r.hours.map((h) => ({ label: h.label.slice(0, 2), value: h.clicks, hint: `${h.label}: ${n(h.clicks)} clicks · ${n(h.leads)} leads · ${m(h.spend)}` }))} color="#ec4899" />}
+            {r.hours.length === 0 ? <Empty title="No hourly data for this period" /> : <Columns data={r.hours.map((h) => ({ label: hour12(Number(h.label.slice(0, 2))).replace(" ", ""), value: h.clicks, hint: `${hour12(Number(h.label.slice(0, 2)))}: ${n(h.clicks)} clicks · ${n(h.leads)} leads · ${m(h.spend)}` }))} color="#ec4899" />}
           </Card>
 
           {r.now.spend > 0 && r.now.leads === 0 && r.now.purchases === 0 && (

@@ -60,10 +60,10 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
         </div>
       )}
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Total leads" value={Number(k.leads).toLocaleString("en-IN")} sub={`${k.new7} new in 7 days`} icon={<Users />} tone="blue" />
-        <Stat label="Enrollments (30 days)" value={k.enr30} sub={k.leads ? `${Math.round((k.enr30 / k.leads) * 100)}% of all leads` : "No leads yet"} icon={<GraduationCap />} tone="green" />
-        <Stat label="Emails sent (30 days)" value={Number(k.sent30).toLocaleString("en-IN")} icon={<Mail />} tone="purple" />
-        <Stat label="Email clicks (30 days)" value={k.clicks30} sub={k.sent30 ? `${Math.round((k.clicks30 / k.sent30) * 100)}% click rate` : undefined} icon={<MousePointerClick />} tone="orange" />
+        <Stat href={`${base}/leads`} label="Total leads" value={Number(k.leads).toLocaleString("en-IN")} sub={`${k.new7} new in 7 days`} icon={<Users />} tone="blue" />
+        <Stat href={`${base}/enrollments`} label="Enrollments (30 days)" value={k.enr30} sub={k.leads ? `${Math.round((k.enr30 / k.leads) * 100)}% of all leads` : "No leads yet"} icon={<GraduationCap />} tone="green" />
+        <Stat href={`${base}/emails?tab=log&status=sent`} label="Emails sent (30 days)" value={Number(k.sent30).toLocaleString("en-IN")} icon={<Mail />} tone="purple" />
+        <Stat href={`${base}/emails?tab=log&status=clicked`} label="Email clicks (30 days)" value={k.clicks30} sub={k.sent30 ? `${Math.round((k.clicks30 / k.sent30) * 100)}% click rate` : undefined} icon={<MousePointerClick />} tone="orange" />
       </div>
       {ctx.can("reports.view") && (
         <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
@@ -71,9 +71,9 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
             {ev.length === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart independent height={160} labels={days.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: days.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#6366f1", values: days.map((d) => byDay.get(d)?.signups ?? 0) }]} />}
           </Card>
           <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-1">
-            <Stat label="Sales today" value={money(today?.revenue ?? 0)} sub={`${today?.purchases ?? 0} orders`} icon={<BadgeIndianRupee />} tone="green" />
-            <Stat label="Signups today" value={String(today?.signups ?? 0)} icon={<ShoppingCart />} tone="blue" />
-            <Stat label="Cancelled today" value={String(today?.cancelled ?? 0)} sub="Payment recovery follows up" icon={<XCircle />} tone="orange" />
+            <Stat href={`${base}/enrollments`} label="Sales today" value={money(today?.revenue ?? 0)} sub={`${today?.purchases ?? 0} orders`} icon={<BadgeIndianRupee />} tone="green" />
+            <Stat href={`${base}/leads?source=appx_signup`} label="Signups today" value={String(today?.signups ?? 0)} icon={<ShoppingCart />} tone="blue" />
+            <Stat href={`${base}/leads?smart=cancelled_not_bought`} label="Cancelled today" value={String(today?.cancelled ?? 0)} sub="Payment recovery follows up" icon={<XCircle />} tone="orange" />
           </div>
         </div>
       )}

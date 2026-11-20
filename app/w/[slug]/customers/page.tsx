@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { LabelIcon } from "@/components/icons";
 import { BadgeIndianRupee, Ban, Contact, Crown, Download, MailCheck, MailOpen, MailX, Repeat, Search, ShieldOff, Users } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, NewBadge, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
-import { LinkSpinner, MoreMenu } from "@/components/client";
+import { LinkSpinner, MoreMenu, FilterMenu } from "@/components/client";
 import { bulkLeads } from "@/app/actions/leads";
 import { LEAD_STATUSES, SCORE_SQL } from "@/lib/domain";
 
@@ -84,15 +85,15 @@ export default async function Customers({ params, searchParams }: { params: Prom
 
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
         {tab !== "emails" ? <>
-          <Stat icon={<Crown />} tone="green" label="Paying customers" value={n(k.customers)} sub={`${n(k.new7)} new this week`} />
-          <Stat icon={<BadgeIndianRupee />} tone="purple" label="Lifetime revenue" value={money(Number(k.revenue))} />
-          <Stat icon={<Users />} tone="blue" label="Average lifetime value" value={money(k.customers ? Math.round(Number(k.revenue) / Number(k.customers)) : 0)} />
-          <Stat icon={<Repeat />} tone="orange" label="Repeat customers" value={n(k.repeaters)} sub={k.customers ? `${Math.round((Number(k.repeaters) / Number(k.customers)) * 100)}% of customers` : undefined} />
+          <Stat href={`${base}/customers?tab=customers`} icon={<Crown />} tone="green" label="Paying customers" value={n(k.customers)} sub={`${n(k.new7)} new this week`} />
+          <Stat href={`${base}/enrollments`} icon={<BadgeIndianRupee />} tone="purple" label="Lifetime revenue" value={money(Number(k.revenue))} />
+          <Stat href={`${base}/customers?tab=customers`} icon={<Users />} tone="blue" label="Average lifetime value" value={money(k.customers ? Math.round(Number(k.revenue) / Number(k.customers)) : 0)} />
+          <Stat href={`${base}/customers?tab=customers&sort=orders`} icon={<Repeat />} tone="orange" label="Repeat customers" value={n(k.repeaters)} sub={k.customers ? `${Math.round((Number(k.repeaters) / Number(k.customers)) * 100)}% of customers` : undefined} />
         </> : <>
-          <Stat icon={<Users />} tone="blue" label="Email addresses" value={n(k.emails)} />
-          <Stat icon={<MailCheck />} tone="green" label="Can be emailed" value={n(k.mailable)} sub={k.emails ? `${Math.round((Number(k.mailable) / Number(k.emails)) * 100)}% of list` : undefined} />
-          <Stat icon={<MailX />} tone="orange" label="Unsubscribed" value={n(k.unsub)} />
-          <Stat icon={<Ban />} tone="red" label="Bounced" value={n(k.bounced)} />
+          <Stat href={`${base}/customers?tab=emails`} icon={<Users />} tone="blue" label="Email addresses" value={n(k.emails)} />
+          <Stat href={`${base}/leads?consent=yes`} icon={<MailCheck />} tone="green" label="Can be emailed" value={n(k.mailable)} sub={k.emails ? `${Math.round((Number(k.mailable) / Number(k.emails)) * 100)}% of list` : undefined} />
+          <Stat href={`${base}/customers?tab=emails&status=unsubscribed`} icon={<MailX />} tone="orange" label="Unsubscribed" value={n(k.unsub)} />
+          <Stat href={`${base}/customers?tab=emails&status=bounced`} icon={<Ban />} tone="red" label="Bounced" value={n(k.bounced)} />
         </>}
       </div>
 
@@ -106,12 +107,13 @@ export default async function Customers({ params, searchParams }: { params: Prom
         <form className="filters border-b border-line/80 p-3" role="search">
           <input type="hidden" name="tab" value={tab} />
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
-          {tab === "all" ? <><select name="bought" defaultValue={sp.bought ?? ""} className="input w-auto" aria-label="Paid or not"><option value="">Paid and not paid</option><option value="hot">Hot leads, not paid</option><option value="yes">Paid students</option><option value="no">Not paid yet</option></select>
-              <select name="sort" defaultValue={sp.sort ?? ""} className="input w-auto" aria-label="Sort"><option value="">Newest first</option><option value="score">Highest lead score</option></select></>
+          <FilterMenu count={[sp.bought, sp.sort, sp.status].filter(Boolean).length} clearHref={`${base}/customers${tab === "all" ? "" : `?tab=${tab}`}`}>
+          {tab === "all" ? <><label className="block"><span className="label"><LabelIcon text="Paid" />Paid or not</span><select name="bought" defaultValue={sp.bought ?? ""} className="input" aria-label="Paid or not"><option value="">Paid and not paid</option><option value="hot">Hot leads, not paid</option><option value="yes">Paid students</option><option value="no">Not paid yet</option></select></label>
+              <label className="block"><span className="label"><LabelIcon text="Sort" />Sort</span><select name="sort" defaultValue={sp.sort ?? ""} className="input" aria-label="Sort"><option value="">Newest first</option><option value="score">Highest lead score</option></select></label></>
             : tab === "customers"
-            ? <select name="sort" defaultValue={sp.sort ?? ""} className="input w-auto" aria-label="Sort"><option value="">Highest spend</option><option value="recent">Latest purchase</option><option value="orders">Most orders</option></select>
-            : <select name="status" defaultValue={sp.status ?? ""} className="input w-auto" aria-label="Mail status"><option value="">Every status</option>{Object.entries(MAIL_STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}</select>}
-          <button className="btn">Apply</button>
+            ? <label className="block"><span className="label"><LabelIcon text="Sort" />Sort</span><select name="sort" defaultValue={sp.sort ?? ""} className="input" aria-label="Sort"><option value="">Highest spend</option><option value="recent">Latest purchase</option><option value="orders">Most orders</option></select></label>
+            : <label className="block"><span className="label"><LabelIcon text="Status" />Mail status</span><select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Mail status"><option value="">Every status</option>{Object.entries(MAIL_STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}</select></label>}
+          </FilterMenu>
           <span className="ml-auto text-[12px] text-mute">{n(total)} {tab === "emails" ? "addresses" : tab === "all" ? "students" : "customers"}</span>
         </form>
         {rows.length === 0 ? <Empty title={tab === "customers" ? "No paying customers yet" : tab === "all" ? "No students found" : "No email addresses yet"} desc={tab === "customers" ? "Purchases from your Appx app appear here automatically." : "Signups, demos and imports add students here."} /> : tab === "all" ? (

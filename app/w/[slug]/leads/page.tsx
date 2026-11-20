@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
 import { Users as UsersIcon } from "lucide-react";
 import { Download, Upload, UserPlus } from "lucide-react";
@@ -7,7 +8,7 @@ import { one, q, pj } from "@/lib/db";
 import { LEAD_STATUSES, leadWhere, SMART_SEGMENTS, type LeadFilter } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Field, NewBadge, PageHeader, Select, Table } from "@/components/ui";
-import { ActionButton, ActionForm, Modal, MoreMenu, Submit } from "@/components/client";
+import { ActionButton, ActionForm, Modal, MoreMenu, Submit, FilterMenu } from "@/components/client";
 import { deleteSegment, saveLead, saveSegment, bulkLeads } from "@/app/actions/leads";
 
 export const metadata = { title: "Leads" };
@@ -55,19 +56,15 @@ export default async function Leads({ params, searchParams }: { params: Promise<
       <Card pad={false}>
         <form className="filters border-b border-line p-2.5" role="search">
           <label className="grow-field"><span className="sr-only">Search</span><input name="q" defaultValue={seg ? "" : sp.q} placeholder="Search name, email or phone" className="input" /></label>
-          <select name="status" defaultValue={seg ? "" : sp.status ?? ""} aria-label="Status" className="input w-auto"><option value="">Any status</option>{LEAD_STATUSES.map((x) => <option key={x}>{x}</option>)}</select>
-          <select name="course_id" defaultValue={seg ? "" : sp.course_id ?? ""} aria-label="Course" className="input w-auto max-w-[150px]"><option value="">Any course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-          <details className="relative">
-            <summary className="btn cursor-pointer list-none">More filters{[sp.source, sp.consent, sp.tag, sp.smart].filter(Boolean).length ? ` (${[sp.source, sp.consent, sp.tag, sp.smart].filter(Boolean).length})` : ""}</summary>
-            <div className="pop-in absolute right-0 top-10 z-30 w-[260px] space-y-2 rounded-xl border border-line bg-white p-3 shadow-xl">
-          <select name="source" defaultValue={seg ? "" : sp.source ?? ""} aria-label="Source" className="input w-full"><option value="">Any source</option>{sources.map((x) => <option key={x} value={x}>{x.replace(/_/g, " ")}</option>)}</select>
-          <select name="consent" defaultValue={seg ? "" : sp.consent ?? ""} aria-label="Consent" className="input w-full"><option value="">Any consent</option><option value="yes">Can email</option><option value="no">Cannot email</option></select>
-          <input name="tag" defaultValue={seg ? "" : sp.tag} placeholder="Tag" aria-label="Tag" className="input w-full" />
-          <select name="smart" defaultValue={seg ? "" : sp.smart ?? ""} aria-label="App audience" className="input w-full"><option value="">Any app activity</option>{Object.entries(SMART_SEGMENTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
-            </div>
-          </details>
-          <button className="btn">Filter</button>
-          {(active.length > 0 || seg) && <Link href={base} className="btn">Clear</Link>}
+          <FilterMenu count={seg ? 1 : [sp.status, sp.course_id, sp.source, sp.consent, sp.tag, sp.smart].filter(Boolean).length} clearHref={base}>
+            <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={seg ? "" : sp.status ?? ""} aria-label="Status" className="input"><option value="">Any status</option>{LEAD_STATUSES.map((x) => <option key={x}>{x}</option>)}</select></label>
+            <label className="block"><span className="label"><LabelIcon text="Course" />Course</span><select name="course_id" defaultValue={seg ? "" : sp.course_id ?? ""} aria-label="Course" className="input"><option value="">Any course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+            <label className="block"><span className="label"><LabelIcon text="Source" />Source</span><select name="source" defaultValue={seg ? "" : sp.source ?? ""} aria-label="Source" className="input"><option value="">Any source</option>{sources.map((x) => <option key={x} value={x}>{x.replace(/_/g, " ")}</option>)}</select></label>
+            <label className="block"><span className="label"><LabelIcon text="Consent" />Consent</span><select name="consent" defaultValue={seg ? "" : sp.consent ?? ""} aria-label="Consent" className="input"><option value="">Any consent</option><option value="yes">Can email</option><option value="no">Cannot email</option></select></label>
+            <label className="block"><span className="label"><LabelIcon text="App activity" />App activity</span><select name="smart" defaultValue={seg ? "" : sp.smart ?? ""} aria-label="App audience" className="input"><option value="">Any app activity</option>{Object.entries(SMART_SEGMENTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
+            <label className="block"><span className="label"><LabelIcon text="Tag" />Tag</span><input name="tag" defaultValue={seg ? "" : sp.tag} placeholder="Tag" aria-label="Tag" className="input" /></label>
+          </FilterMenu>
+          <button className="btn sr-only">Search</button>
         </form>
         <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2 text-[12px]">
           <span className="text-mute">Segments:</span>

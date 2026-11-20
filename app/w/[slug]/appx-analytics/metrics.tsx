@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BadgeIndianRupee, Clock, Filter, GraduationCap, Mail, Megaphone, Package, Repeat, UserPlus, Users, XCircle } from "lucide-react";
 import { one } from "@/lib/db";
 import { money } from "@/lib/billing";
+import { hour12 } from "@/lib/pure";
 import { SCORE_SQL } from "@/lib/domain";
 import type { loadAnalytics } from "@/lib/analytics";
 import { SectionTitle, Stat } from "@/components/ui";
@@ -106,9 +107,9 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
       { label: "High scorers (60%+)", value: n(s.scoreBuckets[3] + s.scoreBuckets[4]), hint: "Best upsell audience.", href: `${base}/leads?smart=high_score_not_bought` },
     ]],
     ["Timing", Clock, [
-      { label: "Best buying slot", value: peak?.v ? `${WD[peak.d]} ${peak.h}:00` : "—", hint: "Send campaigns an hour before." },
+      { label: "Best buying slot", value: peak?.v ? `${WD[peak.d]} ${hour12(peak.h)}` : "—", hint: "Send campaigns an hour before." },
       { label: "Best weekday", value: c("purchase") ? WD[byDay.indexOf(Math.max(...byDay))] : "—", hint: "Most purchases." },
-      { label: "Best hour", value: c("purchase") ? `${byHour.indexOf(Math.max(...byHour))}:00` : "—", hint: "Most purchases." },
+      { label: "Best hour", value: c("purchase") ? hour12(byHour.indexOf(Math.max(...byHour))) : "—", hint: "Most purchases." },
       { label: "Weekend share of sales", value: `${pct(weekend, c("purchase"))}%`, hint: "Above 35% means weekend campaigns pay off." },
     ]],
     ["Email", Mail, [

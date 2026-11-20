@@ -2,7 +2,7 @@ import Link from "next/link";
 import { EmailToolbar } from "@/components/email-toolbar";
 import { previewHtml } from "@/lib/mail";
 import { uploadEmailImage } from "@/app/actions/email";
-import { zoneOffset } from "@/lib/pure";
+import { zoneOffset, hour12 } from "@/lib/pure";
 import { Mail as MailIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -32,7 +32,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
   // Best time to send: the weekday and hour your students bought most in the last 90 days; schedule about an hour before it.
   const peak = await one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ?)) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ?)) h, COUNT(*) n FROM inbound_events
     WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [zoneOffset(tz), zoneOffset(tz), ws.id]);
-  const bestTime = peak ? `${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][Number(peak.wd) - 1]} around ${String((Number(peak.h) + 23) % 24).padStart(2, "0")}:00` : "";
+  const bestTime = peak ? `${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][Number(peak.wd) - 1]} around ${hour12(Number(peak.h) + 23)}` : "";
   const sample = await one(`SELECT l.* FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT 1`, p);
   const vars = await mergeVars(ws, sample ?? { name: ctx.user.name, email: ctx.user.email }, {});
   const st = (await one(

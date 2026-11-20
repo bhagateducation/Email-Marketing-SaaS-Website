@@ -1,5 +1,6 @@
 // Growth suggestions computed from Appx analytics. Pure: no database or framework imports, so tests run it directly.
 import type { appxStats } from "./appx-map.ts";
+import { hour12 } from "./pure.ts";
 
 // Exam groups recognised in course names, for institutes whose app does not send a category. First match wins.
 const GROUPS: [RegExp, string][] = [
@@ -44,7 +45,7 @@ export function growthInsights(s: Stats, o: { spend?: number; goal?: number; mon
   if (c("refund") >= 2 && refundRate >= 5) { const worst = [...s.byCourse].sort((a, b) => b.refunds - a.refunds)[0];
     out.push({ tone: "red", area: "Refunds", title: `Refund rate is ${refundRate}%`, impact: s.refundAmt, detail: `${inr(s.refundAmt)} refunded${worst?.refunds ? `, most on “${worst.label}”` : ""}. Check that course's demo and description match what students get.`, audience: "refunded", cta: "Ask for feedback" }); }
   const peak = s.heat.flatMap((row, d) => row.map((v, h) => ({ v, d, h }))).sort((a, b) => b.v - a.v)[0];
-  if (peak?.v) out.push({ tone: "purple", area: "Timing", title: `Students buy most on ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][peak.d]} around ${peak.h}:00`, impact: aov,
+  if (peak?.v) out.push({ tone: "purple", area: "Timing", title: `Students buy most on ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][peak.d]} around ${hour12(peak.h)}`, impact: aov,
     detail: "Schedule campaigns 30 to 60 minutes before this slot so the email is on top of the inbox when students are ready." });
   const repeat = pct(s.buyers.repeat, s.buyers.count);
   if (s.buyers.count >= 5 && repeat < 20) out.push({ tone: "blue", area: "Repeat sales", title: `${repeat}% of buyers bought again`, impact: s.buyers.count * aov * 0.05,
