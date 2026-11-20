@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LabelIcon } from "@/components/icons";
 import { Rocket as RocketIcon } from "lucide-react";
 import { redirect } from "next/navigation";
-import { Check } from "lucide-react";
+import { Tick } from "@/components/tick";
 import { wsPage } from "@/lib/auth";
 import { one } from "@/lib/db";
 import { ROLES, TIMEZONES } from "@/lib/perm";
@@ -31,7 +31,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
       <ol className="mb-3 flex gap-1.5 overflow-x-auto" aria-label="Setup progress">
         {STEPS.map((s, i) => (
           <li key={s} aria-current={i === step ? "step" : undefined} className={cx("chip h-7 shrink-0 px-2.5", i < step ? "bg-emerald-50 text-emerald-700" : i === step ? "bg-ink text-white" : "border border-line bg-white text-mute")}>
-            {i < step ? <Check className="h-3 w-3" /> : <span>{i + 1}</span>}{s}
+            {i < step ? <Tick className="h-3.5 w-3.5" /> : <span>{i + 1}</span>}{s}
           </li>
         ))}
       </ol>

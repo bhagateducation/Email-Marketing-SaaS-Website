@@ -9,6 +9,7 @@ import { platformBrand } from "@/lib/db";
 import { hostWorkspace } from "@/lib/host";
 import { redirect } from "next/navigation";
 import { CountIn, Float, GrowBars, Item, Marquee, Reveal, ScrollProgress, Stagger, Tilt } from "@/components/motion";
+import { Tick } from "@/components/tick";
 
 const FEATURES: [typeof Users, string, string, string][] = [
   [PlugZap, "bg-indigo-500", "Connects to your Appx app", "Signups, demos, purchases, cancelled payments, refunds and test results arrive live through webhooks. No CSV uploads."],
@@ -135,7 +136,7 @@ export default async function Home() {
               <div className="flex items-center justify-between"><span className="glow-icon flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-sm"><Icon className="h-[18px] w-[18px]" /></span><span className="text-[11px] font-bold text-mute">0{i + 1}</span></div>
               <h3 className="mt-3 text-[14.5px]">{t}</h3>
               <p className="mt-1 text-[12.5px] text-mute">{why}</p>
-              <p className="mt-3 flex gap-1.5 border-t border-line pt-3 text-[12.5px] text-ink"><CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />{fix}</p>
+              <p className="mt-3 flex gap-1.5 border-t border-line pt-3 text-[12.5px] text-ink"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />{fix}</p>
             </Item>
           ))}
         </Stagger>

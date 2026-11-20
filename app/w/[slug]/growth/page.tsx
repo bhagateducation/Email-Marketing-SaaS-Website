@@ -9,6 +9,7 @@ import { Badge, Card, Empty, PageHeader, SectionTitle, Stat, Upgrade } from "@/c
 import { Ring } from "@/components/charts";
 import { ActionButton } from "@/components/client";
 import { emailAudience } from "@/app/actions/email";
+import { Tick } from "@/components/tick";
 
 export const metadata = { title: "Growth plan" };
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
@@ -91,7 +92,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
       <div className="stagger grid gap-3 lg:grid-cols-3">
         {PLAYBOOK.map(([title, sub, steps], i) => (
           <Card key={title} title={title} sub={sub} icon={<span className="text-[11px] font-bold">{i + 1}</span>}>
-            <ul className="space-y-1.5">{steps.map(([l, href]) => <li key={l}><Link href={base + href} className="group flex items-start gap-2 rounded-lg px-1 py-1 text-[12.5px] text-ink hover:bg-indigo-50/60"><CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" /><span className="flex-1">{l}</span><ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-mute opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" /></Link></li>)}</ul>
+            <ul className="space-y-1.5">{steps.map(([l, href]) => <li key={l}><Link href={base + href} className="group flex items-start gap-2 rounded-lg px-1 py-1 text-[12.5px] text-ink hover:bg-indigo-50/60"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span className="flex-1">{l}</span><ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-mute opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" /></Link></li>)}</ul>
           </Card>
         ))}
       </div>

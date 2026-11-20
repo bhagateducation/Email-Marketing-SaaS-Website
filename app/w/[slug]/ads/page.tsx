@@ -12,6 +12,7 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, PageHeader, Stat, Table, Note, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, Submit, InfoTip } from "@/components/client";
 import { adsAction } from "@/app/actions/growth";
+import { Tick } from "@/components/tick";
 
 export const metadata = { title: "Ads: Meta & Google" };
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
@@ -83,7 +84,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
             </div>
           ) : cfg.metaPending ? (
             <div className="space-y-3 text-[12.5px]">
-              <p className="flex items-center gap-1.5 font-semibold text-emerald-700"><CircleCheck className="h-4 w-4" />Logged in with Facebook. Now choose what to connect.</p>
+              <p className="flex items-center gap-1.5 font-semibold text-emerald-700"><Tick className="h-4 w-4" />Logged in with Facebook. Now choose what to connect.</p>
               {choiceError || !choices?.accounts.length ? (
                 <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span>{choiceError ? `Facebook said: ${choiceError}` : "This Facebook login has no ad accounts. Log in with the profile that runs your ads, or ask the account owner to add you in Business settings."}{choices?.notes.length ? <span className="mt-1 block text-[11.5px] text-red-700/80">{choices.notes.join(" · ").slice(0, 600)}</span> : null}</span></p>
               ) : (
@@ -106,8 +107,8 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
               <p>Log in with the Facebook profile that runs your ads and press <b>Continue</b>. Then pick your ad account and Pixel from a list. That&apos;s all.</p>
               <a href={fbLink} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1877F2] px-4 text-[14px] font-semibold text-white shadow-sm transition hover:bg-[#166FE5] sm:w-auto"><FacebookMark className="h-5 w-5" />Continue with Facebook</a>
               <ul className="space-y-1 text-mute">
-                <li className="flex gap-1.5"><CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />Spend for the last 30 days comes in straight away, then every hour.</li>
-                <li className="flex gap-1.5"><CircleCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />We read your ads and send purchases to your Pixel. We never change your campaigns or budgets.</li>
+                <li className="flex gap-1.5"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />Spend for the last 30 days comes in straight away, then every hour.</li>
+                <li className="flex gap-1.5"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />We read your ads and send purchases to your Pixel. We never change your campaigns or budgets.</li>
               </ul>
               <details className="rounded-xl border border-line p-3">
                 <summary className="cursor-pointer font-semibold text-ink">Advanced: connect with a System User token instead</summary>
@@ -156,7 +157,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
             </div>
           ) : (
             <div className="space-y-3 text-[12.5px]">
-              {cfg.google.lastSync && <div className="rounded-xl bg-gray-50 p-3"><div className="flex items-center gap-1.5 font-semibold text-ink"><CircleCheck className="h-4 w-4 text-emerald-600" />Last received {fmtDate(cfg.google.lastSync, tz, true)}</div><div className="text-mute">{n(cfg.google.rows)} rows{cfg.google.account ? ` · account ${cfg.google.account}` : ""}{cfg.google.currency ? ` · ${cfg.google.currency}` : ""}</div></div>}
+              {cfg.google.lastSync && <div className="rounded-xl bg-gray-50 p-3"><div className="flex items-center gap-1.5 font-semibold text-ink"><Tick className="h-4 w-4" />Last received {fmtDate(cfg.google.lastSync, tz, true)}</div><div className="text-mute">{n(cfg.google.rows)} rows{cfg.google.account ? ` · account ${cfg.google.account}` : ""}{cfg.google.currency ? ` · ${cfg.google.currency}` : ""}</div></div>}
               <ol className="space-y-2">
                 <Step i={1}>In <a href="https://ads.google.com" target="_blank" rel="noreferrer" className="text-brand underline">Google Ads</a>, open <b>Tools → Bulk actions → Scripts</b> and press <b>+</b> (New script).</Step>
                 <Step i={2}>Delete what is there, paste the script below, and name it “Marketing panel sync”.</Step>

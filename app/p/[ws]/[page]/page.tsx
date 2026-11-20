@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { CalendarDays, Check, Tag } from "lucide-react";
+import { CalendarDays, Tag } from "lucide-react";
 import { one, run, pj, type Row } from "@/lib/db";
 import { act, clientIp, Fail, rateLimit, s, type Result } from "@/lib/auth";
 import { money } from "@/lib/billing";
@@ -8,6 +8,7 @@ import { activity, claimOffer, offerLive, offerPrice, trigger, upsertLead, type 
 import { accessFor, fmtDate, isEmail } from "@/lib/pure";
 import { ActionForm, Submit } from "@/components/client";
 import { LabelIcon } from "@/components/icons";
+import { Tick } from "@/components/tick";
 
 type P = { params: Promise<{ ws: string; page: string }>; searchParams: Promise<Record<string, string>> };
 
@@ -116,7 +117,7 @@ export default async function PublicPage({ params, searchParams }: P) {
             {fee > 0 && row.type !== "demo" && <span className="chip bg-white py-1 text-ink shadow-soft">Fee: {price < fee && <s className="text-mute">{money(fee)}</s>} <b>{money(price)}</b></span>}
             {offer && live && !soldOut && <span className="chip py-1 text-white" style={{ background: color }}><Tag className="h-3.5 w-3.5" />{offer.name}{offer.ends_at ? ` · ends ${fmtDate(offer.ends_at, row.timezone)}` : ""}</span>}
           </div>
-          {c.highlights?.length > 0 && <ul className="mt-5 space-y-2 text-[14.5px]">{c.highlights.map((h) => <li key={h} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0" style={{ color }} />{h}</li>)}</ul>}
+          {c.highlights?.length > 0 && <ul className="mt-5 space-y-2 text-[14.5px]">{c.highlights.map((h) => <li key={h} className="flex gap-2"><Tick className="mt-0.5 h-4 w-4" color={color} />{h}</li>)}</ul>}
           {/* Body was sanitised when it was saved. */}
           <div className="prose-lite mt-5 break-words text-[14.5px] leading-relaxed" dangerouslySetInnerHTML={{ __html: c.body ?? "" }} />
           {offer?.eligibility && <p className="mt-3 rounded-lg border border-line bg-white p-3 text-[13px]"><b className="text-ink">Eligibility:</b> {offer.eligibility}</p>}

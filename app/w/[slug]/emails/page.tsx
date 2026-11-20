@@ -4,7 +4,7 @@ import { Crosshair } from "lucide-react";
 import { leadWhere, MAILABLE, SMART_SEGMENTS } from "@/lib/domain";
 import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
-import { BadgeIndianRupee, Bot, CalendarClock, CircleCheck, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert } from "lucide-react";
+import { BadgeIndianRupee, Bot, CalendarClock, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { limitsFor, money, resetDate, usageFor } from "@/lib/billing";
@@ -14,6 +14,7 @@ import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from 
 import { AreaChart, Donut } from "@/components/charts";
 import { ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
 import { saveMailPrefs } from "@/app/actions/email";
+import { Tick } from "@/components/tick";
 
 export const metadata = { title: "Email hub" };
 const PER = 50;
@@ -185,7 +186,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
                   <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span></td>
                   <td>{r.opened_at ? <Eye className="h-4 w-4 text-emerald-600" aria-label="Opened" /> : <span className="text-mute">—</span>}</td>
                   <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-600" aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>
-                  <td>{Number(r.bought) ? <CircleCheck className="h-4 w-4 text-emerald-600" aria-label="Bought within 7 days" /> : <span className="text-mute">—</span>}</td>
+                  <td>{Number(r.bought) ? <Tick className="h-4 w-4" label="Bought within 7 days" /> : <span className="text-mute">—</span>}</td>
                   <td className="whitespace-nowrap">{fmtDate((r.sent_at ?? r.created_at) as Date, tz, true)}</td>
                   <td className="text-right">{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}</MoreMenu> : null}</td>
                 </tr>

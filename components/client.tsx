@@ -4,8 +4,9 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { iconFor, toneOf } from "./icons";
-import { ArrowUpDown, CalendarRange, Check, CircleCheck, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
+import { ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Tick } from "@/components/tick";
 
 export type Result = { ok?: string; error?: string } | undefined;
 type Action = (prev: Result, fd: FormData) => Promise<Result>;
@@ -15,7 +16,7 @@ export function Notice({ r }: { r: Result }) {
   if (!r?.ok && !r?.error) return null;
   return (
     <p role={r.error ? "alert" : "status"} className={cx("flex items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px]", r.error ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700")}>
-      {r.error ? <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white"><Check className="h-2.5 w-2.5" strokeWidth={4} /></span>}
+      {r.error ? <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <Tick className="mt-px h-4 w-4" />}
       <span className="min-w-0 break-words">{r.error ?? r.ok}</span>
     </p>
   );
@@ -100,7 +101,7 @@ export function CopyButton({ text, label = "Copy link" }: { text: string; label?
   const [done, setDone] = useState(false);
   return (
     <button type="button" className="btn btn-sm" onClick={async () => { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500); }}>
-      {done ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{done ? "Copied" : label}
+      {done ? <Tick className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{done ? "Copied" : label}
     </button>
   );
 }
@@ -127,7 +128,7 @@ export function Toaster() {
     <div className="pointer-events-none fixed inset-x-3 bottom-[76px] z-[70] flex flex-col items-end gap-2 sm:left-auto sm:right-4 sm:w-[360px] lg:bottom-4" aria-live="polite">
       {items.map((t) => (
         <div key={t.id} role={t.error ? "alert" : "status"} className="toast-in pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border border-line bg-white px-3.5 py-3 text-[13px] text-ink shadow-xl">
-          {t.error ? <CircleX className="h-5 w-5 shrink-0 text-red-500" /> : <CircleCheck className="h-5 w-5 shrink-0 text-emerald-500" />}
+          {t.error ? <CircleX className="h-5 w-5 shrink-0 text-red-500" /> : <Tick className="h-5 w-5" />}
           <span className="min-w-0 flex-1 break-words">{t.error ?? t.ok}</span>
           <button type="button" aria-label="Dismiss" className="rounded p-0.5 text-mute hover:bg-gray-100" onClick={() => setItems((x) => x.filter((i) => i.id !== t.id))}><X className="h-3.5 w-3.5" /></button>
         </div>

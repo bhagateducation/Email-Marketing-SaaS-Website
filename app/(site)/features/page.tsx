@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { Section } from "@/components/site";
+import { Tick } from "@/components/tick";
 
 export const metadata = { title: "Features" };
 const GROUPS: [string, string, string[]][] = [
@@ -20,7 +21,7 @@ export default function Features() {
           <div key={tag} className="card p-5">
             <div className="text-[12px] font-semibold text-brand">{tag}</div>
             <h2 className="mt-0.5 text-[16px]">{title}</h2>
-            <ul className="mt-3 space-y-1.5 text-[13px]">{items.map((i) => <li key={i} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />{i}</li>)}</ul>
+            <ul className="mt-3 space-y-1.5 text-[13px]">{items.map((i) => <li key={i} className="flex gap-2"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />{i}</li>)}</ul>
           </div>
         ))}
       </div>

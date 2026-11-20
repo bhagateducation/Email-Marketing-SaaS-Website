@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { q, pj, type Row } from "@/lib/db";
 import { money, LIMIT_LABELS, type Limits, planLimits, fmtLimit, GST_RATE, withGst } from "@/lib/billing";
 import { cx } from "./ui";
+import { Tick } from "@/components/tick";
 
 export const getPlans = async () =>
   (await q("SELECT * FROM plans WHERE active=1 AND is_public=1 ORDER BY sort, price_monthly")).map((p) => ({ ...p, limits: planLimits(p.limits), features: pj<string[]>(p.features, []) })) as (Row & { limits: Limits; features: string[] })[];
@@ -41,9 +42,9 @@ export function PlanCards({ plans: all, annual = false }: { plans: Awaited<Retur
           </Link>
           <ul className="mt-4 space-y-1.5 text-[12.5px]">
             {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => (
-              <li key={k} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /><span><b className="text-ink">{fmtLimit(p.limits[k])}</b> {LIMIT_LABELS[k].toLowerCase()}</span></li>
+              <li key={k} className="flex gap-2"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span><b className="text-ink">{fmtLimit(p.limits[k])}</b> {LIMIT_LABELS[k].toLowerCase()}</span></li>
             ))}
-            {p.features.map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />{f}</li>)}
+            {p.features.map((f) => <li key={f} className="flex gap-2"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />{f}</li>)}
           </ul>
         </div>
       ))}
@@ -64,8 +65,8 @@ export function LifetimeCard({ p, href, action }: { p: Awaited<ReturnType<typeof
           <h3 className="mt-2 text-[17px]">{p.name}</h3>
           <p className="mt-0.5 text-[12.5px] text-mute">{p.description}</p>
           <ul className="mt-3 grid gap-1.5 text-[12.5px] sm:grid-cols-2">
-            {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /><span><b className="text-ink">{fmtLimit(p.limits[k])}</b> {LIMIT_LABELS[k].toLowerCase()}</span></li>)}
-            {p.features.map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />{f}</li>)}
+            {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k} className="flex gap-2"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span><b className="text-ink">{fmtLimit(p.limits[k])}</b> {LIMIT_LABELS[k].toLowerCase()}</span></li>)}
+            {p.features.map((f) => <li key={f} className="flex gap-2"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />{f}</li>)}
           </ul>
         </div>
         <div className="text-center md:min-w-[220px]">
@@ -107,8 +108,8 @@ export function AuthCard({ title, desc, children, footer }: { title: string; des
   return (
     <div className="mx-auto w-full max-w-[400px] px-4 py-10">
       <div className="card p-5">
-        <h1 className="text-[18px]">{title}</h1>
-        {desc && <p className="mt-1 text-[13px] text-mute">{desc}</p>}
+        <h1 className="text-center text-[18px] sm:text-left">{title}</h1>
+        {desc && <p className="mt-1 text-center text-[13px] text-mute sm:text-left">{desc}</p>}
         <div className="mt-4">{children}</div>
       </div>
       {footer && <div className="mt-3 text-center text-[13px]">{footer}</div>}

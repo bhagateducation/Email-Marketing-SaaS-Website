@@ -31,10 +31,10 @@ const ICON_TONE: Record<string, string> = {
 export function PageHeader({ title, desc, children, icon, tone = "blue", info }: { title: string; desc?: string; children?: ReactNode; icon?: ReactNode; tone?: string; info?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex w-full min-w-0 items-center justify-center gap-3 text-center sm:w-auto sm:justify-start sm:text-left">
         <span className={cx("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft [&>svg]:h-[22px] [&>svg]:w-[22px]", ICON_TONE[tone])}>{icon ?? (() => { const I = iconFor(title); return <I />; })()}</span>
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-[18px] leading-tight tracking-tight">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
+          <h1 className="flex items-center justify-center gap-2 text-[18px] leading-tight tracking-tight sm:justify-start">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
           {desc && <p className="mt-0.5 text-[12.5px] text-mute">{desc}</p>}
         </div>
       </div>

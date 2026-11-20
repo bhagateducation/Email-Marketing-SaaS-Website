@@ -20,8 +20,8 @@ export default async function Account() {
   const to = pending ? String(JSON.parse(pending.data || "{}").to ?? "") : "";
   return (
     <div className="mx-auto w-full max-w-[760px] px-4 py-8">
-      <h1 className="text-[20px] font-bold">My account</h1>
-      <p className="mb-4 text-[13px] text-mute">{user.name ? `${user.name} · ` : ""}{user.email}</p>
+      <h1 className="text-center text-[20px] font-bold sm:text-left">My account</h1>
+      <p className="mb-4 text-center text-[13px] text-mute sm:text-left">{user.name ? `${user.name} · ` : ""}{user.email}</p>
       <div className="grid items-start gap-3 md:grid-cols-2">
         <Card title="Profile" icon={<UserRound />}>
           <ActionForm action={saveProfile} className="space-y-3">

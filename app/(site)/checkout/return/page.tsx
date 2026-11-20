@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { CircleCheck, CircleX, Clock } from "lucide-react";
+import { CircleX, Clock } from "lucide-react";
+import { Tick } from "@/components/tick";
 import { one } from "@/lib/db";
 import { AuthCard } from "@/components/site";
 
@@ -11,7 +12,7 @@ export default async function CheckoutReturn({ searchParams }: { searchParams: P
   const cs = token ? await one("SELECT c.*, w.slug, w.name wsname, w.status wsstatus FROM checkout_sessions c JOIN workspaces w ON w.id=c.workspace_id WHERE c.token=?", [token]) : null;
   if (!cs) return <AuthCard title="Checkout not found" desc="We could not find this checkout. If you were charged, contact support with your payment reference."><Link href="/" className="btn w-full">Go to home</Link></AuthCard>;
   const saas = cs.kind === "saas" || cs.kind === "lifetime";
-  const Icon = cs.status === "paid" ? CircleCheck : cs.status === "pending" ? Clock : CircleX;
+  const Icon = cs.status === "pending" ? Clock : CircleX;
   const tone = cs.status === "paid" ? "bg-emerald-500" : cs.status === "pending" ? "bg-amber-500" : "bg-red-500";
   const copy: Record<string, [string, string]> = {
     paid: cs.kind === "lifetime" ? ["Lifetime access active", `${cs.wsname} now has lifetime access with everything unlimited.`] : saas ? ["Subscription active", `${cs.wsname} is ready. Continue to finish setting up your workspace.`] : ["Payment received", `Your enrollment with ${cs.wsname} is confirmed. A welcome email is on its way.`],
@@ -26,7 +27,7 @@ export default async function CheckoutReturn({ searchParams }: { searchParams: P
       {/* Paid: the panel opens by itself */}
       {cs.status === "paid" && saas && <meta httpEquiv="refresh" content={`3;url=/${cs.slug}/onboarding`} />}
       <div className="flex gap-3 text-[13px]">
-        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${tone}`}><Icon className="h-4 w-4" /></span>
+        {cs.status === "paid" ? <Tick className="h-9 w-9" /> : <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${tone}`}><Icon className="h-4 w-4" /></span>}
         <p>{desc}</p>
       </div>
       <div className="mt-4 grid gap-2">
