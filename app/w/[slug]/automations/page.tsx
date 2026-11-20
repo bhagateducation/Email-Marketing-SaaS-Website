@@ -7,7 +7,7 @@ import { q } from "@/lib/db";
 import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
 import { TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs } from "@/components/ui";
+import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { createWorkflow, retryJob } from "@/app/actions/email";
 
@@ -17,7 +17,8 @@ export default async function Automations({ params, searchParams }: { params: Pr
   const { slug } = await params;
   const tab = (await searchParams).tab ?? "";
   const ctx = await wsPage(slug, "automations.manage");
-  const id = ctx.ws.id, base = `/w/${slug}/automations`, tz = ctx.ws.timezone;
+  if (ctx.access === "free") return <Upgrade slug={slug} feature="Automations" points={["Welcome, follow-up and win-back emails", "Runs by itself on app events"]} />;
+  const id = ctx.ws.id, base = `/${slug}/automations`, tz = ctx.ws.timezone;
   const flows = await q(
     `SELECT w.*, (SELECT COUNT(*) FROM workflow_runs r WHERE r.workflow_id=w.id AND r.is_test=0) runs,
        (SELECT COUNT(*) FROM workflow_runs r WHERE r.workflow_id=w.id AND r.status='running' AND r.is_test=0) running

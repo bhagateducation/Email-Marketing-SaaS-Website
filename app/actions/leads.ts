@@ -49,7 +49,7 @@ export const deleteLead = act(async (slug: string, _p: Result, fd: FormData) => 
   await run("DELETE FROM lead_activities WHERE lead_id=? AND workspace_id=?", [id, ctx.ws.id]);
   await run("DELETE FROM leads WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "lead.deleted", target: `lead:${id}` });
-  redirect(`/w/${slug}/leads`);
+  redirect(`/${slug}/leads`);
 });
 
 export const saveSegment = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -113,7 +113,7 @@ export const importLeads = act(async (slug: string, _p: Result, fd: FormData) =>
     ctx.ws.id, ctx.user.id, s(fd, "filename").slice(0, 180), rows.length - 1, created, emails.length - created, invalid.length, JSON.stringify(invalid.slice(0, 5000)),
   ]);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "lead.imported", target: `import:${r.insertId}`, meta: { created, updated: emails.length - created, invalid: invalid.length } });
-  redirect(`/w/${slug}/leads/import?done=${r.insertId}`);
+  redirect(`/${slug}/leads/import?done=${r.insertId}`);
 });
 
 export const recordEnrollment = act(async (slug: string, _p: Result, fd: FormData) => {

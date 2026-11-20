@@ -4,7 +4,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { iconFor, toneOf } from "./icons";
-import { ArrowUpDown, CalendarRange, Check, CircleCheck, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon } from "lucide-react";
+import { ArrowUpDown, CalendarRange, Check, CircleCheck, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type Result = { ok?: string; error?: string } | undefined;
@@ -225,7 +225,7 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
   );
 }
 
-export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; exact?: boolean; count?: number; children?: { href: string; label: string }[] };
+export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; locked?: boolean; exact?: boolean; count?: number; children?: { href: string; label: string }[] };
 
 // Menu icon tiles: solid colour with a white icon everywhere (rail, phone tabs, "More" sheet). The open page gets a ring.
 const TILE: Record<string, string> = {
@@ -287,6 +287,7 @@ function NavLinkInner({ item, on, onMove, editing }: { item: NavItem; on: boolea
       {item.isNew && <span className="nav-label chip bg-gradient-to-r from-pink-500 to-orange-400 px-1.5 py-0 text-[9.5px] text-white">NEW</span>}
       {item.isNew && <span className="nav-dot absolute left-9 top-1.5 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-white" />}
       {item.count ? <span className="nav-label chip bg-indigo-50 text-brand">{item.count}</span> : null}
+      {item.locked && <Lock className="nav-label h-3.5 w-3.5 shrink-0 text-mute" aria-label="Paid plans" />}
       {editing && onMove && (
         <span className="nav-label flex shrink-0 gap-0.5">
           <button type="button" aria-label={`Move ${item.label} up`} className="rounded p-0.5 hover:bg-gray-100" onClick={(e) => { e.preventDefault(); onMove(-1); }}><ChevronUp className="h-3.5 w-3.5" /></button>

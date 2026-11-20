@@ -13,5 +13,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   await createSession(u.id, !!u.is_platform);
   const d = pj<{ slug?: string; plan?: string; interval?: string }>(t.data, {});
   const qs = d.plan ? `?plan=${encodeURIComponent(d.plan)}&interval=${d.interval === "annual" || d.interval === "lifetime" ? d.interval : "monthly"}` : "";
-  return NextResponse.redirect(`${APP_URL()}${d.slug ? `/w/${d.slug}/billing${qs}` : "/app"}`);
+  return NextResponse.redirect(`${APP_URL()}${d.slug ? `/${d.slug}/billing${qs}` : "/app"}`);
 }

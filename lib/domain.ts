@@ -462,7 +462,7 @@ export async function sendCampaignChunk(id: number) {
   const c = await one("SELECT * FROM campaigns WHERE id=?", [id]);
   if (!c || !["scheduled", "sending"].includes(c.status)) return;
   const ws = await one("SELECT * FROM workspaces WHERE id=?", [c.workspace_id]);
-  if (!ws || accessFor(ws as never) !== "full") return run("UPDATE campaigns SET status='draft' WHERE id=?", [id]);
+  if (!ws || accessFor(ws as never) === "blocked") return run("UPDATE campaigns SET status='draft' WHERE id=?", [id]);
   await run("UPDATE campaigns SET status='sending' WHERE id=?", [id]);
   const { where, params } = await campaignAudience(ws.id, c.segment_id);
   const leads = await q(`SELECT l.* FROM leads l WHERE ${where} AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.campaign_id = ? AND m.lead_id = l.id) ORDER BY l.id LIMIT 100`, [...params, id]);

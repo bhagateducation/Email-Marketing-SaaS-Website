@@ -4,7 +4,7 @@ import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard
 import { myWorkspaces, wsCtx } from "@/lib/auth";
 import { one, pj } from "@/lib/db";
 import { ROLES, type Perm } from "@/lib/perm";
-import { fmtDate } from "@/lib/pure";
+import { fmtDate, PREMIUM_PAGES } from "@/lib/pure";
 import { Logo, LogoMark } from "@/components/ui";
 import { JumpSelect, Shell, type NavItem } from "@/components/client";
 import { logout } from "@/app/actions/auth";
@@ -48,21 +48,21 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const { slug } = await params;
   const ctx = await wsCtx(slug);
   const { ws, user } = ctx;
-  const base = `/w/${slug}`;
+  const base = `/${slug}`;
   const others = await myWorkspaces(user.id);
   const tz = ws.timezone;
   // Scholarship reviewers without offers.manage still need the Offers page.
   const visible = NAV.filter(([href, , , perm]) => !perm || ctx.can(perm) || (href === "/offers" && ctx.can("scholarships.review")));
-  const nav: NavItem[] = visible.map(([href, label, Icon, , tone, group, sub]) => ({ href: base + href, label, icon: <Icon />, tone, group, exact: !href, children: sub?.map(([h, l]) => ({ href: base + href + h, label: l })) }));
+  const nav: NavItem[] = visible.map(([href, label, Icon, , tone, group, sub]) => ({ href: base + href, label, icon: <Icon />, tone, group, exact: !href, locked: ctx.access === "free" && href in PREMIUM_PAGES, children: ctx.access === "free" && href in PREMIUM_PAGES ? undefined : sub?.map(([h, l]) => ({ href: base + href + h, label: l })) }));
   const jar = await cookies();
-  const order = (jar.get("nav_order_ws")?.value ?? "").split(",").filter(Boolean).map((h) => h.replace(/^\/w\/[^/]+/, base));
+  const order = (jar.get("nav_order_ws")?.value ?? "").split(",").filter(Boolean).map((h) => h.replace(/^\/(?:w\/)?[^/]+/, base));
 
   const billingNote =
     ws.status === "pending" ? "Choose a plan to activate this workspace."
     : ws.status === "trialing" && ctx.access === "full" ? `Free trial ends ${fmtDate(ws.trial_ends_at, tz)}.`
     : ws.status === "past_due" && ctx.access === "full" ? `Your last payment failed. Update your payment method before ${fmtDate(ws.grace_ends_at, tz)} to avoid interruption.`
     : ws.cancel_at_period_end && ctx.access === "full" ? `Your subscription ends on ${fmtDate(ws.current_period_end, tz)}.`
-    : ctx.access !== "full" ? "This workspace is read-only and email sending is paused. Your data is safe." : "";
+    : ctx.access === "free" ? "Free plan: 100 students, 50 emails a month, 1 landing page. Ads reports, automations and growth tools unlock with a paid plan." : "";
 
   return (
     <Shell
@@ -83,7 +83,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
         <>
           <span className="truncate text-[12.5px] font-semibold text-ink lg:hidden">{ws.name}</span>
           <div className="ml-auto flex items-center gap-2">
-            {others.length > 1 && <JumpSelect label="Switch workspace" value={base} options={others.map((o) => [`/w/${o.slug}`, o.name] as [string, string])} />}
+            {others.length > 1 && <JumpSelect label="Switch workspace" value={base} options={others.map((o) => [`/${o.slug}`, o.name] as [string, string])} />}
             {user.is_platform ? <Link href="/admin" className="btn btn-sm">Super Admin</Link> : null}
           </div>
         </>
@@ -98,9 +98,9 @@ export default async function WorkspaceLayout({ children, params }: { children: 
             </div>
           )}
           {billingNote && (
-            <div className={`flex flex-wrap items-center gap-2 px-3 py-1.5 text-[12.5px] ${ctx.access === "full" && ws.status !== "past_due" ? "bg-indigo-50 text-indigo-900" : "bg-red-50 text-red-800"}`} role="status">
+            <div className={`flex flex-wrap items-center gap-2 px-3 py-1.5 text-[12.5px] ${ctx.access !== "blocked" && ws.status !== "past_due" ? "bg-indigo-50 text-indigo-900" : "bg-red-50 text-red-800"}`} role="status">
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" /><span>{billingNote}</span>
-              {ctx.can("billing.manage") && <Link href={`${base}/billing`} className="font-semibold underline">Go to billing</Link>}
+              {ctx.can("billing.manage") && <Link href={`${base}/billing`} className={ctx.access === "free" ? "btn-primary btn-sm ml-auto" : "font-semibold underline"}>{ctx.access === "free" ? "Upgrade now" : "Go to billing"}</Link>}
             </div>
           )}
         </>

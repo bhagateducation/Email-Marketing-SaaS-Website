@@ -34,14 +34,14 @@ test("workspace access follows verified billing state", () => {
   assert.equal(accessFor(ws({}), now), "full");
   assert.equal(accessFor(ws({ status: "suspended", override_until: new Date(+now + day) }), now), "blocked");
   assert.equal(accessFor(ws({ status: "trialing", trial_ends_at: new Date(+now + day) }), now), "full");
-  assert.equal(accessFor(ws({ status: "trialing", trial_ends_at: new Date(+now - day) }), now), "readonly");
+  assert.equal(accessFor(ws({ status: "trialing", trial_ends_at: new Date(+now - day) }), now), "free");
   assert.equal(accessFor(ws({ status: "past_due", grace_ends_at: new Date(+now + day) }), now), "full");
-  assert.equal(accessFor(ws({ status: "past_due", grace_ends_at: new Date(+now - day) }), now), "readonly");
+  assert.equal(accessFor(ws({ status: "past_due", grace_ends_at: new Date(+now - day) }), now), "free");
   assert.equal(accessFor(ws({ status: "cancelled", current_period_end: new Date(+now + day) }), now), "full");
-  assert.equal(accessFor(ws({ status: "cancelled", current_period_end: new Date(+now - day) }), now), "readonly");
-  assert.equal(accessFor(ws({ cancel_at_period_end: 1, current_period_end: new Date(+now - day) }), now), "readonly");
+  assert.equal(accessFor(ws({ status: "cancelled", current_period_end: new Date(+now - day) }), now), "free");
+  assert.equal(accessFor(ws({ cancel_at_period_end: 1, current_period_end: new Date(+now - day) }), now), "free");
   assert.equal(accessFor(ws({ status: "expired", override_until: new Date(+now + day) }), now), "full");
-  assert.equal(accessFor(ws({ status: "pending" }), now), "readonly");
+  assert.equal(accessFor(ws({ status: "pending" }), now), "free");
 });
 test("timezones", () => {
   assert.equal(nextTimeInZone("09:00", "Asia/Kolkata", now).toISOString(), "2026-11-17T03:30:00.000Z"); // 15:30 IST now -> tomorrow 09:00 IST

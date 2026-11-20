@@ -1,11 +1,13 @@
 import type { PoolConnection } from "mysql2/promise";
 import { one, q, run, tx, pj, isDup, getSetting, type Row } from "./db";
 import { Fail, audit } from "./auth";
-import { discounted, hmac, randomToken, sha256, verifyHmac } from "./pure";
+import { accessFor, discounted, hmac, randomToken, sha256, verifyHmac } from "./pure";
 
 export type Limits = { contacts: number; seats: number; sends: number; pages: number; workflows: number };
 export const LIMIT_LABELS: Record<keyof Limits, string> = { contacts: "Contacts", seats: "Team seats", sends: "Emails this month", pages: "Published pages", workflows: "Active workflows" };
 const ZERO: Limits = { contacts: 0, seats: 0, sends: 0, pages: 0, workflows: 0 };
+/** What a workspace without a live subscription may use: enough to try the panel, not to run on it. */
+export const FREE_LIMITS: Limits = { contacts: 100, seats: 1, sends: 50, pages: 1, workflows: 0 };
 /** A plan with "unlimited" set gets this for every limit: high enough never to be reached, and still a plain number for SQL. */
 export const UNLIMITED = 1_000_000_000;
 /** GST added on top of one-time (lifetime) prices. */
@@ -25,8 +27,8 @@ export const period = (d = new Date()) => d.toISOString().slice(0, 7);
 export const money = (amount: number, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
 
 export async function limitsFor(wsId: number, c?: PoolConnection): Promise<Limits> {
-  const r = await one("SELECT p.limits FROM workspaces w LEFT JOIN plans p ON p.id = w.plan_id WHERE w.id=?", [wsId], c);
-  return planLimits(r?.limits);
+  const r = await one("SELECT p.limits, w.status, w.override_until, w.cancel_at_period_end, w.current_period_end, w.trial_ends_at, w.grace_ends_at FROM workspaces w LEFT JOIN plans p ON p.id = w.plan_id WHERE w.id=?", [wsId], c);
+  return r && accessFor(r as never) === "free" ? FREE_LIMITS : planLimits(r?.limits);
 }
 export async function usageFor(wsId: number, c?: PoolConnection): Promise<Limits> {
   const r = await one(

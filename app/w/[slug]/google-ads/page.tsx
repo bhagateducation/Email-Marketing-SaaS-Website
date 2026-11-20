@@ -6,7 +6,7 @@ import { getSetting, q } from "@/lib/db";
 import { readAds } from "@/lib/ads";
 import { gEmpty, gSum, gTotal, type GReport, type GRow, type GSum } from "@/lib/google-report";
 import { AD_PERIODS, fmtDate, periodRange, todayIn, vsLabel, type AdPeriod } from "@/lib/pure";
-import { Card, Empty, PageHeader, Stat, Table } from "@/components/ui";
+import { Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
 import { AreaChart, Donut, RankBars } from "@/components/charts";
 import { Compare, Delta, PeriodTabs, StatusBadge, StatusFilter, Tabs, Thumb, qsFor, statusGroup } from "@/components/ads-report";
 
@@ -22,11 +22,12 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "settings.manage");
+  if (ctx.access === "free") return <Upgrade slug={slug} feature="Google Ads reports" points={["Campaigns, ad groups and ads", "Networks, devices and states", "Conversions: installs, signups, purchases"]} />;
   const period = (AD_PERIODS.find(([k]) => k === sp.p)?.[0] ?? "last_7d") as AdPeriod;
   const tab = TABS.find(([k]) => k === sp.tab)?.[0] ?? "overview";
   const st = ["active", "paused", "other"].includes(sp.st ?? "") ? sp.st! : "";
   const tz = ctx.ws.timezone, cfg = readAds(ctx.ws.ads).google;
-  const base = `/w/${slug}/google-ads`, qs = qsFor(base, sp);
+  const base = `/${slug}/google-ads`, qs = qsFor(base, sp);
   const pr = periodRange(period, todayIn(tz));
   let rep = cfg ? await getSetting<GReport | null>(`gads:${ctx.ws.id}`, null) : null;
   // An older script sends only daily cost per campaign: show that until the new script runs.
@@ -53,12 +54,12 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
 
       {!cfg ? (
         <Card title="Google Ads is not connected"><Empty title="Connect Google Ads first" desc="On the Ads setup page press Create my Google Ads script, paste it into Google Ads → Tools → Scripts and schedule it Hourly. This report fills in after its first run.">
-          <Link href={`/w/${slug}/ads`} className="btn-primary btn-sm">Open Ads setup</Link></Empty></Card>
+          <Link href={`/${slug}/ads`} className="btn-primary btn-sm">Open Ads setup</Link></Empty></Card>
       ) : rep && (
         <>
           {basic && (
             <p role="status" className="mb-3 flex gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12.5px] text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>Showing cost, clicks and conversions only. For ad groups, ads, images and videos, networks, devices, places, calls and statuses, copy the <b>new script</b> from <Link href={`/w/${slug}/ads`} className="font-semibold underline">Ads setup</Link> and replace the old one in Google Ads.</span></p>
+              <span>Showing cost, clicks and conversions only. For ad groups, ads, images and videos, networks, devices, places, calls and statuses, copy the <b>new script</b> from <Link href={`/${slug}/ads`} className="font-semibold underline">Ads setup</Link> and replace the old one in Google Ads.</span></p>
           )}
           {!basic && rep.errors.length > 0 && <p className="mb-3 text-[11.5px] text-mute" title={rep.errors.join("\n")}>Google skipped {rep.errors.length} part{rep.errors.length > 1 ? "s" : ""} of the report (some campaign types do not support every breakdown).</p>}
           <Tabs tabs={TABS} tab={tab} qs={qs} label="Google Ads sections" />

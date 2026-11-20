@@ -49,7 +49,7 @@ export const createPage = act(async (slug: string, _p: Result, fd: FormData) => 
   for (let i = 0; ; i++) {
     try {
       const r = await run("INSERT INTO pages (workspace_id, slug, type, title, draft, course_id, batch_id, offer_id, preview_token) VALUES (?,?,?,?,?,?,?,?,?)", [ctx.ws.id, pageSlug, type, title, JSON.stringify(content), courseId, batchId, offerId, randomToken(16)]);
-      redirect(`/w/${slug}/pages/${r.insertId}`);
+      redirect(`/${slug}/pages/${r.insertId}`);
     } catch (e) {
       if (!isDup(e) || i > 3) throw e;
       pageSlug = `${pageSlug.slice(0, 50)}-${randomToken(2)}`;
@@ -94,7 +94,7 @@ export const setPageStatus = act(async (slug: string, _p: Result, fd: FormData) 
   if (s(fd, "to") === "delete") await run("DELETE FROM pages WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
   else await run("UPDATE pages SET status='draft' WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
   revalidatePath(`/w/${slug}/pages`, "layout");
-  if (s(fd, "to") === "delete") redirect(`/w/${slug}/pages`);
+  if (s(fd, "to") === "delete") redirect(`/${slug}/pages`);
   return { ok: "Page unpublished" };
 });
 

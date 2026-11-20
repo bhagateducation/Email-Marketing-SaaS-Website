@@ -27,7 +27,7 @@ export const createCampaign = act(async (slug: string, _p: Result, fd: FormData)
   const tpl = n(fd, "template_id") ? await one("SELECT subject, html FROM templates WHERE id=? AND workspace_id=?", [n(fd, "template_id"), ctx.ws.id]) : null;
   const seg = await audienceSegment(ctx.ws.id, s(fd, "audience"));
   const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, name, tpl?.subject ?? "", tpl?.html ?? "<p>Hi {{first_name|there}},</p><p>Write your message here.</p>", seg, ctx.user.id]);
-  redirect(`/w/${slug}/campaigns/${r.insertId}`);
+  redirect(`/${slug}/campaigns/${r.insertId}`);
 });
 
 async function draftCampaign(wsId: number, id: number | null) {
@@ -99,7 +99,7 @@ export const emailAudience = act(async (slug: string, _p: Result, fd: FormData) 
   const seg = await smartSegmentId(ctx.ws.id, key);
   const html = `<p>Hi {{first_name|there}},</p><p>${def.body}</p><p>Reply to this email if you have any questions.</p><p>Team {{institute}}</p>`;
   const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, `${def.label} · ${new Date().toISOString().slice(0, 10)}`, def.subject, html, seg, ctx.user.id]);
-  redirect(`/w/${slug}/campaigns/${r.insertId}`);
+  redirect(`/${slug}/campaigns/${r.insertId}`);
 });
 
 /** Installs the Appx automation pack. "activate" also publishes them; existing ones are left as they are. */
@@ -133,7 +133,7 @@ export const createWorkflow = act(async (slug: string, _p: Result, fd: FormData)
   const r = await run("INSERT INTO workflows (workspace_id, name, category, trigger_type, trigger_config, draft_steps) VALUES (?,?,?,?,?,?)", [
     ctx.ws.id, name, t?.category ?? "admissions", t?.trigger_type ?? "lead.created", JSON.stringify(t?.trigger_config ?? {}), JSON.stringify(t?.steps ?? []),
   ]);
-  redirect(`/w/${slug}/automations/${r.insertId}`);
+  redirect(`/${slug}/automations/${r.insertId}`);
 });
 
 export const saveWorkflow = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -215,7 +215,7 @@ export const draftFor = act(async (slug: string, _p: Result, fd: FormData) => {
   const name = (s(fd, "name") || "Campaign").slice(0, 140);
   const html = `<p>Hi {{first_name|there}},</p><p>${escapeHtml(s(fd, "body").slice(0, 600))}</p><p>Reply to this email if you have any questions.</p><p>Team {{institute}}</p>`;
   const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, `${name} · ${new Date().toISOString().slice(0, 10)}`, s(fd, "subject").slice(0, 190), html, seg, ctx.user.id]);
-  redirect(`/w/${slug}/campaigns/${r.insertId}`);
+  redirect(`/${slug}/campaigns/${r.insertId}`);
 });
 
 /** Uploads an image for an email and returns its full public link. */

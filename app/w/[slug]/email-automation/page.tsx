@@ -5,7 +5,7 @@ import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { TRIGGERS } from "@/lib/domain";
 import { readAutoMail } from "@/lib/pure";
-import { Badge, Card, Check, PageHeader, Table } from "@/components/ui";
+import { Badge, Card, Check, PageHeader, Table, Upgrade } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/client";
 import { saveAutoMail } from "@/app/actions/email";
 
@@ -14,6 +14,7 @@ export const metadata = { title: "Email automation" };
 export default async function EmailAutomation({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ctx = await wsPage(slug, "automations.manage");
+  if (ctx.access === "free") return <Upgrade slug={slug} feature="Automatic emails" points={["Switch each automatic email on or off"]} />;
   const am = readAutoMail(ctx.ws.automail);
   const flows = await q("SELECT id, name, trigger_type, status FROM workflows WHERE workspace_id=? ORDER BY name", [ctx.ws.id]);
   const sent = new Map((await q(
@@ -41,7 +42,7 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
                   <td><div className="font-semibold text-ink">{t.label}</div><div className="text-[11.5px] text-mute">{t.hint}</div></td>
                   <td className="min-w-[160px]">
                     {mine.length === 0 ? <span className="text-mute">None set up</span> : mine.map((f) => (
-                      <div key={f.id} className="flex items-center gap-1.5"><Link href={`/w/${slug}/automations/${f.id}`} className="truncate text-brand hover:underline">{f.name}</Link><Badge tone={f.status === "active" && am.on && am.types[key] ? "green" : "gray"}>{f.status === "active" && !(am.on && am.types[key]) ? "paused: type off" : f.status}</Badge></div>
+                      <div key={f.id} className="flex items-center gap-1.5"><Link href={`/${slug}/automations/${f.id}`} className="truncate text-brand hover:underline">{f.name}</Link><Badge tone={f.status === "active" && am.on && am.types[key] ? "green" : "gray"}>{f.status === "active" && !(am.on && am.types[key]) ? "paused: type off" : f.status}</Badge></div>
                     ))}
                   </td>
                   <td className="tabular-nums">{(sent.get(key) ?? 0).toLocaleString("en-IN")}</td>

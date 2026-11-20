@@ -21,7 +21,7 @@ export default async function Account() {
       </ActionForm>
       <Link href="/forgot" className="mt-2 inline-block text-[12px] font-semibold text-brand">Forgot your current password?</Link>
       <div className="mt-4 flex flex-wrap gap-1.5 border-t border-line pt-3">
-        {spaces.map((w) => <Link key={w.slug} href={`/w/${w.slug}`} className="btn btn-sm">Back to {w.name}</Link>)}
+        {spaces.map((w) => <Link key={w.slug} href={`/${w.slug}`} className="btn btn-sm">Back to {w.name}</Link>)}
         {user.is_platform ? <Link href="/admin" className="btn btn-sm">Super Admin</Link> : null}
       </div>
     </AuthCard>

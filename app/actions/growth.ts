@@ -7,7 +7,7 @@ import { clearAnalyticsCache } from "@/lib/analytics";
 
 /** One ad-spend entry, used for ROAS, cost per lead and cost per buyer in analytics. */
 export const saveAdSpend = act(async (slug: string, _p: Result, fd: FormData) => {
-  const ctx = await wsAction(slug, "campaigns.manage", "ads.save");
+  const ctx = await wsAction(slug, "campaigns.manage", "ads.save", { premium: true });
   const intent = s(fd, "intent");
   if (intent === "delete") {
     await run("DELETE FROM ad_spend WHERE id=? AND workspace_id=?", [n(fd, "id"), ctx.ws.id]);
@@ -29,7 +29,7 @@ export const saveAdSpend = act(async (slug: string, _p: Result, fd: FormData) =>
 });
 
 export const saveGoal = act(async (slug: string, _p: Result, fd: FormData) => {
-  const ctx = await wsAction(slug, "campaigns.manage", "goal.save");
+  const ctx = await wsAction(slug, "campaigns.manage", "goal.save", { premium: true });
   const monthly = Math.max(0, Math.min(1e10, n(fd, "monthly") ?? 0));
   await run("UPDATE workspaces SET goals=? WHERE id=?", [JSON.stringify({ monthly: Math.round(monthly) }), ctx.ws.id]);
   revalidatePath(`/w/${slug}/appx-analytics`);
@@ -39,7 +39,7 @@ export const saveGoal = act(async (slug: string, _p: Result, fd: FormData) => {
 
 /** Connect, test, sync or disconnect Meta Ads and Google Ads. */
 export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
-  const ctx = await wsAction(slug, "settings.manage", "ads.connect");
+  const ctx = await wsAction(slug, "settings.manage", "ads.connect", { premium: true });
   const { readAds, saveAds, metaAccountId, metaTest, metaSync, newGoogleToken, encrypt } = await import("@/lib/ads");
   const cfg = readAds(ctx.ws.ads), intent = s(fd, "intent");
   if (intent === "meta_connect") {

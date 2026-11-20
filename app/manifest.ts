@@ -8,9 +8,9 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const ws = await hostWorkspace();
   const name = ws ? String(ws.name) : (await platformBrand()).name;
   return {
-    name, short_name: name.slice(0, 12), id: ws ? `/w/${ws.slug}` : "/app",
+    name, short_name: name.slice(0, 12), id: ws ? `/${ws.slug}` : "/app",
     description: "Admissions, analytics and marketing for your institute",
-    start_url: ws ? `/w/${ws.slug}` : "/app", scope: "/", display: "standalone", orientation: "any",
+    start_url: ws ? `/${ws.slug}` : "/app", scope: "/", display: "standalone", orientation: "any",
     background_color: "#f7f8fc", theme_color: "#4f46e5",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

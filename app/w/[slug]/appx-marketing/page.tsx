@@ -6,7 +6,7 @@ import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { readAutoMail } from "@/lib/pure";
 import { APPX_PACK, leadWhere, MAILABLE, SMART_SEGMENTS, TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
-import { Badge, Card, Empty, PageHeader, SectionTitle, Table, Note } from "@/components/ui";
+import { Badge, Card, Empty, PageHeader, SectionTitle, Table, Note, Upgrade } from "@/components/ui";
 import { UsersRound } from "lucide-react";
 import { ActionButton } from "@/components/client";
 import { appxPack, emailAudience } from "@/app/actions/email";
@@ -18,7 +18,8 @@ const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "â€
 export default async function AppxMarketing({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ctx = await wsPage(slug, "campaigns.manage");
-  const wsId = ctx.ws.id, base = `/w/${slug}`;
+  if (ctx.access === "free") return <Upgrade slug={slug} feature="App marketing" points={["Automations and audiences from your app events"]} />;
+  const wsId = ctx.ws.id, base = `/${slug}`;
   const pack = APPX_PACK.map((k) => WORKFLOW_TEMPLATES.find((t) => t.key === k)!);
   const installed = new Map((await q("SELECT id, name, status FROM workflows WHERE workspace_id=?", [wsId])).map((w) => [w.name as string, w]));
   const allOn = pack.every((t) => installed.get(t.name)?.status === "active");

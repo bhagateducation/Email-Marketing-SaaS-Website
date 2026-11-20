@@ -62,7 +62,7 @@ export default async function PublicPage({ params, searchParams }: P) {
     if (!now) throw new Fail("This page is no longer accepting submissions.");
     const p = now.row, wsId = p.workspace_id as number;
     // p.status is the page status; the workspace billing status is selected as wsstatus.
-    if (accessFor({ ...p, status: p.wsstatus } as never) !== "full") throw new Fail("This institute is not accepting enquiries right now. Please contact them directly.");
+    if (accessFor({ ...p, status: p.wsstatus } as never) === "blocked") throw new Fail("This institute is not accepting enquiries right now. Please contact them directly.");
     const email = s(fd, "email").toLowerCase(), name = s(fd, "name").slice(0, 120);
     if (!name) throw new Fail("Enter your name.");
     if (!isEmail(email)) throw new Fail("Enter a valid email address.");

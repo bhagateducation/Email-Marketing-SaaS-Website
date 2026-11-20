@@ -17,7 +17,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
   const { slug } = await params;
   const ctx = await wsPage(slug, "settings.manage");
   const { ws, brand, sender } = ctx;
-  if (ctx.access !== "full") redirect(`/w/${slug}/billing`);
+  if (ctx.access === "blocked") redirect(`/${slug}/billing`);
   // Steps: 0 branding, 1 team, 2 sender, 3 page, 4-5 workflow, 6 done
   const step = ws.onboarding_step >= 6 ? 5 : Math.min(4, ws.onboarding_step >= 4 ? 4 : ws.onboarding_step);
   const made = Number((await searchParams).page) || 0;
@@ -81,7 +81,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
       )}
       {step === 4 && (
         <Card title="5. Your first workflow">
-          {page && <p className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-[12.5px] text-emerald-800">Draft page “{page.title}” created. <Link className="font-semibold underline" href={`/w/${slug}/pages/${page.id}`}>Edit and publish it</Link> after setup.</p>}
+          {page && <p className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-[12.5px] text-emerald-800">Draft page “{page.title}” created. <Link className="font-semibold underline" href={`/${slug}/pages/${page.id}`}>Edit and publish it</Link> after setup.</p>}
           <p className="text-[13px]">Turn on <b className="text-ink">Enquiry follow-up</b>: a thank-you email straight away, a nudge after 2 days and a last note 4 days later. It stops automatically when the student enrolls. You can edit every email under Automations.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <ActionButton action={next} fields={{ intent: "workflow" }} className="btn-primary">Turn it on and finish</ActionButton>
@@ -90,7 +90,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
         </Card>
       )}
       {step === 5 && (
-        <Card title="Setup complete"><p className="text-[13px]">Your workspace is ready.</p><Link href={`/w/${slug}`} className="btn-primary mt-3">Go to dashboard</Link></Card>
+        <Card title="Setup complete"><p className="text-[13px]">Your workspace is ready.</p><Link href={`/${slug}`} className="btn-primary mt-3">Go to dashboard</Link></Card>
       )}
     </div>
   );

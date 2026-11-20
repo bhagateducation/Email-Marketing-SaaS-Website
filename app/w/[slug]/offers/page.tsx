@@ -6,7 +6,7 @@ import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { fmtDate, toLocalInput } from "@/lib/pure";
-import { Badge, Card, Empty, Field, PageHeader, Restricted, Select, Table, Tabs } from "@/components/ui";
+import { Badge, Card, Empty, Field, PageHeader, Restricted, Select, Table, Tabs, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { reviewScholarship, saveOffer, toggleOffer } from "@/app/actions/content";
 
@@ -16,10 +16,11 @@ const TYPES: [string, string][] = [["percent", "Percentage discount"], ["fixed",
 export default async function Offers({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { slug } = await params;
   const ctx = await wsPage(slug);
+  if (ctx.access === "free") return <Upgrade slug={slug} feature="Offers & scholarships" points={["Coupons, offers and scholarship tests"]} />;
   const canManage = ctx.can("offers.manage"), canReview = ctx.can("scholarships.review");
   if (!canManage && !canReview) return <Restricted what="offers" />;
   const tab = (await searchParams).tab === "scholarships" || !canManage ? "scholarships" : "offers";
-  const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/w/${slug}/offers`;
+  const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}/offers`;
   const offers = await q("SELECT o.*, c.name course FROM offers o LEFT JOIN courses c ON c.id=o.course_id WHERE o.workspace_id=? ORDER BY o.status='active' DESC, o.id DESC", [id]);
   const apps = await q("SELECT a.*, l.name, l.email, o.name offer, o.max_redemptions, o.claimed_count, u.name reviewer FROM scholarship_applications a JOIN leads l ON l.id=a.lead_id JOIN offers o ON o.id=a.offer_id LEFT JOIN users u ON u.id=a.reviewer_id WHERE a.workspace_id=? ORDER BY a.status='pending' DESC, a.id DESC LIMIT 200", [id]);
   const courses = (await q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id])).map((c) => [c.id, c.name] as [number, string]);
@@ -65,11 +66,11 @@ export default async function Offers({ params, searchParams }: { params: Promise
               ))}
             </Table>
           )
-        ) : apps.length === 0 ? <Empty title="No scholarship applications" desc="Applications from scholarship landing pages wait here for a decision."><Link href={`/w/${slug}/pages`} className="btn btn-sm">Landing pages</Link></Empty> : (
+        ) : apps.length === 0 ? <Empty title="No scholarship applications" desc="Applications from scholarship landing pages wait here for a decision."><Link href={`/${slug}/pages`} className="btn btn-sm">Landing pages</Link></Empty> : (
           <Table head={["Applicant", "Scholarship", "Statement", "Applied", "Decision"]}>
             {apps.map((a) => (
               <tr key={a.id}>
-                <td className="max-w-[200px]"><Link href={`/w/${slug}/leads/${a.lead_id}`} className="block truncate font-semibold text-ink hover:text-brand">{a.name || a.email}</Link><span className="block truncate text-[11px] text-mute">{a.email}</span></td>
+                <td className="max-w-[200px]"><Link href={`/${slug}/leads/${a.lead_id}`} className="block truncate font-semibold text-ink hover:text-brand">{a.name || a.email}</Link><span className="block truncate text-[11px] text-mute">{a.email}</span></td>
                 <td className="max-w-[170px]"><span className="block truncate">{a.offer}</span><span className="text-[11px] text-mute">{a.claimed_count}{a.max_redemptions ? ` of ${a.max_redemptions}` : ""} places given</span></td>
                 <td className="max-w-[320px]"><p className="line-clamp-3 break-words text-[12px]" title={a.statement}>{a.statement}</p></td>
                 <td className="whitespace-nowrap">{fmtDate(a.created_at, tz)}</td>

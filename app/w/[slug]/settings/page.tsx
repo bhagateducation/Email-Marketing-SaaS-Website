@@ -97,7 +97,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
               </div>
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <ActionButton action={customDomain.bind(null, slug)} fields={{ intent: "check" }} className="btn">Check now</ActionButton>
-                {live && <a href={`https://${own}/w/${slug}`} target="_blank" rel="noopener" className="btn">Open https://{own}</a>}
+                {live && <a href={`https://${own}/${slug}`} target="_blank" rel="noopener" className="btn">Open https://{own}</a>}
                 <ActionButton action={customDomain.bind(null, slug)} fields={{ intent: "remove" }} confirm={`Stop using ${own}?`} className="btn btn-danger">Remove</ActionButton>
               </div>
             </>

@@ -18,7 +18,7 @@ export default async function Import({ params, searchParams }: { params: Promise
   const last = done ? await one("SELECT * FROM imports WHERE id=? AND workspace_id=?", [done, ctx.ws.id]) : null;
   const history = await q("SELECT i.*, u.name user FROM imports i LEFT JOIN users u ON u.id=i.user_id WHERE i.workspace_id=? ORDER BY i.id DESC LIMIT 10", [ctx.ws.id]);
   const courses = (await q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [ctx.ws.id])).map((c) => [c.id, c.name] as [number, string]);
-  const base = `/w/${slug}/leads`;
+  const base = `/${slug}/leads`;
   return (
     <>
       <Link href={base} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All leads</Link>

@@ -119,7 +119,7 @@ export async function deliver(id: number) {
   if (!m || m.status !== "queued") return;
   const ws = await one("SELECT * FROM workspaces WHERE id=?", [m.workspace_id]);
   if (!ws) return skip(id, "Workspace missing");
-  if (accessFor(ws as never) !== "full") return skip(id, "Sending is paused for this workspace");
+  if (accessFor(ws as never) === "blocked") return skip(id, "Sending is paused for this workspace");
   if (m.lead_id) {
     const lead = await one("SELECT consent, unsubscribed_at, bounced_at FROM leads WHERE id=? AND workspace_id=?", [m.lead_id, ws.id]);
     if (!lead) return skip(id, "Lead removed");

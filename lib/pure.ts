@@ -62,7 +62,11 @@ export function personalize(tpl: string, vars: Record<string, string | null | un
   });
 }
 
-export type Access = "full" | "readonly" | "blocked";
+/** full: paid, trial or override. free: no live subscription, so the free plan's small limits apply and premium pages are locked. */
+export type Access = "full" | "free" | "blocked";
+/** Pages only paid plans open. Free workspaces see them in the menu with a lock and an upgrade card. */
+export const PREMIUM_PAGES: Record<string, string> = { "/meta-ads": "Meta Ads reports", "/google-ads": "Google Ads reports", "/ads": "Ads setup & ROI", "/automations": "Automations",
+  "/email-automation": "Automatic emails", "/appx-marketing": "App marketing", "/growth": "Growth plan", "/offers": "Offers & scholarships" };
 export type WsBilling = {
   status: string; trial_ends_at: Date | null; current_period_end: Date | null; cancel_at_period_end: number | boolean;
   grace_ends_at: Date | null; override_until: Date | null;
@@ -93,11 +97,11 @@ export function accessFor(w: WsBilling, now = new Date()): Access {
   if (w.status === "suspended") return "blocked";
   if (w.override_until && w.override_until > now) return "full";
   // A scheduled cancellation keeps paid access until the period ends, even if the provider's final event never arrives.
-  if (w.status === "active") return w.cancel_at_period_end && w.current_period_end && w.current_period_end < now ? "readonly" : "full";
-  if (w.status === "trialing") return w.trial_ends_at && w.trial_ends_at > now ? "full" : "readonly";
-  if (w.status === "cancelled") return w.current_period_end && w.current_period_end > now ? "full" : "readonly";
-  if (w.status === "past_due") return w.grace_ends_at && w.grace_ends_at > now ? "full" : "readonly";
-  return "readonly";
+  if (w.status === "active") return w.cancel_at_period_end && w.current_period_end && w.current_period_end < now ? "free" : "full";
+  if (w.status === "trialing") return w.trial_ends_at && w.trial_ends_at > now ? "full" : "free";
+  if (w.status === "cancelled") return w.current_period_end && w.current_period_end > now ? "full" : "free";
+  if (w.status === "past_due") return w.grace_ends_at && w.grace_ends_at > now ? "full" : "free";
+  return "free";
 }
 
 // Next time the wall clock reads HH:MM in an IANA timezone, as a UTC Date.
@@ -248,3 +252,7 @@ export function cleanCss(css: string) {
     .replace(/url\(\s*(['"]?)(?!https?:|data:image\/)[^)]*\)/gi, "none");
 }
 
+
+/** First path parts the site itself uses: a workspace can never take one as its address. */
+export const RESERVED_SLUGS = new Set(["w", "a", "p", "t", "u", "admin", "api", "app", "sandbox", "verify", "account", "check-email", "checkout", "data-deletion", "demo", "faq",
+  "features", "forgot", "invite", "login", "logout", "no-workspace", "pricing", "privacy", "reset", "signup", "suspended", "terms", "blog", "help", "support", "static", "public", "manifest.webmanifest"]);

@@ -41,13 +41,13 @@ export default async function Pages({ params }: { params: Promise<{ slug: string
           <Table head={["Page", "Type", "Status", "Submissions", "Updated", ""]}>
             {pages.map((p) => (
               <tr key={p.id}>
-                <td className="max-w-[260px]"><Link href={`/w/${slug}/pages/${p.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={p.title}>{p.title}</Link><span className="block truncate text-[11px] text-mute">/{p.slug}{p.course ? ` · ${p.course}` : ""}</span></td>
+                <td className="max-w-[260px]"><Link href={`/${slug}/pages/${p.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={p.title}>{p.title}</Link><span className="block truncate text-[11px] text-mute">/{p.slug}{p.course ? ` · ${p.course}` : ""}</span></td>
                 <td>{PAGE_TYPES[p.type]}</td><td><Badge>{p.status}</Badge></td><td>{p.submissions}</td>
                 <td className="whitespace-nowrap">{fmtDate(p.published_at ?? p.created_at, ctx.ws.timezone)}</td>
                 <td><div className="flex justify-end gap-1.5">
                   <a href={p.status === "published" ? pageUrl(slug, p.slug) : `${pageUrl(slug, p.slug)}?preview=${p.preview_token}`} target="_blank" rel="noreferrer" className="btn btn-sm" title={p.status === "published" ? "Open the live page" : "Open a private preview of this draft"}><Eye className="h-3.5 w-3.5" />{p.status === "published" ? "View" : "Preview"}</a>
                   {p.status === "published" && <CopyButton text={pageUrl(slug, p.slug)} />}
-                  <Link href={`/w/${slug}/pages/${p.id}`} className="btn btn-sm">Edit</Link>
+                  <Link href={`/${slug}/pages/${p.id}`} className="btn btn-sm">Edit</Link>
                 </div></td>
               </tr>
             ))}

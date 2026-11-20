@@ -27,7 +27,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
   return (
     <>
       <PageHeader info={HELP.integrations} icon={<PlugIcon />} tone="teal" title="Appx integration" desc="Connect your Appx app so signups, demo leads, purchases, cancelled payments, tests and new courses flow in automatically.">
-        <Link href={`/w/${slug}/appx-analytics`} className="btn btn-sm">View analytics</Link>
+        <Link href={`/${slug}/appx-analytics`} className="btn btn-sm">View analytics</Link>
       </PageHeader>
       <div className="grid gap-3 xl:grid-cols-[1fr_360px]">
         <div className="space-y-3">
@@ -97,7 +97,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
                 <td className="whitespace-nowrap">{fmtDate(e.created_at, ctx.ws.timezone, true)}</td>
                 <td className="whitespace-nowrap">{APPX_EVENTS[e.event as AppxEvent]?.label ?? e.event}</td>
                 <td><Badge tone={e.status === "processed" ? "green" : e.status === "rejected" ? "red" : "gray"}>{e.status}</Badge></td>
-                <td className="max-w-[200px] truncate">{e.lead_id ? <Link href={`/w/${slug}/leads/${e.lead_id}`} className="text-brand hover:underline">{e.email}</Link> : "—"}</td>
+                <td className="max-w-[200px] truncate">{e.lead_id ? <Link href={`/${slug}/leads/${e.lead_id}`} className="text-brand hover:underline">{e.email}</Link> : "—"}</td>
                 <td className="max-w-[340px] truncate" title={e.note}>{e.note}</td>
               </tr>
             ))}

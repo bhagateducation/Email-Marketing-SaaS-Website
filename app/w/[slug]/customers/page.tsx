@@ -23,7 +23,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "leads.view");
-  const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/w/${slug}`;
+  const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}`;
   const tab = sp.tab === "emails" ? "emails" : sp.tab === "customers" ? "customers" : "all";
   const page = Math.max(1, Number(sp.page) || 1), search = (sp.q ?? "").trim().slice(0, 100), like = `%${search}%`;
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: search, status: sp.status ?? "", sort: sp.sort ?? "", bought: sp.bought ?? "", ...x }).filter(([, v]) => v)).toString();

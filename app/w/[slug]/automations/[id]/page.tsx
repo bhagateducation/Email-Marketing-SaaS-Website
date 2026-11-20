@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj } from "@/lib/db";
 import { TRIGGERS } from "@/lib/domain";
-import { Badge, Card, PageHeader } from "@/components/ui";
+import { Badge, Card, PageHeader, Upgrade } from "@/components/ui";
 import { ActionButton } from "@/components/client";
 import { WorkflowEditor } from "@/components/workflow-editor";
 import { saveWorkflow, uploadEmailImage } from "@/app/actions/email";
@@ -15,6 +15,7 @@ export const metadata = { title: "Workflow editor" };
 export default async function Workflow({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
   const ctx = await wsPage(slug, "automations.manage");
+  if (ctx.access === "free") return <Upgrade slug={slug} feature="Automations" points={[]} />;
   const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [Number(id) || 0, ctx.ws.id]);
   if (!wf) notFound();
   const cfg = pj<{ course_id?: number; days_before?: number }>(wf.trigger_config, {});
@@ -22,7 +23,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
   const action = saveWorkflow.bind(null, slug);
   return (
     <>
-      <Link href={`/w/${slug}/automations`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All workflows</Link>
+      <Link href={`/${slug}/automations`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All workflows</Link>
       <PageHeader icon={<WorkflowIcon />} tone="purple" title={wf.name} desc={wf.category === "welcome" ? "Welcome flow: keeps running after enrollment." : "Admissions flow: stops for a lead as soon as they enroll in the course."}>
         <Badge>{wf.status}</Badge>
         {wf.status !== "draft" && wf.steps !== wf.draft_steps && <Badge tone="orange">unpublished changes</Badge>}

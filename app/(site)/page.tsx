@@ -82,7 +82,7 @@ function Hero() {
 
 export default async function Home() {
   const own = await hostWorkspace();
-  if (own) redirect(`/w/${own.slug}`);
+  if (own) redirect(`/${own.slug}`);
   const [plans, b] = [await getPlans(), await platformBrand()];
   const name = b.name || PRODUCT;
   return (

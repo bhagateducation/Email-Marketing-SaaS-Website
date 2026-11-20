@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { one, run, tx } from "@/lib/db";
 import { act, audit, clientIp, createSession, currentUser, destroySession, Fail, rateLimit, s, type Result } from "@/lib/auth";
-import { escapeHtml, hashPassword, isEmail, randomToken, sha256, slugify, verifyPassword, verifyTotp } from "@/lib/pure";
+import { escapeHtml, hashPassword, isEmail, randomToken, sha256, slugify, verifyPassword, verifyTotp, RESERVED_SLUGS } from "@/lib/pure";
 import { button, sendSystem } from "@/lib/mail";
 import { consumeToken, issueToken } from "@/lib/tokens";
 import { APP_URL } from "@/lib/billing";
@@ -24,6 +24,7 @@ export const signup = act(async (_p: Result, fd: FormData) => {
   if (fd.get("terms") !== "on") throw new Fail("Please accept the terms to continue.");
   if (await one("SELECT id FROM users WHERE email=?", [email])) throw new Fail("An account with this email already exists. Sign in instead.");
   let slug = slugify(institute) || "institute";
+  if (RESERVED_SLUGS.has(slug)) slug = `${slug}-institute`;
   if (await one("SELECT id FROM workspaces WHERE slug=?", [slug])) slug = `${slug.slice(0, 50)}-${randomToken(2)}`;
   await tx(async (c) => {
     const [u] = (await c.query("INSERT INTO users (email, name, password_hash) VALUES (?,?,?)", [email, name, hashPassword(pw)])) as unknown as [{ insertId: number }];
@@ -114,12 +115,19 @@ export const acceptInvite = act(async (token: string, _p: Result, fd: FormData) 
   const r = await run("UPDATE memberships SET status='active', user_id=? WHERE id=? AND status='invited'", [u.id, data.membershipId]);
   if (!r.affectedRows) throw new Fail("This invitation was withdrawn.");
   await createSession(u.id, false);
-  redirect(`/w/${data.slug}`);
+  redirect(`/${data.slug}`);
 });
 
 // ---- platform MFA: the authenticator app code, or a one-time code sent to the account's email.
 // An email code is bound to this session (hashed with the session id), lasts 10 minutes and works once.
 const mfaKey = (sid: string, code: string) => sha256(`mfa-email:${sid}:${code.replace(/\s/g, "")}`);
+
+/** "Email me a code" on the first two-step screen: sends the code, then shows the code box. */
+export const mfaEmailStart = act(async () => {
+  const r = await mfaSendEmail();
+  if (r?.error) return r;
+  redirect("/admin/mfa?via=email");
+});
 
 export const mfaSendEmail = act(async () => {
   const me = await currentUser();

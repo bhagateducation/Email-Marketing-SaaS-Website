@@ -121,16 +121,18 @@ export const wsCtx = cache(async (slug: string): Promise<WsCtx> => {
 /** Page guard. */
 export async function wsPage(slug: string, perm?: Perm) {
   const ctx = await wsCtx(slug);
-  if (perm && !ctx.can(perm)) redirect(`/w/${slug}/restricted`);
+  if (perm && !ctx.can(perm)) redirect(`/${slug}/restricted`);
   if (ctx.support) await audit({ actor: ctx.user.id, type: "platform", ws: ctx.ws.id, action: "support.view", target: perm ?? "workspace", reason: ctx.support.reason });
   return ctx;
 }
 
+const PREMIUM_PERMS: Perm[] = ["automations.manage", "offers.manage", "scholarships.review"];
 /** Action guard: permission, plus write access unless the action is part of billing recovery. */
-export async function wsAction(slug: string, perm: Perm, action: string, opts: { allowReadonly?: boolean; target?: string } = {}) {
+export async function wsAction(slug: string, perm: Perm, action: string, opts: { allowReadonly?: boolean; premium?: boolean; target?: string } = {}) {
   const ctx = await wsCtx(slug);
   if (!ctx.can(perm)) throw new Fail("You do not have permission to do this.");
-  if (ctx.access !== "full" && !opts.allowReadonly) throw new Fail("This workspace is read-only. Update billing to continue.");
+  // Free workspaces keep the basics (within the free limits); premium tools need a paid plan.
+  if (ctx.access === "free" && !opts.allowReadonly && (opts.premium || PREMIUM_PERMS.includes(perm))) throw new Fail("This feature is part of the paid plans. Choose a plan on Billing to unlock it.");
   if (ctx.support) await audit({ actor: ctx.user.id, type: "platform", ws: ctx.ws.id, action: `support.${action}`, target: opts.target, reason: ctx.support.reason });
   return ctx;
 }

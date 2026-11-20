@@ -84,6 +84,22 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
   return href ? <Link href={href} className="group/stat block rounded-[16px]" title={`Open: ${label}`}>{body}</Link> : body;
 }
 
+/** Shown instead of a premium page on the free plan: what the feature does, locked, with the way to unlock it. */
+export function Upgrade({ slug, feature, points = [] }: { slug: string; feature: string; points?: string[] }) {
+  return (
+    <div className="mx-auto mt-6 max-w-xl">
+      <section className="card relative overflow-hidden p-6 text-center">
+        <span className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 opacity-10" />
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-soft"><Lock className="h-7 w-7" /></span>
+        <h1 className="mt-3 text-[20px] font-bold text-ink">{feature} is a paid feature</h1>
+        <p className="mt-1 text-[13px] text-copy">You are on the free plan: 100 students, 50 emails a month and 1 landing page. Choose a plan to unlock {feature.toLowerCase()} and everything else. It opens the moment your payment goes through.</p>
+        {points.length > 0 && <ul className="mx-auto mt-3 max-w-sm space-y-1 text-left text-[12.5px] text-ink">{points.map((p) => <li key={p} className="flex gap-2"><Tick className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />{p}</li>)}</ul>}
+        <div className="mt-4 flex flex-wrap justify-center gap-2"><Link href={`/${slug}/billing`} className="btn-primary">See plans and upgrade</Link><Link href={`/${slug}`} className="btn">Back to dashboard</Link></div>
+      </section>
+    </div>
+  );
+}
+
 /** How an option works, behind a small "i" placed right beside that option. Takes no extra line. */
 export function Note({ children, title = "How it works", className }: { children: ReactNode; title?: string; className?: string }) {
   return <span className={cx("inline-flex shrink-0 align-middle", className)}><InfoTip title={title}>{children}</InfoTip></span>;

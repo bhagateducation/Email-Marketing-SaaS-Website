@@ -4,7 +4,7 @@ import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
 import { AD_PERIODS, fmtDate, hour12, metaResults, vsLabel, type AdPeriod, type MetaNumbers } from "@/lib/pure";
 import { appPurchases, liveReport, type AdLine, type Slice } from "@/lib/meta-live";
-import { Badge, Card, Empty, PageHeader, Stat, Table } from "@/components/ui";
+import { Badge, Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
 import { AutoRefresh } from "@/components/client";
 import { AreaChart, Columns, Donut, RankBars } from "@/components/charts";
 import { Compare, Delta, PeriodTabs, StatusBadge, StatusFilter, Tabs, Thumb, qsFor, statusGroup } from "@/components/ads-report";
@@ -32,6 +32,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "settings.manage");
+  if (ctx.access === "free") return <Upgrade slug={slug} feature="Meta Ads reports" points={["Campaigns, ad sets and ads with status", "Best images and videos", "Change vs yesterday, last week and month"]} />;
   const period = (AD_PERIODS.find(([k]) => k === sp.p)?.[0] ?? "today") as AdPeriod;
   const tab = TABS.find(([k]) => k === sp.tab)?.[0] ?? "overview";
   const st = ["active", "paused", "other"].includes(sp.st ?? "") ? sp.st! : "";
@@ -39,7 +40,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
   let r: Awaited<ReturnType<typeof liveReport>> = null, error = "";
   try { r = await liveReport(ctx.ws.id, ctx.ws.ads, period, sp.fresh === "1", tz); } catch (e) { error = (e as Error).message; }
   const app = r && (tab === "overview" || tab === "campaigns" || tab === "ads" || tab === "sales") ? await appPurchases(ctx.ws.id, tz, period) : null;
-  const base = `/w/${slug}/meta-ads`, qs = qsFor(base, sp);
+  const base = `/${slug}/meta-ads`, qs = qsFor(base, sp);
   const cur = r?.currency ?? "INR";
   const m = (v: number) => money(Math.round(v), cur);
   const day = (d: string) => fmtDate(`${d}T12:00:00Z`, "UTC");
@@ -63,10 +64,10 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
 
       {!r && !error ? (
         <Card title="Meta is not connected"><Empty title="Connect Meta first" desc="Press Continue with Facebook on the Ads setup page. This report fills in straight after.">
-          <Link href={`/w/${slug}/ads`} className="btn-primary btn-sm">Open Ads setup</Link></Empty></Card>
+          <Link href={`/${slug}/ads`} className="btn-primary btn-sm">Open Ads setup</Link></Empty></Card>
       ) : error ? (
         <Card title="Meta did not answer"><p className="flex gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-[12.5px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>
-          <p className="mt-2 text-[12.5px]">If the login expired or permissions changed, press <b>Reconnect with Facebook</b> on the <Link className="text-brand underline" href={`/w/${slug}/ads`}>Ads setup page</Link>.</p></Card>
+          <p className="mt-2 text-[12.5px]">If the login expired or permissions changed, press <b>Reconnect with Facebook</b> on the <Link className="text-brand underline" href={`/${slug}/ads`}>Ads setup page</Link>.</p></Card>
       ) : r && (
         <>
           <AutoRefresh minutes={5} />

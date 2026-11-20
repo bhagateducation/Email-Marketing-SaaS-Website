@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   if (!app || !st || !user || user.id !== st.userId) redirect("/app");
   const ws = await one("SELECT slug FROM workspaces WHERE id=?", [st.wsId]);
   if (!ws) redirect("/app");
-  const back = (msg?: string) => redirect(`/w/${ws.slug}/ads${msg ? `?meta_error=${encodeURIComponent(msg)}` : "?meta=pick"}`);
+  const back = (msg?: string) => redirect(`/${ws.slug}/ads${msg ? `?meta_error=${encodeURIComponent(msg)}` : "?meta=pick"}`);
   const ctx = await wsCtx(ws.slug);
   if (!ctx.can("settings.manage") || ctx.access !== "full") back("You do not have permission to connect ads.");
   if (sp.get("error")) back(sp.get("error_reason") === "user_denied" ? "Facebook login was cancelled." : "Facebook did not allow the connection. Try again.");

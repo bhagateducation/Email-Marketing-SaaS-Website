@@ -19,7 +19,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
   const { slug } = await params;
   const tab = (await searchParams).tab === "templates" ? "templates" : "campaigns";
   const ctx = await wsPage(slug, "campaigns.manage");
-  const id = ctx.ws.id, base = `/w/${slug}/campaigns`;
+  const id = ctx.ws.id, base = `/${slug}/campaigns`;
   const templates = await q("SELECT * FROM templates WHERE workspace_id=? ORDER BY name", [id]);
   const courses = await q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id]);
   const segs = await q("SELECT id, name FROM segments WHERE workspace_id=? ORDER BY name", [id]);

@@ -28,7 +28,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "campaigns.manage");
-  const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/w/${slug}/emails`;
+  const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}/emails`;
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : "overview";
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", ...x }).filter(([, v]) => v)).toString();
   const prefs = readMailPrefs(ctx.ws.mailprefs);
@@ -140,7 +140,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
         <Card title="Where else to manage email" icon={<Mail />}>
           <ul className="space-y-1.5 text-[12.5px]">
             {[["/email-automation", "Email automation", "Switch automatic emails on or off by type"], ["/automations", "Automations", "Edit the steps of each automatic sequence"], ["/campaigns", "Campaigns", "Write and send one-off emails"], ["/settings", "Settings", "Sender name, reply-to address and your own mail server"]].map(([h, l, d]) => (
-              <li key={h}><Link href={`/w/${slug}${h}`} className="flex items-center gap-2 rounded-xl px-2 py-2 hover:bg-gray-50"><span className="min-w-0 flex-1"><b className="text-ink">{l}</b><span className="block text-mute">{d}</span></span></Link></li>
+              <li key={h}><Link href={`/${slug}${h}`} className="flex items-center gap-2 rounded-xl px-2 py-2 hover:bg-gray-50"><span className="min-w-0 flex-1"><b className="text-ink">{l}</b><span className="block text-mute">{d}</span></span></Link></li>
             ))}
           </ul>
         </Card>
@@ -179,15 +179,15 @@ export default async function Emails({ params, searchParams }: { params: Promise
               const [l, t] = STATUS[String(r.status)] ?? [String(r.status), "gray"];
               return (
                 <tr key={String(r.id)}>
-                  <td className="max-w-[200px] truncate">{r.lead_id ? <Link href={`/w/${slug}/leads/${r.lead_id}`} className="font-semibold text-ink hover:text-brand">{String(r.to_email)}</Link> : String(r.to_email)}</td>
+                  <td className="max-w-[200px] truncate">{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`} className="font-semibold text-ink hover:text-brand">{String(r.to_email)}</Link> : String(r.to_email)}</td>
                   <td className="max-w-[240px] truncate" title={String(r.subject)}>{String(r.subject)}</td>
-                  <td className="max-w-[160px] truncate">{r.campaign ? <Link href={`/w/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex items-center gap-1"><Bot className="h-3.5 w-3.5 text-violet-500" />{String(r.workflow)}</span> : "—"}</td>
+                  <td className="max-w-[160px] truncate">{r.campaign ? <Link href={`/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex items-center gap-1"><Bot className="h-3.5 w-3.5 text-violet-500" />{String(r.workflow)}</span> : "—"}</td>
                   <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span></td>
                   <td>{r.opened_at ? <Eye className="h-4 w-4 text-emerald-600" aria-label="Opened" /> : <span className="text-mute">—</span>}</td>
                   <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-600" aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>
                   <td>{Number(r.bought) ? <CircleCheck className="h-4 w-4 text-emerald-600" aria-label="Bought within 7 days" /> : <span className="text-mute">—</span>}</td>
                   <td className="whitespace-nowrap">{fmtDate((r.sent_at ?? r.created_at) as Date, tz, true)}</td>
-                  <td className="text-right">{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/w/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}</MoreMenu> : null}</td>
+                  <td className="text-right">{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}</MoreMenu> : null}</td>
                 </tr>
               );
             })}
@@ -207,7 +207,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
     <>
       <PageHeader title="Email hub" icon={<Mail />} tone="pink" desc="Every email you send, automatic or campaign: delivery, opens, clicks and sales after it."
         info={<><p>One place to see and manage all email.</p><ul><li><b>Overview</b>: today&apos;s delivery, 14-day trend, sales after emails, sending limit.</li><li><b>Every email</b>: each email with its status. Filter by delivered, failed, opened, clicked or bought.</li><li><b>Delivery settings</b>: keep sends for automatic emails when the limit is low, and get a daily report by email.</li></ul></>}>
-        <Link href={`/w/${slug}/campaigns`} className="btn-primary btn-sm"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
+        <Link href={`/${slug}/campaigns`} className="btn-primary btn-sm"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
       </PageHeader>
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat href={`${base}?tab=log&status=sent`} icon={<MailCheck />} tone="green" label="Delivered today" value={n(today.sent)} sub={`${n(today.auto)} automatic · ${n(today.campaign)} campaign`} />
@@ -215,7 +215,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
         <Stat href={`${base}?tab=log&status=clicked`} icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} />
         <Stat href={`${base}?tab=log&status=queued`} icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
         <Stat href={`${base}?tab=log&status=failed`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
-        <Stat href={`/w/${slug}/billing`} icon={<CalendarClock />} tone="purple" label="Sends left" value={n(left)} sub={`of ${n(lim.sends)} this month`} />
+        <Stat href={`/${slug}/billing`} icon={<CalendarClock />} tone="purple" label="Sends left" value={n(left)} sub={`of ${n(lim.sends)} this month`} />
       </div>
       <nav className="seg-tabs" aria-label="Email sections">
         {TABS.map(([k, l, Icon]) => <Link key={k} href={`${base}?tab=${k}`} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}

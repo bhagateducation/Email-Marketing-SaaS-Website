@@ -18,7 +18,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "leads.view");
-  const id = ctx.ws.id, base = `/w/${slug}/leads`;
+  const id = ctx.ws.id, base = `/${slug}/leads`;
   const segments = await q("SELECT id, name, filter FROM segments WHERE workspace_id=? ORDER BY name", [id]);
   const seg = sp.segment ? segments.find((x) => String(x.id) === sp.segment) : null;
   const f: LeadFilter = seg ? pj<LeadFilter>(seg.filter, {}) : { q: sp.q, status: sp.status, source: sp.source, course_id: sp.course_id, tag: sp.tag, consent: sp.consent, smart: sp.smart, bought: sp.bought, bought_course: sp.bought_course };

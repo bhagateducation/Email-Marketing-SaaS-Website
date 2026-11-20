@@ -23,14 +23,16 @@ export default async function CheckoutReturn({ searchParams }: { searchParams: P
   return (
     <AuthCard title={title}>
       {cs.status === "pending" && <meta httpEquiv="refresh" content="5" />}
+      {/* Paid: the panel opens by itself */}
+      {cs.status === "paid" && saas && <meta httpEquiv="refresh" content={`3;url=/${cs.slug}/onboarding`} />}
       <div className="flex gap-3 text-[13px]">
         <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${tone}`}><Icon className="h-4 w-4" /></span>
         <p>{desc}</p>
       </div>
       <div className="mt-4 grid gap-2">
-        {cs.status === "paid" && saas && <Link href={`/w/${cs.slug}/onboarding`} className="btn-primary btn-lg">Continue to setup</Link>}
+        {cs.status === "paid" && saas && <Link href={`/${cs.slug}/onboarding`} className="btn-primary btn-lg">Continue to setup</Link>}
         {["pending", "failed"].includes(cs.status) && cs.url && <a href={cs.url} className="btn-primary btn-lg">{cs.status === "failed" ? "Try payment again" : "Resume checkout"}</a>}
-        {saas && cs.status !== "paid" && <Link href={`/w/${cs.slug}/billing`} className="btn">Back to billing</Link>}
+        {saas && cs.status !== "paid" && <Link href={`/${cs.slug}/billing`} className="btn">Back to billing</Link>}
       </div>
     </AuthCard>
   );

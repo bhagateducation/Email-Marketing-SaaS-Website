@@ -8,5 +8,5 @@ export async function GET() {
   if (!u) return NextResponse.redirect(`${APP_URL()}/login`);
   const ws = await myWorkspaces(u.id);
   if (u.is_platform && !ws.length) return NextResponse.redirect(`${APP_URL()}/admin`);
-  return NextResponse.redirect(`${APP_URL()}${ws.length ? `/w/${ws[0].slug}` : "/no-workspace"}`);
+  return NextResponse.redirect(`${APP_URL()}${ws.length ? `/${ws[0].slug}` : "/no-workspace"}`);
 }

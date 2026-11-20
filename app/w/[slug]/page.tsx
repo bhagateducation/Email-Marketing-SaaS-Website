@@ -20,7 +20,7 @@ export const metadata = { title: "Dashboard" };
 export default async function Dashboard({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ctx = await wsPage(slug);
-  const { ws } = ctx, id = ws.id, base = `/w/${slug}`;
+  const { ws } = ctx, id = ws.id, base = `/${slug}`;
   const canLeads = ctx.can("leads.view");
   const [kRow, limits, usage, recent, ev, callList] = await Promise.all([one(
     `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) leads,

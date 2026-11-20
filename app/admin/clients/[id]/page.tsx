@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { Building2 as Building2Icon } from "lucide-react";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, BadgeIndianRupee, CalendarClock, ExternalLink, KeyRound, Mail, Settings2, StickyNote, Trash2, Users } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
-import { one, q } from "@/lib/db";
+import { getSetting, one, q } from "@/lib/db";
 import { LIMIT_LABELS, limitsFor, money, providerName, usageFor, type Limits } from "@/lib/billing";
 import { ROLES } from "@/lib/perm";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Field, Meter, PageHeader, Select, Table } from "@/components/ui";
+import { Badge, Card, Field, Meter, PageHeader, Select, Stat, Table } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { clientAction, startSupport } from "@/app/actions/admin";
 
@@ -26,13 +26,25 @@ export default async function Client({ params }: { params: Promise<{ id: string 
   const audit = can("audit.view") ? await q("SELECT a.*, u.email actor FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id WHERE a.workspace_id=? ORDER BY a.id DESC LIMIT 30", [id]) : [];
   const plans = (await q("SELECT id, name FROM plans WHERE active=1 ORDER BY sort")).map((p) => [p.id, p.name] as [number, string]);
   const act = clientAction.bind(null, id);
+  const lifetimeId = (await one("SELECT id FROM plans WHERE code='lifetime'"))?.id ?? ws.plan_id ?? "";
+  const people = (await q("SELECT u.email, u.disabled FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=? AND m.status<>'revoked' AND u.is_platform=0", [id]));
+  const emails = people.map((p) => [String(p.email), `${p.email}${p.disabled ? " (blocked)" : ""}`] as [string, string]);
+  const note = await getSetting<{ text?: string; by?: string; at?: string }>(`client_note:${id}`, {});
+  const k = (await one(`SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) leads,
+      (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND amount>0) sales, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND amount>0 AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) rev30,
+      (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) mails30,
+      (SELECT MAX(created_at) FROM inbound_events WHERE workspace_id=?) lastEvent,
+      (SELECT MAX(s.created_at) FROM sessions s JOIN memberships m ON m.user_id=s.user_id WHERE m.workspace_id=?) lastLogin,
+      (SELECT COALESCE(SUM(amount),0) FROM invoices WHERE workspace_id=? AND status='paid') paid`, [id, id, id, id, id, id, id]))!;
+  const R = <Reason />;
   const live = !!ws.provider_subscription_id;
 
   return (
     <>
       <Link href="/admin/clients" className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All clients</Link>
-      <PageHeader icon={<Building2Icon />} tone="blue" title={ws.name} desc={`/w/${ws.slug} · joined ${fmtDate(ws.created_at)}`}>
+      <PageHeader icon={<Building2Icon />} tone="blue" title={ws.name} desc={`/${ws.slug} · joined ${fmtDate(ws.created_at)}`}>
         <Badge>{ws.status}</Badge>
+        <a href={`/${ws.slug}`} target="_blank" rel="noreferrer" className="btn btn-sm"><ExternalLink className="h-3.5 w-3.5" />Open panel URL</a>
         {can("support.view") && (
           <Modal label="Open support view" title="Open scoped support view" className="btn-primary">
             <ActionForm action={startSupport.bind(null, id)} className="space-y-3">
@@ -44,6 +56,14 @@ export default async function Client({ params }: { params: Promise<{ id: string 
           </Modal>
         )}
       </PageHeader>
+      <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
+        <Stat icon={<Users />} tone="blue" label="Students & leads" value={Number(k.leads).toLocaleString("en-IN")} />
+        <Stat icon={<BadgeIndianRupee />} tone="green" label="Their sales (30 days)" value={money(Number(k.rev30))} sub={`${Number(k.sales).toLocaleString("en-IN")} paid enrollments in all`} />
+        <Stat icon={<Mail />} tone="pink" label="Emails (30 days)" value={Number(k.mails30).toLocaleString("en-IN")} />
+        <Stat icon={<BadgeIndianRupee />} tone="purple" label="Paid to you" value={money(Number(k.paid))} sub="All invoices" />
+        <Stat icon={<CalendarClock />} tone="orange" label="Last sign-in" value={k.lastLogin ? fmtDate(k.lastLogin, "Asia/Kolkata") : "Never"} />
+        <Stat icon={<CalendarClock />} tone="teal" label="Last app event" value={k.lastEvent ? fmtDate(k.lastEvent, "Asia/Kolkata") : "None"} sub="From Appx webhooks" />
+      </div>
       <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
         <div className="space-y-3">
           <Card title="Subscription">
@@ -68,12 +88,19 @@ export default async function Client({ params }: { params: Promise<{ id: string 
                 </Modal>
               )}
               {can("clients.manage") && (
-                <Modal label="Lifetime subscription" title="Grant lifetime subscription" className="btn btn-sm">
-                  <ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="lifetime" /><Select label="Plan" name="plan_id" defaultValue={ws.plan_id ?? ""} options={plans} hint="Full access with this plan's limits, with no end date and no further billing. Any running subscription is cancelled. Remove it later with “Remove override”." /><Reason /><Submit>Grant lifetime</Submit></ActionForm>
+                <Modal label="Upgrade to Lifetime" title="Upgrade to Lifetime" className="btn-primary btn-sm">
+                  <ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="lifetime" /><Select label="Plan" name="plan_id" defaultValue={lifetimeId} options={plans} hint="Full access with this plan's limits, with no end date and no further billing. Any running subscription is cancelled. Remove it later with “Remove override”." /><Reason /><Submit>Grant lifetime</Submit></ActionForm>
                 </Modal>
               )}
               {can("billing.manage") && (
                 <>
+                  <Modal label="Mark paid (offline)" title="Payment received outside the gateway" className="btn btn-sm">
+                    <ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="mark_paid" />
+                      <p className="text-[12.5px]">For UPI, bank transfer or cash. Gives full access for the months paid and records an invoice.</p>
+                      <Select label="Plan" name="plan_id" defaultValue={ws.plan_id ?? ""} options={plans} />
+                      <div className="grid grid-cols-2 gap-2"><Field label="Months" name="months" type="number" min={1} max={36} defaultValue={1} /><Field label="Amount received (₹)" name="amount" type="number" min={0} defaultValue={0} /></div>
+                      <Reason /><Submit>Activate</Submit></ActionForm>
+                  </Modal>
                   <Modal label="Extend trial" title="Extend or start trial" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="extend_trial" /><Field label="Days" name="days" type="number" min={1} max={60} defaultValue={7} />{!ws.plan_id && <Select label="Plan" name="plan_id" options={plans} />}<Reason /><Submit>Extend</Submit></ActionForm></Modal>
                   <Modal label="Change plan" title="Change plan" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="change_plan" /><Select label="New plan" name="plan_id" defaultValue={ws.plan_id ?? ""} options={plans} hint={live ? "Applied through the payment provider." : "No live subscription: changes limits only."} /><Reason /><Submit>Change plan</Submit></ActionForm></Modal>
                   {live && <Modal label="Cancel at period end" title="Cancel subscription" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="cancel" /><Reason /><Submit className="btn-danger">Schedule cancellation</Submit></ActionForm></Modal>}
@@ -105,9 +132,47 @@ export default async function Client({ params }: { params: Promise<{ id: string 
         </div>
         <div className="space-y-3">
           <Card title="Usage"><div className="space-y-2.5">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <Meter key={k} label={LIMIT_LABELS[k]} used={use[k]} limit={lim[k]} />)}</div></Card>
+          {can("clients.manage") && (
+            <Card title="Logins & passwords" icon={<KeyRound />}>
+              {emails.length === 0 ? <p className="text-[12.5px] text-mute">No members with an account yet.</p> : (
+                <div className="flex flex-wrap gap-1.5">
+                  <Modal label="Send reset link" title="Email a password reset link" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="reset_link" /><Select label="Member" name="email" options={emails} />{R}<Submit>Send link</Submit></ActionForm></Modal>
+                  <Modal label="Set new password" title="Set a new password" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="set_password" /><Select label="Member" name="email" options={emails} /><Field label="New password" name="password" type="text" required minLength={10} autoComplete="off" hint="At least 10 characters with letters and numbers. They are signed out everywhere." />{R}<Submit>Set password</Submit></ActionForm></Modal>
+                  <Modal label="Block / unblock login" title="Block or unblock a login" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><Select label="Member" name="email" options={emails} />{R}<div className="flex gap-2"><button name="intent" value="block_login" className="btn-danger">Block</button><button name="intent" value="unblock_login" className="btn">Unblock</button></div></ActionForm></Modal>
+                  <Modal label="Make owner" title="Transfer ownership" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="transfer_owner" /><Select label="New owner" name="email" options={emails} hint="The current owner becomes an admin." />{R}<Submit>Transfer</Submit></ActionForm></Modal>
+                  <Modal label="Sign out everyone" title="Sign out all members" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="signout_all" /><p className="text-[12.5px]">Every member must sign in again.</p>{R}<Submit>Sign out all</Submit></ActionForm></Modal>
+                </div>
+              )}
+            </Card>
+          )}
+          {can("clients.manage") && (
+            <Card title="Client tools" icon={<Settings2 />}>
+              <div className="flex flex-wrap gap-1.5">
+                <Modal label="Name & URL" title="Institute name and panel address" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="rename" /><Field label="Institute name" name="name" defaultValue={ws.name} required maxLength={120} /><Field label="Panel address" name="slug" defaultValue={ws.slug} required maxLength={60} hint="Letters, numbers and dashes. Old links stop working." />{R}<Submit>Save</Submit></ActionForm></Modal>
+                <Modal label="Bonus emails" title="Give extra emails this month" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="bonus_emails" /><Field label="Extra emails" name="emails" type="number" min={1} defaultValue={500} />{R}<Submit>Add</Submit></ActionForm></Modal>
+                <Modal label="Email the owner" title="Write to the owner and admins" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="email_owner" /><Field label="Subject" name="subject" required maxLength={150} /><label className="block"><span className="label">Message</span><textarea name="message" rows={6} required maxLength={5000} className="input h-auto py-2" /></label>{R}<Submit>Send</Submit></ActionForm></Modal>
+              </div>
+              <ActionForm action={act} className="mt-3 space-y-2 border-t border-line pt-3"><input type="hidden" name="intent" value="note" /><input type="hidden" name="reason" value="Internal note" />
+                <label className="block"><span className="label inline-flex items-center gap-1"><StickyNote className="h-3.5 w-3.5" />Internal note (only staff see it)</span><textarea name="note" rows={3} defaultValue={note.text ?? ""} maxLength={4000} className="input h-auto py-2" /></label>
+                {note.at && <p className="text-[11px] text-mute">Last saved by {note.by} · {fmtDate(note.at, "Asia/Kolkata", true)}</p>}
+                <Submit className="btn btn-sm">Save note</Submit>
+              </ActionForm>
+            </Card>
+          )}
           <Card title="Members">
-            <ul className="space-y-1.5 text-[12px]">{members.map((m, i) => <li key={i} className="flex justify-between gap-2"><span className="min-w-0 truncate">{m.name || m.email}</span><span className="whitespace-nowrap text-mute">{ROLES[m.role]?.label}{m.status === "invited" ? " · invited" : ""}</span></li>)}</ul>
+            <ul className="space-y-1.5 text-[12px]">{members.map((m, i) => <li key={i} className="flex justify-between gap-2"><span className="min-w-0 truncate" title={m.email}>{m.name || m.email}</span><span className="whitespace-nowrap text-mute">{ROLES[m.role]?.label}{m.status === "invited" ? " · invited" : ""}</span></li>)}</ul>
           </Card>
+          {can("clients.manage") && (
+            <Card title="Danger zone" icon={<Trash2 />}>
+              <p className="text-[12px] text-copy">Deletes the client and all its students, emails, pages and settings. Invoices and the audit log are kept. This cannot be undone.</p>
+              <Modal label="Delete client" title={`Delete ${ws.name}?`} className="btn-danger btn-sm mt-2">
+                <ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="delete" />
+                  <p className="text-[12.5px]">Everything in this workspace is removed for good. Any running subscription is cancelled.</p>
+                  <Field label={`Type ${ws.slug} to confirm`} name="confirm" required autoComplete="off" />{R}<Submit className="btn-danger">Delete permanently</Submit>
+                </ActionForm>
+              </Modal>
+            </Card>
+          )}
         </div>
       </div>
     </>

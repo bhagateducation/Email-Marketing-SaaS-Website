@@ -5,7 +5,7 @@ import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
 import { loadAnalytics } from "@/lib/analytics";
 import { growthInsights } from "@/lib/insights";
-import { Badge, Card, Empty, PageHeader, SectionTitle, Stat } from "@/components/ui";
+import { Badge, Card, Empty, PageHeader, SectionTitle, Stat, Upgrade } from "@/components/ui";
 import { Ring } from "@/components/charts";
 import { ActionButton } from "@/components/client";
 import { emailAudience } from "@/app/actions/email";
@@ -36,7 +36,8 @@ export default async function Growth({ params, searchParams }: { params: Promise
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "reports.view");
-  const base = `/w/${slug}`;
+  if (ctx.access === "free") return <Upgrade slug={slug} feature="Growth plan" points={["Ranked next steps to grow sales", "Monthly goal and projection"]} />;
+  const base = `/${slug}`;
   const A = await loadAnalytics(ctx, sp);
   const { s } = A;
   const insights = growthInsights(s, { spend: A.spendTotal, goal: A.goals.monthly, monthNet: A.month.net, dayOfMonth: A.month.dayOfMonth, daysInMonth: A.month.daysInMonth });
@@ -62,10 +63,10 @@ export default async function Growth({ params, searchParams }: { params: Promise
           <ul className="mt-2 space-y-1 text-[12px]">{parts.map(([l, v]) => <li key={l} className="flex justify-between"><span>{l}</span><b className="tabular-nums text-ink">{Math.round(Math.min(100, v))}</b></li>)}</ul>
         </Card>
         <div className="grid auto-rows-fr grid-cols-2 gap-3">
-          <Stat href={`/w/${slug}/appx-analytics?tab=revenue`} icon={<Target />} tone="green" label="This month so far" value={money(A.month.net)} sub={A.goals.monthly ? `Goal ${money(A.goals.monthly)}` : "No goal set"} />
-          <Stat href={`/w/${slug}/appx-analytics?tab=revenue`} icon={<CalendarClock />} tone="blue" label="Projected this month" value={money(projected)} sub={A.goals.monthly ? `${pct(projected, A.goals.monthly)}% of goal` : undefined} />
+          <Stat href={`/${slug}/appx-analytics?tab=revenue`} icon={<Target />} tone="green" label="This month so far" value={money(A.month.net)} sub={A.goals.monthly ? `Goal ${money(A.goals.monthly)}` : "No goal set"} />
+          <Stat href={`/${slug}/appx-analytics?tab=revenue`} icon={<CalendarClock />} tone="blue" label="Projected this month" value={money(projected)} sub={A.goals.monthly ? `${pct(projected, A.goals.monthly)}% of goal` : undefined} />
           <Stat icon={<Lightbulb />} tone="orange" label="Open suggestions" value={String(insights.length)} />
-          <Stat href={`/w/${slug}/leads?smart=cancelled_not_bought`} icon={<CircleCheck />} tone="purple" label="Students to win back" value={String(s.recovery.cancelled - s.recovery.recovered + (s.funnel.reached - s.funnel.bought))} sub="Not recovered + not bought" />
+          <Stat href={`/${slug}/leads?smart=cancelled_not_bought`} icon={<CircleCheck />} tone="purple" label="Students to win back" value={String(s.recovery.cancelled - s.recovery.recovered + (s.funnel.reached - s.funnel.bought))} sub="Not recovered + not bought" />
         </div>
       </div>
 

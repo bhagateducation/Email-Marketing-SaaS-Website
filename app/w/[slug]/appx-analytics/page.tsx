@@ -28,7 +28,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "reports.view");
-  const tz = ctx.ws.timezone, base = `/w/${slug}`;
+  const tz = ctx.ws.timezone, base = `/${slug}`;
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : "overview";
   const A = await loadAnalytics(ctx, sp);
   const { range, s, p } = A;

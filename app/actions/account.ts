@@ -88,7 +88,7 @@ export const choosePlan = act(async (slug: string, _p: Result, fd: FormData) => 
   if (intent === "trial") {
     await startTrial(ctx.ws, planId);
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "billing.trial_started" });
-    redirect(`/w/${slug}/onboarding`);
+    redirect(`/${slug}/onboarding`);
   }
   if (interval === "lifetime") redirect(await startLifetimeCheckout(ctx.ws, planId, s(fd, "coupon")));
   if (ctx.ws.billing_interval === "lifetime" && ctx.ws.status === "active") throw new Fail("This workspace has lifetime access, so it does not need a subscription.");
@@ -246,7 +246,7 @@ export const onboardingStep = act(async (slug: string, _p: Result, fd: FormData)
     const course = (await one("SELECT id FROM courses WHERE workspace_id=? AND name=?", [ctx.ws.id, courseName])) ?? { id: (await run("INSERT INTO courses (workspace_id, name, fee) VALUES (?,?,?)", [ctx.ws.id, courseName, Math.max(0, n(fd, "fee") ?? 0)])).insertId };
     const r = await run("INSERT INTO pages (workspace_id, slug, type, title, draft, course_id, preview_token) VALUES (?,?, 'course', ?,?,?,?)", [ctx.ws.id, `course-${randomToken(3)}`, courseName, JSON.stringify(defaultPage("course", courseName)), course.id, randomToken(16)]);
     await run("UPDATE workspaces SET onboarding_step=GREATEST(onboarding_step, 4) WHERE id=?", [ctx.ws.id]);
-    redirect(`/w/${slug}/onboarding?page=${r.insertId}`);
+    redirect(`/${slug}/onboarding?page=${r.insertId}`);
   }
   if (intent === "workflow") {
     const ctx = await wsAction(slug, "automations.manage", "onboarding.workflow");
@@ -255,12 +255,12 @@ export const onboardingStep = act(async (slug: string, _p: Result, fd: FormData)
       await withLimit(ctx.ws.id, "workflows", 1, (c) => run("INSERT INTO workflows (workspace_id, name, category, trigger_type, trigger_config, steps, draft_steps, status) VALUES (?,?,?,?, '{}', ?,?, 'active')", [ctx.ws.id, t.name, t.category, t.trigger_type, JSON.stringify(t.steps), JSON.stringify(t.steps)], c));
     }
     await run("UPDATE workspaces SET onboarding_step=6 WHERE id=?", [ctx.ws.id]);
-    redirect(`/w/${slug}`);
+    redirect(`/${slug}`);
   }
   const ctx = await wsAction(slug, "settings.manage", "onboarding.skip");
   const to = Math.min(6, Math.max(0, n(fd, "to") ?? 0));
   await run("UPDATE workspaces SET onboarding_step=GREATEST(onboarding_step, ?) WHERE id=?", [to, ctx.ws.id]);
-  redirect(to >= 6 ? `/w/${slug}` : `/w/${slug}/onboarding`);
+  redirect(to >= 6 ? `/${slug}` : `/${slug}/onboarding`);
 });
 
 // ---------------------------------------------------------------- Appx integration

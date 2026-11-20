@@ -9,7 +9,7 @@ import { metaApp } from "@/lib/meta-oauth";
 import { decrypt } from "@/lib/mail";
 import { SMART_SEGMENTS } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Check, Empty, PageHeader, Stat, Table, Note } from "@/components/ui";
+import { Badge, Card, Check, Empty, PageHeader, Stat, Table, Note, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, Submit, InfoTip } from "@/components/client";
 import { adsAction } from "@/app/actions/growth";
 
@@ -29,6 +29,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "settings.manage");
+  if (ctx.access === "free") return <Upgrade slug={slug} feature="Ads setup & ROI" points={["Connect Meta and Google Ads", "Real return per campaign", "Send purchases back to Meta"]} />;
   const tz = ctx.ws.timezone, cfg = readAds(ctx.ws.ads);
   const act = adsAction.bind(null, slug);
   const sum = await q(`SELECT source, COALESCE(SUM(amount),0) spend, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(leads),0) leads, COUNT(DISTINCT campaign) campaigns
@@ -36,7 +37,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
   const by = (src: string) => sum.find((r) => r.source === src) ?? { spend: 0, clicks: 0, leads: 0, campaigns: 0 };
   const results = await campaignResults(ctx.ws.id, tz, 30);
   const fbReady = !!(await metaApp());
-  const fbLink = `/w/${slug}/ads/facebook`;
+  const fbLink = `/${slug}/ads/facebook`;
   // After "Continue with Facebook": list what the login can reach, so the institute only picks from a list.
   let choices: Awaited<ReturnType<typeof metaChoices>> | null = null, choiceError = "";
   if (cfg.metaPending) { try { choices = await metaChoices(decrypt(cfg.metaPending.token)); } catch (e) { choiceError = (e as Error).message; } }
@@ -47,7 +48,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
     <>
       <PageHeader title="Ads: Meta & Google" icon={<BadgeIndianRupee />} tone="orange" desc="Bring in your ad spend automatically, so Analytics shows what each rupee of ads returns in course sales."
         info={<><p>Connect once; spend updates by itself.</p><ul><li><b>Meta</b>: log in with Facebook once (or use a System User token); the panel reads your ad account every hour.</li><li><b>Google Ads</b>: a small script inside your Google Ads account sends cost to the panel every day. No Google approval needed.</li><li>Each campaign is matched to a course when the campaign name contains the course name, for example “NDA Foundation - Leads”.</li></ul><p>See the results in Analytics → Ads &amp; ROI.</p></>}>
-        <Link href={`/w/${slug}/appx-analytics?tab=ads`} className="btn btn-sm">See ROI in Analytics</Link>
+        <Link href={`/${slug}/appx-analytics?tab=ads`} className="btn btn-sm">See ROI in Analytics</Link>
       </PageHeader>
 
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -74,7 +75,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
                 ? <p className="flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{daysLeft < 0 ? "Your Facebook login has expired." : `Your Facebook login expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"}.`} Press Reconnect with Facebook to keep spend syncing.</p>
                 : <p className="text-mute">Connected with Facebook login, valid until {fmtDate(cfg.meta.expires!, tz)}. Facebook asks you to log in again every 60 days; we remind you here.</p>)}
               <div className="flex flex-wrap gap-2">
-                <Link href={`/w/${slug}/meta-ads`} className="btn-primary btn-sm"><Rocket className="h-3.5 w-3.5" />Meta Ads report</Link>
+                <Link href={`/${slug}/meta-ads`} className="btn-primary btn-sm"><Rocket className="h-3.5 w-3.5" />Meta Ads report</Link>
                 <ActionButton action={act} fields={{ intent: "meta_sync" }} className="btn btn-sm"><RefreshCw className="h-3.5 w-3.5" />Sync now</ActionButton>
                 {fbReady && <a href={fbLink} className="btn btn-sm"><FacebookMark />Reconnect with Facebook</a>}
                 <ActionButton action={act} fields={{ intent: "meta_disconnect" }} className="btn btn-sm" confirm="Disconnect Meta? Imported spend stays."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>
