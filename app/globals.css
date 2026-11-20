@@ -197,3 +197,22 @@ details[open] > summary::before { transform: rotate(90deg); }
 .seg-tab:nth-child(8n+7) > svg:first-child { background: #e11d48; color: #fff; }
 .seg-tab:nth-child(8n+8) > svg:first-child { background: #0d9488; color: #fff; }
 .seg-tab:not(:has(> svg:first-child)) { padding-left: .75rem; }
+
+/* ---- public website motion */
+.marquee { mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.marquee-track { animation: marquee linear infinite; }
+@keyframes marquee { to { transform: translateX(-50%); } }
+.text-shimmer { background: linear-gradient(100deg, #4f46e5 10%, #7c3aed 35%, #10b981 60%, #4f46e5 85%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer-text 6s ease-in-out infinite alternate; }
+@keyframes shimmer-text { to { background-position: 100% 0; } }
+/* Card with a soft colour glow and lifted icon on hover */
+.glow-card { position: relative; transition: transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s, border-color .35s; }
+.glow-card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: linear-gradient(135deg, rgba(99,102,241,.55), rgba(16,185,129,.45)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .35s; pointer-events: none; }
+.glow-card:hover { box-shadow: 0 22px 50px -24px rgba(79,70,229,.45); border-color: transparent; }
+.glow-card:hover::before { opacity: 1; }
+.glow-card .glow-icon { transition: transform .35s cubic-bezier(.2,.7,.2,1); }
+.glow-card:hover .glow-icon { transform: translateY(-2px) rotate(-6deg) scale(1.08); }
+/* Shine that sweeps across primary buttons on hover */
+.btn-shine { position: relative; overflow: hidden; }
+.btn-shine::after { content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%); transform: translateX(-120%); transition: transform .7s; }
+.btn-shine:hover::after { transform: translateX(120%); }
+@media (prefers-reduced-motion: reduce) { .marquee-track, .text-shimmer { animation: none; } }
