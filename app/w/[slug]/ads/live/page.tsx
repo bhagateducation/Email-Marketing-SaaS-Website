@@ -61,6 +61,17 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
           <p className="mt-2 text-[12.5px]">If the login expired or permissions changed, press <b>Reconnect with Facebook</b> on the <Link className="text-brand underline" href={`/w/${slug}/ads`}>Ads page</Link>.</p></Card>
       ) : r && (
         <>
+          {(r.stalled.length > 0 || r.accountIssue) && (
+            <div role="alert" className="mb-3 flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12.5px] text-amber-900">
+              <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <b>{r.stalled.length ? `${r.stalled.length} campaign${r.stalled.length > 1 ? "s are" : " is"} switched on but spent nothing in the last 3 days.` : "Meta reports a problem with the ad account."}</b>
+                {r.accountIssue && <> {r.accountIssue}</>}
+                {r.stalled.length > 0 && <div className="mt-0.5">{r.stalled.map((c) => c.name).join(" · ")}</div>}
+                <div className="mt-0.5 text-amber-800">In Ads Manager check the payment method, the account spending limit, the campaign and ad set end dates, and whether any ad was rejected.</div>
+              </div>
+            </div>
+          )}
           <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
             <Stat icon={<BadgeIndianRupee />} tone="pink" label="Spend" value={m(r.now.spend)} change={change(r.now.spend, r.before.spend)} sub={vsLabel} />
             <Stat icon={<Users />} tone="blue" label="Reach" value={n(r.now.reach)} sub={`Seen ${r.now.frequency.toFixed(1)}× each`} />
@@ -115,7 +126,7 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
                   return (
                     <tr key={c.id} className={sp.c === c.id ? "bg-indigo-50/60" : undefined}>
                       <td className="max-w-[280px]"><Link href={`${base}?p=${period}${sp.c === c.id ? "" : `&c=${c.id}`}`} className="block truncate font-semibold text-brand hover:underline" title={c.name}>{c.name}</Link></td>
-                      <td><Badge tone={c.status === "ACTIVE" ? "green" : c.status.includes("PAUSED") ? "orange" : "gray"}>{c.status ? c.status.toLowerCase().replace(/_/g, " ") : "—"}</Badge></td>
+                      <td><Badge tone={c.status === "ACTIVE" ? "green" : c.status.includes("PAUSED") ? "orange" : "gray"}>{c.status ? c.status.toLowerCase().replace(/_/g, " ") : "—"}</Badge>{r.stalled.some((x) => x.id === c.id) && <> <Badge tone="red">not spending</Badge></>}</td>
                       <td className="whitespace-nowrap">{c.objective || "—"}</td>
                       <td className="tabular-nums">{c.budget ? m(c.budget) : "—"}</td>
                       <td className="tabular-nums font-semibold text-ink">{m(c.spend)}</td><td className="tabular-nums">{n(c.reach)}</td>

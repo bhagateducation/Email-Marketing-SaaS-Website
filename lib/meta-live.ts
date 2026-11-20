@@ -32,9 +32,16 @@ export type AdLine = MetaNumbers & { id: string; name: string; adset: string; ca
 export type LiveReport = {
   account: string; currency: string; fetchedAt: string;
   now: MetaNumbers; before: MetaNumbers; week: MetaNumbers;
-  ads: AdLine[]; campaigns: CampaignLine[]; age: Slice[]; region: Slice[]; placement: Slice[]; device: Slice[]; hours: Slice[];
+  ads: AdLine[]; campaigns: CampaignLine[];
+  /** Campaigns switched on that spent nothing today or in the last 3 days, and why the account may be blocked. */
+  stalled: { id: string; name: string }[]; accountIssue: string; age: Slice[]; region: Slice[]; placement: Slice[]; device: Slice[]; hours: Slice[];
 };
 
+// Meta's ad account states other than 1 (active), in plain words.
+const ACCOUNT_STATUS: Record<number, string> = {
+  2: "The ad account is disabled by Meta.", 3: "The ad account has an unpaid balance: Meta stops the ads until it is paid.",
+  7: "The ad account is under Meta's risk review.", 8: "A payment is pending settlement.", 9: "The ad account is in a payment grace period.", 101: "The ad account is closed.",
+};
 const insights = async (account: string, token: string, preset: string, extra = "", fields = FIELDS) =>
   ((await get(`/${account}/insights?fields=${fields}&date_preset=${preset}&limit=500${extra}`, token)).data ?? []) as Row[];
 const one = (rows: Row[]) => metaNumbers(rows[0] ?? {});
@@ -48,12 +55,15 @@ export async function liveReport(wsId: number, adsRaw: unknown, period: Period, 
   const token = decrypt(m.token), acc = m.account;
   return cached(`${wsId}|${acc}|${period}`, fresh, async () => {
     const before = period === "today" ? "yesterday" : period === "yesterday" ? "last_7d" : period === "last_7d" ? "last_14d" : "last_90d";
-    const [now, prev, week, adRows, adMeta, campRows, campMeta, age, region, placement, device, hours] = await Promise.all([
+    const [now, prev, week, adRows, adMeta, campRows, campMeta, recent, todayRows, accInfo, age, region, placement, device, hours] = await Promise.all([
       insights(acc, token, period), insights(acc, token, before), insights(acc, token, "last_7d"),
       insights(acc, token, period, "&level=ad", `${FIELDS},ad_id,ad_name,adset_name,campaign_name`),
       get(`/${acc}/ads?fields=name,effective_status,creative{thumbnail_url}&limit=300`, token).then((b) => (b.data ?? []) as Row[]).catch(() => [] as Row[]),
       insights(acc, token, period, "&level=campaign", `${FIELDS},campaign_id,campaign_name`),
       get(`/${acc}/campaigns?fields=name,effective_status,objective,daily_budget,lifetime_budget&limit=300`, token).then((b) => (b.data ?? []) as Row[]).catch(() => [] as Row[]),
+      insights(acc, token, "last_3d", "&level=campaign", "spend,campaign_id").catch(() => null),
+      insights(acc, token, "today", "&level=campaign", "spend,campaign_id").catch(() => null),
+      get(`/${acc}?fields=account_status,disable_reason`, token).catch(() => ({} as Row)),
       insights(acc, token, period, "&breakdowns=age,gender"),
       insights(acc, token, period, "&breakdowns=region"),
       insights(acc, token, period, "&breakdowns=publisher_platform,platform_position"),
@@ -80,9 +90,13 @@ export async function liveReport(wsId: number, adsRaw: unknown, period: Period, 
     for (const c of campMeta) if (String(c.effective_status) === "ACTIVE" && !campaigns.some((x) => x.id === String(c.id)))
       campaigns.push({ ...metaNumbers({}), id: String(c.id), name: String(c.name ?? ""), status: "ACTIVE", objective: objective(String(c.objective ?? "")), budget: (Number(c.daily_budget) || 0) / 100 });
     campaigns.sort((x, y) => y.spend - x.spend);
+    // Switched on but not spending. Skipped when Meta did not answer, so a failed call never raises a false alarm.
+    const spent = new Set([...(recent ?? []), ...(todayRows ?? [])].filter((x) => Number(x.spend) > 0).map((x) => String(x.campaign_id)));
+    const stalled = recent && todayRows ? campMeta.filter((c) => String(c.effective_status) === "ACTIVE" && !spent.has(String(c.id))).map((c) => ({ id: String(c.id), name: String(c.name ?? "") })) : [];
+    const accountIssue = ACCOUNT_STATUS[Number(accInfo.account_status)] ?? "";
     return {
       account: m.name ?? acc, currency: m.currency ?? "INR", fetchedAt: new Date().toISOString(),
-      now: one(now), before: beforeAvg, week: one(week), ads, campaigns,
+      now: one(now), before: beforeAvg, week: one(week), ads, campaigns, stalled, accountIssue,
       age: slices(age, (r) => `${r.age} · ${r.gender === "male" ? "Men" : r.gender === "female" ? "Women" : "Unknown"}`),
       region: slices(region, (r) => String(r.region ?? "Unknown")),
       placement: slices(placement, (r) => `${title(String(r.publisher_platform ?? ""))} · ${title(String(r.platform_position ?? ""))}`),
