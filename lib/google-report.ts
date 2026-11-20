@@ -12,6 +12,11 @@ export type GReport = {
   assets: { id: string; type: string; field: string; text: string; image: string; yt: string; imp: number; clk: number; cost: number; conv: number }[];
   geo: { k: string; imp: number; clk: number; cost: number; conv: number }[];
   dc: GRow[]; dg: GRow[]; da: GRow[]; net: GRow[]; dev: GRow[]; act: GRow[];
+  /** Per campaign: k is "campaignId|NETWORK" or "campaignId|DEVICE". Missing in reports from older scripts. */
+  cnet?: GRow[]; cdev?: GRow[];
+  /** Last 30 days. */
+  kw?: { c: string; g: string; text: string; match: string; status: string; qs: number; imp: number; clk: number; cost: number; conv: number }[];
+  terms?: { c: string; text: string; imp: number; clk: number; cost: number; conv: number }[];
 };
 
 type Any = Record<string, unknown>;
@@ -33,7 +38,9 @@ export function cleanReport(b: Any, account: string, currency: string): GReport 
     assets: arr(b.assets, 2000).map((a) => ({ id: str(a.id, 40), type: str(a.type, 30), field: str(a.field, 40), text: str(a.text, 300), image: url(a.image), yt: /^[\w-]{6,20}$/.test(str(a.yt, 20)) ? str(a.yt, 20) : "",
       imp: num(a.imp), clk: num(a.clk), cost: num(a.cost), conv: num(a.conv) })),
     geo: arr(b.geo, 500).map((g) => ({ k: str(g.k, 120), imp: num(g.imp), clk: num(g.clk), cost: num(g.cost), conv: num(g.conv) })),
-    dc: rows(b.dc), dg: rows(b.dg), da: rows(b.da), net: rows(b.net), dev: rows(b.dev), act: rows(b.act),
+    dc: rows(b.dc), dg: rows(b.dg), da: rows(b.da), net: rows(b.net), dev: rows(b.dev), act: rows(b.act), cnet: rows(b.cnet), cdev: rows(b.cdev),
+    kw: arr(b.kw, 1000).map((k) => ({ c: str(k.c, 40), g: str(k.g, 40), text: str(k.text, 200), match: str(k.match, 20), status: str(k.status, 20), qs: Math.min(10, num(k.qs)), imp: num(k.imp), clk: num(k.clk), cost: num(k.cost), conv: num(k.conv) })),
+    terms: arr(b.terms, 1000).map((t) => ({ c: str(t.c, 40), text: str(t.text, 200), imp: num(t.imp), clk: num(t.clk), cost: num(t.cost), conv: num(t.conv) })),
   };
 }
 
@@ -111,6 +118,25 @@ function main() {
     if (Number(r.metrics.conversions || 0) > 0) act.push(m(r, r.segments.date, r.segments.conversionActionName));
   });
 
+  var cnet = [], cdev = [];
+  q('SELECT segments.date, campaign.id, segments.ad_network_type, ' + M + ' FROM campaign WHERE ' + range + ' AND metrics.impressions > 0', function (r) { cnet.push(m(r, r.segments.date, r.campaign.id + '|' + r.segments.adNetworkType)); });
+  q('SELECT segments.date, campaign.id, segments.device, ' + M + ' FROM campaign WHERE ' + range + ' AND metrics.impressions > 0', function (r) { cdev.push(m(r, r.segments.date, r.campaign.id + '|' + r.segments.device)); });
+
+  var kw = [];
+  q('SELECT campaign.id, ad_group.id, ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, ad_group_criterion.status, ad_group_criterion.quality_info.quality_score, ' +
+    'metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM keyword_view WHERE segments.date DURING LAST_30_DAYS AND metrics.impressions > 0 ORDER BY metrics.cost_micros DESC LIMIT 500', function (r) {
+    var c = r.adGroupCriterion || {}, k = c.keyword || {};
+    kw.push({ c: String(r.campaign.id), g: String(r.adGroup.id), text: k.text || '', match: k.matchType || '', status: c.status || '', qs: Number((c.qualityInfo || {}).qualityScore || 0),
+      imp: Number(r.metrics.impressions || 0), clk: Number(r.metrics.clicks || 0), cost: Number(r.metrics.costMicros || 0) / 1e6, conv: Number(r.metrics.conversions || 0) });
+  });
+  var termIdx = {}, terms = [];
+  q('SELECT campaign.id, search_term_view.search_term, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM search_term_view ' +
+    'WHERE segments.date DURING LAST_30_DAYS AND metrics.impressions > 0 ORDER BY metrics.clicks DESC LIMIT 800', function (r) {
+    var key = r.campaign.id + '|' + r.searchTermView.searchTerm, o = termIdx[key] || (termIdx[key] = { c: String(r.campaign.id), text: r.searchTermView.searchTerm, imp: 0, clk: 0, cost: 0, conv: 0 });
+    o.imp += Number(r.metrics.impressions || 0); o.clk += Number(r.metrics.clicks || 0); o.cost += Number(r.metrics.costMicros || 0) / 1e6; o.conv += Number(r.metrics.conversions || 0);
+  });
+  for (var t in termIdx) terms.push(termIdx[t]);
+
   var assets = {};
   q('SELECT asset.id, asset.type, asset.text_asset.text, asset.image_asset.full_size.url, asset.youtube_video_asset.youtube_video_id, ad_group_ad_asset_view.field_type, ' +
     'metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM ad_group_ad_asset_view WHERE segments.date DURING LAST_30_DAYS AND metrics.impressions > 0', function (r) {
@@ -138,7 +164,7 @@ function main() {
   var assetList = []; for (var a in assets) assetList.push(assets[a]);
   var res = UrlFetchApp.fetch(PANEL_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     payload: JSON.stringify({ account: acc.getCustomerId(), currency: acc.getCurrencyCode(), rows: rows,
-      report: { campaigns: campaigns, adGroups: adGroups, ads: ads, assets: assetList, geo: geo, dc: dc, dg: dg, da: da, net: net, dev: dev, act: act, errors: errors } }) });
+      report: { campaigns: campaigns, adGroups: adGroups, ads: ads, assets: assetList, geo: geo, dc: dc, dg: dg, da: da, net: net, dev: dev, act: act, cnet: cnet, cdev: cdev, kw: kw, terms: terms, errors: errors } }) });
   Logger.log('Panel replied ' + res.getResponseCode() + ': ' + res.getContentText() + (errors.length ? '\\nSkipped: ' + errors.join('\\n') : ''));
 }
 `;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, BadgeIndianRupee, CircleAlert, ExternalLink, Eye, Film, Image as ImageIcon, Layers, LayoutDashboard, ListChecks, MapPin, MousePointerClick, Phone, Play, Radio, Smartphone, Target, Type, Wallet } from "lucide-react";
+import { Activity, BadgeIndianRupee, CircleAlert, ExternalLink, Eye, Film, Image as ImageIcon, KeyRound, Layers, LayoutDashboard, ListChecks, MapPin, MousePointerClick, Phone, Play, Radio, Search, Smartphone, Target, Type, Wallet } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
 import { getSetting, q } from "@/lib/db";
@@ -8,10 +8,10 @@ import { gEmpty, gSum, gTotal, type GReport, type GRow, type GSum } from "@/lib/
 import { AD_PERIODS, fmtDate, periodRange, todayIn, vsLabel, type AdPeriod } from "@/lib/pure";
 import { Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
 import { AreaChart, Donut, RankBars } from "@/components/charts";
-import { Compare, Delta, Toolbar, PeriodTabs, StatusBadge, StatusFilter, Tabs, Thumb, qsFor, statusGroup } from "@/components/ads-report";
+import { Compare, Delta, Toolbar, pct, PeriodTabs, StatusBadge, StatusFilter, Tabs, Thumb, qsFor, statusGroup } from "@/components/ads-report";
 
 export const metadata = { title: "Google Ads" };
-const TABS = [["overview", "Overview", LayoutDashboard], ["campaigns", "Campaigns", Target], ["adgroups", "Ad groups", Layers], ["ads", "Ads", Type], ["assets", "Images, videos & text", ImageIcon], ["audience", "Networks, devices & places", Radio], ["conversions", "Conversions", ListChecks]] as const;
+const TABS = [["overview", "Overview", LayoutDashboard], ["campaigns", "Campaigns", Target], ["adgroups", "Ad groups", Layers], ["ads", "Ads", Type], ["keywords", "Keywords & searches", KeyRound], ["assets", "Images, videos & text", ImageIcon], ["audience", "Networks, devices & places", Radio], ["conversions", "Conversions", ListChecks]] as const;
 const n = (v: number) => Math.round(v).toLocaleString("en-IN");
 const pc = (v: number) => `${v.toFixed(2)}%`;
 const NET: Record<string, string> = { SEARCH: "Google Search", SEARCH_PARTNERS: "Search partners", CONTENT: "Display network", YOUTUBE: "YouTube", YOUTUBE_SEARCH: "YouTube search", YOUTUBE_WATCH: "YouTube videos", MIXED: "Cross-network (PMax)", GOOGLE_TV: "Google TV" };
@@ -109,18 +109,22 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
             );
           })()}
 
-          {tab === "campaigns" && (() => {
+          {tab === "campaigns" && sp.c && rep.campaigns.some((c) => c.id === sp.c) && <GCampaign rep={rep} id={sp.c} basic={basic} pr={pr} m={m} vs={vs} range={range} before={before} qs={qs} />}
+
+          {tab === "keywords" && <Keywords rep={rep} c={sp.c} basic={basic} m={m} qs={qs} />}
+
+          {tab === "campaigns" && !(sp.c && rep.campaigns.some((c) => c.id === sp.c)) && (() => {
             const now = gSum(rep.dc, pr.since, pr.until), prev = gSum(rep.dc, pr.prevSince, pr.prevUntil);
             const all = rep.campaigns.map((c) => ({ ...c, s: now.get(c.id) ?? gEmpty(), p: prev.get(c.id) ?? gEmpty() })).sort((x, y) => y.s.cost - x.s.cost);
             const { list, counts } = filt(all);
             return (
-              <Card title="Campaigns" icon={<Target />} pad={false} sub={`${range} · change ${vs} · click a campaign for its ad groups`} >
+              <Card title="Campaigns" icon={<Target />} pad={false} sub={`${range} · change ${vs} · click a campaign for its full report`} >
                 {!basic && <Toolbar><StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>}
                 {list.length === 0 ? <Empty title="No campaigns here" /> : (
                   <Table head={["Campaign", "Status", "Type", "Daily budget", "Cost", "Change", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value", "Return", "Calls", "Video views"]}>
                     {list.map((c) => (
                       <tr key={c.id}>
-                        <td className="max-w-[260px]"><Link href={qs({ tab: "adgroups", c: c.id })} className="block truncate font-semibold text-brand hover:underline" title={c.name}>{c.name}</Link>{c.serving && c.serving !== "SERVING" && <div className="text-[11px] text-amber-700">{label(c.serving)}</div>}</td>
+                        <td className="max-w-[260px]"><Link href={qs({ tab: "campaigns", c: c.id, st: "" })} className="block truncate font-semibold text-brand hover:underline" title={c.name}>{c.name}</Link>{c.serving && c.serving !== "SERVING" && <div className="text-[11px] text-amber-700">{label(c.serving)}</div>}</td>
                         <td className="whitespace-nowrap">{c.status ? <StatusBadge s={c.status} /> : "—"}</td><td className="whitespace-nowrap">{c.type ? label(c.type) : "—"}</td>
                         <td className="tabular-nums">{c.budget ? m(c.budget) : "—"}</td><td className="tabular-nums font-semibold text-ink">{m(c.s.cost)}</td><td><Delta now={c.s.cost} before={c.p.cost} /></td>
                         <td className="tabular-nums">{n(c.s.imp)}</td><td className="tabular-nums">{n(c.s.clk)}</td><td className="tabular-nums">{pc(c.s.ctr)}</td><td className="tabular-nums">{m(c.s.cpc)}</td>
@@ -251,6 +255,155 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
           })()}
         </>
       )}
+    </>
+  );
+}
+
+type Qs = (c: Record<string, string>) => string;
+const MATCH: Record<string, string> = { EXACT: "Exact", PHRASE: "Phrase", BROAD: "Broad" };
+
+/** Keywords and the searches people really typed (Search campaigns), last 30 days. */
+function Keywords({ rep, c, basic, m, qs }: { rep: GReport; c?: string; basic: boolean; m: (v: number) => string; qs: Qs }) {
+  const cn = new Map(rep.campaigns.map((x) => [x.id, x.name]));
+  const kw = (rep.kw ?? []).filter((k) => !c || k.c === c).sort((a, b) => b.cost - a.cost);
+  const terms = (rep.terms ?? []).filter((t) => !c || t.c === c).sort((a, b) => b.clk - a.clk || b.cost - a.cost);
+  const waste = terms.filter((t) => t.cost > 0 && t.conv === 0).sort((a, b) => b.cost - a.cost).slice(0, 10);
+  const none = basic || !rep.kw ? "Needs the new script" : "No keyword data (only Search campaigns have keywords)";
+  return (
+    <>
+      <p className="hint mb-2">Last 30 days{c ? ` · ${cn.get(c) ?? "this campaign"}` : ""}{c && <> · <Link href={qs({ c: "" })} className="text-brand underline">all campaigns</Link></>}. Quality score is Google's 1–10 rating of the keyword, ad and landing page together.</p>
+      <div className="grid items-start gap-3 xl:grid-cols-2">
+        <Card title="Keywords" icon={<KeyRound />} pad={false} sub="What you bid on, by cost">
+          {kw.length === 0 ? <Empty title={none} /> : (
+            <Table head={["Keyword", "Match", "Quality", "Impressions", "Clicks", "CTR", "Cost", "Conv.", "Cost / conv."]}>
+              {kw.slice(0, 200).map((k, i) => (
+                <tr key={i}>
+                  <td className="max-w-[240px]"><div className="truncate font-semibold text-ink" title={k.text}>{k.text}</div>{!c && <div className="truncate text-[11px] text-mute">{cn.get(k.c) ?? ""}</div>}</td>
+                  <td className="whitespace-nowrap">{MATCH[k.match] ?? label(k.match)}{k.status && k.status !== "ENABLED" && <div className="text-[11px] text-amber-700">{label(k.status)}</div>}</td>
+                  <td className={`tabular-nums font-semibold ${!k.qs ? "text-mute" : k.qs >= 7 ? "text-emerald-700" : k.qs >= 5 ? "text-amber-700" : "text-red-700"}`}>{k.qs ? `${k.qs}/10` : "—"}</td>
+                  <td className="tabular-nums">{n(k.imp)}</td><td className="tabular-nums">{n(k.clk)}</td><td className="tabular-nums">{pc(k.imp ? (k.clk / k.imp) * 100 : 0)}</td>
+                  <td className="tabular-nums font-semibold text-ink">{m(k.cost)}</td><td className="tabular-nums">{k.conv.toFixed(1)}</td><td className="tabular-nums">{k.conv ? m(k.cost / k.conv) : "—"}</td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+        <div className="space-y-3">
+          <Card title="Searches that cost money but never converted" icon={<CircleAlert />} pad={false} sub="Add the useless ones as negative keywords">
+            {waste.length === 0 ? <Empty title={terms.length ? "None: every paid search converted" : none} /> : (
+              <ul className="divide-y divide-line">{waste.map((t, i) => <li key={i} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><span className="min-w-0 truncate font-medium text-ink" title={t.text}>{t.text}</span><span className="whitespace-nowrap tabular-nums text-red-700">{m(t.cost)} · {n(t.clk)} clicks</span></li>)}</ul>
+            )}
+          </Card>
+          <Card title="What people searched" icon={<Search />} pad={false} sub="Real searches that showed your ad, by clicks">
+            {terms.length === 0 ? <Empty title={none} /> : (
+              <Table head={["Search", "Impressions", "Clicks", "Cost", "Conv."]}>
+                {terms.slice(0, 200).map((t, i) => (
+                  <tr key={i}><td className="max-w-[260px]"><div className="truncate text-ink" title={t.text}>{t.text}</div>{!c && <div className="truncate text-[11px] text-mute">{cn.get(t.c) ?? ""}</div>}</td>
+                    <td className="tabular-nums">{n(t.imp)}</td><td className="tabular-nums">{n(t.clk)}</td><td className="tabular-nums">{m(t.cost)}</td><td className="tabular-nums">{t.conv.toFixed(1)}</td></tr>
+                ))}
+              </Table>
+            )}
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** One Google campaign on its own: numbers vs before, networks and devices it ran on, ad groups, ads, keywords and searches. */
+function GCampaign({ rep, id, basic, pr, m, vs, range, before, qs }: { rep: GReport; id: string; basic: boolean; pr: ReturnType<typeof periodRange>; m: (v: number) => string; vs: string; range: string; before: string; qs: Qs }) {
+  const c = rep.campaigns.find((x) => x.id === id)!;
+  const mine = rep.dc.filter((r) => r.k === id);
+  const a = gTotal(mine, pr.since, pr.until), b = gTotal(mine, pr.prevSince, pr.prevUntil);
+  const byDay = gSum(mine.map((r) => ({ ...r, k: r.d })), pr.since, pr.until), days = [...byDay.keys()].sort();
+  const split = (list: GRow[] | undefined, names: Record<string, string>) => [...gSum((list ?? []).filter((r) => r.k.startsWith(`${id}|`)).map((r) => ({ ...r, k: r.k.slice(id.length + 1) })), pr.since, pr.until)]
+    .filter(([, s]) => s.cost > 0 || s.clk > 0).sort((x, y) => y[1].cost - x[1].cost).map(([k, s]) => ({ k, label: names[k] ?? label(k), s }));
+  const nets = split(rep.cnet, NET), devs = split(rep.cdev, DEV);
+  const gNow = gSum(rep.dg, pr.since, pr.until), aNow = gSum(rep.da, pr.since, pr.until), gn = new Map(rep.adGroups.map((g) => [g.id, g.name]));
+  const groups = rep.adGroups.filter((g) => g.c === id).map((g) => ({ ...g, s: gNow.get(g.id) ?? gEmpty() })).sort((x, y) => y.s.cost - x.s.cost);
+  const ads = rep.ads.filter((x) => x.c === id).map((x) => ({ ...x, s: aNow.get(x.id) ?? gEmpty() })).sort((x, y) => y.s.cost - x.s.cost);
+  const stat = (l: string, icon: React.ReactNode, tone: string, k: keyof GSum, f: (v: number) => string, sub?: string, invert?: boolean) =>
+    <Stat key={l} icon={icon} tone={tone} label={l} value={f(a[k])} change={pct(a[k], b[k])} invert={invert} sub={sub ?? vs} />;
+  const need = basic ? "Needs the new script" : !rep.cnet ? "Copy the new script from Ads setup" : "No data for this period";
+  return (
+    <>
+      <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
+        <Link href={qs({ c: "", st: "" })} className="btn btn-sm !flex-none">← All campaigns</Link>
+        <div className="min-w-0 flex-1"><h2 className="truncate text-[15px] font-bold text-ink" title={c.name}>{c.name}</h2>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-mute">{c.status && <StatusBadge s={c.status} />}{c.type && <span>{label(c.type)}</span>}{c.budget > 0 && <span>· Daily budget {m(c.budget)}</span>}
+            {c.serving && c.serving !== "SERVING" && <span className="text-amber-700">· {label(c.serving)}</span>}<span>· {groups.length} ad groups · {ads.length} ads</span></div></div>
+      </div>
+      <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-6">
+        {stat("Cost", <Wallet />, "pink", "cost", m)}
+        {stat("Conversions", <ListChecks />, "green", "conv", (v) => v.toLocaleString("en-IN", { maximumFractionDigits: 1 }), a.conv ? `${m(a.cpa)} each` : vs)}
+        {stat("Conversion value", <BadgeIndianRupee />, "green", "val", m, a.roas ? `${a.roas.toFixed(1)}× return` : vs)}
+        {stat("Impressions (views)", <Eye />, "purple", "imp", n)}
+        {stat("Clicks", <MousePointerClick />, "orange", "clk", n, `CTR ${pc(a.ctr)}`)}
+        {stat("Avg. cost per click", <Target />, "teal", "cpc", m, "Lower is better", true)}
+        {stat("Cost per conversion", <Wallet />, "gray", "cpa", m, "Lower is better", true)}
+        {stat("Interactions", <Activity />, "blue", "inter", n)}
+        {stat("Phone calls", <Phone />, "green", "call", n)}
+        {stat("Video views", <Play />, "red", "vw", n)}
+        {stat("CTR", <MousePointerClick />, "orange", "ctr", pc)}
+        {stat("Return (value ÷ cost)", <BadgeIndianRupee />, "teal", "roas", (v) => `${v.toFixed(2)}×`)}
+      </div>
+      <div className="grid items-start gap-3 lg:grid-cols-3">
+        <Card title="Day by day" icon={<Activity />} className="lg:col-span-2" sub={range}>
+          {days.length < 2 ? <Empty title="Pick a longer period for a trend" /> :
+            <AreaChart independent labels={days.map((d) => d.slice(5))} series={[
+              { name: "Cost", color: "#ec4899", values: days.map((d) => byDay.get(d)?.cost ?? 0), money: true },
+              { name: "Clicks", color: "#f59e0b", values: days.map((d) => byDay.get(d)?.clk ?? 0) },
+              { name: "Conversions", color: "#10b981", values: days.map((d) => byDay.get(d)?.conv ?? 0) },
+            ]} />}
+        </Card>
+        <Card title="Where it ran" icon={<Radio />} sub="Cost by network: Search, YouTube, Display">
+          {nets.length === 0 ? <Empty title={need} /> : <Donut money data={nets.map((x) => ({ label: x.label, value: Math.round(x.s.cost) }))} />}
+        </Card>
+      </div>
+      <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
+        <Compare nowLabel={range} beforeLabel={before} rows={[
+          ["Cost", a.cost, b.cost, m], ["Conversions", a.conv, b.conv, (v) => v.toFixed(1)], ["Conversion value", a.val, b.val, m], ["Impressions", a.imp, b.imp, n], ["Clicks", a.clk, b.clk, n],
+          ["CTR", a.ctr, b.ctr, pc], ["Avg. cost per click", a.cpc, b.cpc, m, true], ["Cost per conversion", a.cpa, b.cpa, m, true], ["Phone calls", a.call, b.call, n], ["Video views", a.vw, b.vw, n],
+        ]} />
+        <div className="space-y-3">
+          {([["Networks", Radio, nets], ["Devices", Smartphone, devs]] as const).map(([t, I, list]) => (
+            <Card key={t} title={t} icon={<I />} sub={`${range} · cost, with clicks and conversions`}>
+              {list.length === 0 ? <Empty title={need} /> : <RankBars color="#10b981" money data={list.map((x) => ({ key: x.k, label: x.label, value: Math.round(x.s.cost), sub: `· ${n(x.s.clk)} clicks · ${x.s.conv.toFixed(1)} conv.` }))} />}
+            </Card>
+          ))}
+        </div>
+      </div>
+      <Card title="Ad groups in this campaign" icon={<Layers />} pad={false} className="mt-3" sub={range}>
+        {groups.length === 0 ? <Empty title={basic ? "Needs the new script" : "No ad groups"} /> : (
+          <Table head={["Ad group", "Status", "Cost", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value"]}>
+            {groups.map((g) => (
+              <tr key={g.id}>
+                <td className="max-w-[280px]"><Link href={qs({ tab: "ads", g: g.id, c: "" })} className="block truncate font-semibold text-brand hover:underline" title={g.name}>{g.name}</Link></td>
+                <td className="whitespace-nowrap"><StatusBadge s={g.status} /></td><td className="tabular-nums font-semibold text-ink">{m(g.s.cost)}</td><td className="tabular-nums">{n(g.s.imp)}</td><td className="tabular-nums">{n(g.s.clk)}</td>
+                <td className="tabular-nums">{pc(g.s.ctr)}</td><td className="tabular-nums">{m(g.s.cpc)}</td><td className="tabular-nums">{g.s.conv.toFixed(1)}</td><td className="tabular-nums">{g.s.conv ? m(g.s.cpa) : "—"}</td><td className="tabular-nums">{g.s.val ? m(g.s.val) : "—"}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
+      <Card title="Ads in this campaign" icon={<Type />} pad={false} className="mt-3" sub={range}>
+        {ads.length === 0 ? <Empty title={basic ? "Needs the new script" : "No ads"} /> : (
+          <Table head={["Ad", "Status", "Review", "Cost", "Impressions", "Clicks", "CTR", "Conversions", "Cost / conv.", "Conv. value"]}>
+            {ads.map((x) => (
+              <tr key={x.id}>
+                <td className="max-w-[320px]"><div className="flex items-center gap-2.5">{x.image && <Thumb src={x.image} />}<div className="min-w-0">
+                  <div className="flex items-center gap-1"><span className="truncate font-semibold text-ink" title={x.headline || x.name}>{x.headline || x.name || `Ad ${x.id}`}</span>{x.url && <a href={x.url} target="_blank" rel="noreferrer" aria-label="Open landing page" className="shrink-0 text-mute hover:text-brand"><ExternalLink className="h-3.5 w-3.5" /></a>}</div>
+                  <div className="truncate text-[11px] text-mute">{gn.get(x.g) ?? ""} · {label(x.type)}</div></div></div></td>
+                <td className="whitespace-nowrap"><StatusBadge s={x.status} /></td>
+                <td className="whitespace-nowrap">{x.approval ? <span className={/DISAPPROVED/.test(x.approval) ? "font-semibold text-red-700" : /LIMITED/.test(x.approval) ? "text-amber-700" : "text-emerald-700"}>{label(x.approval)}</span> : "—"}</td>
+                <td className="tabular-nums font-semibold text-ink">{m(x.s.cost)}</td><td className="tabular-nums">{n(x.s.imp)}</td><td className="tabular-nums">{n(x.s.clk)}</td><td className="tabular-nums">{pc(x.s.ctr)}</td>
+                <td className="tabular-nums">{x.s.conv.toFixed(1)}</td><td className="tabular-nums">{x.s.conv ? m(x.s.cpa) : "—"}</td><td className="tabular-nums">{x.s.val ? m(x.s.val) : "—"}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
+      <div className="mt-3"><Keywords rep={rep} c={id} basic={basic} m={m} qs={(x) => qs({ tab: "keywords", ...x })} /></div>
     </>
   );
 }

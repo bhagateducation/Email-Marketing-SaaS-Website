@@ -163,3 +163,44 @@ export async function appPurchases(wsId: number, tz: string, period: Period) {
   const byCampaign = new Map((await campaignResults(wsId, tz, days)).filter((c) => c.platform === "Meta").map((c) => [c.campaign.toLowerCase(), c]));
   return { n: r.n, amount: r.amount, byCampaign, split, list: list.slice(0, 50) };
 }
+
+export type CampaignDetail = {
+  daily: (MetaNumbers & { date: string })[]; placement: Slice[]; platform: Slice[]; region: Slice[]; age: Slice[]; device: Slice[]; hours: Slice[];
+  /** Per ad: where it ran (app · position), best first. */
+  adPlaces: Record<string, Slice[]>;
+  /** Every action Meta counted for this campaign (purchase, install, lead...), with value where Meta has one. */
+  actions: { type: string; n: number; value: number }[];
+};
+
+/** One campaign's own breakdowns for the period: day by day, placements, where each ad ran, places, ages, devices, hours. */
+export async function campaignDetail(wsId: number, adsRaw: unknown, period: Period, campaignId: string, fresh = false, tz = "Asia/Kolkata"): Promise<CampaignDetail | null> {
+  const m = readAds(adsRaw).meta;
+  if (!m || !/^\d{5,25}$/.test(campaignId)) return null;
+  const token = decrypt(m.token);
+  const pr = periodRange(period, todayIn(tz)), R = range(pr.since, pr.until);
+  return cached(`c|${wsId}|${campaignId}|${pr.since}|${pr.until}`, fresh, async () => {
+    const ins = (extra: string, fields = FIELDS) => insights(campaignId, token, R, extra, fields).catch(() => [] as Row[]);
+    const [total, daily, placement, adPlace, region, age, device, hours] = await Promise.all([
+      ins(""), ins("&time_increment=1", `${FIELDS},date_start`), ins("&breakdowns=publisher_platform,platform_position"),
+      ins("&level=ad&breakdowns=publisher_platform,platform_position", `${FIELDS},ad_id`), ins("&breakdowns=region"), ins("&breakdowns=age,gender"),
+      ins("&breakdowns=device_platform"), ins("&breakdowns=hourly_stats_aggregated_by_advertiser_time_zone"),
+    ]);
+    const place = (r: Row) => `${title(String(r.publisher_platform ?? ""))} · ${title(String(r.platform_position ?? ""))}`;
+    const platform = new Map<string, Row[]>();
+    for (const r of placement) { const k = title(String(r.publisher_platform ?? "Unknown")); platform.set(k, [...(platform.get(k) ?? []), r]); }
+    const byAd = new Map<string, Row[]>();
+    for (const r of adPlace) byAd.set(String(r.ad_id), [...(byAd.get(String(r.ad_id)) ?? []), r]);
+    const t = total[0] ?? {}, vals = new Map(((t.action_values as Row[] | undefined) ?? []).map((a) => [String(a.action_type), Number(a.value) || 0]));
+    return {
+      daily: daily.map((r) => ({ ...metaNumbers(r), date: String(r.date_start) })).sort((a, b) => a.date.localeCompare(b.date)),
+      placement: slices(placement, place),
+      platform: [...platform].map(([label, rows]) => ({ ...metaNumbers(sumRows(rows)), label })).filter((x) => x.spend > 0 || x.clicks > 0).sort((a, b) => b.spend - a.spend),
+      region: slices(region, (r) => String(r.region ?? "Unknown")),
+      age: slices(age, (r) => `${r.age} · ${r.gender === "male" ? "Men" : r.gender === "female" ? "Women" : "Unknown"}`),
+      device: slices(device, (r) => title(String(r.device_platform ?? "Unknown"))),
+      hours: slices(hours, (r) => String(r.hourly_stats_aggregated_by_advertiser_time_zone ?? "").slice(0, 5)).sort((a, b) => a.label.localeCompare(b.label)),
+      adPlaces: Object.fromEntries([...byAd].map(([id, rows]) => [id, slices(rows, place)])),
+      actions: ((t.actions as Row[] | undefined) ?? []).map((a) => ({ type: String(a.action_type), n: Number(a.value) || 0, value: vals.get(String(a.action_type)) ?? 0 })).filter((a) => a.n > 0).sort((a, b) => b.n - a.n),
+    };
+  });
+}
