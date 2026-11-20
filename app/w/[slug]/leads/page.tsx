@@ -54,7 +54,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
           </Modal>
         )}
       </PageHeader>
-      <SegmentChips href={(k) => `${base}/leads?smart=${k}`} active={seg ? undefined : sp.smart} clear={`${base}/leads`} />
+      <SegmentChips href={(k) => `${base}?smart=${k}`} active={seg ? undefined : sp.smart} clear={base} />
 
       <Card pad={false}>
         <form className="filters border-b border-line p-2.5" role="search">
