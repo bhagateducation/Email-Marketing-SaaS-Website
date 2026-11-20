@@ -41,7 +41,7 @@ export function NavProgress() {
   if (!p) return null;
   return (
     <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[100]">
-      <div className="h-[3px] bg-gradient-to-r from-indigo-500 via-violet-500 to-pink-500 shadow-[0_0_8px_rgba(99,102,241,.7)] transition-[width] duration-200 ease-out" style={{ width: `${p}%` }} />
+      <div className="h-[3px] bg-brand transition-[width] duration-200 ease-out" style={{ width: `${p}%` }} />
       <span className="absolute right-3 top-2 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-ink shadow-md ring-1 ring-line">
         <span className="h-3 w-3 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />{Math.round(p)}%
       </span>
