@@ -26,6 +26,19 @@ const MAP: [RegExp, LucideIcon][] = [
   [/comment|feedback|reply/i, MessageSquare], [/count|total|limit/i, ListChecks], [/wallet|balance/i, Wallet], [/script|code snippet/i, Code2], [/handle|username/i, AtSign], [/queue|waiting/i, Inbox],
 ];
 
+// Solid, full-colour icon tiles (white icon on a gradient), the same look as the Overview stat icons. Never pale tints.
+const TONES = [
+  "from-indigo-500 to-violet-600", "from-emerald-500 to-teal-600", "from-amber-500 to-orange-600", "from-pink-500 to-rose-600", "from-sky-500 to-blue-600",
+  "from-violet-500 to-purple-600", "from-teal-500 to-cyan-600", "from-rose-500 to-red-600", "from-orange-500 to-amber-600", "from-blue-500 to-indigo-600",
+];
+/** Gradient classes for an icon tile, stable for the same text. */
+export function toneOf(text: unknown) {
+  const t = typeof text === "string" ? text : "";
+  let h = 0;
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+  return `bg-gradient-to-br ${TONES[h % TONES.length]} text-white shadow-sm`;
+}
+
 /** The icon for a piece of text, or a small arrow when nothing fits. */
 export function iconFor(text: unknown): LucideIcon {
   const t = typeof text === "string" ? text : "";

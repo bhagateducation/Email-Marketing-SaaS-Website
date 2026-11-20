@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { Check as Tick, ChevronRight, Inbox, Lock, TrendingDown, TrendingUp } from "lucide-react";
 import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
-import { iconFor, LabelIcon } from "./icons";
+import { iconFor, LabelIcon, toneOf } from "./icons";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export const PRODUCT = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow";
@@ -49,7 +49,7 @@ export function Card({ title, actions, children, className, pad = true, icon, su
       {(title || actions) && (
         <div className="flex items-center justify-between gap-2 border-b border-line/80 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-indigo-50 text-brand [&>svg]:h-4 [&>svg]:w-4">{icon ?? (() => { const I = iconFor(title); return <I />; })()}</span>
+            <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] [&>svg]:h-4 [&>svg]:w-4", toneOf(title))}>{icon ?? (() => { const I = iconFor(title); return <I />; })()}</span>
             <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-1.5 text-[13px]"><span className="truncate">{title}</span>{info && <InfoTip title={typeof title === "string" ? title : "About this"}>{info}</InfoTip>}</h2>{sub && <div className="truncate text-[11px] text-mute">{sub}</div>}</div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
@@ -61,7 +61,7 @@ export function Card({ title, actions, children, className, pad = true, icon, su
 }
 
 /** KPI tile: gradient icon, animated number, optional change vs the previous period and a sparkline. */
-export function Stat({ label, value, sub, icon, tone = "blue", change, spark, isNew }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: string; change?: number | null; spark?: ReactNode; isNew?: boolean }) {
+export function Stat({ label, value, sub, icon, tone = "blue", change, spark, isNew, invert }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: string; change?: number | null; spark?: ReactNode; isNew?: boolean; invert?: boolean }) {
   return (
     <div className="card lift relative flex items-start gap-3 overflow-hidden px-3.5 py-3">
       <span className={cx("pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br opacity-[0.08]", ICON_TONE[tone])} />
@@ -74,7 +74,7 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
         </div>
         {(sub || change != null) && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-mute">
-            {change != null && <span className={cx("inline-flex items-center gap-0.5 rounded-full px-1.5 font-semibold", change >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span>}
+            {change != null && <span className={cx("inline-flex items-center gap-0.5 rounded-full px-1.5 font-semibold", (invert ? change <= 0 : change >= 0) ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span>}
             {sub && <span className="min-w-0 truncate">{sub}</span>}
           </div>
         )}
@@ -95,7 +95,7 @@ export const change = (now: number, before: number) => (before ? Math.round(((no
 export function Empty({ title, desc, children }: { title: string; desc?: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-4 py-9 text-center">
-      <span className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 text-brand"><Inbox className="h-4 w-4" /></span>
+      <span className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm"><Inbox className="h-4 w-4" /></span>
       <div className="text-[13px] font-semibold text-ink">{title}</div>
       {desc && <p className="mt-0.5 max-w-sm text-[12.5px] text-mute">{desc}</p>}
       {children && <div className="mt-3 flex gap-2">{children}</div>}
@@ -106,7 +106,7 @@ export function Empty({ title, desc, children }: { title: string; desc?: string;
 export function Restricted({ what = "this area" }: { what?: string }) {
   return (
     <div className="card mx-auto mt-10 max-w-md px-6 py-9 text-center">
-      <span className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-amber-50 text-amber-700"><Lock className="h-4 w-4" /></span>
+      <span className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-sm"><Lock className="h-4 w-4" /></span>
       <h1 className="text-[15px]">You do not have access to {what}</h1>
       <p className="mt-1 text-[12.5px] text-mute">Ask a workspace owner or admin to change your role if you need it.</p>
     </div>
@@ -235,5 +235,5 @@ export function ScoreBadge({ score }: { score: number }) {
 
 /** Section heading between cards, always with an icon so it never looks bare. */
 export function SectionTitle({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
-  return <h2 className="mb-2 mt-5 flex items-center gap-2 text-[14px]"><span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-indigo-50 text-brand [&>svg]:h-4 [&>svg]:w-4">{icon ?? (() => { const I = iconFor(children); return <I />; })()}</span>{children}</h2>;
+  return <h2 className="mb-2 mt-5 flex items-center gap-2 text-[14px]"><span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] [&>svg]:h-4 [&>svg]:w-4", toneOf(typeof children === "string" ? children : String(Array.isArray(children) ? children[0] : "")))}>{icon ?? (() => { const I = iconFor(children); return <I />; })()}</span>{children}</h2>;
 }

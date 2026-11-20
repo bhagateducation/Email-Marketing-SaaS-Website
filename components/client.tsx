@@ -3,7 +3,7 @@ import { Children, cloneElement, createContext, isValidElement, startTransition,
 import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
-import { iconFor } from "./icons";
+import { iconFor, toneOf } from "./icons";
 import { ArrowUpDown, CalendarRange, Check, CircleCheck, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
 
 export type Result = { ok?: string; error?: string } | undefined;
@@ -75,7 +75,7 @@ export function ActionButton({ action, fields = {}, children, className = "btn b
 /** Popup form: centred on the screen on desktop, a bottom sheet on phones. Always left-aligned, wherever its button sits. */
 function ModalIcon({ title }: { title: string }) {
   const I = iconFor(title);
-  return <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-brand"><I className="h-4 w-4" aria-hidden /></span>;
+  return <span className={cx("flex h-7 w-7 items-center justify-center rounded-lg", toneOf(title))}><I className="h-4 w-4" aria-hidden /></span>;
 }
 
 export function Modal({ label, title, children, className = "btn btn-sm", wide }: { label: ReactNode; title: string; children: ReactNode; className?: string; wide?: boolean }) {
@@ -160,7 +160,7 @@ export function InfoTip({ title, children }: { title: string; children: ReactNod
         className={cx("flex h-5 w-5 items-center justify-center rounded-full border transition", open ? "border-brand bg-brand text-white" : "border-line bg-white text-mute hover:border-brand hover:text-brand")}><Info className="h-3 w-3" strokeWidth={2.5} /></button>
       {at && createPortal(
         <span ref={pop} role="dialog" aria-label={title} style={{ left: at.left, top: at.top }} className="info-pop pop-in z-[80] rounded-2xl border border-line bg-white p-4 text-left text-[13px] font-normal leading-relaxed text-copy shadow-2xl">
-          <span className="mb-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 text-brand"><Info className="h-3.5 w-3.5" /></span>{title}</span>
+          <span className="mb-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm"><Info className="h-3.5 w-3.5" /></span>{title}</span>
           <span className="block space-y-1.5 [&_li]:ml-4 [&_li]:list-disc">{children}</span>
           <button type="button" className="btn btn-sm mt-3 w-full sm:hidden" onClick={() => setOpen(false)}>Got it</button>
         </span>, document.body,
@@ -182,13 +182,13 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
         {main.map((i) => (
           <Link key={i.href} href={i.href} aria-current={isOn(i) ? "page" : undefined} className="relative flex h-[60px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute active:scale-95 aria-[current]:text-brand">
-            <span className={cx("flex h-8 w-8 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", isOn(i) ? cx(TILE_ON[i.tone ?? "indigo"], "text-white shadow-sm") : TILE[i.tone ?? "indigo"])}>{i.icon}</span>
+            <span className={cx("flex h-8 w-8 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, isOn(i)))}>{i.icon}</span>
             <span className="max-w-full truncate px-1">{i.label.replace(/ database$/, "")}</span>
             {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
           </Link>
         ))}
         <button type="button" onClick={() => setMore(true)} className={cx("flex h-[60px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium active:scale-95", more ? "text-brand" : "text-mute")}>
-          <span className={cx("flex h-8 w-8 items-center justify-center rounded-[10px] transition", more ? "bg-slate-600 text-white" : "bg-slate-100 text-slate-600")}><LayoutGrid className="h-[18px] w-[18px]" /></span>More
+          <span className={cx("flex h-8 w-8 items-center justify-center rounded-[10px] transition", tile("slate", more))}><LayoutGrid className="h-[18px] w-[18px]" /></span>More
         </button>
       </nav>
       {more && (
@@ -202,7 +202,7 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
                 <div className="grid grid-cols-4 gap-1.5">
                   {nav.filter((n) => (n.group ?? "") === g).map((i) => (
                     <Link key={i.href} href={i.href} className={cx("relative flex flex-col items-center gap-1.5 rounded-2xl px-1 py-2.5 text-center text-[11px] leading-tight active:scale-95", isOn(i) ? "bg-indigo-50 text-brand" : "text-ink")}>
-                      <span className={cx("flex h-11 w-11 items-center justify-center rounded-2xl [&>svg]:h-5 [&>svg]:w-5", TILE[i.tone ?? "indigo"])}>{i.icon}</span>
+                      <span className={cx("flex h-11 w-11 items-center justify-center rounded-2xl [&>svg]:h-5 [&>svg]:w-5", tile(i.tone, false))}>{i.icon}</span>
                       <span className="line-clamp-2">{i.label}</span>
                       {i.isNew && <span className="absolute right-2 top-1.5 rounded-full bg-pink-500 px-1 text-[8.5px] font-bold text-white">NEW</span>}
                     </Link>
@@ -226,13 +226,14 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
 
 export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; exact?: boolean; count?: number; children?: { href: string; label: string }[] };
 
+// Menu icon tiles: solid colour with a white icon everywhere (rail, phone tabs, "More" sheet). The open page gets a ring.
 const TILE: Record<string, string> = {
-  indigo: "bg-indigo-50 text-indigo-600", emerald: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", pink: "bg-pink-50 text-pink-600",
-  sky: "bg-sky-50 text-sky-600", violet: "bg-violet-50 text-violet-600", teal: "bg-teal-50 text-teal-600", rose: "bg-rose-50 text-rose-600", slate: "bg-slate-100 text-slate-600", orange: "bg-orange-50 text-orange-600",
+  indigo: "bg-gradient-to-br from-indigo-500 to-violet-600 text-white", emerald: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white", amber: "bg-gradient-to-br from-amber-500 to-orange-600 text-white",
+  pink: "bg-gradient-to-br from-pink-500 to-rose-600 text-white", sky: "bg-gradient-to-br from-sky-500 to-blue-600 text-white", violet: "bg-gradient-to-br from-violet-500 to-purple-600 text-white",
+  teal: "bg-gradient-to-br from-teal-500 to-cyan-600 text-white", rose: "bg-gradient-to-br from-rose-500 to-red-600 text-white", slate: "bg-gradient-to-br from-slate-500 to-slate-700 text-white",
+  orange: "bg-gradient-to-br from-orange-500 to-amber-600 text-white",
 };
-const TILE_ON: Record<string, string> = {
-  indigo: "bg-indigo-600", emerald: "bg-emerald-600", amber: "bg-amber-500", pink: "bg-pink-600", sky: "bg-sky-600", violet: "bg-violet-600", teal: "bg-teal-600", rose: "bg-rose-600", slate: "bg-slate-600", orange: "bg-orange-500",
-};
+const tile = (tone: string | undefined, on: boolean) => cx(TILE[tone ?? "indigo"], on ? "shadow-md ring-2 ring-white ring-offset-1 ring-offset-indigo-200" : "shadow-sm");
 const setCookie = (k: string, v: string) => { document.cookie = `${k}=${encodeURIComponent(v)}; path=/; max-age=31536000; samesite=lax`; };
 
 /** Sidebar link with a coloured icon tile. The label hides when the rail is collapsed. */
@@ -272,7 +273,7 @@ function NavLinkInner({ item, on, onMove, editing }: { item: NavItem; on: boolea
   return (
     <Link href={item.href} aria-current={on ? "page" : undefined} title={item.label} onClick={(e) => editing && e.preventDefault()}
       className={cx("nav-link group/l relative flex h-10 items-center gap-2.5 rounded-xl px-1.5 text-[13px] font-medium transition-colors", on ? "bg-white text-ink shadow-soft ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>
-      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", on ? cx(TILE_ON[tone], "text-white") : TILE[tone])}>{item.icon}</span>
+      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(tone, on))}>{item.icon}</span>
       <span className="nav-label min-w-0 flex-1 truncate">{item.label}</span>
       {item.isNew && <span className="nav-label chip bg-gradient-to-r from-pink-500 to-orange-400 px-1.5 py-0 text-[9.5px] text-white">NEW</span>}
       {item.isNew && <span className="nav-dot absolute left-8 top-1 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-white" />}
@@ -348,23 +349,23 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
     const el = content.current;
     if (!el || innerWidth < 1024 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     el.style.transition = "none";
-    el.style.transform = `translateX(${pinned ? -172 : 172}px)`;
+    el.style.transform = `translateX(${wide ? -172 : 172}px)`;
     void el.offsetWidth;
-    el.style.transition = "transform .22s cubic-bezier(.32,.72,0,1)";
+    el.style.transition = "transform .26s cubic-bezier(.22,.8,.24,1)";
     el.style.transform = "";
     const done = () => { el.style.transition = ""; };
     el.addEventListener("transitionend", done, { once: true });
     return () => el.removeEventListener("transitionend", done);
-  }, [pinned]);
-  // Hover intent: the rail opens over the page after a short rest, so the page never reflows (that reflow was the jerk). Pinning makes room instead.
+  }, [wide]);
+  // Hover intent: opens after a short rest, closes shortly after the pointer leaves. The page shrinks beside it, sliding in step.
   const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 90); };
   const leave = () => { clearTimeout(timer.current); if (!editing) timer.current = setTimeout(() => setHover(false), 200); };
 
   return (
-    <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
+    <div className={cx("min-h-screen pb-[76px] lg:pb-0", wide ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
       <NavProgress />
       <Toaster />
-      <aside data-wide={wide || undefined} data-float={(hover && !pinned) || undefined} onMouseEnter={enter} onMouseLeave={leave}
+      <aside data-wide={wide || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setHover(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !editing) setHover(false); }}
         className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-[#f6f7fc] lg:flex")}>
         <div className="relative flex h-14 shrink-0 items-center px-[18px]">

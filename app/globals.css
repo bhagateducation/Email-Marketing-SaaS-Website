@@ -125,7 +125,6 @@
 /* Sidebar rail: icons never move; labels fade in and out and are clipped by the narrow rail, so nothing jumps. */
 /* One easing for the slide, the label fade and the group headings, so the rail opens as one movement. */
 .sidebar { width: 76px; transition: width .26s cubic-bezier(.22,.8,.24,1), box-shadow .26s ease; will-change: width; contain: layout paint; }
-.sidebar[data-float] { box-shadow: 8px 0 32px -8px rgba(15,23,42,.18); }
 .sidebar[data-wide] { width: 248px; }
 .sidebar .nav-label { white-space: nowrap; opacity: 1; transform: none; transition: opacity .18s ease .07s, transform .22s cubic-bezier(.22,.8,.24,1) .04s; }
 .sidebar:not([data-wide]) .nav-label { opacity: 0; transform: translateX(-6px); pointer-events: none; transition: opacity .08s ease, transform .08s ease; }
@@ -188,13 +187,13 @@ details[open] > summary::before { transform: rotate(90deg); }
 }
 .sidebar:not([data-wide]) .sub-links { display: none; }
 
-/* Tab icons get their own colour by position, like the coloured stat and menu icons. */
-.seg-tab:nth-child(8n+1) > svg:first-child { background: #eef2ff; color: #4f46e5; }
-.seg-tab:nth-child(8n+2) > svg:first-child { background: #f5f3ff; color: #7c3aed; }
-.seg-tab:nth-child(8n+3) > svg:first-child { background: #ecfdf5; color: #059669; }
-.seg-tab:nth-child(8n+4) > svg:first-child { background: #fffbeb; color: #d97706; }
-.seg-tab:nth-child(8n+5) > svg:first-child { background: #fdf2f8; color: #db2777; }
-.seg-tab:nth-child(8n+6) > svg:first-child { background: #f0f9ff; color: #0284c7; }
-.seg-tab:nth-child(8n+7) > svg:first-child { background: #fff1f2; color: #e11d48; }
-.seg-tab:nth-child(8n+8) > svg:first-child { background: #f0fdfa; color: #0d9488; }
+/* Tab icons: solid colour by position, white icon, like the stat and menu icons. */
+.seg-tab:nth-child(8n+1) > svg:first-child { background: #4f46e5; color: #fff; }
+.seg-tab:nth-child(8n+2) > svg:first-child { background: #7c3aed; color: #fff; }
+.seg-tab:nth-child(8n+3) > svg:first-child { background: #059669; color: #fff; }
+.seg-tab:nth-child(8n+4) > svg:first-child { background: #d97706; color: #fff; }
+.seg-tab:nth-child(8n+5) > svg:first-child { background: #db2777; color: #fff; }
+.seg-tab:nth-child(8n+6) > svg:first-child { background: #0284c7; color: #fff; }
+.seg-tab:nth-child(8n+7) > svg:first-child { background: #e11d48; color: #fff; }
+.seg-tab:nth-child(8n+8) > svg:first-child { background: #0d9488; color: #fff; }
 .seg-tab:not(:has(> svg:first-child)) { padding-left: .75rem; }

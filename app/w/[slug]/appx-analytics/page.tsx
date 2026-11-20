@@ -9,7 +9,7 @@ import { loadAnalytics } from "@/lib/analytics";
 import { RANGES } from "@/lib/appx-range";
 import { AD_CHANNELS, growthInsights } from "@/lib/insights";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, change, Empty, NewBadge, PageHeader, Stat, Table, Note } from "@/components/ui";
+import { Badge, Card, change, Empty, NewBadge, PageHeader, Stat, Table } from "@/components/ui";
 import { AreaChart, Columns, Donut, RankBars, Ring, Spark } from "@/components/charts";
 import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit } from "@/components/client";
 import { saveAdSpend, saveGoal } from "@/app/actions/growth";
@@ -61,9 +61,9 @@ export default async function Analytics({ params, searchParams }: { params: Prom
   );
   const funnel = (
     <div className="space-y-3">
-      {([["Reached you", s.funnel.reached, "Signup, demo or contact form", "#6366f1"], ["Took a demo", s.funnel.demo, "Of those reached", "#8b5cf6"], ["Bought a course", s.funnel.bought, "Of those reached", "#10b981"]] as const).map(([l, v, h, col], i) => (
+      {([["Reached you", s.funnel.reached, "Signup, demo or contact form", "#6366f1", UserPlus], ["Took a demo", s.funnel.demo, "Of those reached", "#8b5cf6", MousePointerClick], ["Bought a course", s.funnel.bought, "Of those reached", "#10b981", ShoppingCart]] as const).map(([l, v, h, col, Ic], i) => (
         <div key={l}>
-          <div className="mb-1 flex items-baseline justify-between text-[12.5px]"><span className="font-semibold text-ink">{l} <span className="font-normal text-mute">· {h}</span></span><span className="tabular-nums font-semibold text-ink">{n(v)} <span className="font-normal text-mute">({pct(v, s.funnel.reached)}%)</span></span></div>
+          <div className="mb-1 flex items-baseline justify-between text-[12.5px]"><span className="flex items-center gap-1.5 font-semibold text-ink"><span className="flex h-5 w-5 items-center justify-center rounded-md text-white" style={{ background: col }}><Ic className="h-3 w-3" /></span>{l} <span className="font-normal text-mute">· {h}</span></span><span className="tabular-nums font-semibold text-ink">{n(v)} <span className="font-normal text-mute">({pct(v, s.funnel.reached)}%)</span></span></div>
           <div className="h-7 overflow-hidden rounded-lg bg-gray-50"><div className="chart-bar flex h-full items-center rounded-lg px-2 text-[11px] font-semibold text-white" style={{ width: `${Math.max(4, pct(v, s.funnel.reached))}%`, background: col, animationDelay: `${i * 80}ms` }} /></div>
         </div>
       ))}
@@ -150,8 +150,8 @@ export default async function Analytics({ params, searchParams }: { params: Prom
               <div className="flex flex-wrap items-center gap-4">
                 <Ring pct={A.goals.monthly ? pct(A.month.net, A.goals.monthly) : 0} label={A.goals.monthly ? undefined : "—"} />
                 <div className="min-w-[150px] flex-1 space-y-1 text-[12.5px]">
-                  <div><span className="text-mute">So far:</span> <b className="text-ink">{money(A.month.net)}</b></div>
-                  {A.goals.monthly ? <><div><span className="text-mute">Goal:</span> <b className="text-ink">{money(A.goals.monthly)}</b></div><div><span className="text-mute">Projected:</span> <b className="text-ink">{money(Math.round((A.month.net / A.month.dayOfMonth) * A.month.daysInMonth))}</b></div></> : <p className="text-mute">No goal set yet.</p>}
+                  <div><LabelIcon text="Sales" /><span className="text-mute">So far:</span> <b className="text-ink">{money(A.month.net)}</b></div>
+                  {A.goals.monthly ? <><div><LabelIcon text="Goal" /><span className="text-mute">Goal:</span> <b className="text-ink">{money(A.goals.monthly)}</b></div><div><LabelIcon text="Trend" /><span className="text-mute">Projected:</span> <b className="text-ink">{money(Math.round((A.month.net / A.month.dayOfMonth) * A.month.daysInMonth))}</b></div></> : <p className="text-mute">No goal set yet.</p>}
                 </div>
               </div>
               {canEdit && <ActionForm action={saveGoal.bind(null, slug)} className="mt-3 flex items-end gap-2"><label className="flex-1"><span className="label"><LabelIcon text="Monthly net sales goal (₹)" />Monthly net sales goal (₹)</span><input name="monthly" type="number" min={0} step={1000} defaultValue={A.goals.monthly || ""} className="input" /></label><Submit className="btn">Save</Submit></ActionForm>}
@@ -188,6 +188,13 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         </>
       ) : tab === "products" ? (
         <>
+          <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+            <Stat icon={<Layers />} tone="purple" label="Categories" value={n(s.byCategory.length)} sub={s.byCategory[0] ? `Top: ${s.byCategory[0].label}` : undefined} />
+            <Stat icon={<BookOpen />} tone="blue" label="Courses sold" value={n(s.byCourse.filter((r) => r.purchases).length)} sub={`of ${n(s.byCourse.length)} with activity`} />
+            <Stat icon={<ShoppingCart />} tone="green" label="Orders" value={n(c("purchase"))} change={change(c("purchase"), c("purchase", p))} />
+            <Stat icon={<BadgeIndianRupee />} tone="teal" label="Net sales" value={money(s.net)} change={change(s.net, p.net)} />
+            <Stat icon={<RotateCcw />} tone="red" label="Refunds" value={n(c("refund"))} sub={`${pct(c("refund"), c("purchase"))}% of orders`} invert change={change(c("refund"), c("refund", p))} />
+          </div>
           {s.byCategory.length === 0 ? <Card><Empty title="No product activity yet" /></Card> : (
             <div className="stagger mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {s.byCategory.map((r, i) => (
@@ -198,9 +205,9 @@ export default async function Analytics({ params, searchParams }: { params: Prom
                   </div>
                   <div className="mt-3 text-[20px] font-bold tabular-nums text-ink">{money(r.revenue - r.refunded)}</div>
                   <div className="mt-2 grid grid-cols-3 gap-2 text-[11.5px]">
-                    <div><div className="text-mute">Orders</div><div className="font-semibold text-ink tabular-nums">{n(r.purchases)}</div></div>
-                    <div><div className="text-mute">Demo → buy</div><div className="font-semibold text-ink tabular-nums">{r.demos ? `${pct(r.purchases, r.demos)}%` : "—"}</div></div>
-                    <div><div className="text-mute">Refunds</div><div className="font-semibold text-ink tabular-nums">{n(r.refunds)}</div></div>
+                    <div><div className="text-mute"><LabelIcon text="Orders" />Orders</div><div className="font-semibold text-ink tabular-nums">{n(r.purchases)}</div></div>
+                    <div><div className="text-mute"><LabelIcon text="Demo leads" />Demo → buy</div><div className="font-semibold text-ink tabular-nums">{r.demos ? `${pct(r.purchases, r.demos)}%` : "—"}</div></div>
+                    <div><div className="text-mute"><LabelIcon text="Refunds" />Refunds</div><div className="font-semibold text-ink tabular-nums">{n(r.refunds)}</div></div>
                   </div>
                 </Link>
               ))}

@@ -5,12 +5,14 @@ import { one } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { SCORE_SQL } from "@/lib/domain";
 import type { loadAnalytics } from "@/lib/analytics";
-import { Card } from "@/components/ui";
+import { SectionTitle, Stat } from "@/components/ui";
+import { iconFor } from "@/components/icons";
 
 type A = Awaited<ReturnType<typeof loadAnalytics>>;
 type M = { label: string; value: string; now?: number; before?: number; invert?: boolean; hint: string; href?: string };
 const n = (v: number) => Math.round(v).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+const TONES = ["blue", "green", "purple", "orange", "pink", "teal", "red", "gray"];
 const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: string }) {
@@ -129,31 +131,22 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
       { label: "Orders", value: n(c("purchase")), now: c("purchase"), before: c("purchase", p), hint: "Purchases reported by the app." },
     ]],
   ];
-  const total = groups.reduce((a, [, , m]) => a + m.length, 0);
 
   return (
     <>
-      <p className="mb-3 text-[12.5px] text-mute">{total} measures for the selected period. Arrows compare with the same length of time just before. Click a measure with a link to act on it.</p>
-      <div className="space-y-3">
-        {groups.map(([title, Icon, list]) => (
-          <Card key={title} title={title} icon={<Icon />} sub={`${list.length} measures`}>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {list.map((m) => {
-                const d = m.before ? Math.round(((Number(m.now) - m.before) / Math.abs(m.before)) * 100) : null;
-                const good = d == null ? null : m.invert ? d < 0 : d > 0;
-                const body = (
-                  <>
-                    <div className="flex items-start justify-between gap-2"><span className="text-[11.5px] font-medium text-mute">{m.label}</span>{d != null && d !== 0 && <span className={`chip ${good ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{d > 0 ? "▲" : "▼"} {Math.abs(d)}%</span>}</div>
-                    <div className="mt-0.5 truncate text-[16px] font-bold tabular-nums text-ink" title={m.value}>{m.value}</div>
-                    <div className="mt-0.5 text-[11.5px] leading-snug text-mute">{m.hint}</div>
-                  </>
-                );
-                return m.href ? <Link key={m.label} href={m.href} className="lift rounded-xl border border-line/80 bg-gray-50/50 p-3 hover:border-brand">{body}</Link> : <div key={m.label} className="rounded-xl border border-line/80 bg-gray-50/50 p-3">{body}</div>;
-              })}
-            </div>
-          </Card>
-        ))}
-      </div>
+      {groups.map(([title, Icon, list], gi) => (
+        <section key={title}>
+          <SectionTitle icon={<Icon />}>{title} <span className="text-[12px] font-normal text-mute">· {list.length}</span></SectionTitle>
+          <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+            {list.map((m, i) => {
+              const d = m.before ? Math.round(((Number(m.now) - m.before) / Math.abs(m.before)) * 100) : null;
+              const I = iconFor(m.label);
+              const tile = <Stat label={m.label} value={m.value} sub={m.hint} icon={<I />} tone={TONES[(gi + i) % TONES.length]} change={d} invert={m.invert} />;
+              return m.href ? <Link key={m.label} href={m.href} className="block rounded-2xl hover:ring-2 hover:ring-brand/40" title="Open these students">{tile}</Link> : <div key={m.label}>{tile}</div>;
+            })}
+          </div>
+        </section>
+      ))}
     </>
   );
 }
