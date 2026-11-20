@@ -6,7 +6,7 @@ import { q, pj, type Row } from "@/lib/db";
 import { limitsFor, usageFor } from "@/lib/billing";
 import { PERMS, ROLES } from "@/lib/perm";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Check, Empty, Field, PageHeader, Select, Table } from "@/components/ui";
+import { Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { inviteMember, saveGroup, updateMember } from "@/app/actions/account";
 import { ShieldCheck } from "lucide-react";
@@ -52,7 +52,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
           <ActionForm action={inviteMember.bind(null, slug)} reset className="space-y-3">
             <Field label="Email" name="email" type="email" required />
             <RoleFields />
-            <p className="hint">Invitations expire after 7 days and can be withdrawn at any time.</p>
+            <Note>Invitations expire after 7 days and can be withdrawn at any time.</Note>
             <Submit>Send invitation</Submit>
           </ActionForm>
         </Modal>

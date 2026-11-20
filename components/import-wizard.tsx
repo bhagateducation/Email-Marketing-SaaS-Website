@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { parseCsv } from "@/lib/csv";
 import { ActionForm, Submit, type Result } from "./client";
 import { LabelIcon } from "./icons";
+import { Note } from "./ui";
 
 const FIELDS: [string, string, RegExp][] = [
   ["email", "Email (required)", /e-?mail/i], ["name", "Name", /name|student/i], ["phone", "Phone", /phone|mobile|contact|whats/i],
@@ -41,7 +42,7 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
     return (
       <label className="flex cursor-pointer flex-col items-center rounded-xl border border-dashed border-line bg-gray-50/60 px-4 py-9 text-center hover:border-brand">
         <span className="text-[13px] font-semibold text-ink">Choose a CSV file</span>
-        <span className="hint">First row must be column headings. Up to 5,000 rows per file.</span>
+        <Note>First row must be column headings. Up to 5,000 rows per file.</Note>
         <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
         <span className="btn btn-sm mt-3">Browse</span>
       </label>
@@ -87,7 +88,7 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
             </tbody>
           </table>
         </div>
-        <p className="hint">Existing leads with the same email are updated, not duplicated. Rows that cannot be imported are listed in a downloadable report.</p>
+        <Note>Existing leads with the same email are updated, not duplicated. Rows that cannot be imported are listed in a downloadable report.</Note>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block"><span className="label"><LabelIcon text="Course interest for all rows" />Course interest for all rows</span>

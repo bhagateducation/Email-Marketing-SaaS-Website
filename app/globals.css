@@ -106,9 +106,11 @@
   .chart-grow { transform-origin: bottom; animation: grow 0.6s cubic-bezier(.2,.8,.2,1) both; }
   .chart-bar { transform-origin: left; animation: growx 0.7s cubic-bezier(.2,.8,.2,1) both; }
   .skeleton { @apply rounded-[16px] bg-gradient-to-r from-gray-100 via-gray-50 to-gray-100 bg-[length:200%_100%]; animation: shimmer 1.2s linear infinite; }
-  .seg-tabs { @apply mb-4 flex gap-1 overflow-x-auto rounded-2xl border border-line/80 bg-white/80 p-1 shadow-soft; }
-  .seg-tab { @apply inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-semibold text-copy transition hover:bg-gray-50 hover:text-ink [&>svg]:h-3.5 [&>svg]:w-3.5; }
-  .seg-tab[aria-current] { @apply bg-ink text-white shadow-sm hover:bg-ink hover:text-white; }
+  .seg-tabs { @apply mb-4 flex gap-1.5 overflow-x-auto rounded-2xl border border-line/80 bg-white/90 p-1.5 shadow-soft; scrollbar-width: none; }
+  .seg-tab { @apply inline-flex h-9 shrink-0 items-center gap-2 rounded-xl py-0 pl-1.5 pr-3 text-[12.5px] font-semibold text-copy transition hover:bg-gray-50 hover:text-ink; }
+  .seg-tab > svg:first-child { box-sizing: content-box; width: 14px; height: 14px; padding: 5px; border-radius: 8px; transition: background-color .2s, color .2s; }
+  .seg-tab[aria-current] { @apply text-white shadow-md hover:text-white; background-image: linear-gradient(135deg, #4f46e5, #7c3aed); }
+  .seg-tab[aria-current] > svg:first-child { background: rgb(255 255 255 / .2) !important; color: #fff !important; }
   .prose-lite p { @apply mb-3; }
   .prose-lite ul { @apply list-disc pl-5 mb-3; }
   .prose-lite ol { @apply list-decimal pl-5 mb-3; }
@@ -122,10 +124,11 @@
 
 /* Sidebar rail: icons never move; labels fade in and out and are clipped by the narrow rail, so nothing jumps. */
 /* One easing for the slide, the label fade and the group headings, so the rail opens as one movement. */
-.sidebar { width: 76px; transition: width .22s cubic-bezier(.32,.72,0,1); will-change: width; }
+.sidebar { width: 76px; transition: width .26s cubic-bezier(.22,.8,.24,1), box-shadow .26s ease; will-change: width; contain: layout paint; }
+.sidebar[data-float] { box-shadow: 8px 0 32px -8px rgba(15,23,42,.18); }
 .sidebar[data-wide] { width: 248px; }
-.sidebar .nav-label { white-space: nowrap; opacity: 1; transition: opacity .16s ease .06s; }
-.sidebar:not([data-wide]) .nav-label { opacity: 0; pointer-events: none; transition: opacity .08s ease; }
+.sidebar .nav-label { white-space: nowrap; opacity: 1; transform: none; transition: opacity .18s ease .07s, transform .22s cubic-bezier(.22,.8,.24,1) .04s; }
+.sidebar:not([data-wide]) .nav-label { opacity: 0; transform: translateX(-6px); pointer-events: none; transition: opacity .08s ease, transform .08s ease; }
 .sidebar .nav-group + .nav-group { margin-top: 10px; }
 .sidebar .nav-group-label { height: 20px; line-height: 20px; overflow: hidden; transition: height .22s cubic-bezier(.32,.72,0,1), opacity .16s ease .06s; }
 /* Rail: each heading folds into a thin divider, so icons sit evenly with no empty rows. */
@@ -184,3 +187,14 @@ details[open] > summary::before { transform: rotate(90deg); }
   .chart-draw { stroke-dashoffset: 0; }
 }
 .sidebar:not([data-wide]) .sub-links { display: none; }
+
+/* Tab icons get their own colour by position, like the coloured stat and menu icons. */
+.seg-tab:nth-child(8n+1) > svg:first-child { background: #eef2ff; color: #4f46e5; }
+.seg-tab:nth-child(8n+2) > svg:first-child { background: #f5f3ff; color: #7c3aed; }
+.seg-tab:nth-child(8n+3) > svg:first-child { background: #ecfdf5; color: #059669; }
+.seg-tab:nth-child(8n+4) > svg:first-child { background: #fffbeb; color: #d97706; }
+.seg-tab:nth-child(8n+5) > svg:first-child { background: #fdf2f8; color: #db2777; }
+.seg-tab:nth-child(8n+6) > svg:first-child { background: #f0f9ff; color: #0284c7; }
+.seg-tab:nth-child(8n+7) > svg:first-child { background: #fff1f2; color: #e11d48; }
+.seg-tab:nth-child(8n+8) > svg:first-child { background: #f0fdfa; color: #0d9488; }
+.seg-tab:not(:has(> svg:first-child)) { padding-left: .75rem; }

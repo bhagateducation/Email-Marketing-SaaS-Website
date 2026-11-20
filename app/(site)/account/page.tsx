@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUser, myWorkspaces } from "@/lib/auth";
 import { AuthCard } from "@/components/site";
-import { Field } from "@/components/ui";
+import { Field, Note } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/client";
 import { changePassword } from "@/app/actions/auth";
 
@@ -19,7 +19,7 @@ export default async function Account() {
         <Field label="Confirm new password" name="confirm" type="password" required minLength={10} autoComplete="new-password" />
         <Submit className="btn-primary btn-lg w-full">Change password</Submit>
       </ActionForm>
-      <p className="hint mt-2">Other devices are signed out and you get an email confirming the change. Forgot your current password? <Link href="/forgot" className="font-semibold text-brand">Reset it by email</Link>.</p>
+      <Note className="mt-2">Other devices are signed out and you get an email confirming the change. Forgot your current password? <Link href="/forgot" className="font-semibold text-brand">Reset it by email</Link>.</Note>
       <div className="mt-4 flex flex-wrap gap-1.5 border-t border-line pt-3">
         {spaces.map((w) => <Link key={w.slug} href={`/w/${w.slug}`} className="btn btn-sm">Back to {w.name}</Link>)}
         {user.is_platform ? <Link href="/admin" className="btn btn-sm">Super Admin</Link> : null}

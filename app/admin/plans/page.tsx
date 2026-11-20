@@ -3,7 +3,7 @@ import { Tag as TagIcon } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { q, pj, type Row } from "@/lib/db";
 import { LIMIT_LABELS, money, type Limits } from "@/lib/billing";
-import { Area, Badge, Card, Check, Field, PageHeader, Table } from "@/components/ui";
+import { Area, Badge, Card, Check, Field, PageHeader, Table, Note } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { savePlan } from "@/app/actions/admin";
 
@@ -28,7 +28,7 @@ export default async function Plans() {
         <Field label="Sort order" name="sort" type="number" defaultValue={p?.sort ?? 0} />
         <Area label="Feature bullets" name="features" rows={4} defaultValue={pj<string[]>(p?.features, []).join("\n")} wrap="sm:col-span-3" hint="One per line. Shown on pricing pages." />
         <div className="flex gap-4 sm:col-span-3"><Check toggle name="is_public" defaultChecked={p ? !!p.is_public : true} label="Shown on public pricing" /><Check name="active" defaultChecked={p ? !!p.active : true} label="Available for new subscriptions" /></div>
-        <p className="hint sm:col-span-3">Changing a price creates a new price at the payment provider for new sign-ups. Existing subscribers keep their current price.</p>
+        <Note className="sm:col-span-3">Changing a price creates a new price at the payment provider for new sign-ups. Existing subscribers keep their current price.</Note>
         <div className="sm:col-span-3"><Submit>{p ? "Save plan" : "Create plan"}</Submit></div>
       </ActionForm>
     );

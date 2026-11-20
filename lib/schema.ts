@@ -136,4 +136,6 @@ export const MIGRATIONS: Record<number, string[]> = {
   ],
   // Purchases the ad platform says it caused, to compare with the purchases the app really recorded.
   8: ["ALTER TABLE ad_spend ADD COLUMN IF NOT EXISTS platform_sales INT NULL, ADD COLUMN IF NOT EXISTS platform_value INT NULL"],
+  // An institute's own domain for its panel, and when its DNS was confirmed.
+  9: ["ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS custom_domain VARCHAR(190) NULL, ADD COLUMN IF NOT EXISTS domain_verified_at DATETIME NULL, ADD UNIQUE INDEX IF NOT EXISTS custom_domain_u (custom_domain)"],
 };

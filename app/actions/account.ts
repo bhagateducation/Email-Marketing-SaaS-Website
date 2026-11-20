@@ -10,6 +10,8 @@ import { issueToken } from "@/lib/tokens";
 import { PERMS, ROLES } from "@/lib/perm";
 import { escapeHtml, isEmail, randomToken } from "@/lib/pure";
 import { defaultPage, WORKFLOW_TEMPLATES } from "@/lib/domain";
+import { cleanDomain, domainLive, domainPointsHere, forgetHost, mainHost } from "@/lib/host";
+import { platformBrand } from "@/lib/db";
 
 // ---------------------------------------------------------------- team
 async function assertRole(ctx: { role: string; ws: Row }, role: string, groupId: number | null) {
@@ -186,6 +188,50 @@ export const verifyDomain = act(async (slug: string) => {
   if (!spfOk) throw new Fail(spf ? `SPF for ${domain} does not include your mail service yet.` : `No SPF record found for ${domain}. Add the TXT record shown below.`);
   if (!dmarc) throw new Fail(`SPF is fine, but ${domain} has no DMARC record. Add the _dmarc TXT record shown below.`);
   return { ok: `${domain} is verified: SPF and DMARC are in place.` };
+});
+
+// ---------------------------------------------------------------- own domain for the panel
+export const customDomain = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "settings.custom_domain");
+  const intent = s(fd, "intent"), old = String(ctx.ws.custom_domain ?? "");
+  if (intent === "remove") {
+    await run("UPDATE workspaces SET custom_domain=NULL, domain_verified_at=NULL WHERE id=?", [ctx.ws.id]);
+    if (old) forgetHost(old);
+    revalidatePath(`/w/${slug}/settings`);
+    return { ok: "Custom domain removed. Your panel stays on the main address." };
+  }
+  if (intent === "save") {
+    const d = cleanDomain(s(fd, "domain"));
+    if (!d) throw new Fail("Enter a domain like panel.yourinstitute.com (no https:// or slashes).");
+    const main = mainHost();
+    if (d === main || d.endsWith(`.${main}`)) throw new Fail("Use a domain you own, not the platform's address.");
+    if (await one("SELECT id FROM workspaces WHERE custom_domain=? AND id<>?", [d, ctx.ws.id])) throw new Fail("That domain is already used by another institute.");
+    await run("UPDATE workspaces SET custom_domain=?, domain_verified_at=NULL WHERE id=?", [d, ctx.ws.id]);
+    if (old) forgetHost(old);
+    revalidatePath(`/w/${slug}/settings`);
+    return { ok: `Saved ${d}. Add the DNS record shown, then press Check now.` };
+  }
+  // check
+  const d = old;
+  if (!d) throw new Fail("Save a domain first.");
+  const dns = await domainPointsHere(d);
+  if (!dns.ok) {
+    await run("UPDATE workspaces SET domain_verified_at=NULL WHERE id=?", [ctx.ws.id]);
+    forgetHost(d);
+    revalidatePath(`/w/${slug}/settings`);
+    throw new Fail(`${d} does not point here yet (${dns.how}). DNS changes can take up to a few hours.`);
+  }
+  const first = !ctx.ws.domain_verified_at;
+  await run("UPDATE workspaces SET domain_verified_at=COALESCE(domain_verified_at, UTC_TIMESTAMP()) WHERE id=?", [ctx.ws.id]);
+  forgetHost(d);
+  const live = await domainLive(d);
+  if (first && !live) {
+    // The hosting side (domain + SSL) is connected by the platform team, so tell them a new domain is waiting.
+    const b = await platformBrand();
+    if (b.email) await sendSystem(b.email, `Connect custom domain ${d}`, `<p>${escapeHtml(String(ctx.ws.name))} pointed <b>${escapeHtml(d)}</b> at the panel (${escapeHtml(dns.how)}).</p><p>Add it to the website in hosting as an alias / parked domain and issue SSL, then it goes live on its own.</p>`).catch(() => {});
+  }
+  revalidatePath(`/w/${slug}/settings`);
+  return { ok: live ? `${d} is live. Open https://${d} to use your panel there.` : `DNS is correct (${dns.how}). The secure connection (SSL) is being set up; it usually takes under an hour.` };
 });
 
 // ---------------------------------------------------------------- onboarding shortcuts

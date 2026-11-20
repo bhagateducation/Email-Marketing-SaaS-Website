@@ -10,7 +10,7 @@ import { one, q } from "@/lib/db";
 import { limitsFor, money, resetDate, usageFor } from "@/lib/billing";
 import { dayNumbers, startOfDay } from "@/lib/reports";
 import { fmtDate, readMailPrefs, zoneOffset } from "@/lib/pure";
-import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table } from "@/components/ui";
+import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from "@/components/ui";
 import { AreaChart, Donut } from "@/components/charts";
 import { ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
 import { saveMailPrefs } from "@/app/actions/email";
@@ -133,7 +133,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
                 <label><span className="label"><LabelIcon text="Send at" />Send at</span><input name="time" type="time" defaultValue={prefs.daily.time} className="input" /></label>
                 <label><span className="label"><LabelIcon text="Send to" />Send to</span><input name="to" defaultValue={prefs.daily.to || ctx.user.email} placeholder="you@example.com, partner@example.com" className="input" /></label>
               </div>
-              <p className="hint">Up to 5 addresses, separated by commas. Times use {tz}. The report does not use your sending limit.</p>
+              <Note>Up to 5 addresses, separated by commas. Times use {tz}. The report does not use your sending limit.</Note>
             </div>
             <Submit>Save delivery settings</Submit>
           </ActionForm>

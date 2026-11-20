@@ -9,9 +9,9 @@ import { loadAnalytics } from "@/lib/analytics";
 import { RANGES } from "@/lib/appx-range";
 import { AD_CHANNELS, growthInsights } from "@/lib/insights";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, change, Empty, NewBadge, PageHeader, Stat, Table } from "@/components/ui";
+import { Badge, Card, change, Empty, NewBadge, PageHeader, Stat, Table, Note } from "@/components/ui";
 import { AreaChart, Columns, Donut, RankBars, Ring, Spark } from "@/components/charts";
-import { ActionButton, ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
+import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit } from "@/components/client";
 import { saveAdSpend, saveGoal } from "@/app/actions/growth";
 import { draftFor } from "@/app/actions/email";
 import { CalendarClock, ListChecks, Shuffle } from "lucide-react";
@@ -84,15 +84,15 @@ export default async function Analytics({ params, searchParams }: { params: Prom
           </div>
           <form className="filters" role="search">
             <input type="hidden" name="tab" value={tab} />
-            <label className="inline-label">From<input type="date" name="from" defaultValue={toInput(range.from)} className="input" /></label>
-            <label className="inline-label">To<input type="date" name="to" defaultValue={toInput(new Date(+range.to - 1))} className="input" /></label>
+            <CustomDates from={toInput(range.from)} to={toInput(new Date(+range.to - 1))} on={range.custom} days={range.custom ? undefined : String(range.days)} />
             {A.categories.length > 0 && <label className="inline-label"><span className="sr-only">Category</span><select name="category" defaultValue={A.opt.category} className="input max-w-[170px]"><option value="">All categories</option>{A.categories.map((x) => <option key={x}>{x}</option>)}</select></label>}
             <label className="inline-label"><span className="sr-only">Course</span><select name="course" defaultValue={A.opt.course} className="input max-w-[190px]"><option value="">All courses</option>{A.courses.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
             <button className="btn">Apply</button>
             {(range.custom || A.opt.course || A.opt.category) && <Link href={`${base}/appx-analytics?tab=${tab}`} className="btn">Reset</Link>}
           </form>
         </div>
-        <p className="hint mt-1.5">{fmtDate(range.from, tz)} to {fmtDate(new Date(+range.to - 1), tz)}{A.opt.category ? ` · category “${A.opt.category}”` : ""}{A.opt.course ? ` · course “${A.opt.course}”` : ""}{A.opt.course || A.opt.category ? " (signups, contacts and tests are hidden while a course or category is selected)" : ""}. Changes compare with the same length of time just before.</p>
+        <p className="hint mt-1.5 inline">{fmtDate(range.from, tz)} to {fmtDate(new Date(+range.to - 1), tz)}{A.opt.category ? ` · category “${A.opt.category}”` : ""}{A.opt.course ? ` · course “${A.opt.course}”` : ""}</p>
+        <Note title="About these numbers">Changes compare with the same length of time just before. While a course or category is selected, signups, contacts and tests are hidden because they are not tied to one course.</Note>
       </Card>
 
       <nav className="seg-tabs" aria-label="Analytics sections">

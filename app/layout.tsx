@@ -19,7 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: title, template: `%s · ${name}` },
     description: seo.description,
     openGraph: { title, description: seo.description, siteName: name, type: "website", images: seo.ogImage ? [seo.ogImage] : undefined },
-    ...(b.icon ? { icons: { icon: b.icon } } : {}),
+    icons: { ...(b.icon ? { icon: b.icon } : {}), apple: "/apple-touch-icon.png" },
+    appleWebApp: { capable: true, title: name, statusBarStyle: "default" },
     twitter: { card: seo.ogImage ? "summary_large_image" : "summary", title, description: seo.description },
   };
 }

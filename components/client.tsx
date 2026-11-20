@@ -4,7 +4,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { iconFor } from "./icons";
-import { ArrowUpDown, Check, CircleCheck, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpDown, CalendarRange, Check, CircleCheck, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
 
 export type Result = { ok?: string; error?: string } | undefined;
 type Action = (prev: Result, fd: FormData) => Promise<Result>;
@@ -182,13 +182,13 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
         {main.map((i) => (
           <Link key={i.href} href={i.href} aria-current={isOn(i) ? "page" : undefined} className="relative flex h-[60px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute active:scale-95 aria-[current]:text-brand">
-            <span className={cx("flex h-7 w-12 items-center justify-center rounded-full transition [&>svg]:h-[20px] [&>svg]:w-[20px]", isOn(i) && "bg-indigo-100")}>{i.icon}</span>
+            <span className={cx("flex h-8 w-8 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", isOn(i) ? cx(TILE_ON[i.tone ?? "indigo"], "text-white shadow-sm") : TILE[i.tone ?? "indigo"])}>{i.icon}</span>
             <span className="max-w-full truncate px-1">{i.label.replace(/ database$/, "")}</span>
             {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
           </Link>
         ))}
         <button type="button" onClick={() => setMore(true)} className={cx("flex h-[60px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium active:scale-95", more ? "text-brand" : "text-mute")}>
-          <span className="flex h-7 w-12 items-center justify-center rounded-full"><LayoutGrid className="h-5 w-5" /></span>More
+          <span className={cx("flex h-8 w-8 items-center justify-center rounded-[10px] transition", more ? "bg-slate-600 text-white" : "bg-slate-100 text-slate-600")}><LayoutGrid className="h-[18px] w-[18px]" /></span>More
         </button>
       </nav>
       {more && (
@@ -348,23 +348,23 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
     const el = content.current;
     if (!el || innerWidth < 1024 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     el.style.transition = "none";
-    el.style.transform = `translateX(${wide ? -172 : 172}px)`;
+    el.style.transform = `translateX(${pinned ? -172 : 172}px)`;
     void el.offsetWidth;
     el.style.transition = "transform .22s cubic-bezier(.32,.72,0,1)";
     el.style.transform = "";
     const done = () => { el.style.transition = ""; };
     el.addEventListener("transitionend", done, { once: true });
     return () => el.removeEventListener("transitionend", done);
-  }, [wide]);
-  // Hover intent: open after the pointer rests 180 ms, close as soon as it leaves. The page shrinks beside it instead of being covered.
-  const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 150); };
-  const leave = () => { clearTimeout(timer.current); if (!editing) timer.current = setTimeout(() => setHover(false), 250); };
+  }, [pinned]);
+  // Hover intent: the rail opens over the page after a short rest, so the page never reflows (that reflow was the jerk). Pinning makes room instead.
+  const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 90); };
+  const leave = () => { clearTimeout(timer.current); if (!editing) timer.current = setTimeout(() => setHover(false), 200); };
 
   return (
-    <div className={cx("min-h-screen pb-[76px] lg:pb-0", wide ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
+    <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
       <NavProgress />
       <Toaster />
-      <aside data-wide={wide || undefined} onMouseEnter={enter} onMouseLeave={leave}
+      <aside data-wide={wide || undefined} data-float={(hover && !pinned) || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setHover(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !editing) setHover(false); }}
         className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-[#f6f7fc] lg:flex")}>
         <div className="relative flex h-14 shrink-0 items-center px-[18px]">
@@ -394,6 +394,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
       <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-line bg-white/85 px-3 backdrop-blur-md sm:px-5">
         <span className="lg:hidden">{mark}</span>
         {top}
+        <InstallApp />
       </header>
       {banner}
       <main key={path} className="page-in mx-auto max-w-[1320px] px-3 py-4 sm:px-5 sm:py-5">{children}</main>
@@ -609,4 +610,43 @@ export function AutoRefresh({ minutes = 5 }: { minutes?: number }) {
     return () => clearInterval(t);
   }, [router, minutes]);
   return null;
+}
+
+/** "Custom" pill that shows From / To date boxes only when pressed, so preset ranges take less room.
+ *  While closed the boxes are not in the form, so applying other filters keeps the preset range (sent as `days`). */
+export function CustomDates({ from, to, on, days }: { from: string; to: string; on: boolean; days?: string }) {
+  const [open, setOpen] = useState(on);
+  return (
+    <>
+      <button type="button" aria-pressed={open} onClick={() => setOpen(!open)}
+        className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition", open ? "border-transparent bg-ink text-white shadow-sm" : "border-line bg-white text-copy hover:text-ink")}>
+        <CalendarRange className="h-3.5 w-3.5" />Custom
+      </button>
+      {open ? (
+        <span className="pop-in inline-flex flex-wrap items-center gap-1.5">
+          <label className="inline-label">From<input type="date" name="from" defaultValue={from} className="input" required /></label>
+          <label className="inline-label">To<input type="date" name="to" defaultValue={to} className="input" required /></label>
+        </span>
+      ) : days ? <input type="hidden" name="days" value={days} /> : null}
+    </>
+  );
+}
+
+type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+/** "Install app" button, shown only when the browser offers installing the panel as an app (Chrome, Edge, Android). */
+export function InstallApp() {
+  const [ev, setEv] = useState<InstallEvent | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => { e.preventDefault(); setEv(e as InstallEvent); };
+    const done = () => setEv(null);
+    addEventListener("beforeinstallprompt", on); addEventListener("appinstalled", done);
+    return () => { removeEventListener("beforeinstallprompt", on); removeEventListener("appinstalled", done); };
+  }, []);
+  if (!ev) return null;
+  return (
+    <button type="button" className="btn btn-sm pop-in shrink-0" title="Install this panel as an app on this device"
+      onClick={async () => { await ev.prompt(); await ev.userChoice.catch(() => null); setEv(null); }}>
+      <Download className="h-3.5 w-3.5 text-brand" /><span className="hidden sm:inline">Install app</span>
+    </button>
+  );
 }

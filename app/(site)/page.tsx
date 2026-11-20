@@ -6,6 +6,8 @@ import {
 import { Faqs, PlanCards, Section, getPlans, FAQS } from "@/components/site";
 import { PRODUCT } from "@/components/ui";
 import { platformBrand } from "@/lib/db";
+import { hostWorkspace } from "@/lib/host";
+import { redirect } from "next/navigation";
 import { Float, Item, Reveal, Stagger } from "@/components/motion";
 
 const FEATURES: [typeof Users, string, string, string][] = [
@@ -71,6 +73,8 @@ function Hero() {
 }
 
 export default async function Home() {
+  const own = await hostWorkspace();
+  if (own) redirect(`/w/${own.slug}`);
   const [plans, b] = [await getPlans(), await platformBrand()];
   const name = b.name || PRODUCT;
   return (

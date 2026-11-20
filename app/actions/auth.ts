@@ -1,4 +1,5 @@
 "use server";
+import { randomInt } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { one, run, tx } from "@/lib/db";
@@ -116,16 +117,39 @@ export const acceptInvite = act(async (token: string, _p: Result, fd: FormData) 
   redirect(`/w/${data.slug}`);
 });
 
-// ---- platform MFA
+// ---- platform MFA: the authenticator app code, or a one-time code sent to the account's email.
+// An email code is bound to this session (hashed with the session id), lasts 10 minutes and works once.
+const mfaKey = (sid: string, code: string) => sha256(`mfa-email:${sid}:${code.replace(/\s/g, "")}`);
+
+export const mfaSendEmail = act(async () => {
+  const me = await currentUser();
+  if (!me?.is_platform) throw new Fail("Not allowed.");
+  await rateLimit(`mfa-mail:${me.id}`, 3, 600);
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='mfa_email' AND email=? AND used_at IS NULL", [me.email]); // one live code at a time
+  await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES ('mfa_email', ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))", [mfaKey(me.sid, code), me.email]);
+  await sendSystem(me.email, `Your sign-in code: ${code}`,
+    `<p>Your code to finish signing in to the admin panel:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It works once and expires in 10 minutes. If you did not just sign in, change your password now: someone knows it.</p>`);
+  await audit({ actor: me.id, type: "platform", action: "auth.mfa_email_sent" });
+  return { ok: `Code sent to ${me.email.replace(/^(.).*(@.*)$/, "$1•••$2")}. It expires in 10 minutes.` };
+});
+
 export const mfaVerify = act(async (_p: Result, fd: FormData) => {
   const me = await currentUser();
   if (!me?.is_platform) throw new Fail("Not allowed.");
   await rateLimit(`mfa:${me.id}`, 8, 600);
+  const code = s(fd, "code");
   const u = await one("SELECT totp_secret, totp_enabled FROM users WHERE id=?", [me.id]);
-  if (!u?.totp_secret || !verifyTotp(u.totp_secret, s(fd, "code"))) throw new Fail("That code is not correct. Check the time on your phone and try again.");
-  if (!u.totp_enabled) await run("UPDATE users SET totp_enabled=1 WHERE id=?", [me.id]);
+  const byApp = !!u?.totp_secret && verifyTotp(u.totp_secret, code);
+  let byEmail = false;
+  if (!byApp && /^\d{6}$/.test(code.replace(/\s/g, ""))) {
+    const r = await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='mfa_email' AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [mfaKey(me.sid, code), me.email]);
+    byEmail = r.affectedRows === 1;
+  }
+  if (!byApp && !byEmail) throw new Fail("That code is not correct. Use the newest code from your authenticator app or your email.");
+  if (byApp && !u!.totp_enabled) await run("UPDATE users SET totp_enabled=1 WHERE id=?", [me.id]);
   await run("UPDATE sessions SET mfa_ok=1 WHERE id=?", [me.sid]);
-  await audit({ actor: me.id, type: "platform", action: u.totp_enabled ? "auth.mfa_passed" : "auth.mfa_enrolled" });
+  await audit({ actor: me.id, type: "platform", action: byEmail ? "auth.mfa_email_passed" : u!.totp_enabled ? "auth.mfa_passed" : "auth.mfa_enrolled" });
   redirect("/admin");
 });
 

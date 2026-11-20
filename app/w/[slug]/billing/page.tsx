@@ -5,7 +5,7 @@ import { one, q, pj } from "@/lib/db";
 import { LIMIT_LABELS, limitsFor, money, providerName, resetDate, usageFor, type Limits } from "@/lib/billing";
 import { getPlans } from "@/components/site";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, Field, Meter, PageHeader, Table, cx } from "@/components/ui";
+import { Badge, Card, Empty, Field, Meter, PageHeader, Table, cx, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
 import { choosePlan, subscriptionAction } from "@/app/actions/account";
 import { LabelIcon } from "@/components/icons";
@@ -94,7 +94,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
                 })}
               </div>
             )}
-            <p className="hint mt-2">Upgrades apply immediately. Downgrades apply at the end of the current period and never delete data.</p>
+            <Note className="mt-2">Upgrades apply immediately. Downgrades apply at the end of the current period and never delete data.</Note>
           </Card>
 
           <Card title="Invoices" pad={false}>

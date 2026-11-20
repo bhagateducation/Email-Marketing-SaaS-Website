@@ -6,7 +6,7 @@ import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { readAutoMail } from "@/lib/pure";
 import { APPX_PACK, leadWhere, MAILABLE, SMART_SEGMENTS, TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
-import { Badge, Card, Empty, PageHeader, SectionTitle, Table } from "@/components/ui";
+import { Badge, Card, Empty, PageHeader, SectionTitle, Table, Note } from "@/components/ui";
 import { UsersRound } from "lucide-react";
 import { ActionButton } from "@/components/client";
 import { appxPack, emailAudience } from "@/app/actions/email";
@@ -68,7 +68,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
             );
           })}
         </Table>
-        <p className="hint px-3 pb-2.5">Edit any email before turning it on. Waits and “not enrolled” checks stop reminders as soon as the student buys. Students who unsubscribe are never emailed.</p>
+        <Note className="px-3 pb-2.5">Edit any email before turning it on. Waits and “not enrolled” checks stop reminders as soon as the student buys. Students who unsubscribe are never emailed.</Note>
       </Card>
 
       <SectionTitle icon={<UsersRound />}>Audiences from your app</SectionTitle>
@@ -86,7 +86,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
           </div>
         ))}
       </div>
-      <p className="hint mt-1.5">Audiences update automatically as webhooks arrive. “Email them” opens a ready-made draft aimed at that audience; nothing is sent until you press Send.</p>
+      <Note className="mt-1.5">Audiences update automatically as webhooks arrive. “Email them” opens a ready-made draft aimed at that audience; nothing is sent until you press Send.</Note>
 
       <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_360px]">
         <Card title="Automation results" pad={false}>
@@ -105,7 +105,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
               ))}
             </Table>
           )}
-          <p className="hint px-3 pb-2.5">“Bought after” counts students who purchased in the app after the automation started for them. Opens are approximate because some email apps block tracking images.</p>
+          <Note className="px-3 pb-2.5">“Bought after” counts students who purchased in the app after the automation started for them. Opens are approximate because some email apps block tracking images.</Note>
         </Card>
         <Card title="Ready-to-send announcements" pad={false}>
           {drafts.length === 0 ? <Empty title="None waiting" desc="When you publish a new course or upload a test in Appx, a draft email announcing it appears here." /> : (

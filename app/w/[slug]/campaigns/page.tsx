@@ -7,7 +7,7 @@ import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { SMART_SEGMENTS } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
-import { Area, Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs } from "@/components/ui";
+import { Area, Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { addStarterTemplates, createCampaign, saveTemplate, uploadEmailImage } from "@/app/actions/email";
 import { EmailToolbar } from "@/components/email-toolbar";
@@ -67,7 +67,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
                     </optgroup>
                     {segs.length > 0 && <optgroup label="Saved segments">{segs.map((g) => <option key={g.id} value={`seg:${g.id}`}>{g.name}</option>)}</optgroup>}
                   </select>
-                  <span className="hint block">Only leads with marketing consent who have not unsubscribed or bounced receive it. You see the exact count before sending.</span>
+                  <Note>Only leads with marketing consent who have not unsubscribed or bounced receive it. You see the exact count before sending.</Note>
                 </label>
                 <Select label="Start from" name="template_id" blank="Blank email" options={templates.map((t) => [t.id, t.name] as [number, string])} />
                 <Submit>Create draft</Submit>

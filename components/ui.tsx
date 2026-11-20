@@ -83,6 +83,11 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
   );
 }
 
+/** Instructions behind an "i" button, so pages show data instead of paragraphs of help text. */
+export function Note({ children, title = "How it works", className }: { children: ReactNode; title?: string; className?: string }) {
+  return <div className={cx("mt-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-mute", className)}><InfoTip title={title}>{children}</InfoTip>{title}</div>;
+}
+
 export const NewBadge = ({ children = "NEW" }: { children?: ReactNode }) => <span className="chip bg-gradient-to-r from-pink-500 to-orange-400 px-1.5 py-0 text-[9.5px] text-white">{children}</span>;
 /** Percentage change, or null when there is nothing to compare with. */
 export const change = (now: number, before: number) => (before ? Math.round(((now - before) / Math.abs(before)) * 100) : null);
@@ -117,30 +122,27 @@ type FieldBase = { label: string; hint?: string; wrap?: string };
 export function Field({ label, hint, wrap, ...p }: FieldBase & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className={cx("block", wrap)}>
-      <span className="label"><LabelIcon text={label} />{label}{p.required && <span className="text-red-600"> *</span>}</span>
+      <span className="label"><LabelIcon text={label} />{label}{p.required && <span className="text-red-600"> *</span>}{hint && <> <InfoTip title={label}>{hint}</InfoTip></>}</span>
       <input {...p} className={cx("input", p.className)} />
-      {hint && <span className="hint block">{hint}</span>}
     </label>
   );
 }
 export function Area({ label, hint, wrap, ...p }: FieldBase & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <label className={cx("block", wrap)}>
-      <span className="label"><LabelIcon text={label} />{label}</span>
+      <span className="label"><LabelIcon text={label} />{label}{hint && <> <InfoTip title={label}>{hint}</InfoTip></>}</span>
       <textarea rows={4} {...p} className={cx("input", p.className)} />
-      {hint && <span className="hint block">{hint}</span>}
     </label>
   );
 }
 export function Select({ label, hint, wrap, options, blank, ...p }: FieldBase & SelectHTMLAttributes<HTMLSelectElement> & { options: (string | [string | number, string])[]; blank?: string }) {
   return (
     <label className={cx("block", wrap)}>
-      <span className="label"><LabelIcon text={label} />{label}</span>
+      <span className="label"><LabelIcon text={label} />{label}{hint && <> <InfoTip title={label}>{hint}</InfoTip></>}</span>
       <select {...p} className={cx("input", p.className)}>
         {blank !== undefined && <option value="">{blank}</option>}
         {options.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o.replace(/_/g, " ")]; return <option key={v} value={v}>{l}</option>; })}
       </select>
-      {hint && <span className="hint block">{hint}</span>}
     </label>
   );
 }
@@ -213,7 +215,7 @@ export function LogoMark({ name = PRODUCT, color = "#4f46e5", logo }: { name?: s
 export function ImagePick({ label, name, value, hint }: { label: string; name: string; value?: string; hint?: string }) {
   return (
     <div className="sm:col-span-2">
-      <span className="label"><LabelIcon text={label} />{label}</span>
+      <span className="label"><LabelIcon text={label} />{label}{hint && <> <InfoTip title={label}>{hint}</InfoTip></>}</span>
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line p-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {value ? <img src={value} alt="" className="h-12 w-12 rounded-xl bg-white object-contain ring-1 ring-line" /> : <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-50 text-[11px] text-mute ring-1 ring-line">None</span>}
@@ -221,7 +223,6 @@ export function ImagePick({ label, name, value, hint }: { label: string; name: s
         <input type="file" name={`${name}_file`} accept="image/png,image/jpeg,image/webp,image/x-icon" className="min-w-0 flex-1 text-[12.5px] file:mr-2 file:cursor-pointer file:rounded-full file:border file:border-line file:bg-white file:px-3 file:py-1 file:text-[12px] file:font-semibold file:text-ink" />
         {value && <Check name={`${name}_clear`} value="1" label="Remove" />}
       </div>
-      {hint && <span className="hint block">{hint}</span>}
     </div>
   );
 }

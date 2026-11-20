@@ -9,8 +9,8 @@ import { metaApp } from "@/lib/meta-oauth";
 import { decrypt } from "@/lib/mail";
 import { SMART_SEGMENTS } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Check, Empty, PageHeader, Stat, Table } from "@/components/ui";
-import { ActionButton, ActionForm, CopyButton, Submit } from "@/components/client";
+import { Badge, Card, Check, Empty, PageHeader, Stat, Table, Note } from "@/components/ui";
+import { ActionButton, ActionForm, CopyButton, Submit, InfoTip } from "@/components/client";
 import { adsAction } from "@/app/actions/growth";
 
 export const metadata = { title: "Ads: Meta & Google" };
@@ -92,7 +92,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
                     <select name="account" className="input" defaultValue={choices.accounts.find((x) => x.active)?.id}>{choices.accounts.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.id.slice(4)}{x.currency ? ` · ${x.currency}` : ""}){x.active ? "" : " · not active"}</option>)}</select></label>
                   <label className="block"><span className="label"><LabelIcon text="Pixel" />Pixel (dataset)</span>
                     <select name="pixel" className="input" defaultValue={choices.pixels[0]?.id ?? ""}><option value="">No Pixel, only read spend</option>{choices.pixels.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.account})</option>)}</select>
-                    <span className="hint">With a Pixel, purchases from your app go to Meta so it finds more buyers like them.</span></label>
+                    <Note>With a Pixel, purchases from your app go to Meta so it finds more buyers like them.</Note></label>
                   <Submit>Connect</Submit>
                 </ActionForm>
               )}
@@ -122,7 +122,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
               <ActionForm action={act} className="mt-3 space-y-2.5">
                 <input type="hidden" name="intent" value="meta_connect" />
                 <label className="block"><span className="label"><LabelIcon text="Ad account ID" />Ad account ID</span><input name="account" required placeholder="act_1234567890 or 1234567890" className="input" autoComplete="off" /></label>
-                <label className="block"><span className="label"><LabelIcon text="System User access token" />System User access token</span><input name="token" required type="password" placeholder="EAAG…" className="input" autoComplete="off" /><span className="hint block">Stored encrypted and never shown again. Used only to read results, send sales events and update audiences.</span></label>
+                <label className="block"><span className="label"><LabelIcon text="System User access token" />System User access token <InfoTip title="System User access token">Stored encrypted and never shown again. Used only to read results, send sales events and update audiences.</InfoTip></span><input name="token" required type="password" placeholder="EAAG…" className="input" autoComplete="off" /></label>
                 <Submit>Connect Meta</Submit>
               </ActionForm>
               </details>
@@ -140,7 +140,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
               <ActionForm action={act} className="mt-3 space-y-2.5">
                 <input type="hidden" name="intent" value="meta_connect" />
                 <label className="block"><span className="label"><LabelIcon text="Ad account ID" />Ad account ID</span><input name="account" required placeholder="act_1234567890 or 1234567890" className="input" autoComplete="off" /></label>
-                <label className="block"><span className="label"><LabelIcon text="System User access token" />System User access token</span><input name="token" required type="password" placeholder="EAAG…" className="input" autoComplete="off" /><span className="hint block">Stored encrypted and never shown again. Used only to read results, send sales events and update audiences.</span></label>
+                <label className="block"><span className="label"><LabelIcon text="System User access token" />System User access token <InfoTip title="System User access token">Stored encrypted and never shown again. Used only to read results, send sales events and update audiences.</InfoTip></span><input name="token" required type="password" placeholder="EAAG…" className="input" autoComplete="off" /></label>
                 <Submit>Connect Meta</Submit>
               </ActionForm>
             </>
@@ -167,7 +167,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
                 <pre className="max-h-64 overflow-auto rounded-xl bg-gray-900 p-3 pt-11 text-[11px] leading-relaxed text-gray-100">{googleScript(hook)}</pre>
                 <div className="absolute right-2 top-2"><CopyButton text={googleScript(hook)} label="Copy script" /></div>
               </div>
-              <p className="hint">The link inside the script is private to your institute. If it leaks, disconnect and create a new one.</p>
+              <Note>The link inside the script is private to your institute. If it leaks, disconnect and create a new one.</Note>
               <ActionButton action={act} fields={{ intent: "google_disconnect" }} className="btn btn-sm" confirm="Remove the Google Ads link? The current script will stop working."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>
             </div>
           )}
@@ -182,7 +182,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
             <div className="grid gap-3 lg:grid-cols-2">
               <div className="space-y-2.5 rounded-xl border border-line p-3">
                 <Check toggle name="capi" value="1" defaultChecked={cfg.meta.capi} label={<b className="text-ink">Send purchases and leads to Meta</b>} />
-                <label className="block"><span className="label"><LabelIcon text="Pixel (dataset) ID" />Pixel (dataset) ID</span><input name="pixel" defaultValue={cfg.meta.pixel ?? ""} placeholder="1234567890123456" inputMode="numeric" className="input" /><span className="hint block">Events Manager → Data sources → your pixel → the ID under its name.</span></label>
+                <label className="block"><span className="label"><LabelIcon text="Pixel (dataset) ID" />Pixel (dataset) ID <InfoTip title="Pixel (dataset) ID">Events Manager → Data sources → your pixel → the ID under its name.</InfoTip></span><input name="pixel" defaultValue={cfg.meta.pixel ?? ""} placeholder="1234567890123456" inputMode="numeric" className="input" /></label>
                 <p className="text-[12px] text-mute">{cfg.meta.capiSent ? `${n(cfg.meta.capiSent)} events sent${cfg.meta.capiLast ? `, last ${fmtDate(cfg.meta.capiLast, tz, true)}` : ""}.` : "No events sent yet."}</p>
                 {cfg.meta.capiError && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-[12px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{cfg.meta.capiError}</p>}
               </div>
