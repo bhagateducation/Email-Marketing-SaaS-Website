@@ -8,7 +8,7 @@ import { gEmpty, gSum, gTotal, type GReport, type GRow, type GSum } from "@/lib/
 import { AD_PERIODS, fmtDate, periodRange, todayIn, vsLabel, type AdPeriod } from "@/lib/pure";
 import { Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
 import { AreaChart, Donut, RankBars } from "@/components/charts";
-import { Compare, Delta, PeriodTabs, StatusBadge, StatusFilter, Tabs, Thumb, qsFor, statusGroup } from "@/components/ads-report";
+import { Compare, Delta, Toolbar, PeriodTabs, StatusBadge, StatusFilter, Tabs, Thumb, qsFor, statusGroup } from "@/components/ads-report";
 
 export const metadata = { title: "Google Ads" };
 const TABS = [["overview", "Overview", LayoutDashboard], ["campaigns", "Campaigns", Target], ["adgroups", "Ad groups", Layers], ["ads", "Ads", Type], ["assets", "Images, videos & text", ImageIcon], ["audience", "Networks, devices & places", Radio], ["conversions", "Conversions", ListChecks]] as const;
@@ -114,7 +114,8 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
             const all = rep.campaigns.map((c) => ({ ...c, s: now.get(c.id) ?? gEmpty(), p: prev.get(c.id) ?? gEmpty() })).sort((x, y) => y.s.cost - x.s.cost);
             const { list, counts } = filt(all);
             return (
-              <Card title="Campaigns" icon={<Target />} pad={false} sub={`${range} · change ${vs} · click a campaign for its ad groups`} actions={basic ? undefined : <StatusFilter st={st} qs={qs} counts={counts} />}>
+              <Card title="Campaigns" icon={<Target />} pad={false} sub={`${range} · change ${vs} · click a campaign for its ad groups`} >
+                {!basic && <Toolbar><StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>}
                 {list.length === 0 ? <Empty title="No campaigns here" /> : (
                   <Table head={["Campaign", "Status", "Type", "Daily budget", "Cost", "Change", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value", "Return", "Calls", "Video views"]}>
                     {list.map((c) => (
@@ -139,7 +140,8 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
             const { list, counts } = filt(all);
             return (
               <Card title={sp.c ? `Ad groups in ${cn.get(sp.c) ?? "this campaign"}` : "Ad groups"} icon={<Layers />} pad={false} sub={`${range} · click an ad group for its ads`}
-                actions={<div className="flex flex-wrap items-center gap-2">{sp.c && <Link href={qs({ c: "" })} className="btn btn-sm">All ad groups</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></div>}>
+                >
+                <Toolbar>{sp.c && <Link href={qs({ c: "" })} className="btn btn-sm">All ad groups</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
                 {list.length === 0 ? <Empty title={basic ? "Needs the new script" : "No ad groups here"} /> : (
                   <Table head={["Ad group", "Status", "Cost", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value"]}>
                     {list.map((g) => (
@@ -161,7 +163,8 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
             const { list, counts } = filt(all);
             return (
               <Card title={sp.g ? `Ads in ${gn.get(sp.g) ?? "this ad group"}` : "Every ad"} icon={<Type />} pad={false} sub={`${range} · sorted by cost`}
-                actions={<div className="flex flex-wrap items-center gap-2">{sp.g && <Link href={qs({ g: "" })} className="btn btn-sm">All ads</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></div>}>
+                >
+                <Toolbar>{sp.g && <Link href={qs({ g: "" })} className="btn btn-sm">All ads</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
                 {list.length === 0 ? <Empty title={basic ? "Needs the new script" : "No ads here"} /> : (
                   <Table head={["Ad", "Status", "Review", "Type", "Cost", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv."]}>
                     {list.map((a) => (

@@ -23,7 +23,7 @@ export function Tabs({ tabs, tab, qs, label }: { tabs: readonly (readonly [strin
 }
 
 export function PeriodTabs({ period, qs }: { period: AdPeriod; qs: (c: Record<string, string>) => string }) {
-  return <nav className="seg-tabs mb-0" aria-label="Period">{AD_PERIODS.map(([k, l]) => <Link key={k} href={qs({ p: k })} aria-current={period === k ? "page" : undefined} className="seg-tab">{l}</Link>)}</nav>;
+  return <nav className="seg-tabs mb-0 min-w-0 max-w-full" aria-label="Period">{AD_PERIODS.map(([k, l]) => <Link key={k} href={qs({ p: k })} aria-current={period === k ? "page" : undefined} className="seg-tab">{l}</Link>)}</nav>;
 }
 
 /** Status groups for the filter: Meta says ACTIVE/PAUSED/CAMPAIGN_PAUSED..., Google says ENABLED/PAUSED. */
@@ -32,10 +32,12 @@ export function StatusFilter({ st, qs, counts }: { st: string; qs: (c: Record<st
   return (
     <nav className="seg-tabs mb-0" aria-label="Status">
       {([["", "All"], ["active", "Running"], ["paused", "Paused"], ["other", "Stopped / other"]] as const).map(([k, l]) =>
-        <Link key={k} href={qs({ st: k })} aria-current={st === k ? "page" : undefined} className="seg-tab">{l} <span className="tabular-nums text-mute">{k ? counts[k] ?? 0 : Object.values(counts).reduce((a, b) => a + b, 0)}</span></Link>)}
+        <Link key={k} href={qs({ st: k })} aria-current={st === k ? "page" : undefined} className="seg-tab">{l}<span className="rounded-full bg-current/10 px-1.5 text-[11px] font-semibold tabular-nums">{k ? counts[k] ?? 0 : Object.values(counts).reduce((a, b) => a + b, 0)}</span></Link>)}
     </nav>
   );
 }
+/** Filter row at the top of a list card, full width so the card title never gets squeezed on phones. */
+export const Toolbar = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 [&_.seg-tabs]:mb-0 [&_.seg-tabs]:border-0 [&_.seg-tabs]:bg-gray-50 [&_.seg-tabs]:shadow-none [&_.seg-tabs]:p-1">{children}</div>;
 export function StatusBadge({ s }: { s: string }) {
   const g = statusGroup(s);
   return <Badge tone={g === "active" ? "green" : g === "paused" ? "orange" : "gray"}>{s ? s.toLowerCase().replace(/_/g, " ") : "—"}</Badge>;
