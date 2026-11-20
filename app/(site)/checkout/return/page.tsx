@@ -10,11 +10,11 @@ export default async function CheckoutReturn({ searchParams }: { searchParams: P
   const token = (await searchParams).session ?? "";
   const cs = token ? await one("SELECT c.*, w.slug, w.name wsname, w.status wsstatus FROM checkout_sessions c JOIN workspaces w ON w.id=c.workspace_id WHERE c.token=?", [token]) : null;
   if (!cs) return <AuthCard title="Checkout not found" desc="We could not find this checkout. If you were charged, contact support with your payment reference."><Link href="/" className="btn w-full">Go to home</Link></AuthCard>;
-  const saas = cs.kind === "saas";
+  const saas = cs.kind === "saas" || cs.kind === "lifetime";
   const Icon = cs.status === "paid" ? CircleCheck : cs.status === "pending" ? Clock : CircleX;
   const tone = cs.status === "paid" ? "bg-emerald-500" : cs.status === "pending" ? "bg-amber-500" : "bg-red-500";
   const copy: Record<string, [string, string]> = {
-    paid: saas ? ["Subscription active", `${cs.wsname} is ready. Continue to finish setting up your workspace.`] : ["Payment received", `Your enrollment with ${cs.wsname} is confirmed. A welcome email is on its way.`],
+    paid: cs.kind === "lifetime" ? ["Lifetime access active", `${cs.wsname} now has lifetime access with everything unlimited.`] : saas ? ["Subscription active", `${cs.wsname} is ready. Continue to finish setting up your workspace.`] : ["Payment received", `Your enrollment with ${cs.wsname} is confirmed. A welcome email is on its way.`],
     pending: ["Waiting for payment confirmation", "This page updates automatically once the payment provider confirms. You can also return to checkout to finish paying."],
     failed: ["Payment failed", "No money was taken, or it will be refunded by your bank. You can try again."],
     cancelled: ["Checkout cancelled", saas ? "No subscription was started. Pick a plan again whenever you are ready." : "No payment was taken."],

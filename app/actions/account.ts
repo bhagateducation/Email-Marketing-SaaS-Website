@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { resolveTxt } from "node:dns/promises";
 import { one, run, type Row } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
-import { APP_URL, logSub, provider, reconcile, startSubscriptionCheckout, startTrial, withLimit } from "@/lib/billing";
+import { APP_URL, logSub, provider, reconcile, startLifetimeCheckout, startSubscriptionCheckout, startTrial, withLimit } from "@/lib/billing";
 import { button, encrypt, sendSystem } from "@/lib/mail";
 import { issueToken } from "@/lib/tokens";
 import { PERMS, ROLES } from "@/lib/perm";
@@ -90,6 +90,8 @@ export const choosePlan = act(async (slug: string, _p: Result, fd: FormData) => 
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "billing.trial_started" });
     redirect(`/w/${slug}/onboarding`);
   }
+  if (interval === "lifetime") redirect(await startLifetimeCheckout(ctx.ws, planId, s(fd, "coupon")));
+  if (ctx.ws.billing_interval === "lifetime" && ctx.ws.status === "active") throw new Fail("This workspace has lifetime access, so it does not need a subscription.");
   const live = ctx.ws.provider_subscription_id && ["active", "past_due"].includes(ctx.ws.status);
   if (live) {
     // Existing subscription: change it at the provider instead of opening a second one.

@@ -1,9 +1,9 @@
 import { wsPage } from "@/lib/auth";
 import { HELP } from "@/components/help";
 import { CreditCard as CreditCardIcon } from "lucide-react";
-import { one, q, pj } from "@/lib/db";
-import { LIMIT_LABELS, limitsFor, money, providerName, resetDate, usageFor, type Limits } from "@/lib/billing";
-import { getPlans } from "@/components/site";
+import { one, q } from "@/lib/db";
+import { LIMIT_LABELS, fmtLimit, limitsFor, money, providerName, resetDate, usageFor, type Limits } from "@/lib/billing";
+import { getPlans, LifetimeCard } from "@/components/site";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Field, Meter, PageHeader, Table, cx, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
@@ -17,7 +17,8 @@ export default async function Billing({ params, searchParams }: { params: Promis
   const sp = await searchParams;
   const ctx = await wsPage(slug, "billing.manage");
   const ws = ctx.ws, tz = ws.timezone;
-  const plans = await getPlans();
+  const all = await getPlans(), plans = all.filter((p) => !p.price_lifetime), lifetimePlans = all.filter((p) => p.price_lifetime > 0);
+  const lifetime = ws.billing_interval === "lifetime" && ws.status === "active";
   const current = ws.plan_id ? await one("SELECT * FROM plans WHERE id=?", [ws.plan_id]) : null;
   const pendingPlan = ws.pending_plan_id ? await one("SELECT name FROM plans WHERE id=?", [ws.pending_plan_id]) : null;
   const [lim, use] = [await limitsFor(ws.id), await usageFor(ws.id)];
@@ -42,7 +43,8 @@ export default async function Billing({ params, searchParams }: { params: Promis
                 <p className="mt-1">
                   {ws.status === "pending" && "Choose a plan below to activate this workspace."}
                   {ws.status === "trialing" && `Free trial ends ${fmtDate(ws.trial_ends_at, tz, true)}. Subscribe before then to keep full access.`}
-                  {ws.status === "active" && !ws.cancel_at_period_end && `${money(ws.billing_interval === "annual" ? current?.price_annual : current?.price_monthly, current?.currency)} per ${ws.billing_interval === "annual" ? "year" : "month"}. Renews ${fmtDate(ws.current_period_end, tz)}.`}
+                  {lifetime && "Lifetime access: paid once, never expires, no renewals."}
+                  {ws.status === "active" && !lifetime && !ws.cancel_at_period_end && `${money(ws.billing_interval === "annual" ? current?.price_annual : current?.price_monthly, current?.currency)} per ${ws.billing_interval === "annual" ? "year" : "month"}. Renews ${fmtDate(ws.current_period_end, tz)}.`}
                   {ws.status === "active" && !!ws.cancel_at_period_end && `Cancelled. You keep full access until ${fmtDate(ws.current_period_end, tz)}.`}
                   {ws.status === "past_due" && `Your last payment failed. Update your payment method before ${fmtDate(ws.grace_ends_at, tz, true)}, after which the workspace becomes read-only.`}
                   {ws.status === "cancelled" && `Subscription ended. ${ws.current_period_end && new Date(ws.current_period_end) > new Date() ? `Paid access continues until ${fmtDate(ws.current_period_end, tz)}.` : "The workspace is read-only. Subscribe again to continue."}`}
@@ -80,7 +82,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
                     <div key={p.id} className={cx("rounded-xl border p-3", sp.plan === p.code || isCurrent ? "border-brand ring-1 ring-brand" : "border-line")}>
                       <div className="flex items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-[13.5px]"><LabelIcon text="Plan" />{p.name}</h3>{isCurrent && <Badge tone="blue">current</Badge>}</div>
                       <div className="mt-1 text-[18px] font-bold text-ink">{money(annual ? p.price_annual : p.price_monthly, p.currency)}<span className="text-[11.5px] font-normal text-mute"> / {annual ? "year" : "month"}</span></div>
-                      <ul className="mt-2 space-y-0.5 text-[11.5px]">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k}><b className="text-ink">{Number(pj<Limits>(p.limits, p.limits)[k] ?? 0).toLocaleString("en-IN")}</b> {LIMIT_LABELS[k].toLowerCase()}</li>)}</ul>
+                      <ul className="mt-2 space-y-0.5 text-[11.5px]">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k}><b className="text-ink">{fmtLimit(p.limits[k])}</b> {LIMIT_LABELS[k].toLowerCase()}</li>)}</ul>
                       {!isCurrent && (
                         <ActionForm action={choosePlan.bind(null, slug)} className="mt-2.5 space-y-1.5">
                           <input type="hidden" name="plan_id" value={p.id} /><input type="hidden" name="interval" value={annual ? "annual" : "monthly"} />
@@ -95,6 +97,17 @@ export default async function Billing({ params, searchParams }: { params: Promis
               </div>
             )}
           </Card>
+
+          {lifetimePlans.map((p) => (
+            <LifetimeCard key={p.id} p={p} action={lifetime && ws.plan_id === p.id ? <Badge tone="green">Your plan</Badge> : (
+              <ActionForm action={choosePlan.bind(null, slug)} className="mt-3 space-y-1.5">
+                <input type="hidden" name="plan_id" value={p.id} /><input type="hidden" name="interval" value="lifetime" />
+                <Field label="Coupon" name="coupon" maxLength={40} placeholder="Optional" />
+                <Submit className="btn-primary w-full">Buy lifetime access</Submit>
+                {live && <p className="text-[11px] text-mute">Your monthly subscription stops renewing after this payment.</p>}
+              </ActionForm>
+            )} />
+          ))}
 
           <Card title="Invoices" pad={false}>
             {invoices.length === 0 ? <Empty title="No invoices yet" desc="Invoices appear after your first payment is confirmed." /> : (

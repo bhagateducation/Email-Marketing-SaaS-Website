@@ -610,6 +610,14 @@ export function JumpSelect({ options, value, label }: { options: [string, string
   );
 }
 
+/** Shows a full email design in a sandboxed frame (no scripts, own CSS), sized to its content. */
+export function EmailFrame({ html, minHeight = 420 }: { html: string; minHeight?: number }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const [h, setH] = useState(minHeight);
+  const fit = () => { const d = ref.current?.contentDocument; if (d?.body) setH(Math.max(minHeight, d.documentElement.scrollHeight + 4)); };
+  return <iframe ref={ref} title="Email preview" sandbox="allow-same-origin" srcDoc={html} onLoad={fit} className="block w-full rounded-xl border border-line bg-white" style={{ height: h }} />;
+}
+
 /** Re-reads the page's server data every few minutes while the tab is visible (live reports). */
 export function AutoRefresh({ minutes = 5 }: { minutes?: number }) {
   const router = useRouter();

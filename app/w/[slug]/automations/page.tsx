@@ -4,7 +4,7 @@ import { Workflow as WorkflowIcon } from "lucide-react";
 import { Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
-import { limitsFor, usageFor } from "@/lib/billing";
+import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
 import { TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs } from "@/components/ui";
@@ -28,7 +28,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="purple" title="Automations" desc={`${use.workflows} of ${lim.workflows} active workflows used`}>
+      <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="purple" title="Automations" desc={`${use.workflows} of ${fmtLimit(lim.workflows)} active workflows used`}>
         <Modal label={<><Plus className="h-3.5 w-3.5" />New workflow</>} title="New workflow" className="btn-primary">
           <ActionForm action={createWorkflow.bind(null, slug)} className="space-y-3">
             <Select label="Start from" name="template" blank="Blank workflow" options={WORKFLOW_TEMPLATES.map((t) => [t.key, `${t.name} (${TRIGGERS[t.trigger_type].label})`] as [string, string])} />

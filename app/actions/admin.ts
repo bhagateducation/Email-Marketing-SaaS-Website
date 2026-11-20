@@ -132,16 +132,16 @@ export const savePlan = act(async (_p: Result, fd: FormData) => {
   const id = n(fd, "id"), code = slugify(s(fd, "code")), name = s(fd, "name").slice(0, 80);
   if (!code || !name) throw new Fail("Enter a code and a name.");
   const num = (k: string) => Math.max(0, n(fd, k) ?? 0);
-  const limits = JSON.stringify({ contacts: num("contacts"), seats: num("seats"), sends: num("sends"), pages: num("pages"), workflows: num("workflows") });
+  const limits = JSON.stringify({ unlimited: fd.get("unlimited") === "on", contacts: num("contacts"), seats: num("seats"), sends: num("sends"), pages: num("pages"), workflows: num("workflows") });
   const features = JSON.stringify(s(fd, "features").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12));
-  const vals = [name, s(fd, "description").slice(0, 250), s(fd, "currency").toUpperCase().slice(0, 3) || "INR", num("price_monthly"), num("price_annual"), num("trial_days"), limits, features, fd.get("is_public") === "on" ? 1 : 0, fd.get("active") === "on" ? 1 : 0, num("sort")];
+  const vals = [name, s(fd, "description").slice(0, 250), s(fd, "currency").toUpperCase().slice(0, 3) || "INR", num("price_monthly"), num("price_annual"), num("trial_days"), limits, features, fd.get("is_public") === "on" ? 1 : 0, fd.get("active") === "on" ? 1 : 0, num("sort"), num("price_lifetime")];
   try {
     if (id) {
       const old = await one("SELECT price_monthly, price_annual, currency FROM plans WHERE id=?", [id]);
       // A price change needs a new provider-side plan; existing subscribers stay on the price they signed up at.
       const repriced = old && (old.price_monthly !== vals[3] || old.price_annual !== vals[4] || old.currency !== vals[2]);
-      await run(`UPDATE plans SET name=?, description=?, currency=?, price_monthly=?, price_annual=?, trial_days=?, limits=?, features=?, is_public=?, active=?, sort=?${repriced ? ", provider_plan_monthly=NULL, provider_plan_annual=NULL" : ""} WHERE id=?`, [...vals, id]);
-    } else await run("INSERT INTO plans (name, description, currency, price_monthly, price_annual, trial_days, limits, features, is_public, active, sort, code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [...vals, code]);
+      await run(`UPDATE plans SET name=?, description=?, currency=?, price_monthly=?, price_annual=?, trial_days=?, limits=?, features=?, is_public=?, active=?, sort=?, price_lifetime=?${repriced ? ", provider_plan_monthly=NULL, provider_plan_annual=NULL" : ""} WHERE id=?`, [...vals, id]);
+    } else await run("INSERT INTO plans (name, description, currency, price_monthly, price_annual, trial_days, limits, features, is_public, active, sort, price_lifetime, code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", [...vals, code]);
   } catch (e) {
     if (isDup(e)) throw new Fail("A plan with that code already exists.");
     throw e;

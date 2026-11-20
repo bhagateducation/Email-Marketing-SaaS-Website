@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { HELP } from "@/components/help";
 import { LayoutTemplate as LayoutTemplateIcon } from "lucide-react";
-import { ExternalLink, Plus } from "lucide-react";
+import { Eye, Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
-import { limitsFor, usageFor } from "@/lib/billing";
+import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
 import { PAGE_TYPES, pageUrl } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table } from "@/components/ui";
@@ -24,7 +24,7 @@ export default async function Pages({ params }: { params: Promise<{ slug: string
 
   return (
     <>
-      <PageHeader info={HELP.pages} icon={<LayoutTemplateIcon />} tone="blue" title="Landing Pages" desc={`${use.pages} of ${lim.pages} published pages used`}>
+      <PageHeader info={HELP.pages} icon={<LayoutTemplateIcon />} tone="blue" title="Landing Pages" desc={`${use.pages} of ${fmtLimit(lim.pages)} published pages used`}>
         <Modal label={<><Plus className="h-3.5 w-3.5" />New page</>} title="New landing page" className="btn-primary">
           <ActionForm action={createPage.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
             <Select label="Page type" name="type" options={Object.entries(PAGE_TYPES)} />
@@ -45,7 +45,8 @@ export default async function Pages({ params }: { params: Promise<{ slug: string
                 <td>{PAGE_TYPES[p.type]}</td><td><Badge>{p.status}</Badge></td><td>{p.submissions}</td>
                 <td className="whitespace-nowrap">{fmtDate(p.published_at ?? p.created_at, ctx.ws.timezone)}</td>
                 <td><div className="flex justify-end gap-1.5">
-                  {p.status === "published" && <><CopyButton text={pageUrl(slug, p.slug)} /><a href={pageUrl(slug, p.slug)} target="_blank" rel="noreferrer" className="btn btn-sm" aria-label={`Open ${p.title}`}><ExternalLink className="h-3.5 w-3.5" /></a></>}
+                  <a href={p.status === "published" ? pageUrl(slug, p.slug) : `${pageUrl(slug, p.slug)}?preview=${p.preview_token}`} target="_blank" rel="noreferrer" className="btn btn-sm" title={p.status === "published" ? "Open the live page" : "Open a private preview of this draft"}><Eye className="h-3.5 w-3.5" />{p.status === "published" ? "View" : "Preview"}</a>
+                  {p.status === "published" && <CopyButton text={pageUrl(slug, p.slug)} />}
                   <Link href={`/w/${slug}/pages/${p.id}`} className="btn btn-sm">Edit</Link>
                 </div></td>
               </tr>

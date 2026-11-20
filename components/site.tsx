@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Check, ChevronDown } from "lucide-react";
 import { q, pj, type Row } from "@/lib/db";
-import { money, LIMIT_LABELS, type Limits } from "@/lib/billing";
+import { money, LIMIT_LABELS, type Limits, planLimits, fmtLimit, GST_RATE, withGst } from "@/lib/billing";
 import { cx } from "./ui";
 
 export const getPlans = async () =>
-  (await q("SELECT * FROM plans WHERE active=1 AND is_public=1 ORDER BY sort, price_monthly")).map((p) => ({ ...p, limits: pj<Limits>(p.limits, {} as Limits), features: pj<string[]>(p.features, []) })) as (Row & { limits: Limits; features: string[] })[];
+  (await q("SELECT * FROM plans WHERE active=1 AND is_public=1 ORDER BY sort, price_monthly")).map((p) => ({ ...p, limits: planLimits(p.limits), features: pj<string[]>(p.features, []) })) as (Row & { limits: Limits; features: string[] })[];
 
 export function Section({ eyebrow, title, desc, children, className }: { eyebrow?: string; title: string; desc?: string; children: React.ReactNode; className?: string }) {
   return (
@@ -20,9 +20,11 @@ export function Section({ eyebrow, title, desc, children, className }: { eyebrow
   );
 }
 
-export function PlanCards({ plans, annual = false }: { plans: Awaited<ReturnType<typeof getPlans>>; annual?: boolean }) {
-  if (!plans.length) return <p className="text-center text-mute">Plans are being updated. Please check back shortly or book a demo.</p>;
+export function PlanCards({ plans: all, annual = false }: { plans: Awaited<ReturnType<typeof getPlans>>; annual?: boolean }) {
+  if (!all.length) return <p className="text-center text-mute">Plans are being updated. Please check back shortly or book a demo.</p>;
+  const plans = all.filter((p) => !p.price_lifetime), lifetime = all.filter((p) => p.price_lifetime > 0);
   return (
+    <>
     <div className="grid gap-4 md:grid-cols-3">
       {plans.map((p, i) => (
         <div key={p.id} className={cx("card lift relative flex flex-col p-5", i === 1 && "border-brand ring-1 ring-brand")}>
@@ -39,12 +41,40 @@ export function PlanCards({ plans, annual = false }: { plans: Awaited<ReturnType
           </Link>
           <ul className="mt-4 space-y-1.5 text-[12.5px]">
             {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => (
-              <li key={k} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /><span><b className="text-ink">{Number(p.limits[k] ?? 0).toLocaleString("en-IN")}</b> {LIMIT_LABELS[k].toLowerCase()}</span></li>
+              <li key={k} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /><span><b className="text-ink">{fmtLimit(p.limits[k])}</b> {LIMIT_LABELS[k].toLowerCase()}</span></li>
             ))}
             {p.features.map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />{f}</li>)}
           </ul>
         </div>
       ))}
+    </div>
+    {lifetime.map((p) => <LifetimeCard key={p.id} p={p} href={`/signup?plan=${p.code}&interval=lifetime`} />)}
+    </>
+  );
+}
+
+/** The one-time plan, shown wide under the monthly plans: price + GST, and everything unlimited. */
+export function LifetimeCard({ p, href, action }: { p: Awaited<ReturnType<typeof getPlans>>[number]; href?: string; action?: React.ReactNode }) {
+  return (
+    <div className="card relative mt-4 overflow-hidden border-amber-300 p-5 ring-1 ring-amber-300">
+      <span className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-amber-100/70" />
+      <div className="relative grid items-center gap-4 md:grid-cols-[1fr_auto]">
+        <div>
+          <span className="chip bg-gradient-to-r from-amber-500 to-orange-500 text-white">Pay once · use forever</span>
+          <h3 className="mt-2 text-[17px]">{p.name}</h3>
+          <p className="mt-0.5 text-[12.5px] text-mute">{p.description}</p>
+          <ul className="mt-3 grid gap-1.5 text-[12.5px] sm:grid-cols-2">
+            {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" /><span><b className="text-ink">{fmtLimit(p.limits[k])}</b> {LIMIT_LABELS[k].toLowerCase()}</span></li>)}
+            {p.features.map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />{f}</li>)}
+          </ul>
+        </div>
+        <div className="text-center md:min-w-[220px]">
+          <div className="text-[30px] font-bold leading-none text-ink">{money(p.price_lifetime, p.currency)}</div>
+          <div className="mt-1 text-[12.5px] font-semibold text-amber-700">+ {GST_RATE}% GST · one-time</div>
+          <div className="text-[11.5px] text-mute">{money(withGst(p.price_lifetime), p.currency)} total, no renewals</div>
+          {action ?? (href && <Link href={href} className="btn-primary mt-3 w-full">Get lifetime access</Link>)}
+        </div>
+      </div>
     </div>
   );
 }

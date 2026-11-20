@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Faqs, PlanCards, Section, getPlans, FAQS } from "@/components/site";
-import { LIMIT_LABELS, money, type Limits } from "@/lib/billing";
+import { LIMIT_LABELS, money, type Limits, fmtLimit } from "@/lib/billing";
 import { cx } from "@/components/ui";
 
 export const metadata = { title: "Pricing" };
@@ -19,17 +19,17 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
           </div>
         </div>
         <PlanCards plans={plans} annual={annual} />
-        {plans.length > 0 && (
+        {plans.some((p) => !p.price_lifetime) && (
           <div className="card mt-8 overflow-x-auto">
             <table className="tbl min-w-[560px]">
               <caption className="sr-only">Plan comparison</caption>
-              <thead><tr><th scope="col">Compare plans</th>{plans.map((p) => <th key={p.id} scope="col">{p.name}</th>)}</tr></thead>
+              <thead><tr><th scope="col">Compare plans</th>{plans.filter((p) => !p.price_lifetime).map((p) => <th key={p.id} scope="col">{p.name}</th>)}</tr></thead>
               <tbody>
-                <tr><td className="font-semibold text-ink">Monthly price</td>{plans.map((p) => <td key={p.id}>{money(p.price_monthly, p.currency)}</td>)}</tr>
-                <tr><td className="font-semibold text-ink">Yearly price</td>{plans.map((p) => <td key={p.id}>{money(p.price_annual, p.currency)}</td>)}</tr>
-                <tr><td className="font-semibold text-ink">Free trial</td>{plans.map((p) => <td key={p.id}>{p.trial_days ? `${p.trial_days} days` : "Not included"}</td>)}</tr>
+                <tr><td className="font-semibold text-ink">Monthly price</td>{plans.filter((p) => !p.price_lifetime).map((p) => <td key={p.id}>{money(p.price_monthly, p.currency)}</td>)}</tr>
+                <tr><td className="font-semibold text-ink">Yearly price</td>{plans.filter((p) => !p.price_lifetime).map((p) => <td key={p.id}>{money(p.price_annual, p.currency)}</td>)}</tr>
+                <tr><td className="font-semibold text-ink">Free trial</td>{plans.filter((p) => !p.price_lifetime).map((p) => <td key={p.id}>{p.trial_days ? `${p.trial_days} days` : "Not included"}</td>)}</tr>
                 {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => (
-                  <tr key={k}><td className="font-semibold text-ink">{LIMIT_LABELS[k]}</td>{plans.map((p) => <td key={p.id}>{Number(p.limits[k] ?? 0).toLocaleString("en-IN")}</td>)}</tr>
+                  <tr key={k}><td className="font-semibold text-ink">{LIMIT_LABELS[k]}</td>{plans.filter((p) => !p.price_lifetime).map((p) => <td key={p.id}>{fmtLimit(p.limits[k])}</td>)}</tr>
                 ))}
               </tbody>
             </table>

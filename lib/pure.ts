@@ -214,3 +214,15 @@ export function purchaseOrigin(p: { source: string; utmSource?: string; signupDa
   const gap = (Date.parse(`${p.buyDay}T00:00:00Z`) - Date.parse(`${p.signupDay}T00:00:00Z`)) / 86_400_000;
   return adDays.has(p.signupDay) && gap >= 0 && gap <= 30 ? "likely" : "general";
 }
+
+/** CSS from an email design with the parts that can run code or pull in other files removed. Images over http(s) stay. */
+export function cleanCss(css: string) {
+  return css
+    .replace(/<\/?[a-z][^>]*>/gi, "") // no tags inside a style block
+    .replace(/@import[^;]*;?/gi, "")
+    .replace(/expression\s*\(/gi, "(")
+    .replace(/(?:java|vb)script\s*:/gi, "")
+    .replace(/behavior\s*:|-moz-binding\s*:/gi, "x:")
+    .replace(/url\(\s*(['"]?)(?!https?:|data:image\/)[^)]*\)/gi, "none");
+}
+

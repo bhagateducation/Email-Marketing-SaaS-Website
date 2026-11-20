@@ -6,13 +6,27 @@ import { discounted, hmac, randomToken, sha256, verifyHmac } from "./pure";
 export type Limits = { contacts: number; seats: number; sends: number; pages: number; workflows: number };
 export const LIMIT_LABELS: Record<keyof Limits, string> = { contacts: "Contacts", seats: "Team seats", sends: "Emails this month", pages: "Published pages", workflows: "Active workflows" };
 const ZERO: Limits = { contacts: 0, seats: 0, sends: 0, pages: 0, workflows: 0 };
+/** A plan with "unlimited" set gets this for every limit: high enough never to be reached, and still a plain number for SQL. */
+export const UNLIMITED = 1_000_000_000;
+/** GST added on top of one-time (lifetime) prices. */
+export const GST_RATE = 18;
+export const withGst = (amount: number) => Math.round((amount * (100 + GST_RATE)) / 100);
+/** A plan's limits as numbers, with "unlimited" plans expanded. */
+export function planLimits(raw: unknown): Limits {
+  const l = pj<Partial<Limits> & { unlimited?: boolean }>(raw, {});
+  if (l.unlimited) return { contacts: UNLIMITED, seats: UNLIMITED, sends: UNLIMITED, pages: UNLIMITED, workflows: UNLIMITED };
+  return { ...ZERO, ...l };
+}
+export const isUnlimited = (v: number) => v >= UNLIMITED;
+/** "1,000" or "Unlimited". */
+export const fmtLimit = (v: number) => (isUnlimited(v) ? "Unlimited" : Number(v ?? 0).toLocaleString("en-IN"));
 export const APP_URL = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 export const period = (d = new Date()) => d.toISOString().slice(0, 7);
 export const money = (amount: number, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
 
 export async function limitsFor(wsId: number, c?: PoolConnection): Promise<Limits> {
   const r = await one("SELECT p.limits FROM workspaces w LEFT JOIN plans p ON p.id = w.plan_id WHERE w.id=?", [wsId], c);
-  return { ...ZERO, ...pj<Partial<Limits>>(r?.limits, {}) };
+  return planLimits(r?.limits);
 }
 export async function usageFor(wsId: number, c?: PoolConnection): Promise<Limits> {
   const r = await one(
@@ -161,6 +175,37 @@ export async function startSubscriptionCheckout(ws: Row, planId: number, interva
   return sub.url;
 }
 
+/** One-time payment for a lifetime plan: the plan price plus GST, through a hosted payment link. */
+export async function startLifetimeCheckout(ws: Row, planId: number, couponCode = "") {
+  const plan = await one("SELECT * FROM plans WHERE id=? AND active=1 AND price_lifetime > 0", [planId]);
+  if (!plan) throw new Fail("That lifetime plan is not available.");
+  if (ws.billing_interval === "lifetime" && ws.plan_id === plan.id && ws.status === "active") throw new Fail("This workspace already has lifetime access.");
+  const coupon = await findCoupon(couponCode);
+  const amount = withGst(discounted(plan.price_lifetime, coupon));
+  const token = randomToken(24);
+  const pay = await provider().createPayment({ token, amount, currency: plan.currency, wsId: ws.id, description: `${plan.name}: lifetime access for ${ws.name} (incl. ${GST_RATE}% GST)` });
+  await run("UPDATE checkout_sessions SET status='cancelled' WHERE workspace_id=? AND kind IN ('saas','lifetime') AND status='pending'", [ws.id]);
+  await run("INSERT INTO checkout_sessions (token, kind, workspace_id, plan_id, billing_interval, coupon_id, amount, currency, provider_ref, url) VALUES (?, 'lifetime', ?,?, 'lifetime', ?,?,?,?,?)", [
+    token, ws.id, plan.id, coupon?.id ?? null, amount, plan.currency, pay.ref, pay.url,
+  ]);
+  return pay.url;
+}
+
+/** Paid lifetime checkout: the workspace moves to the plan for good, and any running subscription is stopped. */
+async function activateLifetime(cs: Row, paymentId: string) {
+  const ws = await one("SELECT * FROM workspaces WHERE id=?", [cs.workspace_id]);
+  if (!ws) return;
+  const oldSub = ws.provider_subscription_id as string | null;
+  await run(`UPDATE workspaces SET status=IF(status='suspended','suspended','active'), plan_id=?, billing_interval='lifetime', provider_subscription_id=NULL,
+    current_period_end=NULL, cancel_at_period_end=0, grace_ends_at=NULL, trial_ends_at=NULL, pending_plan_id=NULL WHERE id=?`, [cs.plan_id, ws.id]);
+  await run("INSERT IGNORE INTO invoices (workspace_id, provider_invoice_id, amount, currency, status, description, paid_at) VALUES (?,?,?,?, 'paid', ?, UTC_TIMESTAMP())", [
+    ws.id, paymentId, cs.amount, cs.currency ?? "INR", `Lifetime plan (incl. ${GST_RATE}% GST)`,
+  ]);
+  await logSub(ws.id, "lifetime.activated", { from: ws.status, plan: cs.plan_id, amount: cs.amount });
+  // Stop renewals of the old subscription; access no longer depends on it.
+  if (oldSub) await provider().cancel(oldSub).catch((e) => console.error("[billing] cancel old subscription", e));
+}
+
 export async function startTrial(ws: Row, planId: number) {
   const plan = await one("SELECT * FROM plans WHERE id=? AND active=1 AND trial_days > 0", [planId]);
   if (!plan) throw new Fail("This plan has no trial.");
@@ -178,7 +223,7 @@ export const logSub = (wsId: number, type: string, detail: unknown = {}) =>
 export async function reconcile(wsId: number, subRef?: string) {
   const ws = await one("SELECT * FROM workspaces WHERE id=?", [wsId]);
   const ref = subRef ?? ws?.provider_subscription_id;
-  if (!ws || !ref) return;
+  if (!ws || !ref || ws.billing_interval === "lifetime") return;
   const s = await provider().getSubscription(ref);
   if (!s) return;
   // A superseded subscription must not overwrite the one the workspace is bound to.
@@ -248,10 +293,13 @@ export async function handleWebhook(raw: string, signature: string | null, event
     return done("processed", type, cs.workspace_id);
   }
   if (type === "payment_link.paid" && link?.id) {
-    const cs = await one("SELECT * FROM checkout_sessions WHERE provider_ref=? AND kind='student'", [link.id]);
+    const cs = await one("SELECT * FROM checkout_sessions WHERE provider_ref=? AND kind IN ('student','lifetime')", [link.id]);
     if (!cs) return done("rejected", "unknown payment link");
     const r = await run("UPDATE checkout_sessions SET status='paid' WHERE id=? AND status IN ('pending','failed')", [cs.id]);
-    if (r.affectedRows) {
+    if (r.affectedRows && cs.kind === "lifetime") {
+      if (cs.coupon_id) await run("UPDATE saas_coupons SET redeemed = redeemed + 1 WHERE id=?", [cs.coupon_id]);
+      await activateLifetime(cs, pay?.id ?? link.id);
+    } else if (r.affectedRows) {
       const { enrollFromCheckout } = await import("./domain");
       await enrollFromCheckout(cs, pay?.id ?? link.id);
     }

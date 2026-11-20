@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import sanitizeHtml from "sanitize-html";
 import { one, run, pj, isDup, type Row } from "./db";
 import { APP_URL, takeSend } from "./billing";
-import { accessFor, escapeHtml, hmac, randomToken, readMailPrefs } from "./pure";
+import { accessFor, escapeHtml, hmac, randomToken, readMailPrefs, cleanCss } from "./pure";
 
 // Never encrypt or sign with a guessable key in production: stop instead of falling back.
 const appSecret = () => {
@@ -25,14 +25,31 @@ export function decrypt(blob: string) {
   return Buffer.concat([d.update(enc), d.final()]).toString("utf8");
 }
 
-// Rich content from editors is stored and rendered only after this.
-export const cleanHtml = (html: string) =>
-  sanitizeHtml(html, {
-    allowedTags: [...sanitizeHtml.defaults.allowedTags, "img", "h1", "h2", "h3", "span", "center", "hr"],
-    allowedAttributes: { "*": ["style", "align"], a: ["href", "target", "rel"], img: ["src", "alt", "width", "height"], td: ["colspan", "width"], table: ["width", "cellpadding", "cellspacing", "border"] },
+// Rich content from editors is stored and rendered only after this. Email designs may use full HTML and CSS:
+// <style> blocks (kept at the top) and any inline style, both cleaned by cleanCss. Scripts, forms and event handlers never pass.
+export const cleanHtml = (html: string) => {
+  const styles: string[] = [];
+  const rest = html.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, (_m, css: string) => { const c = cleanCss(css).trim(); if (c) styles.push(c); return ""; });
+  const body = sanitizeHtml(rest, {
+    allowedTags: [...sanitizeHtml.defaults.allowedTags, "img", "h1", "h2", "h3", "h4", "h5", "h6", "span", "center", "hr", "font", "u", "s", "small", "sup", "sub", "section", "header", "footer", "article", "main", "figure", "figcaption", "picture", "source"],
+    allowedAttributes: {
+      "*": ["style", "align", "valign", "class", "id", "dir", "width", "height", "bgcolor", "role", "title", "lang"],
+      a: ["href", "target", "rel", "name"], img: ["src", "alt", "srcset", "border"], source: ["srcset", "media", "type"], font: ["color", "face", "size"],
+      td: ["colspan", "rowspan", "nowrap"], th: ["colspan", "rowspan", "scope"], table: ["cellpadding", "cellspacing", "border"],
+    },
     allowedSchemes: ["http", "https", "mailto", "tel"],
-    allowedStyles: { "*": { color: [/.*/], "background-color": [/.*/], background: [/^#[0-9a-f]{3,8}$/i], "border-left": [/.*/], "border-top": [/.*/], "border-bottom": [/.*/], height: [/.*/], "vertical-align": [/.*/], "font-family": [/.*/], "letter-spacing": [/.*/], "text-align": [/.*/], "font-size": [/.*/], "font-weight": [/.*/], padding: [/.*/], margin: [/.*/], "border-radius": [/.*/], border: [/.*/], display: [/^(block|inline-block|inline)$/], "text-decoration": [/.*/], width: [/.*/], "max-width": [/.*/], "line-height": [/.*/] } },
+    allowedSchemesByTag: { img: ["http", "https", "data"] },
+    transformTags: { "*": (tagName, attribs) => ({ tagName, attribs: attribs.style ? { ...attribs, style: cleanCss(attribs.style) } : attribs }) },
   });
+  return (styles.length ? `<style>${styles.join("\n")}</style>` : "") + body;
+};
+
+/** A full HTML document for sending: the design's <style> blocks go in <head>, where Gmail and Outlook read them. */
+export function emailDocument(fragment: string) {
+  const styles: string[] = [];
+  const body = fragment.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, (_m, css: string) => { styles.push(css); return ""; });
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${styles.length ? `<style>${styles.join("\n")}</style>` : ""}</head><body style="margin:0;padding:0">${body}</body></html>`;
+}
 
 export const smtpConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 const platformFrom = () => process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@example.test";
@@ -129,7 +146,7 @@ export async function deliver(id: number) {
 
   const sender = pj<Row>(ws.sender, {});
   const t = transportFor(sender);
-  const html = shell(m.html ?? "", ws, m.track, true);
+  const html = emailDocument(shell(m.html ?? "", ws, m.track, true));
   try {
     const pid = t
       ? await t.send({
@@ -183,7 +200,7 @@ export async function sendSystem(to: string, subject: string, body: string) {
   const r = await run("INSERT INTO messages (to_email, subject, html, track) VALUES (?,?,?,?)", [to, subject, body, track]);
   const t = transportFor(null);
   try {
-    const pid = t ? await t.send({ from: `"${process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow"}" <${t.from}>`, to, subject, html: shell(body, null, track, false) }) : "simulated";
+    const pid = t ? await t.send({ from: `"${process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow"}" <${t.from}>`, to, subject, html: emailDocument(shell(body, null, track, false)) }) : "simulated";
     await run("UPDATE messages SET status='sent', provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, r.insertId]);
   } catch (e) {
     await run("UPDATE messages SET status='failed', error=? WHERE id=?", [String((e as Error).message).slice(0, 480), r.insertId]);

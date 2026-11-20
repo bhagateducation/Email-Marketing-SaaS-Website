@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { EmailToolbar } from "@/components/email-toolbar";
-import { previewHtml } from "@/lib/mail";
+import { emailDocument, previewHtml } from "@/lib/mail";
 import { uploadEmailImage } from "@/app/actions/email";
 import { zoneOffset, hour12 } from "@/lib/pure";
 import { Mail as MailIcon } from "lucide-react";
@@ -8,11 +8,11 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
-import { limitsFor, usageFor } from "@/lib/billing";
+import { isUnlimited, limitsFor, usageFor } from "@/lib/billing";
 import { campaignAudience, mergeVars } from "@/lib/domain";
 import { fmtDate, personalize, toLocalInput } from "@/lib/pure";
 import { Area, Badge, Card, Field, PageHeader, Select, Stat, Table } from "@/components/ui";
-import { ActionForm } from "@/components/client";
+import { ActionForm, EmailFrame } from "@/components/client";
 import { saveCampaign } from "@/app/actions/email";
 
 export const metadata = { title: "Campaign" };
@@ -66,7 +66,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
               hint={`${audience.toLocaleString("en-IN")} recipients right now. ${excluded} leads in this workspace are excluded for missing consent, unsubscribes or bounces. Save to refresh the count after changing the audience.`} />
             <Field label="Subject" name="subject" defaultValue={c.subject} disabled={!draft} maxLength={190} />
             <div data-email-editor>{draft && <EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} />}
-            <Area label="Content (HTML)" name="html" defaultValue={c.html ?? ""} rows={11} disabled={!draft} className="font-mono text-[12px]" hint="Use {{first_name|there}}, {{course|our courses}}, {{institute}}. An unsubscribe link and your branding are added automatically." />
+            <Area label="Content (HTML + CSS)" name="html" defaultValue={c.html ?? ""} rows={11} disabled={!draft} className="font-mono text-[12px]" hint="Full HTML and CSS: <style> blocks, tables and inline styles all work. Use {{first_name|there}}, {{course|our courses}}, {{institute}}. Scripts are removed; your branding and an unsubscribe link are added automatically." />
             </div>
             {draft && (
               <>
@@ -82,7 +82,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
                     {bestTime && <p className="w-full rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[12px] text-indigo-900">Best time to send: <b>{bestTime}</b>, an hour before your students usually buy (last 90 days).</p>}
                   </div>
                 )}
-                <p className="hint">{Math.max(0, lim.sends - use.sends).toLocaleString("en-IN")} of {lim.sends.toLocaleString("en-IN")} sends left this month.{!canSend && " Your role can prepare campaigns but not send them."}</p>
+                <p className="hint">{isUnlimited(lim.sends) ? "Unlimited sends this month." : `${Math.max(0, lim.sends - use.sends).toLocaleString("en-IN")} of ${lim.sends.toLocaleString("en-IN")} sends left this month.`}{!canSend && " Your role can prepare campaigns but not send them."}</p>
               </>
             )}
             {c.status === "scheduled" && canSend && <button name="intent" value="cancel" className="btn-danger">Cancel schedule</button>}
@@ -94,7 +94,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
             <div className="rounded-lg border border-line">
               <div className="border-b border-line bg-gray-50 px-3 py-2 text-[12.5px]"><span className="text-mute">Subject: </span><b className="break-words text-ink">{personalize(c.subject || "(no subject)", vars, false)}</b></div>
               {/* Content was sanitised on save; personalize() escapes merged values. */}
-              <div className="prose-lite break-words p-3 text-[13.5px] leading-relaxed" dangerouslySetInnerHTML={{ __html: previewHtml(personalize(c.html ?? "", vars), ws) }} />
+              <EmailFrame html={emailDocument(previewHtml(personalize(c.html ?? "", vars), ws))} />
               <div className="border-t border-line px-3 py-2 text-[11px] text-mute">You are receiving this because you asked {ws.name} for information. Unsubscribe</div>
             </div>
           </Card>

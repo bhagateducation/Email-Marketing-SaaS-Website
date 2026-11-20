@@ -137,6 +137,14 @@ export const MIGRATIONS: Record<number, string[]> = {
   // Purchases the ad platform says it caused, to compare with the purchases the app really recorded.
   8: ["ALTER TABLE ad_spend ADD COLUMN IF NOT EXISTS platform_sales INT NULL, ADD COLUMN IF NOT EXISTS platform_value INT NULL"],
   // An institute's own domain for its panel, and when its DNS was confirmed.
+  // One-time "lifetime" price per plan, and a Lifetime plan: everything unlimited, Rs 25,000 + GST once.
+  11: [
+    "ALTER TABLE plans ADD COLUMN IF NOT EXISTS price_lifetime INT NOT NULL DEFAULT 0",
+    `INSERT IGNORE INTO plans (code, name, description, currency, price_monthly, price_annual, price_lifetime, trial_days, limits, features, is_public, active, sort)
+     VALUES ('lifetime', 'Lifetime', 'Pay once, use forever. Everything unlimited.', 'INR', 0, 0, 25000, 0,
+       '{"unlimited":true,"contacts":0,"seats":0,"sends":0,"pages":0,"workflows":0}',
+       '["Unlimited contacts, team seats and emails","Unlimited landing pages and automations","Every feature, now and future","One-time payment, no renewals"]', 1, 1, 9)`,
+  ],
   // Indexes for the dashboard, analytics and purchase reports (they filtered by date without one).
   10: [
     "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE inbound_events ADD INDEX IF NOT EXISTS ws_src_event_at (workspace_id, source, event, created_at), ALGORITHM=INPLACE, LOCK=NONE",

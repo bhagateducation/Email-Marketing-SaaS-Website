@@ -3,7 +3,7 @@ import { HELP } from "@/components/help";
 import { UsersRound as UsersRoundIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q, pj, type Row } from "@/lib/db";
-import { limitsFor, usageFor } from "@/lib/billing";
+import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
 import { PERMS, ROLES } from "@/lib/perm";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Note } from "@/components/ui";
@@ -46,7 +46,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
 
   return (
     <>
-      <PageHeader info={HELP.team} icon={<UsersRoundIcon />} tone="purple" title="Team" desc={`${use.seats} of ${lim.seats} seats used, including pending invitations`}>
+      <PageHeader info={HELP.team} icon={<UsersRoundIcon />} tone="purple" title="Team" desc={`${use.seats} of ${fmtLimit(lim.seats)} seats used, including pending invitations`}>
         <Modal label="New permission group" title="New permission group" className="btn" wide><GroupForm /></Modal>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Invite member</>} title="Invite member" className="btn-primary">
           <ActionForm action={inviteMember.bind(null, slug)} reset className="space-y-3">

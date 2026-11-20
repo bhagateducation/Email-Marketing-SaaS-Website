@@ -21,7 +21,7 @@ export default async function Signup({ searchParams }: { searchParams: Promise<{
         {plans.length > 0 && (
           <div className="grid grid-cols-2 gap-2">
             <Select label="Plan" name="plan" defaultValue={sp.plan ?? plans[0].code} options={plans.map((p) => [p.code, p.name] as [string, string])} />
-            <Select label="Billing" name="interval" defaultValue={sp.interval === "annual" ? "annual" : "monthly"} options={[["monthly", "Monthly"], ["annual", "Yearly"]]} />
+            <Select label="Billing" name="interval" defaultValue={["annual", "lifetime"].includes(sp.interval ?? "") ? sp.interval : "monthly"} options={[["monthly", "Monthly"], ["annual", "Yearly"], ["lifetime", "Lifetime (one-time)"]]} />
           </div>
         )}
         <Check name="terms" required label="I agree to the terms of service and privacy policy." />

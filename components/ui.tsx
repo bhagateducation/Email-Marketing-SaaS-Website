@@ -158,10 +158,11 @@ export function Check({ label, toggle, ...p }: { label: ReactNode; toggle?: bool
 }
 
 export function Meter({ label, used, limit, sub }: { label: string; used: number; limit: number; sub?: string }) {
-  const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : used ? 100 : 0;
+  const unlimited = limit >= 1_000_000_000; // UNLIMITED in lib/billing
+  const pct = unlimited ? 0 : limit ? Math.min(100, Math.round((used / limit) * 100)) : used ? 100 : 0;
   return (
     <div>
-      <div className="flex justify-between text-[12px]"><span className="font-semibold text-ink">{label}</span><span>{used.toLocaleString("en-IN")} / {limit.toLocaleString("en-IN")}</span></div>
+      <div className="flex justify-between text-[12px]"><span className="font-semibold text-ink">{label}</span><span>{used.toLocaleString("en-IN")} / {unlimited ? "Unlimited" : limit.toLocaleString("en-IN")}</span></div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <div className={cx("h-full rounded-full", pct >= 100 ? "bg-red-500" : pct >= 80 ? "bg-amber-500" : "bg-brand")} style={{ width: `${pct}%` }} />
       </div>
