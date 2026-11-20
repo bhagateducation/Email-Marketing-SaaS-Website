@@ -149,12 +149,16 @@ async function seedDemo() {
 /** Plans saved before storage existed get a size: Starter 1 GB, Growth 1.5 GB, Pro 5 GB (others 1 GB). Runs once per plan. */
 async function planStorage() {
   const SIZE: Record<string, number> = { starter: 1024, growth: 1536, pro: 5120 };
-  for (const p of await q("SELECT id, code, limits FROM plans")) {
+  for (const p of await q("SELECT id, code, limits, features FROM plans")) {
     const l = JSON.parse(String(p.limits || "{}"));
+    // The limits are listed on the card already, so the bullets only add what the limits do not say.
+    if (p.code === "lifetime" && String(p.features ?? "").includes("Unlimited contacts, team seats and emails")) {
+      await run("UPDATE plans SET features=? WHERE id=?", [JSON.stringify(["Valid for 3 years from activation", "Every feature included", "Emails go from your own email account (set up once in Settings)", "Activated by our team"]), p.id]);
+    }
     if (p.code === "lifetime" && l.storage == null) {
       await run("UPDATE plans SET limits=?, description=IF(description LIKE 'Pay once, use forever%', ?, description), features=? WHERE id=?", [JSON.stringify({ ...l, unlimited: true, storage: 3072 }),
         "Pay once, valid for 3 years. Unlimited contacts, emails, pages and automations, with 3 GB storage.",
-        JSON.stringify(["Valid for 3 years from activation", "Unlimited contacts, team seats and emails", "Unlimited landing pages and automations", "3 GB storage", "Emails go from your own email account (set up once in Settings)", "Activated by our team"]), p.id]);
+        JSON.stringify(["Valid for 3 years from activation", "Every feature included", "Emails go from your own email account (set up once in Settings)", "Activated by our team"]), p.id]);
       continue;
     }
     if (l.storage != null || l.unlimited) continue;
