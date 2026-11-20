@@ -10,6 +10,7 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Field, NewBadge, PageHeader, Select, Table } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, MoreMenu, Submit, FilterMenu } from "@/components/client";
 import { deleteSegment, saveLead, saveSegment, bulkLeads } from "@/app/actions/leads";
+import { SegmentChips, SegmentOptions } from "@/components/segments";
 
 export const metadata = { title: "Leads" };
 const PER = 50;
@@ -52,6 +53,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
           </Modal>
         )}
       </PageHeader>
+      <SegmentChips href={(k) => `${base}/leads?smart=${k}`} active={seg ? undefined : sp.smart} clear={`${base}/leads`} />
 
       <Card pad={false}>
         <form className="filters border-b border-line p-2.5" role="search">
@@ -61,7 +63,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
             <label className="block"><span className="label"><LabelIcon text="Course" />Course</span><select name="course_id" defaultValue={seg ? "" : sp.course_id ?? ""} aria-label="Course" className="input"><option value="">Any course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             <label className="block"><span className="label"><LabelIcon text="Source" />Source</span><select name="source" defaultValue={seg ? "" : sp.source ?? ""} aria-label="Source" className="input"><option value="">Any source</option>{sources.map((x) => <option key={x} value={x}>{x.replace(/_/g, " ")}</option>)}</select></label>
             <label className="block"><span className="label"><LabelIcon text="Consent" />Consent</span><select name="consent" defaultValue={seg ? "" : sp.consent ?? ""} aria-label="Consent" className="input"><option value="">Any consent</option><option value="yes">Can email</option><option value="no">Cannot email</option></select></label>
-            <label className="block"><span className="label"><LabelIcon text="App activity" />App activity</span><select name="smart" defaultValue={seg ? "" : sp.smart ?? ""} aria-label="App audience" className="input"><option value="">Any app activity</option>{Object.entries(SMART_SEGMENTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
+            <label className="block"><span className="label"><LabelIcon text="Student category" />Student category</span><select name="smart" defaultValue={seg ? "" : sp.smart ?? ""} aria-label="Student category" className="input"><option value="">Any category</option><SegmentOptions /></select></label>
             <label className="block"><span className="label"><LabelIcon text="Tag" />Tag</span><input name="tag" defaultValue={seg ? "" : sp.tag} placeholder="Tag" aria-label="Tag" className="input" /></label>
           </FilterMenu>
           <button className="btn sr-only">Search</button>

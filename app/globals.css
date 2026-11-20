@@ -81,6 +81,12 @@
   /* While a column is being resized: one cursor everywhere and no accidental text selection. */
   html[data-col-drag], html[data-col-drag] * { cursor: col-resize !important; user-select: none !important; }
   .tbl tr:last-child td { @apply border-b-0; }
+  /* Small dark icon before names, phones, emails, courses and places in tables. */
+  .cell-ic { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+  .cell-ico { width: 13px; height: 13px; margin-top: 2px; flex-shrink: 0; color: var(--color-ink); opacity: .78; }
+  .cell-call { display: inline-flex; flex-shrink: 0; border-radius: 6px; padding: 2px; margin: -2px; color: #047857; }
+  .cell-call .cell-ico { color: #047857; opacity: 1; margin-top: 2px; }
+  .cell-call:hover { background: #ecfdf5; }
   /* Grid lines: soft vertical lines between columns on screens wide enough for a real table. */
   @media (min-width: 640px) {
     .tbl-grid th, .tbl-grid td { border-right: 1px solid color-mix(in oklab, var(--color-line) 75%, transparent); }

@@ -24,9 +24,9 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
   const installed = new Map((await q("SELECT id, name, status FROM workflows WHERE workspace_id=?", [wsId])).map((w) => [w.name as string, w]));
   const allOn = pack.every((t) => installed.get(t.name)?.status === "active");
 
-  const audiences = await Promise.all(Object.entries(SMART_SEGMENTS).map(async ([key, def]) => {
+  const audiences = await Promise.all(Object.entries(SMART_SEGMENTS).filter(([, d]) => d.subject).map(async ([key, def]) => {
     const { where, params: p } = leadWhere(wsId, { smart: key });
-    const r = await one(`SELECT COUNT(*) total, SUM(${MAILABLE}) mailable FROM leads l WHERE ${where}`, p);
+    const r = await one(`SELECT COUNT(*) total, SUM(${MAILABLE}) mailable FROM leads l WHERE ${where}`, p).catch((e) => { console.error(`[segment ${key}]`, e); return null; });
     return { key, ...def, total: Number(r?.total ?? 0), mailable: Number(r?.mailable ?? 0) };
   }));
   const drafts = await q("SELECT id, name, created_at FROM campaigns WHERE workspace_id=? AND status='draft' AND (name LIKE 'New course:%' OR name LIKE 'New test:%') ORDER BY id DESC LIMIT 20", [wsId]);

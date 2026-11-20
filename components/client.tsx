@@ -4,7 +4,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { iconFor, toneOf } from "./icons";
-import { ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
+import { BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Tick } from "@/components/tick";
 
@@ -495,7 +495,32 @@ export type Bulk = { action: Action; options: [string, string][]; withText?: str
 function ThIcon({ h }: { h: ReactNode }) {
   if (typeof h !== "string" || !h.trim()) return null;
   const I = iconFor(h);
-  return <I className="h-3 w-3 shrink-0 text-brand/60" aria-hidden />;
+  return <I className="h-3 w-3 shrink-0 text-ink/70" aria-hidden />;
+}
+
+/** Columns whose cells get a small dark icon before the value, picked from the column name. Phone cells become tap-to-call. */
+const CELL_KINDS: [RegExp, LucideIcon, string][] = [
+  [/^(client|institute|workspace)s?$/i, Building2, "org"],
+  [/^(student|name|customer|lead|member|person|who|contact|owner|user|people|reviewer)s?$/i, UserRound, "user"],
+  [/phone|mobile|^call/i, Phone, "phone"],
+  [/^e-?mail( address)?$/i, MailIcon, "email"],
+  [/^(course|courses|courses? bought|product|products|batch)$/i, BookOpen, "course"],
+  [/^(city|state|region|location|place|states and places)$/i, MapPin, "place"],
+];
+const cellKind = (label: string) => (label ? CELL_KINDS.find(([re]) => re.test(label.trim())) : undefined);
+function withCellIcon(td: React.ReactElement<Record<string, unknown>>, kind: (typeof CELL_KINDS)[number]) {
+  const children = td.props.children as ReactNode, text = textOf(children).trim();
+  // Content sent from the server can arrive as references whose text is unreadable here: then only a real blank or dash skips the icon.
+  if (children == null || children === "" || /^[—–-]$/.test(text)) return td;
+  const [, Icon, k] = kind;
+  const tel = k === "phone" && /^\+?[\d\s-]{8,16}$/.test(text) ? text.replace(/[^\d+]/g, "") : "";
+  const icon = <Icon className="cell-ico" strokeWidth={2} aria-hidden />;
+  return cloneElement(td, { "data-kind": k }, (
+    <span className="cell-ic">
+      {tel ? <a href={`tel:${tel}`} title={`Call ${text}`} aria-label={`Call ${text}`} className="cell-call" onClick={(e) => e.stopPropagation()}>{icon}</a> : icon}
+      <span className="min-w-0 flex-1">{children}</span>
+    </span>
+  ));
 }
 
 export function DataTable({ head, children, empty, start = 0, bulk, numbered = true }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean }) {
@@ -544,6 +569,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     else if (e.key === "Delete" || e.key === "Backspace" || e.key === "Enter") { e.preventDefault(); setWidth(i, null); }
   };
   const labels = head.map((h) => (typeof h === "string" ? h : ""));
+  const kinds = labels.map(cellKind);
   let rows = Children.toArray(children).filter(isValidElement) as React.ReactElement<{ children?: ReactNode; "data-id"?: string | number }>[];
   if (sort) rows = [...rows].sort((a, b) => {
     const x = sortKey(textOf(Children.toArray(a.props.children)[sort.col])), y = sortKey(textOf(Children.toArray(b.props.children)[sort.col]));
@@ -553,7 +579,10 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const all = ids.length > 0 && ids.every((i) => picked.includes(i));
   const pick = (id: string, on: boolean) => setPicked((p) => (on ? [...new Set([...p, id])] : p.filter((x) => x !== id)));
   const body = rows.map((r, ri) => {
-    const cells = Children.toArray(r.props.children).filter(isValidElement).map((td, ci) => cloneElement(td as React.ReactElement<Record<string, unknown>>, { "data-label": labels[ci] || undefined }));
+    const cells = Children.toArray(r.props.children).filter(isValidElement).map((td, ci) => {
+      const c = cloneElement(td as React.ReactElement<Record<string, unknown>>, { "data-label": labels[ci] || undefined });
+      return kinds[ci] ? withCellIcon(c, kinds[ci]!) : c;
+    });
     const id = String(r.props["data-id"] ?? "");
     const lead = (
       <td key="_n" className="w-px whitespace-nowrap pr-0 text-[11px] tabular-nums text-mute" data-n>

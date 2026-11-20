@@ -9,6 +9,7 @@ import { Badge, Card, Empty, NewBadge, PageHeader, ScoreBadge, Stat, Table } fro
 import { LinkSpinner, MoreMenu, FilterMenu } from "@/components/client";
 import { bulkLeads } from "@/app/actions/leads";
 import { LEAD_STATUSES, SCORE_SQL } from "@/lib/domain";
+import { SegmentChips } from "@/components/segments";
 
 export const metadata = { title: "Student database" };
 const PER = 50;
@@ -102,6 +103,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
         <Link href={`${base}/customers?tab=customers`} aria-current={tab === "customers" ? "page" : undefined} className="seg-tab"><Crown />Paid customers<LinkSpinner /></Link>
         <Link href={`${base}/customers?tab=emails`} aria-current={tab === "emails" ? "page" : undefined} className="seg-tab"><MailOpen />Email database<LinkSpinner /></Link>
       </nav>
+      <SegmentChips href={(k) => `${base}/leads?smart=${k}`} />
 
       <Card pad={false}>
         <form className="filters border-b border-line/80 p-3" role="search">

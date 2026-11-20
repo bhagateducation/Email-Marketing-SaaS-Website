@@ -23,37 +23,112 @@ export const SCORE_SQL = `LEAST(100,
   + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 15
   + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.opened_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 5)`;
 const LAPSED = "NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY))";
+// Building blocks for student categories. Constants only, never user input.
+const ACTIVE_BUY = "e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active'";
+const TESTISH = "c.name REGEXP 'test|mock|quiz|practice'"; // test series and mock tests, by course name
+const BUY_TESTS = `EXISTS (SELECT 1 FROM enrollments e JOIN courses c ON c.id = e.course_id WHERE ${ACTIVE_BUY} AND ${TESTISH})`;
+const BUY_COURSES = `EXISTS (SELECT 1 FROM enrollments e JOIN courses c ON c.id = e.course_id WHERE ${ACTIVE_BUY} AND NOT ${TESTISH})`;
+const BUY_PAID = `EXISTS (SELECT 1 FROM enrollments e WHERE ${ACTIVE_BUY} AND e.amount > 0)`;
+const SPENT = `(SELECT COALESCE(SUM(e.amount), 0) FROM enrollments e WHERE ${ACTIVE_BUY})`;
+const BUYS = `(SELECT COUNT(*) FROM enrollments e WHERE ${ACTIVE_BUY})`;
+const BUY_RECENT = `EXISTS (SELECT 1 FROM enrollments e WHERE ${ACTIVE_BUY} AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))`;
+// Bought from an email: the purchase came from a campaign, or within 7 days of clicking one of our emails.
+const BUY_FROM_EMAIL = `EXISTS (SELECT 1 FROM enrollments e WHERE ${ACTIVE_BUY} AND (e.campaign_id IS NOT NULL OR EXISTS (SELECT 1 FROM messages sm
+  WHERE sm.workspace_id = e.workspace_id AND sm.lead_id = e.lead_id AND sm.clicked_at IS NOT NULL AND e.created_at BETWEEN sm.clicked_at AND DATE_ADD(sm.clicked_at, INTERVAL 7 DAY))))`;
+const MSG = (cond: string) => `EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND ${cond})`;
+const EMAILED = MSG("sm.status = 'sent'");
+const OPENED_30 = MSG("sm.opened_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)");
+const CLICKED_30 = MSG("sm.clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)");
+const EVER_OPENED = MSG("sm.opened_at IS NOT NULL");
+const QUIET_90 = `NOT EXISTS (SELECT 1 FROM lead_activities a WHERE a.workspace_id = l.workspace_id AND a.lead_id = l.id AND a.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY))`;
+const FROM_ADS = `(l.source REGEXP 'meta|facebook|instagram|google|youtube|ads' OR l.utm REGEXP 'facebook|instagram|meta|google|youtube|"fb"|"ig"')`;
+const CAN_MAIL = "l.consent = 1 AND l.unsubscribed_at IS NULL AND l.bounced_at IS NULL";
+
+/** Section a category is listed under in filters and audience pickers. */
+export const SEGMENT_GROUPS = ["Buyers", "Not bought yet", "Hot, warm and cold", "Email engagement", "App activity", "Contact and source"] as const;
 /** Audiences built from what the Appx webhooks tell us. Tags are written by lib/appx.ts. */
-export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: string; subject: string; body: string }> = {
-  signup_not_bought: { label: "Signed up, not bought", desc: "Installed your app and signed up but never purchased", sql: `${TAG("app-user")} AND NOT ${BOUGHT}`,
+export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: string; subject: string; body: string; group?: (typeof SEGMENT_GROUPS)[number] }> = {
+  signup_not_bought: { label: "Signed up, not bought", desc: "Installed your app and signed up but never purchased", sql: `${TAG("app-user")} AND NOT ${BOUGHT}`, group: "Not bought yet",
     subject: "{{first_name|Hi}}, your first course is waiting", body: "You signed up on our app but have not started a course yet. Here is what students are joining this week." },
-  demo_not_bought: { label: "Demo taken, not bought", desc: "Asked for a demo and have not purchased", sql: `${TAG("demo")} AND NOT ${BOUGHT}`,
+  demo_not_bought: { label: "Demo taken, not bought", desc: "Asked for a demo and have not purchased", sql: `${TAG("demo")} AND NOT ${BOUGHT}`, group: "Not bought yet",
     subject: "How was your demo, {{first_name|there}}?", body: "Thanks for trying our demo. Students who join after a demo usually ask about fees and schedule; reply and we will help." },
-  cancelled_not_bought: { label: "Cancelled payment, not bought", desc: "Started paying in the app and stopped", sql: `${TAG("cancelled-payment")} AND NOT ${BOUGHT}`,
+  cancelled_not_bought: { label: "Cancelled payment, not bought", desc: "Started paying in the app and stopped", sql: `${TAG("cancelled-payment")} AND NOT ${BOUGHT}`, group: "Not bought yet",
     subject: "Your seat is still available", body: "Your payment did not complete. If something went wrong, you can finish enrolling in the app in under a minute." },
-  hot_not_bought: { label: "Hot leads from app", desc: "Appx marked them hot on a cancelled payment and they have not bought", sql: `${TAG("appx:hot")} AND NOT ${BOUGHT}`,
+  hot_not_bought: { label: "Hot leads from app", desc: "Appx marked them hot on a cancelled payment and they have not bought", sql: `${TAG("appx:hot")} AND NOT ${BOUGHT}`, group: "Hot, warm and cold",
     subject: "Quick help with your enrollment", body: "We saw you were about to join. Reply with your phone number and a counsellor will call you." },
-  test_takers_not_bought: { label: "Took a test, not bought", desc: "Attempted a test in the app and never purchased", sql: `${TAG("test-taker")} AND NOT ${BOUGHT}`,
+  test_takers_not_bought: { label: "Took a test, not bought", desc: "Attempted a test in the app and never purchased", sql: `${TAG("test-taker")} AND NOT ${BOUGHT}`, group: "App activity",
     subject: "Turn your test score into a selection", body: "You have started practising with us. The full course adds live classes, solutions and a study plan." },
-  low_score: { label: "Low scorers (under 40%)", desc: "Latest test score under 40%", sql: TAG("score:low"),
+  low_score: { label: "Low scorers (under 40%)", desc: "Latest test score under 40%", sql: TAG("score:low"), group: "App activity",
     subject: "A simple plan to raise your score", body: "Your last test was tough. Here is a step-by-step plan our toppers follow to improve fast." },
-  high_score_not_bought: { label: "Top scorers (70%+), not bought", desc: "Scored 70% or more and have not purchased", sql: `${TAG("score:high")} AND NOT ${BOUGHT}`,
+  high_score_not_bought: { label: "Top scorers (70%+), not bought", desc: "Scored 70% or more and have not purchased", sql: `${TAG("score:high")} AND NOT ${BOUGHT}`, group: "App activity",
     subject: "You are selection material, {{first_name|there}}", body: "Your score puts you ahead of most aspirants. Lock in your preparation with the full course." },
-  buyers: { label: "All buyers", desc: "Have at least one active purchase", sql: BOUGHT,
+  buyers: { label: "All buyers", desc: "Have at least one active purchase", sql: BOUGHT, group: "Buyers",
     subject: "Something new for our students", body: "As one of our students, you get first access to this." },
-  refunded: { label: "Refunded", desc: "Received a refund", sql: TAG("refunded"),
+  refunded: { label: "Refunded", desc: "Received a refund", sql: TAG("refunded"), group: "Buyers",
     subject: "We would value your feedback", body: "We are sorry the course was not the right fit. Could you tell us what we could do better?" },
-  test_takers: { label: "All test takers", desc: "Attempted at least one test in the app", sql: TAG("test-taker"),
+  test_takers: { label: "All test takers", desc: "Attempted at least one test in the app", sql: TAG("test-taker"), group: "App activity",
     subject: "A new test is live", body: "A new test is live in the app. Attempt it this week and see where you stand." },
-  app_users: { label: "All app signups", desc: "Everyone who signed up in your app", sql: TAG("app-user"),
+  app_users: { label: "All app signups", desc: "Everyone who signed up in your app", sql: TAG("app-user"), group: "App activity",
     subject: "News from {{institute}}", body: "Here is what is new in the app this week." },
-  hot_score_not_bought: { label: "Hot leads (score 50+), not bought", desc: "Most likely to buy soon: demos, cancelled payments, high scores, recent email clicks", sql: `${SCORE_SQL} >= 50 AND NOT ${BOUGHT}`,
+  hot_score_not_bought: { label: "Hot leads (score 50+), not bought", desc: "Most likely to buy soon: demos, cancelled payments, high scores, recent email clicks", sql: `${SCORE_SQL} >= 50 AND NOT ${BOUGHT}`, group: "Hot, warm and cold",
     subject: "{{first_name|Hi}}, your seat is waiting", body: "You are very close to joining. Reply to this email or call us and we will help you finish enrolling today." },
-  lapsed_buyers: { label: "Past buyers, nothing in 90 days", desc: "Bought before but not in the last 90 days: ready for the next course or a renewal", sql: `${BOUGHT} AND ${LAPSED}`,
+  lapsed_buyers: { label: "Past buyers, nothing in 90 days", desc: "Bought before but not in the last 90 days: ready for the next course or a renewal", sql: `${BOUGHT} AND ${LAPSED}`, group: "Buyers",
     subject: "Your next step after {{course}}", body: "You did great with your last course. Here is what our students take next, with a loyalty price for you." },
-  never_bought: { label: "Everyone who has not bought", desc: "Every lead without an active purchase", sql: `NOT ${BOUGHT}`,
+  never_bought: { label: "Everyone who has not bought", desc: "Every lead without an active purchase", sql: `NOT ${BOUGHT}`, group: "Not bought yet",
     subject: "Admissions are open", body: "Here is what is new at our institute this month." },
+  // ---- more categories for marketing
+  purchased: { group: "Buyers", label: "Purchased students (paid)", desc: "Paid for at least one course or test series", sql: BUY_PAID,
+    subject: "Something new for our students", body: "As one of our students, you get first access to this." },
+  course_buyers: { group: "Buyers", label: "Bought a full course", desc: "Have a course that is not only a test series", sql: BUY_COURSES,
+    subject: "Add the test series to your course", body: "Practise with full mock tests to see exactly where you stand before the exam." },
+  test_series_only: { group: "Buyers", label: "Only test series bought", desc: "Bought a test series or mock tests, but no full course", sql: `${BUY_TESTS} AND NOT ${BUY_COURSES}`,
+    subject: "Your tests show what to study next", body: "You have been practising with our tests. The full course adds live classes and a study plan to raise your score." },
+  test_series_buyers: { group: "Buyers", label: "All test series buyers", desc: "Bought any test series or mock tests", sql: BUY_TESTS,
+    subject: "New mock test is live", body: "A fresh full-length mock test is live in the app. Attempt it this week." },
+  bought_from_email: { group: "Buyers", label: "Bought after an email", desc: "Purchase came from a campaign, or within 7 days of clicking our email", sql: BUY_FROM_EMAIL,
+    subject: "Thank you for joining, {{first_name|there}}", body: "Here is how to get the most from your course in the first week." },
+  repeat_buyers: { group: "Buyers", label: "Repeat buyers (2+ purchases)", desc: "Bought two or more courses or test series", sql: `${BUYS} >= 2`,
+    subject: "A loyalty price, just for you", body: "You have trusted us more than once. Here is an early-access price on our next batch." },
+  big_spenders: { group: "Buyers", label: "Big spenders (₹5,000+)", desc: "Spent ₹5,000 or more in total", sql: `${SPENT} >= 5000`,
+    subject: "Priority seat for our top students", body: "You are one of our most committed students. Reserve your seat in the next batch before it opens." },
+  recent_buyers: { group: "Buyers", label: "Bought in last 30 days", desc: "New students: welcome and onboarding", sql: BUY_RECENT,
+    subject: "Your first week plan", body: "Welcome aboard. Here is a simple plan for your first week with us." },
+  free_only: { group: "Not bought yet", label: "Free course only", desc: "Joined a free course or offer, never paid", sql: `${BOUGHT} AND NOT ${BUY_PAID}`,
+    subject: "Ready for the full course?", body: "You have tried our free content. The full course adds everything you need for selection." },
+  new_not_bought: { group: "Not bought yet", label: "New this week, not bought", desc: "Joined in the last 7 days and have not bought", sql: `l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY) AND NOT ${BOUGHT}`,
+    subject: "Welcome, {{first_name|there}}", body: "Thanks for joining. Here is where most students start, and a welcome price for this week." },
+  month_not_bought: { group: "Not bought yet", label: "Joined this month, not bought", desc: "Joined in the last 30 days and have not bought", sql: `l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY) AND NOT ${BOUGHT}`,
+    subject: "Still deciding? Here is what students say", body: "Read how students like you cleared their exam with us." },
+  demo_test_not_bought: { group: "Not bought yet", label: "Demo + test taken, not bought", desc: "Took a demo and a test, still not bought: very close to buying", sql: `${TAG("demo")} AND ${TAG("test-taker")} AND NOT ${BOUGHT}`,
+    subject: "You have done the hard part", body: "You took the demo and the test. Join today and start the full course right away." },
+  warm_not_bought: { group: "Hot, warm and cold", label: "Warm leads (score 25 to 49)", desc: "Interested but not ready: nurture with tips and proof", sql: `${SCORE_SQL} BETWEEN 25 AND 49 AND NOT ${BOUGHT}`,
+    subject: "3 mistakes that cost aspirants their selection", body: "Here are the three mistakes we see most, and how our students avoid them." },
+  cold_not_bought: { group: "Hot, warm and cold", label: "Cold leads (score under 25)", desc: "Little activity: send light, useful content", sql: `${SCORE_SQL} < 25 AND NOT ${BOUGHT}`,
+    subject: "Free study material for you", body: "A free set of notes and a practice test, made by our faculty." },
+  quiet_90: { group: "Hot, warm and cold", label: "Gone quiet (90 days), not bought", desc: "No activity in 90 days and never bought: win-back", sql: `${QUIET_90} AND NOT ${BOUGHT}`,
+    subject: "We saved your seat", body: "It has been a while. Here is what is new, and a comeback offer for this week." },
+  clicked_not_bought: { group: "Email engagement", label: "Clicked an email, not bought", desc: "Clicked one of our emails in the last 30 days and did not buy", sql: `${CLICKED_30} AND NOT ${BOUGHT}`,
+    subject: "Any questions before you join?", body: "You were looking at the course. Reply with any question and we will answer personally." },
+  opened_not_clicked: { group: "Email engagement", label: "Opened, never clicked (30 days)", desc: "Read our emails but did not click: try a different offer", sql: `${OPENED_30} AND NOT ${CLICKED_30}`,
+    subject: "One link, everything you need", body: "Here is the one page that explains the course, fees and batch dates." },
+  never_opened: { group: "Email engagement", label: "Never opened an email", desc: "Got our emails but never opened one: try a new subject line", sql: `${EMAILED} AND NOT ${EVER_OPENED}`,
+    subject: "{{first_name|Hi}}, is this still useful for you?", body: "We will keep it short. Tell us if you still want updates about your exam." },
+  never_emailed: { group: "Email engagement", label: "Never emailed, can email", desc: "Can receive email but we have never sent them one", sql: `NOT ${EMAILED} AND ${CAN_MAIL}`,
+    subject: "Welcome to {{institute}}", body: "Here is who we are and how we help students clear their exam." },
+  unsubscribed: { group: "Email engagement", label: "Unsubscribed", desc: "Asked to stop emails: reach them by call or ads instead", sql: "l.unsubscribed_at IS NOT NULL",
+    subject: "", body: "" },
+  bounced: { group: "Email engagement", label: "Email bounced", desc: "Their email address does not work: call to get the right one", sql: "l.bounced_at IS NOT NULL",
+    subject: "", body: "" },
+  callable_not_bought: { group: "Contact and source", label: "Have phone, not bought", desc: "Call list: have a phone number and have not bought", sql: `l.phone IS NOT NULL AND l.phone <> '' AND NOT ${BOUGHT}`,
+    subject: "", body: "" },
+  no_phone: { group: "Contact and source", label: "No phone number", desc: "Ask for a phone number in your next email", sql: "(l.phone IS NULL OR l.phone = '')",
+    subject: "Get batch updates on WhatsApp", body: "Reply with your phone number and we will send batch dates and offers on WhatsApp." },
+  from_ads: { group: "Contact and source", label: "Came from ads", desc: "Came from Meta, Google or YouTube ads", sql: FROM_ADS,
+    subject: "Thanks for your interest, {{first_name|there}}", body: "You asked about our course. Here are the fees, batch dates and a free demo." },
+  from_ads_not_bought: { group: "Contact and source", label: "From ads, not bought", desc: "Ad leads who have not bought: follow up fast", sql: `${FROM_ADS} AND NOT ${BOUGHT}`,
+    subject: "Your free demo is ready", body: "Watch a free demo class and see how we teach before you decide." },
 };
+
 
 // One WHERE builder for the list, saved segments, exports and campaign audiences. Always workspace-scoped.
 export function leadWhere(wsId: number, f: LeadFilter = {}) {

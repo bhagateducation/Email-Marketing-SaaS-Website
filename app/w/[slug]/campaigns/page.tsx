@@ -11,6 +11,7 @@ import { Area, Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Note 
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { addStarterTemplates, createCampaign, saveTemplate, uploadEmailImage } from "@/app/actions/email";
 import { EmailToolbar } from "@/components/email-toolbar";
+import { SegmentOptions } from "@/components/segments";
 
 export const metadata = { title: "Campaigns" };
 const HINT = "Personalise with {{first_name|there}}, {{course}}, {{institute}}. Text after the | is used when the value is missing.";
@@ -62,9 +63,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
                     <optgroup label="Paid students">
                       {courses.map((c) => <option key={`y${c.id}`} value={`course_yes:${c.id}`}>{c.name}: enrolled students</option>)}
                     </optgroup>
-                    <optgroup label="App audiences">
-                      {Object.entries(SMART_SEGMENTS).map(([k, d]) => <option key={k} value={`smart:${k}`}>{d.label}</option>)}
-                    </optgroup>
+                    <SegmentOptions prefix="smart:" mailableOnly />
                     {segs.length > 0 && <optgroup label="Saved segments">{segs.map((g) => <option key={g.id} value={`seg:${g.id}`}>{g.name}</option>)}</optgroup>}
                   </select>
                 </label>
