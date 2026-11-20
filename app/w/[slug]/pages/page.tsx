@@ -11,7 +11,7 @@ import { Badge, Card, Empty, Field, PageHeader, Select, Table } from "@/componen
 import { ActionForm, CopyButton, Modal, Submit } from "@/components/client";
 import { createPage } from "@/app/actions/content";
 
-export const metadata = { title: "Landing Pages" };
+export const metadata = { title: "Landing pages" };
 
 export default async function Pages({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -24,7 +24,7 @@ export default async function Pages({ params }: { params: Promise<{ slug: string
 
   return (
     <>
-      <PageHeader info={HELP.pages} icon={<LayoutTemplateIcon />} tone="blue" title="Landing Pages" desc={`${use.pages} of ${fmtLimit(lim.pages)} published pages used`}>
+      <PageHeader info={HELP.pages} icon={<LayoutTemplateIcon />} tone="blue" title="Landing pages" desc={`${use.pages} of ${fmtLimit(lim.pages)} published pages used`}>
         <Modal label={<><Plus className="h-3.5 w-3.5" />New page</>} title="New landing page" className="btn-primary">
           <ActionForm action={createPage.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
             <Select label="Page type" name="type" options={Object.entries(PAGE_TYPES)} />

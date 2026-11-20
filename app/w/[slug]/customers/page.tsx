@@ -10,6 +10,7 @@ import { LinkSpinner, MoreMenu, FilterMenu } from "@/components/client";
 import { bulkLeads } from "@/app/actions/leads";
 import { LEAD_STATUSES, SCORE_SQL } from "@/lib/domain";
 import { SegmentChips } from "@/components/segments";
+import { sentence } from "@/lib/fmt";
 
 export const metadata = { title: "Student database" };
 const PER = 50;
@@ -119,7 +120,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
           <span className="ml-auto text-[12px] text-mute">{n(total)} {tab === "emails" ? "addresses" : tab === "all" ? "students" : "customers"}</span>
         </form>
         {rows.length === 0 ? <Empty title={tab === "customers" ? "No paying customers yet" : tab === "all" ? "No students found" : "No email addresses yet"} desc={tab === "customers" ? "Purchases from your Appx app appear here automatically." : "Signups, demos and imports add students here."} /> : tab === "all" ? (
-          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${x}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined}
+          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined}
             head={["Student", "Score", "Phone", "Courses bought", "Paid", "Status", "Mail", "Source", "Joined", ""]}>
             {rows.map((r) => {
               const [ml, mt] = MAIL_STATUS[String(r.mail)] ?? ["—", "gray"];
@@ -131,7 +132,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
                   <td className="max-w-[240px] truncate" title={String(r.courses ?? "")}>{r.courses ? String(r.courses) : <span className="text-mute">Not paid yet</span>}</td>
                   <td className="tabular-nums font-semibold text-ink">{Number(r.spent) ? money(Number(r.spent)) : "—"}</td>
                   <td><Badge>{String(r.status)}</Badge></td><td><Badge tone={mt}>{ml}</Badge></td>
-                  <td>{String(r.source).replace(/_/g, " ")}</td><td className="whitespace-nowrap">{fmtDate(r.created_at as Date, tz)}</td>
+                  <td>{sentence(r.source)}</td><td className="whitespace-nowrap">{fmtDate(r.created_at as Date, tz)}</td>
                   <td className="text-right"><MoreMenu><Link href={`${base}/leads/${r.id}`}>Open profile</Link>{r.phone ? <a href={`tel:${r.phone}`}>Call</a> : null}{r.phone ? <a href={`https://wa.me/${String(r.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer">WhatsApp</a> : null}<a href={`mailto:${r.email}`}>Write an email</a></MoreMenu></td>
                 </tr>
               );
@@ -158,7 +159,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
                 <tr key={String(r.id)}>
                   <td className="max-w-[240px]"><Link href={`${base}/leads/${r.id}`} className="block truncate font-semibold text-ink hover:text-brand">{String(r.email)}</Link><span className="block truncate text-[11px] text-mute">{String(r.name || "")}</span></td>
                   <td><Badge tone={tone}>{r.mail === "suppressed" ? <><ShieldOff className="h-3 w-3" />{label}</> : label}</Badge></td>
-                  <td>{String(r.source).replace(/_/g, " ")}</td><td className="tabular-nums">{n(r.sent)}</td>
+                  <td>{sentence(r.source)}</td><td className="tabular-nums">{n(r.sent)}</td>
                   <td className="tabular-nums">{n(r.opened)}{Number(r.sent) > 0 && <span className="text-mute"> ({Math.round((Number(r.opened ?? 0) / Number(r.sent)) * 100)}%)</span>}</td>
                   <td className="tabular-nums">{n(r.clicked)}</td><td className="whitespace-nowrap">{r.last_sent ? fmtDate(r.last_sent as Date, tz) : "—"}</td>
                   <td className="whitespace-nowrap">{fmtDate(r.created_at as Date, tz)}</td>

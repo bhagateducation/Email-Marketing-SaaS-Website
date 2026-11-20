@@ -58,7 +58,7 @@
   .label { @apply block text-[12px] font-semibold text-ink mb-1; }
   .hint { @apply text-[11.5px] text-mute mt-1; }
   .tbl { @apply w-full text-left text-[12.5px]; }
-  .tbl th { @apply px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-mute bg-gray-50/70 border-b border-line whitespace-nowrap; }
+  .tbl th { @apply px-3 py-2 text-[11.5px] font-semibold text-mute bg-gray-50/70 border-b border-line whitespace-nowrap; }
   .tbl td { @apply px-3 py-2.5 border-b border-line/70 align-middle text-copy; }
   .tbl-dense td { @apply py-1.5; }
   /* One line per row on wider screens: long text is cut with … (each cell sets its own max width) instead of wrapping. */

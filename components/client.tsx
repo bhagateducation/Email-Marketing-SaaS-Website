@@ -653,7 +653,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
                 <th key={i} scope="col" aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
                   className={cx("group/h relative", i === head.length - 1 && (canSelect ? "pr-24" : "pr-10"))}>
                   {labels[i] ? (
-                    <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-ink" onClick={() => setSort(sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 })} title="Sort">
+                    <button type="button" className="inline-flex items-center gap-1 hover:text-ink" onClick={() => setSort(sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 })} title="Sort">
                       <ThIcon h={h} />{h}<span className={cx("text-[9px]", sort?.col === i ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sort?.col === i && sort.dir === -1 ? "▼" : "▲"}</span>
                     </button>
                   ) : <span className="inline-flex items-center gap-1"><ThIcon h={h} />{h}</span>}

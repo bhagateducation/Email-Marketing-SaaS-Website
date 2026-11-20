@@ -14,6 +14,7 @@ import { appxStats, type EventRow } from "@/lib/appx-map";
 import { money } from "@/lib/billing";
 import { ChartPie, Contact, Megaphone, Rocket as RocketI, ShoppingCart, BadgeIndianRupee, XCircle } from "lucide-react";
 import { LabelIcon } from "@/components/icons";
+import { sentence } from "@/lib/fmt";
 
 export const metadata = { title: "Dashboard" };
 
@@ -94,7 +95,7 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
               {recent.map((l) => (
                 <tr key={l.id}>
                   <td className="max-w-[220px]"><Link href={`${base}/leads/${l.id}`} className="block truncate font-semibold text-ink hover:text-brand">{l.name || l.email}</Link><span className="block truncate text-[11px] text-mute">{l.email}</span></td>
-                  <td className="max-w-[160px] truncate">{l.course ?? "—"}</td><td>{String(l.source).replace(/_/g, " ")}</td><td><Badge>{l.status}</Badge></td><td className="whitespace-nowrap">{fmtDate(l.created_at, ws.timezone)}</td>
+                  <td className="max-w-[160px] truncate">{l.course ?? "—"}</td><td>{sentence(l.source)}</td><td><Badge>{l.status}</Badge></td><td className="whitespace-nowrap">{fmtDate(l.created_at, ws.timezone)}</td>
                 </tr>
               ))}
             </Table>

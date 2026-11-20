@@ -9,7 +9,7 @@ import { Area, Badge, Card, Check, Empty, Field, PageHeader, Select, Table } fro
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { saveBatch, saveCourse } from "@/app/actions/content";
 
-export const metadata = { title: "Courses & Batches" };
+export const metadata = { title: "Courses & batches" };
 
 export default async function Courses({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -46,7 +46,7 @@ export default async function Courses({ params }: { params: Promise<{ slug: stri
 
   return (
     <>
-      <PageHeader info={HELP.courses} icon={<BookOpenIcon />} tone="orange" title="Courses & Batches" desc="Courses are what leads are interested in. Batches are dated intakes of a course.">
+      <PageHeader info={HELP.courses} icon={<BookOpenIcon />} tone="orange" title="Courses & batches" desc="Courses are what leads are interested in. Batches are dated intakes of a course.">
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add batch</>} title="Add batch" className="btn">{courseOpts.length ? <BatchForm /> : <p className="text-[13px]">Add a course first.</p>}</Modal>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm /></Modal>
       </PageHeader>

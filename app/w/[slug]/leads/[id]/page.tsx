@@ -9,6 +9,7 @@ import { fmtDate } from "@/lib/pure";
 import { Area, Badge, Card, Empty, Field, PageHeader, Select } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { addNote, deleteLead, recordEnrollment, saveLead } from "@/app/actions/leads";
+import { sentence } from "@/lib/fmt";
 
 export const metadata = { title: "Lead" };
 
@@ -66,7 +67,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
               <dt className="text-mute">Email</dt><dd>{lead.unsubscribed_at ? <Badge tone="red">unsubscribed {fmtDate(lead.unsubscribed_at, tz)}</Badge> : lead.bounced_at ? <Badge tone="red">bounced</Badge> : lead.consent ? <Badge tone="green">consented</Badge> : <Badge tone="orange">no consent</Badge>}</dd>
               <dt className="text-mute">Recorded</dt><dd>{lead.consent_at ? `${fmtDate(lead.consent_at, tz, true)}` : "—"}</dd>
               <dt className="text-mute">Wording</dt><dd className="break-words">{lead.consent_text ?? "—"}</dd>
-              <dt className="text-mute">Source</dt><dd>{String(lead.source).replace(/_/g, " ")}</dd>
+              <dt className="text-mute">Source</dt><dd>{sentence(lead.source)}</dd>
               {Object.entries(utm).filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-mute">{k.replace("utm_", "UTM ")}</dt><dd className="break-all">{v}</dd></div>)}
               <dt className="text-mute">Added</dt><dd>{fmtDate(lead.created_at, tz, true)}</dd>
             </dl>

@@ -74,7 +74,7 @@ export const savePage = act(async (slug: string, _p: Result, fd: FormData) => {
   const page = await one("SELECT id, status FROM pages WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
   if (!page) throw new Fail("Page not found.");
   const content = readContent(fd, ctx.ws.timezone);
-  if (content.checkout && !(await one("SELECT c.id FROM pages p JOIN courses c ON c.id=p.course_id WHERE p.id=? AND c.purchase_url IS NOT NULL AND c.purchase_url <> ''", [id]))) throw new Fail("Add the course purchase link (Courses & Batches) before sending students to it.");
+  if (content.checkout && !(await one("SELECT c.id FROM pages p JOIN courses c ON c.id=p.course_id WHERE p.id=? AND c.purchase_url IS NOT NULL AND c.purchase_url <> ''", [id]))) throw new Fail("Add the course purchase link (Courses & batches) before sending students to it.");
   const intent = s(fd, "intent");
   if (intent === "publish") {
     const publish = (c?: import("mysql2/promise").PoolConnection) => run("UPDATE pages SET title=?, draft=?, published=?, status='published', published_at=UTC_TIMESTAMP() WHERE id=? AND workspace_id=?", [s(fd, "title").slice(0, 180) || content.headline, JSON.stringify(content), JSON.stringify(content), id, ctx.ws.id], c);

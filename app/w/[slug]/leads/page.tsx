@@ -11,6 +11,7 @@ import { Badge, Card, Check, Empty, Field, NewBadge, PageHeader, Select, Table }
 import { ActionButton, ActionForm, Modal, MoreMenu, Submit, FilterMenu } from "@/components/client";
 import { deleteSegment, saveLead, saveSegment, bulkLeads } from "@/app/actions/leads";
 import { SegmentChips, SegmentOptions } from "@/components/segments";
+import { sentence } from "@/lib/fmt";
 
 export const metadata = { title: "Leads" };
 const PER = 50;
@@ -59,9 +60,9 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         <form className="filters border-b border-line p-2.5" role="search">
           <label className="grow-field"><span className="sr-only">Search</span><input name="q" defaultValue={seg ? "" : sp.q} placeholder="Search name, email or phone" className="input" /></label>
           <FilterMenu count={seg ? 1 : [sp.status, sp.course_id, sp.source, sp.consent, sp.tag, sp.smart].filter(Boolean).length} clearHref={base}>
-            <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={seg ? "" : sp.status ?? ""} aria-label="Status" className="input"><option value="">Any status</option>{LEAD_STATUSES.map((x) => <option key={x}>{x}</option>)}</select></label>
+            <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={seg ? "" : sp.status ?? ""} aria-label="Status" className="input"><option value="">Any status</option>{LEAD_STATUSES.map((x) => <option key={x} value={x}>{sentence(x)}</option>)}</select></label>
             <label className="block"><span className="label"><LabelIcon text="Course" />Course</span><select name="course_id" defaultValue={seg ? "" : sp.course_id ?? ""} aria-label="Course" className="input"><option value="">Any course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-            <label className="block"><span className="label"><LabelIcon text="Source" />Source</span><select name="source" defaultValue={seg ? "" : sp.source ?? ""} aria-label="Source" className="input"><option value="">Any source</option>{sources.map((x) => <option key={x} value={x}>{x.replace(/_/g, " ")}</option>)}</select></label>
+            <label className="block"><span className="label"><LabelIcon text="Source" />Source</span><select name="source" defaultValue={seg ? "" : sp.source ?? ""} aria-label="Source" className="input"><option value="">Any source</option>{sources.map((x) => <option key={x} value={x}>{sentence(x)}</option>)}</select></label>
             <label className="block"><span className="label"><LabelIcon text="Consent" />Consent</span><select name="consent" defaultValue={seg ? "" : sp.consent ?? ""} aria-label="Consent" className="input"><option value="">Any consent</option><option value="yes">Can email</option><option value="no">Cannot email</option></select></label>
             <label className="block"><span className="label"><LabelIcon text="Student category" />Student category</span><select name="smart" defaultValue={seg ? "" : sp.smart ?? ""} aria-label="Student category" className="input"><option value="">Any category</option><SegmentOptions /></select></label>
             <label className="block"><span className="label"><LabelIcon text="Tag" />Tag</span><input name="tag" defaultValue={seg ? "" : sp.tag} placeholder="Tag" aria-label="Tag" className="input" /></label>
@@ -70,11 +71,11 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         </form>
         <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2 text-[12px]">
           <span className="text-mute">Segments:</span>
-          {segments.length === 0 && <span className="text-mute">none saved yet</span>}
+          {segments.length === 0 && <span className="text-mute">None saved yet</span>}
           {segments.map((x) => (
             <span key={x.id} className="inline-flex items-center gap-1">
               <Link href={`${base}?segment=${x.id}`} className={`chip ${seg?.id === x.id ? "bg-ink text-white" : "border border-line bg-white text-copy"}`}>{x.name}</Link>
-              {seg?.id === x.id && canEdit && <ActionButton action={deleteSegment.bind(null, slug)} fields={{ id: x.id }} confirm="Delete this segment?" className="text-[11px] text-red-700 underline">delete</ActionButton>}
+              {seg?.id === x.id && canEdit && <ActionButton action={deleteSegment.bind(null, slug)} fields={{ id: x.id }} confirm="Delete this segment?" className="text-[11px] text-red-700 underline">Delete</ActionButton>}
             </span>
           ))}
           {canEdit && active.length > 0 && !seg && (
@@ -91,13 +92,13 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         {rows.length === 0 ? (
           <Empty title={active.length || seg ? "No leads match these filters" : "No leads yet"} desc={active.length || seg ? "Try removing a filter." : "Add a lead, import a CSV or publish a landing page to capture enquiries."} />
         ) : (
-          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${x}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined} head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Status", "Added", ""]}>
+          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined} head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Status", "Added", ""]}>
             {rows.map((l) => (
               <tr key={l.id} data-id={l.id}>
                 <td className="max-w-[230px]"><Link href={`${base}/${l.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={l.name}>{l.name || "(no name)"}</Link><span className="block truncate text-[11px] text-mute">{l.email}</span></td>
                 <td className="whitespace-nowrap">{l.phone ?? "—"}</td>
                 <td className="max-w-[150px] truncate">{l.course ?? "—"}</td>
-                <td className="whitespace-nowrap">{String(l.source).replace(/_/g, " ")}</td>
+                <td className="whitespace-nowrap">{sentence(l.source)}</td>
                 <td className="max-w-[150px]"><div className="flex flex-wrap items-center gap-1">{String(l.tags).split(",").filter(Boolean).slice(0, 2).map((t) => <Badge key={t} tone="gray">{t}</Badge>)}{String(l.tags).split(",").filter(Boolean).length > 2 && <MoreMenu label="All tags" icon={<span className="chip bg-gray-100 text-gray-700">+{String(l.tags).split(",").filter(Boolean).length - 2}</span>}><div className="flex max-w-[260px] flex-wrap gap-1 p-2">{String(l.tags).split(",").filter(Boolean).map((t) => <Link key={t} href={`${base}?tag=${encodeURIComponent(t)}`} className="chip bg-gray-100 text-gray-700 hover:bg-indigo-50">{t}</Link>)}</div></MoreMenu>}</div></td>
                 <td>{l.unsubscribed_at ? <Badge tone="red">unsubscribed</Badge> : l.bounced_at ? <Badge tone="red">bounced</Badge> : l.consent ? <Badge tone="green">can email</Badge> : <Badge tone="orange">no consent</Badge>}</td>
                 <td><Badge>{l.status}</Badge></td>
