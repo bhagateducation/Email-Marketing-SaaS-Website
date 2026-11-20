@@ -107,6 +107,21 @@ export function CopyButton({ text, label = "Copy link" }: { text: string; label?
 }
 
 /** Shows a server action's result as a toast. Every ActionForm and ActionButton calls it. */
+/** After a new version goes live, a tab still running the old one asks for code that no longer exists
+ *  (old server action ids, deleted script chunks). Reload once onto the new version instead of failing.
+ *  Returns true when it is reloading. A short guard stops a reload loop if the error is something else. */
+export function reloadIfStale(e: unknown) {
+  const m = String((e as Error)?.message ?? e ?? "") + String((e as Error)?.name ?? "");
+  if (!/Server Action|older or newer deployment|ChunkLoadError|Loading chunk|dynamically imported module|Failed to fetch RSC/i.test(m)) return false;
+  try {
+    const last = Number(sessionStorage.getItem("stale_reload") || 0);
+    if (Date.now() - last < 20_000) return false;
+    sessionStorage.setItem("stale_reload", String(Date.now()));
+  } catch { /* storage blocked: still reload */ }
+  location.reload();
+  return true;
+}
+
 export function toast(r: Result) {
   if (typeof window !== "undefined" && (r?.ok || r?.error)) window.dispatchEvent(new CustomEvent("app:toast", { detail: r }));
 }
@@ -120,7 +135,7 @@ export function Toaster() {
       setItems((x) => [...x.slice(-3), { id, ...r }]);
       setTimeout(() => setItems((x) => x.filter((i) => i.id !== id)), r?.error ? 6000 : 3200);
     };
-    const err = () => on(new CustomEvent("app:toast", { detail: { error: "Something went wrong. Please try again." } }));
+    const err = (e: PromiseRejectionEvent) => { if (!reloadIfStale(e.reason)) on(new CustomEvent("app:toast", { detail: { error: "Something went wrong. Please try again." } })); };
     window.addEventListener("app:toast", on); window.addEventListener("unhandledrejection", err);
     return () => { window.removeEventListener("app:toast", on); window.removeEventListener("unhandledrejection", err); };
   }, []);

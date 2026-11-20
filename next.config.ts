@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
 
+// Frozen into the build (standalone output stores the config), so build and server agree.
+const deploymentId = process.env.NEXT_DEPLOYMENT_ID || `b${Date.now().toString(36)}`;
+
 const config: NextConfig = {
   poweredByHeader: false,
+  deploymentId,
   serverExternalPackages: ["mysql2", "nodemailer", "sanitize-html"],
   // Shared hosting caps threads per account; a parallel build aborts with EAGAIN.
   experimental: { serverActions: { bodySizeLimit: "4mb" }, cpus: 1, workerThreads: false, staleTimes: { dynamic: 30, static: 300 } },

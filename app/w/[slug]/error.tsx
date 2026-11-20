@@ -2,12 +2,13 @@
 import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CircleAlert, Loader2, RotateCcw } from "lucide-react";
+import { reloadIfStale } from "@/components/client";
 
 /** Shown inside the panel (sidebar stays) when a page fails to load. */
 export default function PanelError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const router = useRouter();
   const [busy, start] = useTransition();
-  useEffect(() => { console.error(error); }, [error]);
+  useEffect(() => { if (!reloadIfStale(error)) console.error(error); }, [error]);
   return (
     <div className="flex min-h-[55vh] items-center justify-center">
       <div className="card max-w-sm p-6 text-center" role="alert">
