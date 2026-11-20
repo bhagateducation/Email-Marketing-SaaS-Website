@@ -4,7 +4,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { iconFor, toneOf } from "./icons";
-import { BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
+import { ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Tick } from "@/components/tick";
 
@@ -507,7 +507,14 @@ const CELL_KINDS: [RegExp, LucideIcon, string][] = [
   [/^(course|courses|courses? bought|product|products|batch)$/i, BookOpen, "course"],
   [/^(city|state|region|location|place|states and places)$/i, MapPin, "place"],
 ];
-const cellKind = (label: string) => (label ? CELL_KINDS.find(([re]) => re.test(label.trim())) : undefined);
+/** The column's own icon: a known kind first, otherwise the same icon its header shows. Columns without a name get none. */
+const cellKind = (label: string): (typeof CELL_KINDS)[number] | undefined => {
+  if (!label.trim()) return undefined;
+  const known = CELL_KINDS.find(([re]) => re.test(label.trim()));
+  if (known) return known;
+  const I = iconFor(label);
+  return I === ChevronRight ? undefined : [/./, I, "auto"];
+};
 function withCellIcon(td: React.ReactElement<Record<string, unknown>>, kind: (typeof CELL_KINDS)[number]) {
   const children = td.props.children as ReactNode, text = textOf(children).trim();
   // Content sent from the server can arrive as references whose text is unreadable here: then only a real blank or dash skips the icon.

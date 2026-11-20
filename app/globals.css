@@ -82,7 +82,7 @@
   html[data-col-drag], html[data-col-drag] * { cursor: col-resize !important; user-select: none !important; }
   .tbl tr:last-child td { @apply border-b-0; }
   /* Small dark icon before names, phones, emails, courses and places in tables. */
-  .cell-ic { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+  .cell-ic { display: inline-flex; align-items: flex-start; gap: 6px; min-width: 0; max-width: 100%; vertical-align: top; text-align: left; }
   .cell-ico { width: 13px; height: 13px; margin-top: 2px; flex-shrink: 0; color: var(--color-ink); opacity: .78; }
   .cell-call { display: inline-flex; flex-shrink: 0; border-radius: 6px; padding: 2px; margin: -2px; color: #047857; }
   .cell-call .cell-ico { color: #047857; opacity: 1; margin-top: 2px; }
