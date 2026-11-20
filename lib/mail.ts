@@ -5,7 +5,14 @@ import { one, run, pj, isDup, type Row } from "./db";
 import { APP_URL, takeSend } from "./billing";
 import { accessFor, escapeHtml, hmac, randomToken, readMailPrefs } from "./pure";
 
-const key = () => createHash("sha256").update(process.env.APP_SECRET || "dev").digest();
+// Never encrypt or sign with a guessable key in production: stop instead of falling back.
+const appSecret = () => {
+  const v = process.env.APP_SECRET;
+  if (v) return v;
+  if (process.env.NODE_ENV === "production") throw new Error("APP_SECRET is not set");
+  return "dev";
+};
+const key = () => createHash("sha256").update(appSecret()).digest();
 export function encrypt(text: string) {
   const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", key(), iv);
   const enc = Buffer.concat([c.update(text, "utf8"), c.final()]);
@@ -42,7 +49,7 @@ function transportFor(sender: Row | null): Transport | null {
   return { from: own ? sender!.from_email || sender!.smtp_user : platformFrom(), send: async (m) => (await t.sendMail(m)).messageId };
 }
 
-const sign = (s: string) => hmac(process.env.APP_SECRET || "dev", s).slice(0, 20);
+const sign = (s: string) => hmac(appSecret(), s).slice(0, 20);
 export const clickUrl = (track: string, url: string) => `${APP_URL()}/t/c/${track}?u=${Buffer.from(url).toString("base64url")}&s=${sign(track + url)}`;
 export const validClick = (track: string, url: string, s: string | null) => s === sign(track + url);
 

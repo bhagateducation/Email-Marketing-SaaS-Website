@@ -13,6 +13,8 @@ const config: NextConfig = {
       { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), usb=(), interest-cohort=()" },
       { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+      // No plugins, no <base> hijack, and only this site may frame the panel.
+      { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" },
     ] }];
   },
 };
