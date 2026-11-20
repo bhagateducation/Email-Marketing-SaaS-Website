@@ -71,7 +71,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
           </ActionForm>
           <div className="mt-5 grid grid-cols-2 gap-2 text-[11.5px] text-mute">
             <span className="flex items-center gap-1.5 rounded-xl bg-gray-50 px-2.5 py-2"><Lock className="h-3.5 w-3.5 text-emerald-600" />Encrypted connection</span>
-            <span className="flex items-center gap-1.5 rounded-xl bg-gray-50 px-2.5 py-2"><Mail className="h-3.5 w-3.5 text-indigo-600" />Email code for admins</span>
+            <span className="flex items-center gap-1.5 rounded-xl bg-gray-50 px-2.5 py-2"><Mail className="h-3.5 w-3.5 text-indigo-600" />Reset by email code</span>
           </div>
         </div>
         {!ws && <p className="mt-4 text-center text-[13px]">New here? <Link href="/signup" className="font-semibold text-brand">Create a workspace</Link></p>}
