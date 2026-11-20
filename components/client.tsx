@@ -1,7 +1,7 @@
 "use client";
 import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, useFormStatus } from "react-dom";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { iconFor } from "./icons";
 import { ArrowUpDown, Check, CircleCheck, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X } from "lucide-react";
@@ -599,4 +599,14 @@ export function JumpSelect({ options, value, label }: { options: [string, string
       {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   );
+}
+
+/** Re-reads the page's server data every few minutes while the tab is visible (live reports). */
+export function AutoRefresh({ minutes = 5 }: { minutes?: number }) {
+  const router = useRouter();
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === "visible") router.refresh(); }, minutes * 60_000);
+    return () => clearInterval(t);
+  }, [router, minutes]);
+  return null;
 }

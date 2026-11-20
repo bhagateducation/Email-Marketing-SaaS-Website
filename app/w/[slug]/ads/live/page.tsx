@@ -5,6 +5,7 @@ import { money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { appPurchases, liveReport, type AdLine, type Period, type Slice } from "@/lib/meta-live";
 import { Badge, Card, Empty, PageHeader, Stat, Table, change } from "@/components/ui";
+import { AutoRefresh } from "@/components/client";
 import { Columns, RankBars } from "@/components/charts";
 
 export const metadata = { title: "Live ads report" };
@@ -46,8 +47,8 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
 
   return (
     <>
-      <PageHeader title="Live ads report" icon={<Activity />} tone="pink" desc={r ? `${r.account} · from Meta ${fmtDate(r.fetchedAt, ctx.ws.timezone, true)} · refreshes every 10 minutes` : "Straight from your Meta ad account"}
-        info={<><p>Read live from Meta each time you open it (kept for 10 minutes, so the page stays fast). Meta itself updates numbers every 15–30 minutes.</p><ul><li><b>Leads and purchases</b> are what Meta counts. For sales your app recorded, see <b>Ads: Meta &amp; Google → What your ads really sold</b>.</li><li>Ad warnings are rules of thumb: check before you switch an ad off.</li></ul></>}>
+      <PageHeader title="Live ads report" icon={<Activity />} tone="pink" desc={r ? `${r.account} · from Meta ${fmtDate(r.fetchedAt, ctx.ws.timezone, true)} · updates every 5 minutes` : "Straight from your Meta ad account"}
+        info={<><p>Read live from Meta each time you open it (kept for 5 minutes, and the page refreshes itself every 5 minutes while open). Meta itself updates numbers every 15–30 minutes.</p><ul><li><b>Leads and purchases</b> are what Meta counts. For sales your app recorded, see <b>Ads: Meta &amp; Google → What your ads really sold</b>.</li><li>Ad warnings are rules of thumb: check before you switch an ad off.</li></ul></>}>
         <nav className="seg-tabs mb-0" aria-label="Period">{PERIODS.map(([k, l]) => <Link key={k} href={`${base}?p=${k}`} aria-current={period === k ? "page" : undefined} className="seg-tab">{l}</Link>)}</nav>
         <Link href={`${base}?p=${period}&fresh=1`} className="btn btn-sm" prefetch={false}><RefreshCw className="h-3.5 w-3.5" />Refresh now</Link>
       </PageHeader>
@@ -105,12 +106,42 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
             </Card>
           )}
 
-          <Card title="Every ad" icon={<Flame />} pad={false} sub="Sorted by spend · warnings help you decide what to pause or scale">
+          <AutoRefresh minutes={5} />
+          <Card title="Campaigns" icon={<Target />} pad={false} className="mb-3" sub="Status, budget and results per campaign · click a campaign to see only its ads">
+            {r.campaigns.length === 0 ? <Empty title="No campaigns in this period" /> : (
+              <Table head={["Campaign", "Status", "Objective", "Daily budget", "Spend", "Reach", "Freq.", "CTR", "CPC", "Installs", "Cost per install", "Leads", "Cost per lead", "Purchases (Meta)", "App sales (est.)", "Return"]}>
+                {r.campaigns.map((c) => {
+                  const est = app?.byCampaign.get(c.name.toLowerCase());
+                  return (
+                    <tr key={c.id} className={sp.c === c.id ? "bg-indigo-50/60" : undefined}>
+                      <td className="max-w-[280px]"><Link href={`${base}?p=${period}${sp.c === c.id ? "" : `&c=${c.id}`}`} className="block truncate font-semibold text-brand hover:underline" title={c.name}>{c.name}</Link></td>
+                      <td><Badge tone={c.status === "ACTIVE" ? "green" : c.status.includes("PAUSED") ? "orange" : "gray"}>{c.status ? c.status.toLowerCase().replace(/_/g, " ") : "—"}</Badge></td>
+                      <td className="whitespace-nowrap">{c.objective || "—"}</td>
+                      <td className="tabular-nums">{c.budget ? m(c.budget) : "—"}</td>
+                      <td className="tabular-nums font-semibold text-ink">{m(c.spend)}</td><td className="tabular-nums">{n(c.reach)}</td>
+                      <td className={`tabular-nums ${c.frequency >= 3.5 ? "font-semibold text-amber-700" : ""}`}>{c.frequency.toFixed(1)}</td>
+                      <td className="tabular-nums">{pc(c.ctr)}</td><td className="tabular-nums">{m(c.cpc)}</td>
+                      <td className="tabular-nums">{n(c.installs)}</td><td className="tabular-nums">{c.installs ? m(c.spend / c.installs) : "—"}</td>
+                      <td className="tabular-nums">{n(c.leads)}</td><td className="tabular-nums">{c.leads ? m(c.cpl) : "—"}</td>
+                      <td className="tabular-nums">{n(c.purchases)}</td>
+                      <td className="tabular-nums font-semibold text-emerald-700">{est && est.appSales >= 0.05 ? `${est.appSales.toFixed(1)} · ${m(est.appRevenue)}` : "—"}</td>
+                      <td className="tabular-nums">{est && c.spend ? `${(est.appRevenue / c.spend).toFixed(1)}×` : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </Table>
+            )}
+          </Card>
+
+          <Card title={sp.c ? `Ads in ${r.campaigns.find((c) => c.id === sp.c)?.name ?? "this campaign"}` : "Every ad"} icon={<Flame />} pad={false} sub="Sorted by spend · warnings help you decide what to pause or scale"
+            actions={sp.c ? <Link href={`${base}?p=${period}`} className="btn btn-sm">Show all ads</Link> : undefined}>
             {r.ads.length === 0 ? <Empty title="No ad delivery in this period" /> : (() => {
+              const campName = sp.c ? r.campaigns.find((c) => c.id === sp.c)?.name : undefined;
+              const shown = campName ? r.ads.filter((a) => a.campaign === campName) : r.ads;
               const avgCpl = r.now.cpl, avgCtr = r.now.ctr, avgCpi = r.now.installs ? r.now.spend / r.now.installs : 0;
               return (
                 <Table head={["Ad", "Status", "Spend", "Reach", "Freq.", "CTR", "CPC", "Installs", "Cost per install", "Leads", "Cost per lead", "Purchases (Meta)", "App sales (est.)", "What to do"]}>
-                  {r.ads.map((a) => (
+                  {shown.map((a) => (
                     <tr key={a.id}>
                       <td className="max-w-[300px]"><div className="flex items-center gap-2.5">
                         {a.thumb ? <img src={a.thumb} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-line" loading="lazy" /> : <span className="h-10 w-10 shrink-0 rounded-lg bg-gray-100" />}
@@ -129,6 +160,8 @@ export default async function LiveAds({ params, searchParams }: { params: Promis
           </Card>
 
           <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
+            <Breakdown title="Gender" icon={<Users />} rows={group(r.age, (l) => l.split(" · ")[1] ?? "Unknown")} m={m} />
+            <Breakdown title="Age" icon={<Users />} rows={group(r.age, (l) => l.split(" · ")[0])} m={m} />
             <Breakdown title="Age and gender" icon={<Users />} rows={r.age} m={m} />
             <Breakdown title="States and regions" icon={<Target />} rows={r.region.slice(0, 12)} m={m} />
             <Breakdown title="Placements" icon={<Radio />} rows={r.placement.slice(0, 12)} m={m} />
@@ -154,4 +187,15 @@ function Breakdown({ title, icon, rows, m }: { title: string; icon: React.ReactN
       {rows.length === 0 ? <Empty title="No data for this period" /> : <RankBars color="#ec4899" data={rows.map((s) => ({ key: s.label, label: s.label, value: Math.round(s.spend), sub: `· ${n(s.clicks)} clicks · ${n(s.leads)} leads${s.leads ? ` · ${m(s.cpl)}/lead` : ""}` }))} money />}
     </Card>
   );
+}
+
+/** Adds up slices that share a label part, e.g. all ages of one gender. */
+function group(rows: Slice[], key: (label: string) => string): Slice[] {
+  const out = new Map<string, Slice>();
+  for (const r of rows) {
+    const k = key(r.label), o = out.get(k);
+    out.set(k, o ? { ...o, spend: o.spend + r.spend, clicks: o.clicks + r.clicks, leads: o.leads + r.leads, impressions: o.impressions + r.impressions, installs: o.installs + r.installs,
+      cpl: (o.leads + r.leads) ? (o.spend + r.spend) / (o.leads + r.leads) : 0 } : { ...r, label: k });
+  }
+  return [...out.values()].sort((a, b) => b.spend - a.spend);
 }

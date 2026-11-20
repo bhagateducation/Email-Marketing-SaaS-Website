@@ -18,7 +18,7 @@ async function get(path: string, token: string): Promise<Row> {
 }
 async function cached<T>(key: string, fresh: boolean, fn: () => Promise<T>): Promise<T> {
   const hit = cache.get(key);
-  if (!fresh && hit && Date.now() - hit.at < 10 * 60_000) return hit.data as T;
+  if (!fresh && hit && Date.now() - hit.at < 5 * 60_000) return hit.data as T;
   const data = await fn();
   cache.set(key, { at: Date.now(), data });
   if (cache.size > 500) cache.delete(cache.keys().next().value!);
@@ -27,11 +27,12 @@ async function cached<T>(key: string, fresh: boolean, fn: () => Promise<T>): Pro
 
 export type Period = "today" | "yesterday" | "last_7d" | "last_30d";
 export type Slice = MetaNumbers & { label: string };
+export type CampaignLine = MetaNumbers & { id: string; name: string; status: string; objective: string; budget: number };
 export type AdLine = MetaNumbers & { id: string; name: string; adset: string; campaign: string; status: string; thumb: string };
 export type LiveReport = {
   account: string; currency: string; fetchedAt: string;
   now: MetaNumbers; before: MetaNumbers; week: MetaNumbers;
-  ads: AdLine[]; age: Slice[]; region: Slice[]; placement: Slice[]; device: Slice[]; hours: Slice[];
+  ads: AdLine[]; campaigns: CampaignLine[]; age: Slice[]; region: Slice[]; placement: Slice[]; device: Slice[]; hours: Slice[];
 };
 
 const insights = async (account: string, token: string, preset: string, extra = "", fields = FIELDS) =>
@@ -47,10 +48,12 @@ export async function liveReport(wsId: number, adsRaw: unknown, period: Period, 
   const token = decrypt(m.token), acc = m.account;
   return cached(`${wsId}|${acc}|${period}`, fresh, async () => {
     const before = period === "today" ? "yesterday" : period === "yesterday" ? "last_7d" : period === "last_7d" ? "last_14d" : "last_90d";
-    const [now, prev, week, adRows, adMeta, age, region, placement, device, hours] = await Promise.all([
+    const [now, prev, week, adRows, adMeta, campRows, campMeta, age, region, placement, device, hours] = await Promise.all([
       insights(acc, token, period), insights(acc, token, before), insights(acc, token, "last_7d"),
       insights(acc, token, period, "&level=ad", `${FIELDS},ad_id,ad_name,adset_name,campaign_name`),
       get(`/${acc}/ads?fields=name,effective_status,creative{thumbnail_url}&limit=300`, token).then((b) => (b.data ?? []) as Row[]).catch(() => [] as Row[]),
+      insights(acc, token, period, "&level=campaign", `${FIELDS},campaign_id,campaign_name`),
+      get(`/${acc}/campaigns?fields=name,effective_status,objective,daily_budget,lifetime_budget&limit=300`, token).then((b) => (b.data ?? []) as Row[]).catch(() => [] as Row[]),
       insights(acc, token, period, "&breakdowns=age,gender"),
       insights(acc, token, period, "&breakdowns=region"),
       insights(acc, token, period, "&breakdowns=publisher_platform,platform_position"),
@@ -67,9 +70,19 @@ export async function liveReport(wsId: number, adsRaw: unknown, period: Period, 
         status: String(a?.effective_status ?? ""), thumb: String((a?.creative as Row | undefined)?.thumbnail_url ?? "") };
     }).sort((x, y) => y.spend - x.spend);
     const title = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    // Every campaign that delivered in the period, plus active ones with no delivery yet, with status and budget.
+    const cm = new Map(campMeta.map((c) => [String(c.id), c]));
+    const objective = (o: string) => o.replace(/^OUTCOME_/, "").replace(/_/g, " ").toLowerCase().replace(/^\w/, (x) => x.toUpperCase());
+    const campaigns: CampaignLine[] = campRows.map((r) => {
+      const c = cm.get(String(r.campaign_id)) as Row | undefined;
+      return { ...metaNumbers(r), id: String(r.campaign_id), name: String(r.campaign_name ?? ""), status: String(c?.effective_status ?? ""), objective: objective(String(c?.objective ?? "")), budget: (Number(c?.daily_budget) || 0) / 100 };
+    });
+    for (const c of campMeta) if (String(c.effective_status) === "ACTIVE" && !campaigns.some((x) => x.id === String(c.id)))
+      campaigns.push({ ...metaNumbers({}), id: String(c.id), name: String(c.name ?? ""), status: "ACTIVE", objective: objective(String(c.objective ?? "")), budget: (Number(c.daily_budget) || 0) / 100 });
+    campaigns.sort((x, y) => y.spend - x.spend);
     return {
       account: m.name ?? acc, currency: m.currency ?? "INR", fetchedAt: new Date().toISOString(),
-      now: one(now), before: beforeAvg, week: one(week), ads,
+      now: one(now), before: beforeAvg, week: one(week), ads, campaigns,
       age: slices(age, (r) => `${r.age} · ${r.gender === "male" ? "Men" : r.gender === "female" ? "Women" : "Unknown"}`),
       region: slices(region, (r) => String(r.region ?? "Unknown")),
       placement: slices(placement, (r) => `${title(String(r.publisher_platform ?? ""))} · ${title(String(r.platform_position ?? ""))}`),
