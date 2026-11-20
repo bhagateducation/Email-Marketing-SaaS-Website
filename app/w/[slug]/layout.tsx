@@ -86,7 +86,6 @@ export default async function WorkspaceLayout({ children, params }: { children: 
           <span className="truncate text-[12.5px] font-semibold text-ink lg:hidden">{ws.name}</span>
           <div className="ml-auto flex items-center gap-2">
             {others.length > 1 && <JumpSelect label="Switch workspace" value={base} options={others.map((o) => [`/${o.slug}`, o.name] as [string, string])} />}
-            {user.is_platform ? <Link href="/admin" className="btn btn-sm">Super Admin</Link> : null}
           </div>
         </>
       }

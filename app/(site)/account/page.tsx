@@ -87,7 +87,6 @@ export default async function Account() {
           </Card>
         )}
       </div>
-      {user.is_platform ? <Link href="/admin" className="btn btn-sm mt-3">Super Admin</Link> : null}
     </div>
   );
 }

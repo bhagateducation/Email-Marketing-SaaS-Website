@@ -130,7 +130,6 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
             </div>
           ) : (
             <>
-              {ctx.user.is_platform ? <p className="mb-3 rounded-lg bg-indigo-50 px-2.5 py-2 text-[12.5px] text-indigo-900">Want one-click <b>Continue with Facebook</b> instead of a token? Set it up once in <Link href="/admin/settings" className="underline">Super Admin → Site settings</Link>.</p> : null}
               <ol className="space-y-2 text-[12.5px]">
                 <Step i={1}>Open <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand underline">Business settings → System users <ExternalLink className="h-3 w-3" /></a> and add a system user (role: Employee is enough).</Step>
                 <Step i={2}>Press <b>Assign assets</b>: your <b>Ad account</b> with <b>Manage campaigns</b>, and your <b>Pixel / Dataset</b> (Data sources → Datasets) with <b>Manage</b>.</Step>
