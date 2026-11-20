@@ -137,5 +137,12 @@ export const MIGRATIONS: Record<number, string[]> = {
   // Purchases the ad platform says it caused, to compare with the purchases the app really recorded.
   8: ["ALTER TABLE ad_spend ADD COLUMN IF NOT EXISTS platform_sales INT NULL, ADD COLUMN IF NOT EXISTS platform_value INT NULL"],
   // An institute's own domain for its panel, and when its DNS was confirmed.
+  // Indexes for the dashboard, analytics and purchase reports (they filtered by date without one).
+  10: [
+    "ALTER TABLE inbound_events ADD INDEX IF NOT EXISTS ws_src_event_at (workspace_id, source, event, created_at)",
+    "ALTER TABLE messages ADD INDEX IF NOT EXISTS ws_sent (workspace_id, sent_at), ADD INDEX IF NOT EXISTS ws_clicked (workspace_id, clicked_at)",
+    "ALTER TABLE enrollments ADD INDEX IF NOT EXISTS ws_created (workspace_id, created_at), ADD INDEX IF NOT EXISTS course_ix (course_id), ADD INDEX IF NOT EXISTS batch_ix (batch_id)",
+    "ALTER TABLE leads ADD INDEX IF NOT EXISTS course_ix (course_id)",
+  ],
   9: ["ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS custom_domain VARCHAR(190) NULL, ADD COLUMN IF NOT EXISTS domain_verified_at DATETIME NULL, ADD UNIQUE INDEX IF NOT EXISTS custom_domain_u (custom_domain)"],
 };

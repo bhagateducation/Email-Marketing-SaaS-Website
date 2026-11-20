@@ -6,22 +6,37 @@ import type { WsCtx } from "./auth";
 
 type Loaded = Awaited<ReturnType<typeof compute>>;
 const CACHE = new Map<string, { at: number; val: Loaded }>();
-const TTL = 60_000;
-/** Drop a workspace's cached analytics, e.g. after ad spend or a goal changes. */
-export const clearAnalyticsCache = (wsId: number) => { for (const k of CACHE.keys()) if (k.startsWith(`${wsId}|`)) CACHE.delete(k); };
+const RUNNING = new Map<string, Promise<Loaded>>();
+const FRESH = 60_000, STALE = 30 * 60_000;
+/** Drop a workspace's cached analytics, e.g. after ad spend or a goal changes. `soft` keeps the old numbers on screen
+ *  while new ones are worked out in the background (used by the hourly ad sync); a person's own change uses the hard drop. */
+export const clearAnalyticsCache = (wsId: number, soft = false) => {
+  for (const [k, v] of CACHE) if (k.startsWith(`${wsId}|`)) { if (soft) v.at = 0; else CACHE.delete(k); }
+};
 
 /**
- * Everything the analytics and growth pages need. Cached per workspace and filter for a minute, so switching tabs is instant;
- * new webhooks show up within that minute.
+ * Everything the analytics and growth pages need, cached per workspace and filter.
+ * Under a minute old: served as is. Up to 30 minutes old: served at once and refreshed in the background, so nobody waits
+ * for the heavy recount (it reads every app event in the range). Two requests for the same view share one recount.
  */
 export async function loadAnalytics(ctx: WsCtx, sp: Record<string, string>) {
   const key = `${ctx.ws.id}|${ctx.ws.timezone}|${ctx.ws.goals ?? ""}|${["days", "from", "to", "course", "category"].map((k) => sp[k] ?? "").join("|")}`;
-  const hit = CACHE.get(key);
-  if (hit && Date.now() - hit.at < TTL) return hit.val;
-  const val = await compute(ctx, sp);
-  if (CACHE.size > 200) CACHE.delete(CACHE.keys().next().value!);
-  CACHE.set(key, { at: Date.now(), val });
-  return val;
+  const hit = CACHE.get(key), age = hit ? Date.now() - hit.at : Infinity;
+  if (hit && age < FRESH) return hit.val;
+  const run = () => {
+    let p = RUNNING.get(key);
+    if (!p) {
+      p = compute(ctx, sp).then((val) => {
+        if (CACHE.size > 200) CACHE.delete(CACHE.keys().next().value!);
+        CACHE.set(key, { at: Date.now(), val });
+        return val;
+      }).finally(() => RUNNING.delete(key));
+      RUNNING.set(key, p);
+    }
+    return p;
+  };
+  if (hit && age < STALE) { run().catch((e) => console.error("[analytics] refresh", e)); return hit.val; }
+  return run();
 }
 
 async function compute(ctx: WsCtx, sp: Record<string, string>) {

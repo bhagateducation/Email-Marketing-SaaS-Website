@@ -23,7 +23,13 @@ async function handle(job: Row) {
 }
 
 /** Claims due jobs with a single atomic UPDATE, so overlapping ticks (cron + in-process timer) never run a job twice. */
+let ticking = false;
 export async function tick(max = 25) {
+  if (ticking) return { claimed: 0, ok: 0, failed: 0 };
+  ticking = true;
+  try { return await tickOnce(max); } finally { ticking = false; }
+}
+async function tickOnce(max: number) {
   await run("UPDATE jobs SET status='pending', lock_id=NULL WHERE status='running' AND locked_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)");
   const lock = randomToken(8);
   await run("UPDATE jobs SET status='running', lock_id=?, locked_at=UTC_TIMESTAMP(), attempts=attempts+1 WHERE status='pending' AND run_at <= UTC_TIMESTAMP() ORDER BY run_at LIMIT ?", [lock, max]);

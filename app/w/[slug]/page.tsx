@@ -21,7 +21,8 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
   const { slug } = await params;
   const ctx = await wsPage(slug);
   const { ws } = ctx, id = ws.id, base = `/w/${slug}`;
-  const k = (await one(
+  const canLeads = ctx.can("leads.view");
+  const [kRow, limits, usage, recent, ev, callList] = await Promise.all([one(
     `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) leads,
             (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) new7,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) enr30,
@@ -29,21 +30,21 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) clicks30,
             (SELECT COUNT(*) FROM scholarship_applications WHERE workspace_id=? AND status='pending') pendingApps`,
     [id, id, id, id, id, id],
-  ))!;
-  const [limits, usage] = [await limitsFor(id), await usageFor(id)];
-  const canLeads = ctx.can("leads.view");
-  const recent = canLeads ? await q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? ORDER BY l.id DESC LIMIT 6", [id]) : [];
+  ), limitsFor(id), usageFor(id),
+  canLeads ? q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? ORDER BY l.id DESC LIMIT 6", [id]) : [],
   // Last 14 days of app activity for the trend chart and today's numbers.
-  const ev = ctx.can("reports.view") ? (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY) ORDER BY id LIMIT 50000", [id])) as EventRow[] : [];
+  ctx.can("reports.view") ? (q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY) ORDER BY id LIMIT 50000", [id]) as Promise<EventRow[]>) : [],
+  // Who to call today: unpaid students most likely to buy, with a phone number.
+  canLeads ? q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
+      AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
+      ORDER BY score DESC, l.id DESC LIMIT 6`, [id]) : [],
+  ]);
+  const k = kRow!;
   const st = appxStats(ev, { tz: ws.timezone });
   const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: ws.timezone }).format(new Date());
   const today = st.series.find((d) => d.label === todayKey);
   const days = Array.from({ length: 14 }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: ws.timezone }).format(new Date(Date.now() - (13 - i) * 864e5)));
   const byDay = new Map(st.series.map((d) => [d.label, d]));
-  // Who to call today: unpaid students most likely to buy, with a phone number.
-  const callList = canLeads ? await q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
-      AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
-      ORDER BY score DESC, l.id DESC LIMIT 6`, [id]) : [];
   const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full";
 
   return (

@@ -44,7 +44,7 @@ async function upsert(wsId: number, source: "meta" | "google", rows: AdRow[]) {
     );
   }
   const { clearAnalyticsCache } = await import("./analytics");
-  clearAnalyticsCache(wsId);
+  clearAnalyticsCache(wsId, true);
 }
 
 async function graph(path: string, token: string) {
