@@ -5,6 +5,6 @@ import { APP_URL } from "@/lib/billing";
 const CLOSED = ["/w/", "/admin", "/cmsone", "/api/", "/app", "/a/", "/t/", "/u/", "/verify/", "/sandbox/", "/account", "/checkout/", "/invite/", "/reset/"];
 
 export function GET() {
-  const body = ["User-Agent: *", "Content-Signal: search=yes, ai-input=yes, ai-train=no", "Allow: /", "Allow: /api/md", "Allow: /api/mcp", ...CLOSED.map((p) => `Disallow: ${p}`), "", `Sitemap: ${APP_URL()}/sitemap.xml`, ""].join("\n");
+  const body = ["User-Agent: *", "Content-Signal: search=yes, ai-input=yes, ai-train=no", "Allow: /", "Allow: /api/mcp", ...CLOSED.map((p) => `Disallow: ${p}`), "", `Sitemap: ${APP_URL()}/sitemap.xml`, ""].join("\n");
   return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }

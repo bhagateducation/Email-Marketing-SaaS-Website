@@ -8,7 +8,7 @@ export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   // AI agents asking for Markdown get a compact version of the public page instead of the full HTML.
   if (req.method === "GET" && MD_PATHS.has(pathname) && (req.headers.get("accept") ?? "").includes("text/markdown")) {
-    const url = req.nextUrl.clone(); url.pathname = "/api/md"; url.search = `?p=${encodeURIComponent(pathname)}`;
+    const url = req.nextUrl.clone(); url.pathname = `/api/md/${pathname === "/" ? "home" : pathname.slice(1)}`;
     return NextResponse.rewrite(url);
   }
   const [, first = "", second = ""] = pathname.split("/");
