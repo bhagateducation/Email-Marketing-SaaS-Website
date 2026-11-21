@@ -82,16 +82,19 @@ function ModalIcon({ title }: { title: string }) {
 
 export function Modal({ label, title, children, className = "btn btn-sm", wide }: { label: ReactNode; title: string; children: ReactNode; className?: string; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // The form inside is built on first open, so a table with 50 Edit buttons does not put 50 forms (and editors) on the page.
+  const [built, setBuilt] = useState(false);
+  const open = () => { setBuilt(true); requestAnimationFrame(() => ref.current?.showModal()); };
   return (
     <>
-      <button type="button" className={className} aria-haspopup="dialog" onClick={() => ref.current?.showModal()}>{label}</button>
+      <button type="button" className={className} aria-haspopup="dialog" onClick={open}>{label}</button>
       <dialog ref={ref} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
         className={cx("m-auto w-[calc(100vw-24px)] rounded-[18px] border border-line bg-white p-0 text-left text-[13px] font-normal text-copy shadow-2xl", wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><ModalIcon title={title} />{title}</h2>
           <button type="button" className="rounded-full p-1 text-mute hover:bg-gray-100" aria-label="Close" onClick={() => ref.current?.close()}><X className="h-4 w-4" /></button>
         </div>
-        <div className="max-h-[min(80vh,720px)] overflow-y-auto p-4">{children}</div>
+        <div className="max-h-[min(80vh,720px)] overflow-y-auto p-4">{built && children}</div>
       </dialog>
     </>
   );
