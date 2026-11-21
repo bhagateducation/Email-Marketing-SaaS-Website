@@ -607,15 +607,15 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     const grip = e.currentTarget as HTMLElement, th = grip.parentElement!, x0 = e.clientX, w0 = th.getBoundingClientRect().width;
     try { grip.setPointerCapture(e.pointerId); } catch { /* older browsers: window listeners still follow the pointer */ }
     const snap: Record<number, number> = {};
-    [...th.parentElement!.children].forEach((c, j) => { const k = j - lead0; if (k >= 0 && k < head.length - 1 && k !== i && !hidden.includes(k)) snap[k] = Math.round(c.getBoundingClientRect().width); });
+    [...th.parentElement!.children].forEach((c, j) => { const k = j - lead0; if (k >= 0 && k !== flexIdx && k !== head.length - 1 && k !== i && !hidden.includes(k)) snap[k] = Math.round(c.getBoundingClientRect().width); });
     setWidths((cur) => ({ ...snap, ...cur }));
     let w = w0;
     setDragging(i); document.documentElement.dataset.colDrag = "1";
     const min0 = tableRef.current ? parseFloat(tableRef.current.style.minWidth) || tableRef.current.getBoundingClientRect().width : 0;
     // A column can grow only while the whole table still fits the page width (the last column keeps 140px); past that, the table would run off the screen.
-    const room = (tableRef.current?.parentElement?.clientWidth ?? 0) - (numbered || bulk ? (bulk && selecting ? 84 : 52) : 0) - Object.values(snap).reduce((a, b) => a + b, 0) - (head.length > 0 && typeof head[head.length - 1] === "string" && head[head.length - 1] ? 140 : 52);
+    const room = (tableRef.current?.parentElement?.clientWidth ?? 0) - (numbered || bulk ? (bulk && selecting ? 84 : 52) : 0) - Object.values(snap).reduce((a, b) => a + b, 0) - 140 - (head.length > 0 && !(typeof head[head.length - 1] === "string" && head[head.length - 1]) ? 52 : 0);
     const cap = room > 0 ? Math.max(room, w0) : 900;
-    const mv = (ev: PointerEvent) => { w = Math.min(cap, clampW(w0 + ev.clientX - x0)); const col = colRefs.current[i + lead0]; if (col) col.style.width = `${w}px`; if (tableRef.current) { const tw = `${Math.round(min0 + w - w0)}px`; tableRef.current.style.minWidth = tw; if (lastBlank) tableRef.current.style.width = tw; } };
+    const mv = (ev: PointerEvent) => { w = Math.min(cap, clampW(w0 + ev.clientX - x0)); const col = colRefs.current[i + lead0]; if (col) col.style.width = `${w}px`; if (tableRef.current) tableRef.current.style.minWidth = `${Math.round(min0 + w - w0)}px`; };
     const up = () => {
       removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
       delete document.documentElement.dataset.colDrag; setDragging(null);
@@ -632,7 +632,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const labels = head.map((h) => (typeof h === "string" ? h : ""));
   // When the last column is only the row menu (no title), the table buttons sit in its header and it stays narrow; otherwise they float over the last header.
   const lastBlank = head.length > 0 && !labels[head.length - 1];
-  const lastW = lastBlank ? 52 : 140;
+  const flexIdx = Math.max(0, lastBlank ? head.length - 2 : head.length - 1); // this column takes the spare room; every other column keeps its set width
   const kinds = labels.map(cellKind);
   let rows = Children.toArray(children).filter(isValidElement) as React.ReactElement<{ children?: ReactNode; "data-id"?: string | number }>[];
   if (sort) rows = [...rows].sort((a, b) => {
@@ -664,7 +664,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const fixed = Object.keys(widths).length > 0;
   // The last column stays flexible and takes the spare room; the table is never narrower than the columns plus a minimum for it, so it scrolls sideways instead of squeezing that column away.
   const leadW = numbered || bulk ? (bulk && selecting ? 84 : 52) : 0;
-  const tableMin = fixed ? leadW + head.reduce<number>((a, _, i) => (i === head.length - 1 || hidden.includes(i) ? a : a + (widths[i] ?? 120)), 0) + lastW : undefined;
+  const tableMin = fixed ? leadW + head.reduce<number>((a, _, i) => (i === flexIdx || i === head.length - 1 || hidden.includes(i) ? a : a + (widths[i] ?? 120)), 0) + 140 + (lastBlank ? 52 : 0) : undefined;
   const css = hidden.map((i) => `[data-t="${tid}"] tr > :nth-child(${i + off}){display:none}`).join("");
   // Hidden columns go in a <style> we own in <head>; a <style> rendered by React was not always re-inserted after a reload.
   useLayoutEffect(() => {
@@ -707,10 +707,10 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
       )}
       {!lastBlank && ctl}
       <div className="overflow-x-auto">
-        <table className={cx("tbl cards", dense && "tbl-dense", grid && "tbl-grid", selecting && "tbl-selecting", fixed && "tbl-fixed")} data-t={tid} ref={tableRef} style={tableMin ? (lastBlank ? { minWidth: tableMin, width: tableMin } : { minWidth: tableMin }) : undefined}>
+        <table className={cx("tbl cards", dense && "tbl-dense", grid && "tbl-grid", selecting && "tbl-selecting", fixed && "tbl-fixed")} data-t={tid} ref={tableRef} style={tableMin ? { minWidth: tableMin } : undefined}>
           <colgroup>
             {(numbered || bulk) && <col style={{ width: bulk && selecting ? 84 : 52 }} />}
-            {head.map((_, i) => <col key={i} ref={(el) => { colRefs.current[i + lead0] = el; }} style={{ width: widths[i] ? `${widths[i]}px` : lastBlank && i === head.length - 1 ? 52 : undefined, display: hidden.includes(i) ? "none" : undefined }} />)}
+            {head.map((_, i) => <col key={i} ref={(el) => { colRefs.current[i + lead0] = el; }} style={{ width: i === flexIdx ? undefined : widths[i] ? `${widths[i]}px` : lastBlank && i === head.length - 1 ? 52 : undefined, display: hidden.includes(i) ? "none" : undefined }} />)}
           </colgroup>
           <thead>
             <tr>
@@ -723,7 +723,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
                       <ThIcon h={h} />{h}<span className={cx("text-[9px]", sort?.col === i ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sort?.col === i && sort.dir === -1 ? "▼" : "▲"}</span>
                     </button>
                   ) : lastBlank && i === head.length - 1 ? ctl : <span className="inline-flex items-center gap-1"><ThIcon h={h} />{h}</span>}
-                  {i < head.length - 1 && <span role="separator" aria-orientation="vertical" aria-label={`Resize ${labels[i] || "column"}: drag, arrow keys, double-click to reset`} title="Drag to resize · double-click to reset"
+                  {i < flexIdx && <span role="separator" aria-orientation="vertical" aria-label={`Resize ${labels[i] || "column"}: drag, arrow keys, double-click to reset`} title="Drag to resize · double-click to reset"
                     tabIndex={0} data-on={dragging === i ? "" : undefined} onPointerDown={(e) => drag(i, e)} onDoubleClick={() => setWidth(i, null)} onKeyDown={(e) => keyResize(i, e)} onClick={(e) => e.stopPropagation()} className="col-grip" />}
                 </th>
               ))}
