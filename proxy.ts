@@ -2,8 +2,15 @@ import { NextResponse, type NextRequest } from "next/server";
 import { RESERVED_SLUGS } from "@/lib/pure";
 
 // Short workspace addresses: /army-study/leads is served by /w/army-study/leads, and old /w/... links move to the short form.
+const MD_PATHS = new Set(["/", "/features", "/pricing", "/faq", "/about", "/contact", "/demo"]);
+
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+  // AI agents asking for Markdown get a compact version of the public page instead of the full HTML.
+  if (req.method === "GET" && MD_PATHS.has(pathname) && (req.headers.get("accept") ?? "").includes("text/markdown")) {
+    const url = req.nextUrl.clone(); url.pathname = "/api/md"; url.search = `?p=${encodeURIComponent(pathname)}`;
+    return NextResponse.rewrite(url);
+  }
   const [, first = "", second = ""] = pathname.split("/");
   if (first === "w") {
     // Only page visits move; form posts and server actions keep working on the old address.

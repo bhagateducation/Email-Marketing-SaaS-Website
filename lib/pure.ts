@@ -257,4 +257,4 @@ export function cleanCss(css: string) {
 
 /** First path parts the site itself uses: a workspace can never take one as its address. */
 export const RESERVED_SLUGS = new Set(["cmsone", "w", "a", "p", "t", "u", "admin", "api", "app", "sandbox", "verify", "account", "check-email", "checkout", "data-deletion", "demo", "faq",
-  "features", "forgot", "invite", "login", "logout", "no-workspace", "pricing", "privacy", "reset", "signup", "suspended", "terms", "blog", "help", "support", "static", "public", "manifest.webmanifest"]);
+  "features", "about", "contact", "forgot", "invite", "login", "logout", "no-workspace", "pricing", "privacy", "reset", "signup", "suspended", "terms", "blog", "help", "support", "static", "public", "manifest.webmanifest"]);
