@@ -108,15 +108,30 @@ function ModalIcon({ title }: { title: string }) {
   return <span className={cx("flex h-7 w-7 items-center justify-center rounded-lg", toneOf(title))}><I className="h-4 w-4" aria-hidden /></span>;
 }
 
+/** While a dialog or sheet is open it takes one history entry, so the phone's Back button closes it instead of leaving the page. */
+function useBackClose(open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const id = Math.random().toString(36).slice(2);
+    history.pushState({ ...(history.state ?? {}), bk: id }, "");
+    let popped = false;
+    const on = () => { popped = true; close(); };
+    addEventListener("popstate", on);
+    return () => { removeEventListener("popstate", on); if (!popped && history.state?.bk === id) history.back(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+}
+
 export function Modal({ label, title, children, className = "btn btn-sm", wide }: { label: ReactNode; title: string; children: ReactNode; className?: string; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   // The form inside is built on first open, so a table with 50 Edit buttons does not put 50 forms (and editors) on the page.
-  const [built, setBuilt] = useState(false);
-  const open = () => { setBuilt(true); requestAnimationFrame(() => ref.current?.showModal()); };
+  const [built, setBuilt] = useState(false), [shown, setShown] = useState(false);
+  useBackClose(shown, () => ref.current?.close());
+  const open = () => { setBuilt(true); setShown(true); requestAnimationFrame(() => ref.current?.showModal()); };
   return (
     <>
       <button type="button" className={className} aria-haspopup="dialog" onClick={open}>{label}</button>
-      <dialog ref={ref} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
+      <dialog ref={ref} onClose={() => setShown(false)} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
         className={cx("m-auto w-[calc(100vw-24px)] rounded-[18px] border border-line bg-white p-0 text-left text-[13px] font-normal text-copy shadow-2xl", wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><ModalIcon title={title} />{title}</h2>
@@ -222,6 +237,7 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
   const [more, setMore] = useState(false);
   const path = usePathname();
   useEffect(() => setMore(false), [path]);
+  useBackClose(more, () => setMore(false));
   const main = nav.slice(0, 4);
   const isOn = (i: NavItem) => (i.exact ? path === i.href : path === i.href || path.startsWith(i.href + "/"));
   const groups = [...new Set(nav.map((n) => n.group ?? ""))];
@@ -405,14 +421,9 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
     if (firstPaint.current) { firstPaint.current = false; return; }
     const el = content.current;
     if (!el || innerWidth < 1024 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    el.style.transition = "none";
-    el.style.transform = `translateX(${wide ? -172 : 172}px)`;
-    void el.offsetWidth;
-    el.style.transition = "transform .26s cubic-bezier(.22,.8,.24,1)";
-    el.style.transform = "";
-    const done = () => { el.style.transition = ""; };
-    el.addEventListener("transitionend", done, { once: true });
-    return () => el.removeEventListener("transitionend", done);
+    // Web Animations leave nothing on the element when they end, so the page can never stay shifted sideways.
+    const a = el.animate([{ transform: `translateX(${wide ? -172 : 172}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.22,.8,.24,1)" });
+    return () => a.cancel();
   }, [wide]);
   // Hover intent: opens after a short rest, closes shortly after the pointer leaves. The page shrinks beside it, sliding in step.
   const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 90); };
@@ -448,14 +459,14 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
         </div>
       </aside>
       <MobileTabs nav={flat} footer={footer} />
-      <div ref={content}>
+      <div ref={content} className="min-w-0">
       <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-line bg-white/85 px-3 backdrop-blur-md sm:px-5">
         <span className="lg:hidden">{mark}</span>
         {top}
         <InstallApp />
       </header>
       {banner}
-      <main key={path} className="page-in mx-auto max-w-[1320px] px-3 py-4 sm:px-5 sm:py-5">{children}</main>
+      <main key={path} className="page-in mx-auto min-w-0 max-w-[1680px] px-3 py-4 sm:px-4 sm:py-5 xl:px-6">{children}</main>
       </div>
     </div>
   );
@@ -774,21 +785,52 @@ export function CustomDates({ from, to, on, days, apply }: { from: string; to: s
 }
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
-/** "Install app" button, shown only when the browser offers installing the panel as an app (Chrome, Edge, Android). */
+let installEvent: InstallEvent | null = null; // the browser fires this once, maybe before the button exists
+if (typeof window !== "undefined") addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e as InstallEvent; });
+
+/** "Install app" button. It works out the device: one tap installs where the browser allows it (Chrome, Edge, Android),
+ *  and everywhere else (iPhone, iPad, Safari, Firefox) it shows the two steps for that device. Hidden once installed. */
 export function InstallApp() {
-  const [ev, setEv] = useState<InstallEvent | null>(null);
+  const [ev, setEv] = useState<InstallEvent | null>(null), [help, setHelp] = useState(false), [env, setEnv] = useState<"ios" | "android" | "desktop" | null>(null), [mac, setMac] = useState(false);
+  useBackClose(help, () => setHelp(false));
   useEffect(() => {
-    const on = (e: Event) => { e.preventDefault(); setEv(e as InstallEvent); };
-    const done = () => setEv(null);
+    const ua = navigator.userAgent, standalone = matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone;
+    if (standalone) return;
+    const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    setEnv(ios ? "ios" : /Android/.test(ua) ? "android" : "desktop"); setMac(/Macintosh/.test(ua) && !ios);
+    setEv(installEvent);
+    const on = (e: Event) => { e.preventDefault(); installEvent = e as InstallEvent; setEv(installEvent); };
+    const done = () => { installEvent = null; setEv(null); setEnv(null); };
     addEventListener("beforeinstallprompt", on); addEventListener("appinstalled", done);
     return () => { removeEventListener("beforeinstallprompt", on); removeEventListener("appinstalled", done); };
   }, []);
-  if (!ev) return null;
+  if (!env) return null;
+  const go = async () => {
+    if (!ev) { setHelp(true); return; }
+    await ev.prompt(); await ev.userChoice.catch(() => null); installEvent = null; setEv(null);
+  };
+  const steps = env === "ios"
+    ? ["Tap the Share button in Safari (square with an arrow).", "Scroll down and tap Add to Home Screen, then Add."]
+    : env === "android"
+      ? ["Open the browser menu (three dots) at the top right.", "Tap Install app or Add to Home screen."]
+      : mac ? ["In Safari choose File, then Add to Dock.", "In Chrome or Edge use the install icon at the right end of the address bar."]
+        : ["Look for the install icon at the right end of the address bar, or open the browser menu.", "Choose Install AdmitFlow."];
   return (
-    <button type="button" className="btn btn-sm pop-in shrink-0" title="Install this panel as an app on this device"
-      onClick={async () => { await ev.prompt(); await ev.userChoice.catch(() => null); setEv(null); }}>
-      <Download className="h-3.5 w-3.5 text-brand" /><span className="hidden sm:inline">Install app</span>
-    </button>
+    <>
+      <button type="button" onClick={go} className="btn btn-sm pop-in ml-auto shrink-0 border-brand/30 bg-brand/5 text-brand hover:bg-brand/10" title={env === "desktop" ? "Install on this computer" : "Install on this phone"}>
+        <Download className="h-3.5 w-3.5" /><span className="hidden min-[420px]:inline">{env === "desktop" ? "Install on computer" : "Install app"}</span>
+      </button>
+      {help && (
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-gray-900/40 p-3 sm:items-center" role="dialog" aria-label="Install the app" onClick={() => setHelp(false)}>
+          <div className="sheet-in w-full max-w-sm rounded-2xl bg-white p-4 text-[13px] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between"><h2 className="text-[14.5px] font-semibold text-ink">Install AdmitFlow</h2><button type="button" aria-label="Close" className="rounded-full p-1 text-mute hover:bg-gray-100" onClick={() => setHelp(false)}><X className="h-4 w-4" /></button></div>
+            <p className="mt-1 text-mute">Opens like an app, full screen, with its own icon.</p>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-ink">{steps.map((t) => <li key={t}>{t}</li>)}</ol>
+            <button type="button" className="btn-primary btn-sm mt-4 w-full" onClick={() => setHelp(false)}>Got it</button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
