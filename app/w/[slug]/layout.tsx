@@ -22,7 +22,7 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/customers", "Student database", Contact, "leads.view", "emerald", "Students", [["", "All students"], ["?tab=customers", "Paid customers"], ["?tab=emails", "Email database"]]],
   ["/leads", "Leads", Users, "leads.view", "sky", "Students"],
   ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage", "teal", "Students"],
-  ["/courses", "Courses & batches", BookOpen, "courses.manage", "amber", "Students"],
+  ["/courses", "Courses", BookOpen, "courses.manage", "amber", "Students"],
   ["/emails", "Email hub", Mail, "campaigns.manage", "rose", "Email", [["", "Overview"], ["?tab=target", "Who to email"], ["?tab=log", "Every email"], ["?tab=auto", "Automatic emails"], ["?tab=campaign", "Campaign emails"], ["?tab=settings", "Delivery settings"]]],
   ["/campaigns", "Campaigns", Megaphone, "campaigns.manage", "orange", "Email", [["", "All campaigns"], ["?tab=templates", "Templates"]]],
   ["/automations", "Automations", Workflow, "automations.manage", "violet", "Email"],

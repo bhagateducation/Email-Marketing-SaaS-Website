@@ -41,7 +41,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
     <>
       <PageHeader info={HELP.enrollments} icon={<GraduationCapIcon />} tone="teal" title="Enrollments" desc={`${Number(sum.n).toLocaleString("en-IN")} recorded · ${money(total)} collected${span ? ` · ${span.label}` : ""}`}>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Record enrollment</>} title="Record enrollment" className="btn-primary">
-          {courses.length === 0 ? <p className="text-[13px]">Add a course first under Courses & batches.</p> : (
+          {courses.length === 0 ? <p className="text-[13px]">Add a course first under Courses.</p> : (
             <ActionForm action={recordEnrollment.bind(null, slug)} reset className="grid gap-3 sm:grid-cols-2">
               <Field label="Student email" name="email" type="email" required wrap="sm:col-span-2" hint="An existing lead is matched by email; otherwise a new lead is created." />
               <Field label="Name" name="name" maxLength={120} wrap="sm:col-span-2" />

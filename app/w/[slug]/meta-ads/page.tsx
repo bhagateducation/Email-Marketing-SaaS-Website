@@ -186,7 +186,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
 
           {tab === "sales" && app && r && (
             <SalesFromAds app={app} spend={r.now.spend} metaValue={r.now.value} range={range} m={m} n={n} tz={tz} origin={["tracked", "likely", "general"].includes(sp.o ?? "") ? sp.o! : ""} href={(o) => qs({ tab: "sales", o })}
-              scopeLabel={scope ? { course: "Courses & batches", test: "Test series", digital: "Digital products", other: "Other products" }[scope] : undefined} />
+              scopeLabel={scope ? { course: "Courses", test: "Test series", digital: "Digital products", other: "Other products" }[scope] : undefined} />
           )}
         </>
       )}

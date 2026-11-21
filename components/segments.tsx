@@ -3,34 +3,34 @@ import Link from "next/link";
 import { BadgeIndianRupee, ChevronDown, CircleX, ClipboardCheck, Flame, Gift, History, ListFilter, Mail, MailX, MousePointerClick, PlayCircle, Repeat, ShoppingBag, Smartphone, Snowflake, Sparkles, Sun, TrendingDown, Trophy, Undo2, UserX, Users, Link2, type LucideIcon } from "lucide-react";
 import { SEGMENT_GROUPS, SMART_SEGMENTS } from "@/lib/domain";
 
-type About = "Batches" | "Test series" | "Batches and tests";
+type About = "Courses" | "Test series" | "Courses and tests";
 /** Which product a category is about, so "hot leads" or "bought" is never a guess. */
 const ABOUT: Record<string, About> = {
-  course_buyers: "Batches", demo_not_bought: "Batches", cancelled_not_bought: "Batches", hot_not_bought: "Batches", lapsed_buyers: "Batches", signup_not_bought: "Batches",
+  course_buyers: "Courses", demo_not_bought: "Courses", cancelled_not_bought: "Courses", hot_not_bought: "Courses", lapsed_buyers: "Courses", signup_not_bought: "Courses",
   test_series_only: "Test series", test_series_buyers: "Test series", test_takers: "Test series", test_takers_not_bought: "Test series", low_score: "Test series", high_score_not_bought: "Test series",
 };
 /** Full, plain names; anything not listed keeps its own label. */
 const TITLE: Record<string, string> = {
-  purchased: "Paid students: bought a batch or a test series",
-  test_series_only: "Test series buyers only (no batch bought)",
+  purchased: "Paid students: bought a course or a test series",
+  test_series_only: "Test series buyers only (no course bought)",
   test_series_buyers: "Everyone who bought any test series",
-  course_buyers: "Batch buyers: bought a full course, not only tests",
-  never_bought: "Not bought anything yet (batch or test series)",
+  course_buyers: "Course buyers: bought a full course, not only tests",
+  never_bought: "Not bought anything yet (course or test series)",
   bought_from_email: "Bought after our email",
   hot_score_not_bought: "Hot leads (score 50+): very likely to buy, not bought yet",
   warm_not_bought: "Warm leads (score 25 to 49): interested, not bought yet",
   cold_not_bought: "Cold leads (score under 25): little activity, not bought",
-  demo_not_bought: "Took a demo class, not bought a batch",
+  demo_not_bought: "Took a demo class, not bought a course",
   cancelled_not_bought: "Started a payment and cancelled, not bought",
-  test_takers_not_bought: "Took a test, not bought a batch",
+  test_takers_not_bought: "Took a test, not bought a course",
   hot_not_bought: "Hot from the app: cancelled a payment, not bought",
   low_score: "Low test scorers (under 40%)",
   high_score_not_bought: "Top test scorers (70%+), not bought",
   repeat_buyers: "Repeat buyers: 2 or more purchases",
 };
 export const segTitle = (k: string) => TITLE[k] ?? SMART_SEGMENTS[k]?.label ?? k;
-export const segAbout = (k: string): About => ABOUT[k] ?? "Batches and tests";
-const TONE: Record<About, string> = { Batches: "bg-emerald-50 text-emerald-700", "Test series": "bg-violet-50 text-violet-700", "Batches and tests": "bg-gray-100 text-gray-600" };
+export const segAbout = (k: string): About => ABOUT[k] ?? "Courses and tests";
+const TONE: Record<About, string> = { Courses: "bg-emerald-50 text-emerald-700", "Test series": "bg-violet-50 text-violet-700", "Courses and tests": "bg-gray-100 text-gray-600" };
 
 /** An icon for each category (matched on its key), and one colour per section so the cards read at a glance. */
 const ICONS: [RegExp, LucideIcon][] = [
