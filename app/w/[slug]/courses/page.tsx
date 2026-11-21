@@ -76,7 +76,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
           );
         })}
       </div>
-      <div className="grid items-start gap-3 xl:grid-cols-2">
+      <div className="space-y-3">
         <Card title={TYPES.find(([k]) => k === type)![1]} pad={false}>
           {shown.length === 0 ? <Empty title={courses.length ? "Nothing in this group" : "No courses yet"} desc={courses.length ? "Pick another tile above." : "Add the courses your institute offers to track interest and enrollments."} /> : (
             <Table head={["Course", "Fee", "Leads", "Enrolled", ""]}>
@@ -90,8 +90,8 @@ export default async function Courses({ params, searchParams }: { params: Promis
             </Table>
           )}
         </Card>
-        <Card title="Batches" pad={false}>
-          {shownBatches.length === 0 ? <Empty title="No batches yet" desc="Create a batch with a start date to run launch announcements and reminders." /> : (
+        {shownBatches.length > 0 && <Card title="Batches" pad={false}>
+          {(
             <Table head={["Batch", "Starts", "Seats", "Mode", ""]}>
               {shownBatches.map((b) => (
                 <tr key={b.id}>
@@ -103,7 +103,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
               ))}
             </Table>
           )}
-        </Card>
+        </Card>}
       </div>
     </>
   );
