@@ -30,7 +30,8 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
   const W = where.join(" AND ");
   const oneDay = span.fromDay === span.toDay;
 
-  const [live, tot, series, rows, reasons, campaigns] = await Promise.all([
+  const prevFrom = new Date(+span.from - (+span.to - +span.from)); // the period just before, the same length, for the change chips
+  const [live, tot, series, rows, reasons, campaigns, prev] = await Promise.all([
     // Right now, whatever the period: the queue and how fast it is draining (last 30 days only, so it stays cheap).
     one(`SELECT SUM(status IN ('queued','sending')) waiting, SUM(status='sent' AND sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE)) m1,
                 SUM(status='sent' AND sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)) m5, SUM(status='sent' AND sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)) h1,
@@ -47,9 +48,11 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
        WHERE ${W} AND (r.is_test IS NULL OR r.is_test=0) GROUP BY m.campaign_id, w.id, name, kind, c.status ORDER BY total DESC LIMIT 50`, p),
     q(`SELECT LEFT(m.error, 140) reason, COUNT(*) cnt, COUNT(DISTINCT m.to_email) people FROM messages m WHERE ${W} AND m.status IN ('failed','bounced') GROUP BY reason ORDER BY cnt DESC LIMIT 8`, p),
     q("SELECT id, name FROM campaigns WHERE workspace_id=? AND status IN ('sent','sending') ORDER BY id DESC LIMIT 60", [id]),
+    one(`SELECT COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W}`, [id, prevFrom, span.from, ...p.slice(3)]).catch(() => null),
   ]);
 
-  const t = tot!, lv = live!;
+  const t = tot!, lv = live!, pv = prev;
+  const chg = (a: unknown, b: unknown) => (Number(b) > 0 ? Math.round(((Number(a) - Number(b)) / Number(b)) * 100) : null);
   const done = Number(t.sent) + Number(t.failed) + Number(t.bounced) + Number(t.skipped);
   const per = spanQuery(span), tabQ = kind === "campaign" ? "campaign" : kind === "auto" ? "auto" : "log";
   const lg = (status: string) => `${base}?tab=${tabQ}&status=${status}&${per}`;
@@ -84,12 +87,12 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
       </div>
 
       <div className="stagger mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat href={lg("")} icon={<Send />} tone="blue" label="Emails" value={n(t.total)} sub={`${pct(done, Number(t.total))}% finished`} />
-        <Stat href={lg("sent")} icon={<MailCheck />} tone="green" label="Delivered" value={n(t.sent)} sub={`${pct(Number(t.sent), done)}% of finished`} />
+        <Stat href={lg("")} icon={<Send />} tone="blue" label="Emails" change={pv ? chg(t.total, pv.total) : null} value={n(t.total)} sub={`${pct(done, Number(t.total))}% finished`} />
+        <Stat href={lg("sent")} icon={<MailCheck />} tone="green" label="Delivered" change={pv ? chg(t.sent, pv.sent) : null} value={n(t.sent)} sub={`${pct(Number(t.sent), done)}% of finished`} />
         <Stat href={lg("queued")} icon={<Clock />} tone="blue" label="Waiting" value={n(t.waiting)} />
-        <Stat href={lg("failed")} icon={<CircleX />} tone="red" label="Failed" value={n(Number(t.failed) + Number(t.bounced))} sub={`${n(t.bounced)} bounced · ${n(t.skipped)} not sent`} />
-        <Stat href={lg("opened")} icon={<Eye />} tone="teal" label="Opened" value={n(t.opened)} sub={`${pct(Number(t.opened), Number(t.sent))}% of delivered`} />
-        <Stat href={lg("clicked")} icon={<MousePointerClick />} tone="orange" label="Clicked" value={n(t.clicked)} sub={`${pct(Number(t.clicked), Number(t.sent))}% of delivered`} />
+        <Stat href={lg("failed")} icon={<CircleX />} tone="red" label="Failed" invert change={pv ? chg(Number(t.failed) + Number(t.bounced), pv.failed) : null} value={n(Number(t.failed) + Number(t.bounced))} sub={`${n(t.bounced)} bounced · ${n(t.skipped)} not sent`} />
+        <Stat href={lg("opened")} icon={<Eye />} tone="teal" label="Opened" change={pv ? chg(t.opened, pv.opened) : null} value={n(t.opened)} sub={`${pct(Number(t.opened), Number(t.sent))}% of delivered`} />
+        <Stat href={lg("clicked")} icon={<MousePointerClick />} tone="orange" label="Clicked" change={pv ? chg(t.clicked, pv.clicked) : null} value={n(t.clicked)} sub={`${pct(Number(t.clicked), Number(t.sent))}% of delivered`} />
       </div>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[1.6fr_1fr]">

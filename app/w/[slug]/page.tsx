@@ -31,7 +31,9 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const from = capped ? new Date(+span.to - 92 * 864e5) : span.from, to = span.to, per = spanQuery(span);
   const chartFrom = new Date(Math.min(+from, +to - 7 * 864e5)), chartDays = daysOf(chartFrom, to, ws.timezone), inPeriod = new Set(daysOf(from, to, ws.timezone));
   const canLeads = ctx.can("leads.view");
-  const [kRow, limits, usage, recent, ev, callList] = await Promise.all([one(
+  const pFrom = new Date(+from - (+to - +from)); // the period just before, the same length: every number shows its change against it
+  const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
+  const [kRow, limits, usage, recent, ev, callList, pRow, pEv] = await Promise.all([one(
     `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) leads,
             (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
@@ -47,6 +49,12 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   canLeads ? q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
       ORDER BY score DESC, l.id DESC LIMIT 6`, [id]) : [],
+  one(`SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
+            (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
+            (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
+            (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND clicked_at >= ? AND clicked_at < ?) clicks`,
+    [id, pFrom, from, id, pFrom, from, id, pFrom, from, id, pFrom, from]).catch(() => null),
+  ctx.can("reports.view") ? (memo(`dashp|${id}|${+pFrom}|${+from}`, 60_000, () => q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 50000", [id, pFrom, from])) as Promise<EventRow[]>).catch(() => [] as EventRow[]) : [] as EventRow[],
   ]);
   const k = kRow!;
   // Things that need a person today: failed emails (last 24 h), cancelled payments with no recovery draft, hot leads waiting for a call.
@@ -56,6 +64,8 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   if (k.pendingApps > 0 && ctx.can("scholarships.review")) attention.push([`${k.pendingApps} scholarship application${k.pendingApps > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);
   if (callList.length > 0) attention.push([`${callList.length}+ hot students are waiting for a call`, `${base}/leads?smart=hot_not_bought`, "Open list"]);
   const st = appxStats(ev, { tz: ws.timezone });
+  const pSt = appxStats(pEv, { tz: ws.timezone }), pSum = (k: "revenue" | "purchases" | "signups" | "cancelled") => pSt.series.reduce((a, d) => a + (d[k] ?? 0), 0);
+  const pk = pRow;
   const byDay = new Map(st.series.map((d) => [d.label, d]));
   const sum = (k: "revenue" | "purchases" | "signups" | "cancelled") => st.series.filter((d) => inPeriod.has(d.label)).reduce((a, d) => a + (d[k] ?? 0), 0);
   const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full";
@@ -82,10 +92,10 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         </div>
       )}
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat href={`${base}/leads?${per}`} label="New leads" value={Number(k.newLeads).toLocaleString("en-IN")} sub={`${Number(k.leads).toLocaleString("en-IN")} leads in total`} icon={<Users />} tone="blue" />
-        <Stat href={`${base}/enrollments?${per}`} label="Enrollments" value={k.enr} sub={k.newLeads ? `${Math.round((k.enr / k.newLeads) * 100)}% of new leads` : "No new leads in this period"} icon={<GraduationCap />} tone="green" />
-        <Stat href={`${base}/emails?tab=log&status=sent&${per}`} label="Emails sent" value={Number(k.sent).toLocaleString("en-IN")} icon={<Mail />} tone="purple" />
-        <Stat href={`${base}/emails?tab=log&status=clicked&${per}`} label="Email clicks" value={k.clicks} sub={k.sent ? `${Math.round((k.clicks / k.sent) * 100)}% click rate` : undefined} icon={<MousePointerClick />} tone="orange" />
+        <Stat href={`${base}/leads?${per}`} label="New leads" change={pk ? chg(k.newLeads, pk.newLeads) : null} value={Number(k.newLeads).toLocaleString("en-IN")} sub={`${Number(k.leads).toLocaleString("en-IN")} leads in total`} icon={<Users />} tone="blue" />
+        <Stat href={`${base}/enrollments?${per}`} label="Enrollments" change={pk ? chg(k.enr, pk.enr) : null} value={k.enr} sub={k.newLeads ? `${Math.round((k.enr / k.newLeads) * 100)}% of new leads` : "No new leads in this period"} icon={<GraduationCap />} tone="green" />
+        <Stat href={`${base}/emails?tab=log&status=sent&${per}`} label="Emails sent" change={pk ? chg(k.sent, pk.sent) : null} value={Number(k.sent).toLocaleString("en-IN")} icon={<Mail />} tone="purple" />
+        <Stat href={`${base}/emails?tab=log&status=clicked&${per}`} label="Email clicks" change={pk ? chg(k.clicks, pk.clicks) : null} value={k.clicks} sub={k.sent ? `${Math.round((k.clicks / k.sent) * 100)}% click rate` : undefined} icon={<MousePointerClick />} tone="orange" />
       </div>
       {ctx.can("reports.view") && (
         <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
@@ -93,9 +103,9 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
             {ev.length === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart independent height={160} labels={chartDays.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: chartDays.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#6366f1", values: chartDays.map((d) => byDay.get(d)?.signups ?? 0) }]} />}
           </Card>
           <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-1">
-            <Stat href={`${base}/enrollments?${per}`} label="Sales" value={money(sum("revenue"))} sub={`${sum("purchases")} orders · ${span.label}`} icon={<BadgeIndianRupee />} tone="green" />
-            <Stat href={`${base}/leads?source=appx_signup&${per}`} label="App signups" value={String(sum("signups"))} sub={span.label} icon={<ShoppingCart />} tone="blue" />
-            <Stat href={`${base}/leads?smart=cancelled_not_bought`} label="Cancelled payments" value={String(sum("cancelled"))} sub={`Payment recovery follows up · ${span.label}`} icon={<XCircle />} tone="orange" />
+            <Stat href={`${base}/enrollments?${per}`} label="Sales" change={chg(sum("revenue"), pSum("revenue"))} value={money(sum("revenue"))} sub={`${sum("purchases")} orders · ${span.label}`} icon={<BadgeIndianRupee />} tone="green" />
+            <Stat href={`${base}/leads?source=appx_signup&${per}`} label="App signups" change={chg(sum("signups"), pSum("signups"))} value={String(sum("signups"))} sub={span.label} icon={<ShoppingCart />} tone="blue" />
+            <Stat href={`${base}/leads?smart=cancelled_not_bought`} label="Cancelled payments" invert change={chg(sum("cancelled"), pSum("cancelled"))} value={String(sum("cancelled"))} sub={`Payment recovery follows up · ${span.label}`} icon={<XCircle />} tone="orange" />
           </div>
         </div>
       )}

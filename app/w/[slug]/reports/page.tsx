@@ -42,6 +42,10 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const byCampaign = (await q(`SELECT c.name label, (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.status='sent') a, (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id=c.id AND e.created_at >= ? AND e.created_at < ?) b FROM campaigns c WHERE c.workspace_id=? AND c.status='sent' ORDER BY c.id DESC LIMIT 10`, [since, until, id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
   const byOffer = (await q("SELECT name label, claimed_count a, redeemed_count b FROM offers WHERE workspace_id=? AND claimed_count > 0 ORDER BY claimed_count DESC LIMIT 10", [id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
   const k = (await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') revenue", [id, since, until, id, since, until, id, since, until]))!;
+  const pf = new Date(+since - (+until - +since));
+  const pk = await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') revenue", [id, pf, since, id, pf, since, id, pf, since]).catch(() => null);
+  const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
+  const conv = (e: number, l: number) => (l ? Math.round((e / l) * 100) : 0);
   const Block = ({ title, rows, note }: { title: string; rows: { label: string; a: number; b: number }[]; note: string }) => (
     <Card title={title} info={<p>{note}</p>}>{rows.length === 0 ? <Empty title="No data in this period" /> : <Bars rows={rows} />}</Card>
   );
@@ -52,10 +56,10 @@ export default async function Reports({ params, searchParams }: { params: Promis
       </PageHeader>
       {tabs}
       <div className="mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">
-        <Stat label="New leads" value={Number(k.leads).toLocaleString("en-IN")} />
-        <Stat label="Enrollments" value={k.enr} />
-        <Stat label="Conversion" value={`${k.leads ? Math.round((k.enr / k.leads) * 100) : 0}%`} />
-        <Stat label="Sales in app (net of refunds)" value={money(Number(k.revenue))} />
+        <Stat label="New leads" change={pk ? chg(Number(k.leads), Number(pk.leads)) : null} value={Number(k.leads).toLocaleString("en-IN")} />
+        <Stat label="Enrollments" change={pk ? chg(Number(k.enr), Number(pk.enr)) : null} value={k.enr} />
+        <Stat label="Conversion" change={pk && conv(Number(pk.enr), Number(pk.leads)) > 0 ? chg(conv(Number(k.enr), Number(k.leads)), conv(Number(pk.enr), Number(pk.leads))) : null} value={`${k.leads ? Math.round((k.enr / k.leads) * 100) : 0}%`} />
+        <Stat label="Sales in app (net of refunds)" change={pk ? chg(Number(k.revenue), Number(pk.revenue)) : null} value={money(Number(k.revenue))} />
       </div>
       <div className="grid items-start gap-3 lg:grid-cols-2">
         <Block title="By date" rows={byDate} note="Light bar: leads created. Dark bar: of those, enrolled." />
