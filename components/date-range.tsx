@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CustomDates } from "@/components/client";
+import { RangeMemory } from "@/components/range-memory";
 import { PRESETS, type Span } from "@/lib/range";
 
 /** Date filter bar: Today · Yesterday · 7 days · 1 month · Custom. `all` adds "All time" for pages that list everything by default. */
@@ -9,6 +10,7 @@ export function DateRange({ href, span, keep = {}, all = false, presets = PRESET
   const pill = (on: boolean) => `rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`;
   return (
     <form method="get" action={href} className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Date range">
+      <RangeMemory keys={presets.map(([k]) => k)} apply={!all} />
       {kept.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <div className="inline-flex flex-wrap rounded-full border border-line bg-white p-0.5">
         {all && <Link href={link({})} aria-current={!span ? "true" : undefined} className={pill(!span)}>All time</Link>}

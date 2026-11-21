@@ -4,6 +4,7 @@ import { LayoutDashboard as LayoutDashboardIcon } from "lucide-react";
 import { GraduationCap, Mail, MousePointerClick, Rocket, UserPlus, Users } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
+import { memo } from "@/lib/memo";
 import { LIMIT_LABELS, limitsFor, resetDate, usageFor, type Limits } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Meter, NewBadge, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
@@ -41,13 +42,19 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   ), limitsFor(id), usageFor(id),
   canLeads ? q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? ORDER BY l.id DESC LIMIT 6", [id, from, to]) : [],
   // App activity for the trend chart and the period's numbers.
-  ctx.can("reports.view") ? (q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 50000", [id, chartFrom, to]) as Promise<EventRow[]>) : [],
+  ctx.can("reports.view") ? (memo(`dash|${id}|${+chartFrom}|${+to}`, 60_000, () => q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 50000", [id, chartFrom, to])) as Promise<EventRow[]>) : [],
   // Who to call today: unpaid students most likely to buy, with a phone number.
   canLeads ? q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
       ORDER BY score DESC, l.id DESC LIMIT 6`, [id]) : [],
   ]);
   const k = kRow!;
+  // Things that need a person today: failed emails (last 24 h), cancelled payments with no recovery draft, hot leads waiting for a call.
+  const failed24 = ctx.can("campaigns.manage") ? Number((await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)", [id]).catch(() => null))?.n ?? 0) : 0;
+  const attention: [string, string, string][] = [];
+  if (failed24 > 0) attention.push([`${failed24.toLocaleString("en-IN")} emails failed in 24 hours`, `${base}/emails?tab=report&range=today`, "Why and retarget"]);
+  if (k.pendingApps > 0 && ctx.can("scholarships.review")) attention.push([`${k.pendingApps} scholarship application${k.pendingApps > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);
+  if (callList.length > 0) attention.push([`${callList.length}+ hot students are waiting for a call`, `${base}/leads?smart=hot_not_bought`, "Open list"]);
   const st = appxStats(ev, { tz: ws.timezone });
   const byDay = new Map(st.series.map((d) => [d.label, d]));
   const sum = (k: "revenue" | "purchases" | "signups" | "cancelled") => st.series.filter((d) => inPeriod.has(d.label)).reduce((a, d) => a + (d[k] ?? 0), 0);
@@ -62,6 +69,11 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         <DateRange href={base} span={span} />
         <span className="text-[12px] text-mute">Showing {span.label}{capped ? " (newest 92 days of your range)" : ""}</span>
       </div>
+      {attention.length > 0 && (
+        <div className="mb-3 flex flex-wrap gap-2" aria-label="Needs attention">
+          {attention.map(([t, href, cta]) => <Link key={t} href={href} className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12.5px] text-amber-900 hover:bg-amber-100"><span>{t}</span><b className="underline">{cta}</b></Link>)}
+        </div>
+      )}
       {setupLeft && (
         <div className="card mb-3 flex flex-wrap items-center gap-3 border-indigo-200 bg-indigo-50/60 px-3.5 py-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white"><Rocket className="h-4 w-4" /></span>
