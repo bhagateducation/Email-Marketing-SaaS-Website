@@ -1,6 +1,6 @@
 // Student categories (SMART_SEGMENTS) as one collapsible panel of cards, and as grouped <option>s for filters and audience pickers.
 import Link from "next/link";
-import { ChevronDown, ListFilter } from "lucide-react";
+import { BadgeIndianRupee, ChevronDown, CircleX, ClipboardCheck, Flame, Gift, History, ListFilter, Mail, MailX, MousePointerClick, PlayCircle, Repeat, ShoppingBag, Smartphone, Snowflake, Sparkles, Sun, TrendingDown, Trophy, Undo2, UserX, Users, Link2, type LucideIcon } from "lucide-react";
 import { SEGMENT_GROUPS, SMART_SEGMENTS } from "@/lib/domain";
 
 type About = "Batches" | "Test series" | "Batches and tests";
@@ -32,6 +32,19 @@ export const segTitle = (k: string) => TITLE[k] ?? SMART_SEGMENTS[k]?.label ?? k
 export const segAbout = (k: string): About => ABOUT[k] ?? "Batches and tests";
 const TONE: Record<About, string> = { Batches: "bg-emerald-50 text-emerald-700", "Test series": "bg-violet-50 text-violet-700", "Batches and tests": "bg-gray-100 text-gray-600" };
 
+/** An icon for each category (matched on its key), and one colour per section so the cards read at a glance. */
+const ICONS: [RegExp, LucideIcon][] = [
+  [/refund/, Undo2], [/lapsed|past/, History], [/repeat/, Repeat], [/big|spend|revenue/, BadgeIndianRupee], [/hot/, Flame], [/warm/, Sun], [/cold/, Snowflake],
+  [/high_score/, Trophy], [/low_score/, TrendingDown], [/test/, ClipboardCheck], [/demo/, PlayCircle], [/cancel/, CircleX], [/free/, Gift],
+  [/never|not_bought|never_bought/, UserX], [/new|joined|week|month|days/, Sparkles], [/signup|app/, Smartphone], [/failed|bounce/, MailX],
+  [/click/, MousePointerClick], [/open|email|mail/, Mail], [/source|utm|link/, Link2], [/buyer|purchas|bought/, ShoppingBag],
+];
+const iconFor = (k: string): LucideIcon => ICONS.find(([r]) => r.test(k))?.[1] ?? Users;
+const GROUP_TONE: Record<string, string> = {
+  "Buyers": "bg-emerald-50 text-emerald-600", "Not bought yet": "bg-amber-50 text-amber-600", "Hot, warm and cold": "bg-rose-50 text-rose-600",
+  "Email engagement": "bg-sky-50 text-sky-600", "App activity": "bg-violet-50 text-violet-600", "Contact and source": "bg-slate-100 text-slate-600",
+};
+
 /** All categories, grouped, with the full name, what it means and whether it is about batches or test series. The open/closed state needs no script. */
 export function SegmentChips({ href, active, clear }: { href: (key: string) => string; active?: string; clear?: string }) {
   return (
@@ -48,16 +61,19 @@ export function SegmentChips({ href, active, clear }: { href: (key: string) => s
           const list = Object.entries(SMART_SEGMENTS).filter(([, d]) => (d.group ?? "App activity") === g);
           return list.length ? (
             <section key={g}>
-              <h3 className="mb-1.5 text-[11.5px] font-semibold text-mute">{g}</h3>
+              <h3 className="mb-2 flex items-center gap-2 text-[12px] font-semibold text-ink">{g}<span className="rounded-full bg-gray-100 px-1.5 py-px text-[10.5px] font-semibold text-mute">{list.length}</span><span className="h-px flex-1 bg-line/70" /></h3>
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {list.map(([k, d]) => (
+                {list.map(([k, d]) => { const I = iconFor(k); return (
                   <Link key={k} href={href(k)} aria-current={active === k ? "page" : undefined}
-                    className="block rounded-xl border border-line p-2.5 transition hover:border-brand hover:shadow-sm aria-[current=page]:border-brand aria-[current=page]:bg-brand/5 aria-[current=page]:ring-1 aria-[current=page]:ring-brand/30">
-                    <span className="block text-[12.5px] font-semibold leading-snug text-ink">{segTitle(k)}</span>
-                    <span className="mt-0.5 block text-[11.5px] leading-snug text-mute">{d.desc}</span>
-                    <span className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${TONE[segAbout(k)]}`}>{segAbout(k)}</span>
+                    className="group/c flex items-start gap-3 rounded-2xl border border-line bg-white p-3 transition hover:-translate-y-px hover:border-brand/50 hover:shadow-md aria-[current=page]:border-brand aria-[current=page]:bg-brand/5 aria-[current=page]:ring-1 aria-[current=page]:ring-brand/30">
+                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${GROUP_TONE[g] ?? GROUP_TONE["Contact and source"]}`}><I className="h-[18px] w-[18px]" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-semibold leading-snug text-ink">{segTitle(k)}</span>
+                      <span className="mt-0.5 block text-[11.5px] leading-snug text-mute">{d.desc}</span>
+                      <span className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${TONE[segAbout(k)]}`}>{segAbout(k)}</span>
+                    </span>
                   </Link>
-                ))}
+                ); })}
               </div>
             </section>
           ) : null;
