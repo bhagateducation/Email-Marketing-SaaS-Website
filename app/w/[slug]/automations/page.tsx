@@ -9,7 +9,7 @@ import { TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
-import { createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
+import { addRevenuePack, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
 import { autoMailAllowed } from "@/lib/pure";
 
 export const metadata = { title: "Automations" };
@@ -31,6 +31,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
   return (
     <>
       <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="purple" title="Automations" desc={`${use.workflows} of ${fmtLimit(lim.workflows)} active workflows used`}>
+        <ActionButton action={addRevenuePack.bind(null, slug)} className="btn" confirm="Add about 22 ready-made sales automations as drafts? Nothing runs until you switch each one on.">Add revenue automations</ActionButton>
         <Modal label={<><Plus className="h-3.5 w-3.5" />New workflow</>} title="New workflow" className="btn-primary">
           <ActionForm action={createWorkflow.bind(null, slug)} className="space-y-3">
             <Select label="Start from" name="template" blank="Blank workflow" options={WORKFLOW_TEMPLATES.map((t) => [t.key, `${t.name} (${TRIGGERS[t.trigger_type].label})`] as [string, string])} />

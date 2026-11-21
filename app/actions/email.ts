@@ -8,6 +8,7 @@ import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segm
 import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
 import { templateLibrary } from "@/lib/email-templates";
+import { REVENUE_PACK_KEYS } from "@/lib/revenue-automations";
 import { autoMailAllowed, escapeHtml, isEmail, personalize, randomToken, readAutoMail, readMailPrefs, zonedToUtc } from "@/lib/pure";
 
 // ---------------------------------------------------------------- templates & campaigns
@@ -153,6 +154,20 @@ export const appxPack = act(async (slug: string, _p: Result, fd: FormData) => {
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.appx_pack", meta: { added, live } });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: activate ? `${live} automation${live === 1 ? "" : "s"} turned on.` : `${added} automation${added === 1 ? "" : "s"} added as drafts.` };
+});
+
+/** Adds the revenue pack (about 22 sales automations) as DRAFTS. Nothing runs until each one is switched on; ones that already exist are skipped. */
+export const addRevenuePack = act(async (slug: string, _p: Result) => {
+  const ctx = await wsAction(slug, "automations.manage", "workflow.revenue_pack");
+  let added = 0;
+  for (const t of WORKFLOW_TEMPLATES.filter((x) => REVENUE_PACK_KEYS.includes(x.key))) {
+    if (await one("SELECT id FROM workflows WHERE workspace_id=? AND name=?", [ctx.ws.id, t.name])) continue;
+    await run("INSERT INTO workflows (workspace_id, name, category, trigger_type, trigger_config, draft_steps) VALUES (?,?,?,?,?,?)", [ctx.ws.id, t.name, t.category, t.trigger_type, JSON.stringify(t.trigger_config ?? {}), JSON.stringify(t.steps)]);
+    added++;
+  }
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.revenue_pack", meta: { added } });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: added ? `${added} automations added as drafts. Open one, check the emails, then turn it on.` : "You already have all the revenue automations." };
 });
 
 // ---------------------------------------------------------------- workflows

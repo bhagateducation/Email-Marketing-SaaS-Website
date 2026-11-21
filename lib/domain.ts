@@ -5,6 +5,7 @@ import { APP_URL, withLimit, money } from "./billing";
 import { queueMessage, cleanHtml } from "./mail";
 import { enqueue } from "./jobs";
 import { emails as pack } from "./email-templates";
+import { REVENUE_PACK } from "./revenue-automations.ts";
 import { accessFor, autoMailAllowed, isEmail, nextTimeInZone, personalize } from "./pure";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
@@ -399,6 +400,7 @@ export const WORKFLOW_TEMPLATES: { key: string; name: string; category: string; 
   { key: "refund", name: "Refund feedback", category: "welcome", trigger_type: "payment.refunded", steps: [
     { type: "email", subject: "Your refund from {{institute}}", html: p("Hi {{first_name|there}},") + p("Your refund of ₹{{amount}} has been processed. We are sorry the course was not the right fit.") + p("Could you reply with one line on what we could do better? It helps us improve for every student.") },
   ] },
+  ...REVENUE_PACK,
 ];
 /** Workflow templates that run on Appx webhook events, installed together from the Appx marketing page. */
 export const APPX_PACK = ["app-signup", "app-demo", "recovery", "welcome", "test-low", "test-high", "renewal", "refund", "enquiry"];

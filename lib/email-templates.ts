@@ -4,18 +4,18 @@
 /** Fields a template may use. The send step knows all of them; an unknown one would print as an empty gap. */
 export const MERGE_FIELDS = ["first_name", "name", "email", "institute", "course", "batch", "offer", "offer_code", "event_date", "test_title", "marks", "total_marks", "score_percent", "amount", "expiry_date", "purchase_link", "exam_link"];
 
-const p = (t: string, extra = "") => `<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#374151;${extra}">${t}</p>`;
-const small = (t: string) => `<p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#6b7280">${t}</p>`;
-const hero = (c: string, icon: string, title: string, sub: string) =>
+export const p = (t: string, extra = "") => `<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#374151;${extra}">${t}</p>`;
+export const small = (t: string) => `<p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#6b7280">${t}</p>`;
+export const hero = (c: string, icon: string, title: string, sub: string) =>
   `<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px"><tr><td bgcolor="${c}" style="background-color:${c};border-radius:14px;padding:26px 22px;text-align:center"><div style="font-size:36px;line-height:1">${icon}</div><h1 style="margin:10px 0 6px;font-size:24px;line-height:1.25;color:#ffffff">${title}</h1><p style="margin:0;font-size:14.5px;color:#eef2ff">${sub}</p></td></tr></table>`;
 export const button = (c: string, label: string, href = "{{purchase_link}}") =>
   `<p style="text-align:center;margin:26px 0"><a href="${href}" style="background-color:${c};color:#ffffff;padding:15px 34px;border-radius:999px;text-decoration:none;font-weight:bold;font-size:16px;display:inline-block">${label}</a></p>`;
-const points = (rows: [string, string, string][]) =>
+export const points = (rows: [string, string, string][]) =>
   `<table width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 10px">${rows.map(([i, t, d]) => `<tr><td width="38" valign="top" style="font-size:21px;padding:7px 0">${i}</td><td valign="top" style="padding:7px 0;font-size:15px;color:#1f2937"><b>${t}</b><br><span style="color:#6b7280;font-size:13.5px">${d}</span></td></tr>`).join("")}</table>`;
 const batch = (c: string, label: string, note: string) =>
   `<table width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 18px"><tr><td style="border:2px solid ${c};border-radius:12px;padding:14px 16px;text-align:center"><div style="font-size:12px;letter-spacing:.04em;color:#6b7280">${label}</div><div style="font-size:19px;font-weight:bold;color:${c};margin:4px 0">{{course|your batch}}</div><div style="font-size:13px;color:#6b7280">${note}</div></td></tr></table>`;
-const callout = (c: string, html: string) => `<div style="background-color:${c}14;border:1px solid ${c}40;border-radius:10px;padding:14px 16px;margin:16px 0;font-size:14.5px;line-height:1.6;color:#1f2937">${html}</div>`;
-const sign = p("Team {{institute}}", "margin-top:18px");
+export const callout = (c: string, html: string) => `<div style="background-color:${c}14;border:1px solid ${c}40;border-radius:10px;padding:14px 16px;margin:16px 0;font-size:14.5px;line-height:1.6;color:#1f2937">${html}</div>`;
+export const sign = p("Team {{institute}}", "margin-top:18px");
 
 export type Pre = { name: string; subject: string; html: string };
 
