@@ -52,7 +52,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
   ]);
 
   const t = now[0] ?? {}, p = prev[0] ?? {}, h = health[0] ?? {}, s = bought[0] ?? { n: 0, rev: 0 };
-  const ch = (a: unknown, b: unknown) => (Number(b) ? Math.round(((Number(a) - Number(b)) / Number(b)) * 100) : null);
+  const ch = (a: unknown, b: unknown) => (Number(b) ? Math.round(((Number(a) - Number(b)) / Number(b)) * 100) : Number(a) > 0 ? Infinity : null);
   const labels = series.map((r) => (oneDay ? `${String(r.b).padStart(2, "0")}:00` : fmtDate(`${r.b instanceof Date ? r.b.toISOString().slice(0, 10) : String(r.b).slice(0, 10)}T12:00:00Z`, "UTC")));
   const openRate = pc(t.opened, t.sent), clickRate = pc(t.clicked, t.sent), failRate = pc(t.failed, t.total);
   const bestHour = [...byHour].filter((r) => Number(r.sent) >= 20).sort((a, b) => pc(b.opened, b.sent) - pc(a.opened, a.sent))[0];

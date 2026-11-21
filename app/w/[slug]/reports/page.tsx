@@ -44,7 +44,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const k = (await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') revenue", [id, since, until, id, since, until, id, since, until]))!;
   const pf = new Date(+since - (+until - +since));
   const pk = await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') revenue", [id, pf, since, id, pf, since, id, pf, since]).catch(() => null);
-  const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
+  const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : a > 0 ? Infinity : null);
   const conv = (e: number, l: number) => (l ? Math.round((e / l) * 100) : 0);
   const Block = ({ title, rows, note }: { title: string; rows: { label: string; a: number; b: number }[]; note: string }) => (
     <Card title={title} info={<p>{note}</p>}>{rows.length === 0 ? <Empty title="No data in this period" /> : <Bars rows={rows} />}</Card>

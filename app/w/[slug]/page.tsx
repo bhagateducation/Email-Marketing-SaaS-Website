@@ -32,7 +32,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const chartFrom = new Date(Math.min(+from, +to - 7 * 864e5)), chartDays = daysOf(chartFrom, to, ws.timezone), inPeriod = new Set(daysOf(from, to, ws.timezone));
   const canLeads = ctx.can("leads.view");
   const pFrom = new Date(+from - (+to - +from)); // the period just before, the same length: every number shows its change against it
-  const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
+  const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : a > 0 ? Infinity : null);
   const [kRow, limits, usage, recent, ev, callList, pRow, pEv] = await Promise.all([one(
     `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) leads,
             (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
@@ -42,7 +42,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
             (SELECT COUNT(*) FROM scholarship_applications WHERE workspace_id=? AND status='pending') pendingApps`,
     [id, id, from, to, id, from, to, id, from, to, id, from, to, id],
   ), limitsFor(id), usageFor(id),
-  canLeads ? q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? ORDER BY l.id DESC LIMIT 6", [id, from, to]) : [],
+  canLeads ? q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? ORDER BY l.id DESC LIMIT 10", [id, from, to]) : [],
   // App activity for the trend chart and the period's numbers.
   ctx.can("reports.view") ? (memo(`dash|${id}|${+chartFrom}|${+to}`, 60_000, () => q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 50000", [id, chartFrom, to])) as Promise<EventRow[]>) : [],
   // Who to call today: unpaid students most likely to buy, with a phone number.

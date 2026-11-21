@@ -77,7 +77,7 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
         </div>
         {(sub || change != null) && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-mute">
-            {change != null && <span className={cx("inline-flex items-center gap-0.5 rounded-full px-1.5 font-semibold", (invert ? change <= 0 : change >= 0) ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span>}
+            {change != null && (Number.isFinite(change) ? <span className={cx("inline-flex items-center gap-0.5 rounded-full px-1.5 font-semibold", (invert ? change <= 0 : change >= 0) ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span> : <span className={cx("inline-flex items-center gap-0.5 rounded-full px-1.5 font-semibold", invert ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700")} title="Nothing in the period before">New</span>)}
             {sub && <span className="min-w-0 truncate">{sub}</span>}{href && <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 text-mute transition group-hover/stat:translate-x-0.5 group-hover/stat:text-brand" />}
           </div>
         )}

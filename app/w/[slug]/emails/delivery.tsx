@@ -52,7 +52,7 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
   ]);
 
   const t = tot!, lv = live!, pv = prev;
-  const chg = (a: unknown, b: unknown) => (Number(b) > 0 ? Math.round(((Number(a) - Number(b)) / Number(b)) * 100) : null);
+  const chg = (a: unknown, b: unknown) => (Number(b) > 0 ? Math.round(((Number(a) - Number(b)) / Number(b)) * 100) : Number(a) > 0 ? Infinity : null);
   const done = Number(t.sent) + Number(t.failed) + Number(t.bounced) + Number(t.skipped);
   const per = spanQuery(span), tabQ = kind === "campaign" ? "campaign" : kind === "auto" ? "auto" : "log";
   const lg = (status: string) => `${base}?tab=${tabQ}&status=${status}&${per}`;
