@@ -57,6 +57,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
         </Modal>
       </PageHeader>
       <div className="grid items-start gap-3 xl:grid-cols-[1fr_340px]">
+        <div className="space-y-3">
         <Card title="Members" pad={false}>
           <Table head={["Member", "Role", "Status", "Since", ""]}>
             {members.map((m) => (
@@ -76,6 +77,12 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
             ))}
           </Table>
         </Card>
+      <Card title="Built-in roles">
+        <dl className="grid gap-x-6 gap-y-2.5 text-[12px] sm:grid-cols-2">
+          {Object.entries(ROLES).filter(([k]) => k !== "custom").map(([k, r]) => <div key={k}><dt className="flex items-center gap-1.5 font-semibold text-ink"><ShieldCheck className="h-3.5 w-3.5 text-brand/70" aria-hidden />{r.label}</dt><dd className="text-mute">{k === "owner" ? "Everything, including billing." : k === "admin" ? "Everything except billing." : r.perms.map((p) => PERMS[p].toLowerCase()).join("; ")}</dd></div>)}
+        </dl>
+      </Card>
+        </div>
         <div className="space-y-3">
           <Card title="Custom permission groups" pad={false}>
             {groups.length === 0 ? <Empty title="No custom groups" desc="Create a group when the built-in roles do not fit, for example a counsellor who can also review scholarships." /> : (
@@ -83,11 +90,6 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
                 {groups.map((g) => <li key={g.id} className="flex items-center justify-between gap-2 px-3.5 py-2 text-[12.5px]"><span className="min-w-0"><b className="block truncate text-ink">{g.name}</b><span className="text-[11px] text-mute">{pj<string[]>(g.permissions, []).length} permissions</span></span><Modal label="Edit" title="Edit group" wide><GroupForm g={g} /></Modal></li>)}
               </ul>
             )}
-          </Card>
-          <Card title="Built-in roles">
-            <dl className="space-y-1.5 text-[12px]">
-              {Object.entries(ROLES).filter(([k]) => k !== "custom").map(([k, r]) => <div key={k}><dt className="flex items-center gap-1.5 font-semibold text-ink"><ShieldCheck className="h-3.5 w-3.5 text-brand/70" aria-hidden />{r.label}</dt><dd className="text-mute">{k === "owner" ? "Everything, including billing." : k === "admin" ? "Everything except billing." : r.perms.map((p) => PERMS[p].toLowerCase()).join("; ")}</dd></div>)}
-            </dl>
           </Card>
         </div>
       </div>

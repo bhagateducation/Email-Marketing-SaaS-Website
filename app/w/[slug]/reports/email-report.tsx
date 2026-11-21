@@ -97,7 +97,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
             <ul className="space-y-2.5">
               {funnel.map(([label, v, color], i) => (
                 <li key={label}>
-                  <div className="flex justify-between text-[12.5px]"><span className="font-semibold text-ink">{label}</span><span className="tabular-nums text-copy">{n(v)} <span className="text-mute">{i ? `· ${pc(v, funnel[i - 1][1])}% of previous` : ""}</span></span></div>
+                  <div className="flex justify-between text-[12.5px]"><span className="font-semibold text-ink">{label}</span><span className="tabular-nums text-copy">{n(v)} <span className="text-mute">{i ? (i === 3 ? `· ${pc(v, funnel[0][1])}% of emailed` : `· ${pc(v, funnel[i - 1][1])}% of previous`) : ""}</span></span></div>
                   <div className="mt-1 h-2 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full" style={{ width: `${Math.max(2, pc(v, funnel[0][1]))}%`, backgroundColor: color }} /></div>
                 </li>
               ))}
