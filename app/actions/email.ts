@@ -1,14 +1,14 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { one, run, pj } from "@/lib/db";
+import { one, q, run, pj } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { withLimit, limitsFor, usageFor } from "@/lib/billing";
 import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
 import { templateLibrary } from "@/lib/email-templates";
-import { escapeHtml, isEmail, personalize, randomToken, readMailPrefs, zonedToUtc } from "@/lib/pure";
+import { autoMailAllowed, escapeHtml, isEmail, personalize, randomToken, readAutoMail, readMailPrefs, zonedToUtc } from "@/lib/pure";
 
 // ---------------------------------------------------------------- templates & campaigns
 export const saveTemplate = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -297,4 +297,32 @@ export const useRecommendedEmails = act(async (slug: string, _p: Result, fd: For
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.recommended_applied", target: String(wf.id) });
   revalidatePath(`/w/${slug}/automations`, "layout");
   return { ok: "Recommended emails loaded as a draft. Review them, then press Publish to make them live." };
+});
+
+/** One switch per automation. ON publishes it if needed and makes it run; OFF stops it and cancels its queued emails. Turning one on never wakes another that was silent. */
+export const toggleWorkflow = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "workflow.toggle");
+  const id = n(fd, "id"), on = s(fd, "on") === "1";
+  const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
+  if (!wf) throw new Fail("Automation not found.");
+  const path = `/w/${slug}`;
+  if (!on) {
+    await run("UPDATE workflows SET status='paused' WHERE id=? AND status='active'", [id]);
+    await run(`UPDATE messages m JOIN workflow_runs r ON r.id=m.run_id SET m.status='skipped', m.error='Automation switched off'
+      WHERE m.workspace_id=? AND m.status='queued' AND r.is_test=0 AND r.workflow_id=?`, [ctx.ws.id, id]);
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.switched_off", target: String(id) });
+    revalidatePath(path, "layout");
+    return { ok: "Switched off. Nothing new starts, and its waiting emails are cancelled." };
+  }
+  const steps = pj<{ type: string }[]>(wf.status === "draft" ? wf.draft_steps : wf.steps ?? wf.draft_steps, []);
+  if (!steps.some((x) => x.type === "email")) throw new Fail("Add at least one email step in the editor first.");
+  // Automations that are marked active but silent (their type or the main switch is off) stay off: pause them before anything is switched on.
+  const silent = (await q("SELECT id, trigger_type FROM workflows WHERE workspace_id=? AND status='active' AND id<>?", [ctx.ws.id, id])).filter((f) => !autoMailAllowed(ctx.ws.automail, f.trigger_type));
+  if (silent.length) await run("UPDATE workflows SET status='paused' WHERE workspace_id=? AND id IN (?)", [ctx.ws.id, silent.map((f) => f.id)]);
+  if (wf.status !== "active") await withLimit(ctx.ws.id, "workflows", 1, (c) => run(wf.status === "draft" ? "UPDATE workflows SET steps=COALESCE(steps, draft_steps), status='active' WHERE id=?" : "UPDATE workflows SET status='active' WHERE id=?", [id], c));
+  const am = readAutoMail(ctx.ws.automail);
+  await run("UPDATE workspaces SET automail=? WHERE id=?", [JSON.stringify({ on: true, types: { ...am.types, [wf.trigger_type]: true } }), ctx.ws.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.switched_on", target: String(id), meta: { paused_silent: silent.map((f) => f.id) } });
+  revalidatePath(path, "layout");
+  return { ok: "Switched on. It runs for new events from now." };
 });

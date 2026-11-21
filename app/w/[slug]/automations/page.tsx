@@ -9,7 +9,8 @@ import { TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
-import { createWorkflow, retryJob } from "@/app/actions/email";
+import { createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
+import { autoMailAllowed } from "@/lib/pure";
 
 export const metadata = { title: "Automations" };
 
@@ -58,11 +59,15 @@ export default async function Automations({ params, searchParams }: { params: Pr
             </Table>
           )
         ) : flows.length === 0 ? <Empty title="No workflows yet" desc="Start from a template: enquiry follow-up, demo reminders, batch launch, offer expiry or enrollment welcome." /> : (
-          <Table head={["Workflow", "Trigger", "Status", "Runs", "In progress", ""]}>
+          <Table head={["Workflow", "Trigger", "Runs now?", "Runs", "In progress", ""]}>
             {flows.map((w) => (
               <tr key={w.id}>
                 <td className="max-w-[260px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand">{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-[11px] text-amber-700">unpublished changes</span>}</td>
-                <td>{TRIGGERS[w.trigger_type]?.label}</td><td><Badge>{w.status}</Badge></td><td>{w.runs}</td><td>{w.running}</td>
+                <td>{TRIGGERS[w.trigger_type]?.label}</td>
+                <td>{(() => { const on = w.status === "active" && autoMailAllowed(ctx.ws.automail, w.trigger_type); return (
+                  <div className="flex items-center gap-2"><Badge tone={on ? "green" : "gray"}>{on ? "ON" : w.status === "draft" ? "Draft" : "OFF"}</Badge>
+                    <ActionButton action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id, on: on ? 0 : 1 }} confirm={on ? undefined : "Switch this automation on? It will email students for new events from now on."}>{on ? "Turn off" : "Turn on"}</ActionButton></div>); })()}</td>
+                <td>{w.runs}</td><td>{w.running}</td>
                 <td className="text-right"><Link href={`${base}/${w.id}`} className="btn btn-sm">Open editor</Link></td>
               </tr>
             ))}

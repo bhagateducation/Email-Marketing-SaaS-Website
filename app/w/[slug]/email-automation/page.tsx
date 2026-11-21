@@ -6,8 +6,8 @@ import { q } from "@/lib/db";
 import { TRIGGERS } from "@/lib/domain";
 import { readAutoMail } from "@/lib/pure";
 import { Badge, Card, Check, PageHeader, Table, Upgrade } from "@/components/ui";
-import { ActionForm, Submit } from "@/components/client";
-import { saveAutoMail } from "@/app/actions/email";
+import { ActionButton, ActionForm, Submit } from "@/components/client";
+import { saveAutoMail, toggleWorkflow } from "@/app/actions/email";
 
 export const metadata = { title: "Email automation" };
 
@@ -42,7 +42,9 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
                   <td><div className="font-semibold text-ink">{t.label}</div><div className="text-[11.5px] text-mute">{t.hint}</div></td>
                   <td className="min-w-[160px]">
                     {mine.length === 0 ? <span className="text-mute">None set up</span> : mine.map((f) => (
-                      <div key={f.id} className="flex items-center gap-1.5"><Link href={`/${slug}/automations/${f.id}`} className="truncate text-brand hover:underline">{f.name}</Link><Badge tone={f.status === "active" && am.on && am.types[key] ? "green" : "gray"}>{f.status === "active" && !(am.on && am.types[key]) ? "paused: type off" : f.status}</Badge></div>
+                      <div key={f.id} className="flex items-center gap-1.5"><Link href={`/${slug}/automations/${f.id}`} className="truncate text-brand hover:underline">{f.name}</Link>{(() => { const on = f.status === "active" && am.on && am.types[key] === true; return (<>
+                        <Badge tone={on ? "green" : "gray"}>{on ? "ON" : f.status === "draft" ? "Draft" : "OFF"}</Badge>
+                        <ActionButton action={toggleWorkflow.bind(null, slug)} fields={{ id: f.id, on: on ? 0 : 1 }} confirm={on ? undefined : "Switch this automation on? It will email students for new events from now on."}>{on ? "Turn off" : "Turn on"}</ActionButton></>); })()}</div>
                     ))}
                   </td>
                   <td className="tabular-nums">{(sent.get(key) ?? 0).toLocaleString("en-IN")}</td>
