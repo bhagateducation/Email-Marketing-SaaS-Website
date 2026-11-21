@@ -42,7 +42,7 @@ const ICONS: [RegExp, LucideIcon][] = [
 const iconFor = (k: string): LucideIcon => ICONS.find(([r]) => r.test(k))?.[1] ?? Users;
 const GROUP_TONE: Record<string, string> = {
   "Buyers": "from-emerald-500 to-teal-600", "Not bought yet": "from-amber-500 to-orange-600", "Hot, warm and cold": "from-pink-500 to-rose-600",
-  "Email engagement": "from-sky-500 to-blue-600", "App activity": "from-violet-500 to-purple-600", "Contact and source": "from-slate-600 to-slate-800",
+  "Email engagement": "from-sky-500 to-sky-700", "App activity": "from-blue-700 to-blue-900", "Contact and source": "from-slate-600 to-slate-800",
 };
 
 /** All categories, grouped, with the full name, what it means and whether it is about batches or test series. The open/closed state needs no script. */
