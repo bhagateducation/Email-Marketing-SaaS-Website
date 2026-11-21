@@ -84,6 +84,7 @@
   @media (min-width: 640px) {
     .tbl-fixed { table-layout: fixed; }
     .tbl-fixed td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tbl-fixed td:last-child { overflow: visible; text-overflow: clip; }
     .tbl-fixed td .cell-ic > .min-w-0 { overflow: hidden; text-overflow: ellipsis; }
     .tbl-fixed th > button { max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
