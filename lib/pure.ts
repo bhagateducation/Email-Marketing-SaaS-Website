@@ -259,10 +259,18 @@ export function cleanCss(css: string) {
 export const RESERVED_SLUGS = new Set(["cmsone", "w", "a", "p", "t", "u", "admin", "api", "app", "sandbox", "verify", "account", "check-email", "checkout", "data-deletion", "demo", "faq",
   "features", "about", "contact", "forgot", "invite", "login", "logout", "no-workspace", "pricing", "privacy", "reset", "signup", "suspended", "terms", "blog", "help", "support", "static", "public", "manifest.webmanifest"]);
 
-export type CourseKind = "course" | "digital" | "test";
-/** What kind of product a course row is, from its name (the app sends no type): test series and mock tests, digital products (notes, PDFs, books), otherwise a course. */
-export function courseKind(name: string): CourseKind {
-  if (/test|mock|quiz|practice|series/i.test(name)) return "test";
-  if (/\b(pdf|notes?|e-?books?|books?|material|digital|pyqs?|papers?|download|handwritten)\b/i.test(name)) return "digital";
+export type CourseKind = "course" | "test" | "digital" | "other";
+/** Product types: tiles, filters and automations are separated by these. "other" is set by hand on a course. */
+export const KINDS: [CourseKind, string][] = [["course", "Courses & batches"], ["test", "Test series"], ["digital", "Digital products"], ["other", "Other"]];
+const TEST_RX = "test|mock|quiz|practice|series", DIGITAL_RX = "pdf|notes|ebook|e-book|book|material|digital|pyq|papers|download|handwritten";
+/** The app sends no product type, so it comes from the course's own setting, else from its name (test series, digital notes), else it is a course. */
+export function courseKind(name: string, set?: string | null): CourseKind {
+  if (set === "course" || set === "test" || set === "digital" || set === "other") return set;
+  if (new RegExp(TEST_RX, "i").test(name)) return "test";
+  if (new RegExp(DIGITAL_RX, "i").test(name)) return "digital";
   return "course";
 }
+/** The same rule in SQL for a courses row aliased `a`. */
+export const kindSql = (a: string) => `COALESCE(NULLIF(${a}.kind, ''), IF(${a}.name REGEXP '${TEST_RX}', 'test', IF(${a}.name REGEXP '${DIGITAL_RX}', 'digital', 'course')))`;
+/** "Only this product type" as a WHERE fragment on a leads row (kind is checked against the list, so it is safe to inline). */
+export const leadKindSql = (kind: string, leadAlias = "l") => (KINDS.some(([k]) => k === kind) ? `${leadAlias}.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = ${leadAlias}.workspace_id AND ${kindSql("kc")} = '${kind}')` : "");

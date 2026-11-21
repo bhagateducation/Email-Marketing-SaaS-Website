@@ -1,6 +1,7 @@
 "use client";
 import { EmailToolbar } from "./email-toolbar";
 import { EmailEditor } from "./email-editor";
+import { KINDS as PRODUCT_KINDS } from "@/lib/pure";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Clock, GitBranch, Mail, Plus, Tag, Trash2, UserCheck, Zap } from "lucide-react";
 import { ActionForm, type Result } from "./client";
@@ -22,7 +23,7 @@ const STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 export function WorkflowEditor({ action, wf, triggers, courses, canPublish, upload, color }: {
   upload?: Parameters<typeof EmailToolbar>[0]["upload"]; color?: string;
   action: (p: Result, fd: FormData) => Promise<Result>;
-  wf: { id: number; name: string; trigger_type: string; status: string; steps: Step[]; course_id: number | ""; days_before: number };
+  wf: { id: number; name: string; trigger_type: string; status: string; steps: Step[]; course_id: number | ""; kind: string; days_before: number };
   triggers: [string, string, string][]; courses: [number, string][]; canPublish: boolean;
 }) {
   const [steps, setSteps] = useState<Step[]>(wf.steps);
@@ -63,6 +64,9 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <label className="block"><span className="label"><LabelIcon text="Only for course" />Only for course</span>
               <select name="trigger_course_id" defaultValue={wf.course_id} className="input"><option value="">Any course</option>{courses.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
+            </label>
+            <label className="block"><span className="label"><LabelIcon text="Only for product type" />Only for product type</span>
+              <select name="trigger_kind" defaultValue={wf.kind} className="input"><option value="">All products</option>{PRODUCT_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             </label>
             {trig === "batch.launch" && <label className="block"><span className="label"><LabelIcon text="Days before batch start" />Days before batch start</span><input name="days_before" type="number" min={1} max={60} defaultValue={wf.days_before} className="input" /></label>}
           </div>

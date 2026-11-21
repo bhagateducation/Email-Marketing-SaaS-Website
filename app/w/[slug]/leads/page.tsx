@@ -10,6 +10,7 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Field, NewBadge, PageHeader, Select, Table } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, MoreMenu, Submit, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
+import { readScope } from "@/lib/scope";
 import { spanOf, spanParams } from "@/lib/range";
 import { deleteSegment, saveLead, saveSegment, bulkLeads } from "@/app/actions/leads";
 import { SegmentChips, SegmentOptions } from "@/components/segments";
@@ -24,8 +25,9 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const ctx = await wsPage(slug, "leads.view");
   const id = ctx.ws.id, base = `/${slug}/leads`;
   const segments = await q("SELECT id, name, filter FROM segments WHERE workspace_id=? ORDER BY name", [id]);
+  const scope = await readScope();
   const seg = sp.segment ? segments.find((x) => String(x.id) === sp.segment) : null;
-  const f: LeadFilter = seg ? pj<LeadFilter>(seg.filter, {}) : { q: sp.q, status: sp.status, source: sp.source, course_id: sp.course_id, tag: sp.tag, consent: sp.consent, smart: sp.smart, bought: sp.bought, bought_course: sp.bought_course };
+  const f: LeadFilter = seg ? pj<LeadFilter>(seg.filter, {}) : { q: sp.q, status: sp.status, source: sp.source, course_id: sp.course_id, tag: sp.tag, consent: sp.consent, smart: sp.smart, bought: sp.bought, bought_course: sp.bought_course, kind: scope || undefined };
   const span = spanOf(sp, ctx.ws.timezone); // Today / Yesterday / 7 days / 1 month / Custom; none = all time
   const { where, params: p } = leadWhere(id, { ...f, created_from: span?.from.toISOString(), created_to: span?.to.toISOString() });
   const page = Math.max(1, Number(sp.page) || 1);

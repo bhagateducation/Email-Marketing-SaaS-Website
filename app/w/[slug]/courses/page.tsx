@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Plus } from "lucide-react";
+import { BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Package, Plus } from "lucide-react";
 import { HELP } from "@/components/help";
 import { BookOpen as BookOpenIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { money } from "@/lib/billing";
-import { courseKind, fmtDate, toLocalInput, type CourseKind } from "@/lib/pure";
+import { courseKind, fmtDate, KINDS, toLocalInput } from "@/lib/pure";
+import { readScope } from "@/lib/scope";
 import { Area, Badge, Card, Check, Empty, Field, PageHeader, Select, Table } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { saveBatch, saveCourse } from "@/app/actions/content";
@@ -20,9 +21,10 @@ export default async function Courses({ params, searchParams }: { params: Promis
   const courses = await q("SELECT c.*, (SELECT COUNT(*) FROM leads l WHERE l.course_id=c.id) leads, (SELECT COUNT(*) FROM enrollments e WHERE e.course_id=c.id) enrolled FROM courses c WHERE c.workspace_id=? ORDER BY c.active DESC, c.name", [id]);
   const batches = await q("SELECT b.*, c.name course, (SELECT COUNT(*) FROM enrollments e WHERE e.batch_id=b.id) enrolled FROM batches b JOIN courses c ON c.id=b.course_id WHERE b.workspace_id=? ORDER BY b.start_date IS NULL, b.start_date", [id]);
   // Tiles on top: each product type with its count, students and sales; click one to manage just those.
-  const TYPES: [string, string, typeof BookOpen, string][] = [["all", "All products", Layers, "indigo"], ["course", "Courses", BookOpen, "emerald"], ["digital", "Digital products", FileText, "amber"], ["test", "Test series", ClipboardCheck, "violet"], ["nolink", "Need purchase link", Link2Off, "rose"]];
-  const inType = (c: Row, t: string) => t === "all" ? true : t === "nolink" ? !c.purchase_url && !!c.active : courseKind(String(c.name)) === (t as CourseKind);
-  const type = TYPES.some(([k]) => k === sp.type) ? String(sp.type) : "all";
+  const TYPES: [string, string, typeof BookOpen, string][] = [["all", "All products", Layers, "indigo"], ["course", "Courses & batches", BookOpen, "emerald"], ["test", "Test series", ClipboardCheck, "violet"], ["digital", "Digital products", FileText, "amber"], ["other", "Other", Package, "sky"], ["nolink", "Need purchase link", Link2Off, "rose"]];
+  const inType = (c: Row, t: string) => t === "all" ? true : t === "nolink" ? !c.purchase_url && !!c.active : courseKind(String(c.name), c.kind) === t;
+  const scope = await readScope();
+  const type = TYPES.some(([k]) => k === sp.type) ? String(sp.type) : scope || "all";
   const shown = courses.filter((c) => inType(c, type));
   const shownIds = new Set(shown.map((c) => c.id));
   const shownBatches = batches.filter((b) => shownIds.has(b.course_id));
@@ -34,6 +36,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
       <Field label="Course name" name="name" required defaultValue={c?.name} maxLength={160} />
       <Field label="Fee (₹)" name="fee" type="number" min={0} defaultValue={c?.fee ?? 0} hint="Shown on landing pages and used for offer pricing." />
       <Field label="Purchase link in your app" name="purchase_url" type="url" defaultValue={c?.purchase_url ?? ""} placeholder="https://" hint="Where students buy this course (your Appx course link). Used by landing pages and the {{purchase_link}} email field." />
+      <Select label="Product type" name="kind" defaultValue={c?.kind ?? ""} blank="Automatic (from the name)" options={KINDS} hint="Decides which tile and which automations this belongs to." />
       <Field label="Category" name="category" defaultValue={String(c?.description ?? "").match(/^Category:\s*(.+)$/m)?.[1] ?? ""} maxLength={80} placeholder="For example Army, Navy, Police" hint="Groups this course in Analytics. Leave empty to group it automatically from its name." />
       <Area label="Description" name="description" defaultValue={String(c?.description ?? "").replace(/^Category:.*\n?/m, "")} rows={3} />
       {c && <Check toggle name="active" defaultChecked={!!c.active} label="Active (shown in forms and filters)" />}
@@ -59,14 +62,14 @@ export default async function Courses({ params, searchParams }: { params: Promis
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add batch</>} title="Add batch" className="btn">{courseOpts.length ? <BatchForm /> : <p className="text-[13px]">Add a course first.</p>}</Modal>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm /></Modal>
       </PageHeader>
-      <div className="mb-3 grid grid-cols-2 gap-2.5 lg:grid-cols-5" role="tablist" aria-label="Product type">
+      <div className="mb-3 grid grid-cols-2 gap-2.5 lg:grid-cols-6" role="tablist" aria-label="Product type">
         {TYPES.map(([k, label, Icon, tone]) => {
           const list = courses.filter((c) => inType(c, k)), on = type === k;
           const enrolled = list.reduce((a, c) => a + Number(c.enrolled), 0), leads = list.reduce((a, c) => a + Number(c.leads), 0);
           return (
             <Link key={k} href={k === "all" ? `/${slug}/courses` : `/${slug}/courses?type=${k}`} role="tab" aria-selected={on}
               className={`block rounded-2xl border bg-white p-3 transition hover:shadow-md ${on ? "border-brand ring-2 ring-brand/25" : "border-line"}`}>
-              <span className={`flex items-center gap-2 text-[12.5px] font-semibold text-ink`}><span className={`flex h-7 w-7 items-center justify-center rounded-lg ${{ indigo: "bg-indigo-50 text-indigo-600", emerald: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", violet: "bg-violet-50 text-violet-600", rose: "bg-rose-50 text-rose-600" }[tone]}`}><Icon className="h-4 w-4" /></span>{label}</span>
+              <span className={`flex items-center gap-2 text-[12.5px] font-semibold text-ink`}><span className={`flex h-7 w-7 items-center justify-center rounded-lg ${{ sky: "bg-sky-50 text-sky-600", indigo: "bg-indigo-50 text-indigo-600", emerald: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", violet: "bg-violet-50 text-violet-600", rose: "bg-rose-50 text-rose-600" }[tone]}`}><Icon className="h-4 w-4" /></span>{label}</span>
               <span className="mt-2 block text-[22px] font-bold leading-none text-ink">{list.length}</span>
               <span className="mt-1 block text-[11.5px] text-mute">{k === "nolink" ? "buyers cannot reach checkout" : `${leads.toLocaleString("en-IN")} leads · ${enrolled.toLocaleString("en-IN")} enrolled`}</span>
             </Link>

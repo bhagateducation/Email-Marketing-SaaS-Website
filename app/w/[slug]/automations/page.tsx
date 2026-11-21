@@ -10,13 +10,15 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit, SwitchToggle } from "@/components/client";
 import { addRevenuePack, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
-import { autoMailAllowed } from "@/lib/pure";
+import { autoMailAllowed, KINDS } from "@/lib/pure";
+import { readScope } from "@/lib/scope";
+import { pj } from "@/lib/db";
 
 export const metadata = { title: "Automations" };
 
-export default async function Automations({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string }> }) {
+export default async function Automations({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string; kind?: string }> }) {
   const { slug } = await params;
-  const tab = (await searchParams).tab ?? "";
+  const spx = await searchParams, tab = spx.tab ?? "";
   const ctx = await wsPage(slug, "automations.manage");
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Automations" points={["Welcome, follow-up and win-back emails", "Runs by itself on app events"]} />;
   const id = ctx.ws.id, base = `/${slug}/automations`, tz = ctx.ws.timezone;
@@ -26,12 +28,17 @@ export default async function Automations({ params, searchParams }: { params: Pr
      FROM workflows w WHERE w.workspace_id=? ORDER BY w.id`, [id]);
   const failed = await q("SELECT * FROM jobs WHERE workspace_id=? AND status='failed' ORDER BY id DESC LIMIT 50", [id]);
   const runs = tab === "runs" ? await q("SELECT r.*, w.name wf, l.email FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id LEFT JOIN leads l ON l.id=r.lead_id WHERE r.workspace_id=? ORDER BY r.id DESC LIMIT 100", [id]) : [];
+  const kindOf = (w: Record<string, unknown>) => pj<{ kind?: string }>(w.trigger_config as string, {}).kind ?? "";
+  const scope = await readScope();
+  const want = spx.kind ?? (scope || "all"); // all | general | course | test | digital | other
+  const shown = flows.filter((w) => want === "all" || (want === "general" ? !kindOf(w) : kindOf(w) === want));
+  const tiles: [string, string][] = [["all", "All"], ["general", "General (all products)"], ...KINDS];
   const [lim, use] = [await limitsFor(id), await usageFor(id)];
 
   return (
     <>
       <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="purple" title="Automations" desc={`${use.workflows} of ${fmtLimit(lim.workflows)} active workflows used`}>
-        <ActionButton action={addRevenuePack.bind(null, slug)} className="btn" confirm="Add about 22 ready-made sales automations as drafts? Nothing runs until you switch each one on.">Add revenue automations</ActionButton>
+        <ActionButton action={addRevenuePack.bind(null, slug)} className="btn" confirm="Add the ready-made sales automations as drafts? Nothing runs until you switch each one on.">Add revenue automations</ActionButton>
         <Modal label={<><Plus className="h-3.5 w-3.5" />New workflow</>} title="New workflow" className="btn-primary">
           <ActionForm action={createWorkflow.bind(null, slug)} className="space-y-3">
             <Select label="Start from" name="template" blank="Blank workflow" options={WORKFLOW_TEMPLATES.map((t) => [t.key, `${t.name} (${TRIGGERS[t.trigger_type].label})`] as [string, string])} />
@@ -41,6 +48,20 @@ export default async function Automations({ params, searchParams }: { params: Pr
         </Modal>
       </PageHeader>
       <Tabs current={tab ? `${base}?tab=${tab}` : base} items={[[base, "Workflows"], [`${base}?tab=runs`, "Run history"], [`${base}?tab=failed`, `Failed jobs (${failed.length})`]]} />
+      {!tab && (
+        <div className="mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-6" role="tablist" aria-label="Product type">
+          {tiles.map(([k, label]) => {
+            const mine = flows.filter((w) => k === "all" || (k === "general" ? !kindOf(w) : kindOf(w) === k)), on = mine.filter((w) => w.status === "active" && autoMailAllowed(ctx.ws.automail, w.trigger_type)).length;
+            return (
+              <Link key={k} href={`${base}?kind=${k}`} role="tab" aria-selected={want === k} className={`block rounded-2xl border bg-white p-3 transition hover:shadow-md ${want === k ? "border-brand ring-2 ring-brand/25" : "border-line"}`}>
+                <span className="block text-[12.5px] font-semibold text-ink">{label}</span>
+                <span className="mt-2 block text-[22px] font-bold leading-none text-ink">{mine.length}</span>
+                <span className="mt-1 block text-[11.5px] text-mute">{on} running</span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
       <Card pad={false}>
         {tab === "runs" ? (
           runs.length === 0 ? <Empty title="No runs yet" desc="Runs appear here when a trigger fires for a lead." /> : (
@@ -59,12 +80,13 @@ export default async function Automations({ params, searchParams }: { params: Pr
               ))}
             </Table>
           )
-        ) : flows.length === 0 ? <Empty title="No workflows yet" desc="Start from a template: enquiry follow-up, demo reminders, batch launch, offer expiry or enrollment welcome." /> : (
-          <Table head={["Workflow", "Trigger", "Runs now?", "Runs", "In progress", ""]}>
-            {flows.map((w) => (
+        ) : shown.length === 0 ? <Empty title={flows.length ? "No automations in this group" : "No workflows yet"} desc="Start from a template: enquiry follow-up, demo reminders, batch launch, offer expiry or enrollment welcome." /> : (
+          <Table head={["Workflow", "Trigger", "Product", "Runs now?", "Runs", "In progress", ""]}>
+            {shown.map((w) => (
               <tr key={w.id}>
                 <td className="max-w-[260px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand">{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-[11px] text-amber-700">unpublished changes</span>}</td>
                 <td>{TRIGGERS[w.trigger_type]?.label}</td>
+                <td><Badge tone="gray">{KINDS.find(([k]) => k === kindOf(w))?.[1] ?? "All products"}</Badge></td>
                 <td>{(() => { const on = w.status === "active" && autoMailAllowed(ctx.ws.automail, w.trigger_type); return (
                   <div className="flex items-center gap-2"><SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={on} label={`${w.name}: ${on ? "on" : "off"}`} confirmOn="Switch this automation on? It will email students for new events from now on." />
                     <span className={`text-[12px] font-semibold ${on ? "text-emerald-700" : "text-mute"}`}>{on ? "ON" : w.status === "draft" ? "Draft" : "OFF"}</span></div>); })()}</td>

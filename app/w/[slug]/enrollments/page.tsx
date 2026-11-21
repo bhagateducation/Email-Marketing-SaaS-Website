@@ -11,6 +11,8 @@ import { ActionForm, Modal, Submit } from "@/components/client";
 import { recordEnrollment } from "@/app/actions/leads";
 import { DateRange } from "@/components/date-range";
 import { spanOf, spanParams } from "@/lib/range";
+import { readScope } from "@/lib/scope";
+import { kindSql } from "@/lib/pure";
 
 export const metadata = { title: "Enrollments" };
 
@@ -20,7 +22,8 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
   const id = ctx.ws.id;
   const sp = await searchParams, PER = 50, page = Math.max(1, Number(sp.page) || 1);
   const span = spanOf(sp, ctx.ws.timezone); // none = all time
-  const where = `e.workspace_id=?${span ? " AND e.created_at >= ? AND e.created_at < ?" : ""}`, wp = span ? [id, span.from, span.to] : [id];
+  const scope = await readScope();
+  const where = `e.workspace_id=?${scope ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = e.workspace_id AND ${kindSql("kc")} = '${scope}')` : ""}${span ? " AND e.created_at >= ? AND e.created_at < ?" : ""}`, wp = span ? [id, span.from, span.to] : [id];
   // Totals cover the whole period, not just the page on screen.
   const sum = (await q(`SELECT COUNT(*) n, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)), 0) collected FROM enrollments e WHERE ${where}`, wp))[0];
   const pages = Math.max(1, Math.ceil(Number(sum.n) / PER));

@@ -8,6 +8,8 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, NewBadge, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
 import { LinkSpinner, MoreMenu, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
+import { readScope } from "@/lib/scope";
+import { kindSql, leadKindSql } from "@/lib/pure";
 import { spanOf, spanParams } from "@/lib/range";
 import { bulkLeads } from "@/app/actions/leads";
 import { LEAD_STATUSES, SCORE_SQL } from "@/lib/domain";
@@ -34,6 +36,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
   const dateSql = (col: string) => (span ? ` AND ${col} >= ? AND ${col} < ?` : ""), dateP = span ? [span.from, span.to] : [];
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: search, status: sp.status ?? "", sort: sp.sort ?? "", bought: sp.bought ?? "", ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
 
+  const scopeKind = await readScope(), scopeSql = scopeKind ? ` AND ${leadKindSql(scopeKind)}` : "";
   const k = (await one(
     `SELECT (SELECT COUNT(DISTINCT lead_id) FROM enrollments WHERE workspace_id=? AND status='active') customers,
             (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND status='active') revenue,
@@ -50,7 +53,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
   if (tab === "all") {
     const hot = sp.bought === "hot" ? ` AND ${SCORE_SQL} >= 50 AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')` : "";
     const bought = sp.bought === "yes" ? " AND EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : sp.bought === "no" ? " AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : "";
-    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${bought}${hot}${dateSql("l.created_at")}`;
+    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${bought}${hot}${scopeSql}${dateSql("l.created_at")}`;
     const p = [...(search ? [id, like, like, like] : [id]), ...dateP];
     total = Number((await one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p))?.t ?? 0);
     rows = await q(
@@ -60,7 +63,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
        FROM leads l WHERE ${where} ORDER BY ${sp.sort === "score" || sp.bought === "hot" ? "score DESC, l.id DESC" : "l.id DESC"} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
   } else if (tab === "customers") {
     const sort = sp.sort === "recent" ? "last_at DESC" : sp.sort === "orders" ? "orders DESC, spent DESC" : "spent DESC";
-    const where = `l.workspace_id=? AND e.status='active'${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${dateSql("e.created_at")}`;
+    const where = `l.workspace_id=? AND e.status='active'${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${scopeKind ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = l.workspace_id AND ${kindSql("kc")} = '${scopeKind}')` : ""}${dateSql("e.created_at")}`;
     const p = [...(search ? [id, like, like, like] : [id]), ...dateP];
     total = Number((await one(`SELECT COUNT(DISTINCT l.id) t FROM leads l JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id WHERE ${where}`, p))?.t ?? 0);
     rows = await q(
@@ -70,7 +73,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
        WHERE ${where} GROUP BY l.id ORDER BY ${sort} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
   } else {
     const st = MAIL_STATUS[sp.status ?? ""] ? sp.status : "";
-    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ?)" : ""}${st ? ` AND (${STATUS_SQL})=?` : ""}${dateSql("l.created_at")}`;
+    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ?)" : ""}${st ? ` AND (${STATUS_SQL})=?` : ""}${scopeSql}${dateSql("l.created_at")}`;
     const p = [id, ...(search ? [like, like] : []), ...(st ? [st] : []), ...dateP];
     total = Number((await one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p))?.t ?? 0);
     rows = await q(`SELECT l.id, l.name, l.email, l.source, l.created_at, ${STATUS_SQL} mail FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);

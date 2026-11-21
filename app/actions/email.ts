@@ -9,7 +9,7 @@ import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
 import { templateLibrary } from "@/lib/email-templates";
 import { REVENUE_PACK_KEYS } from "@/lib/revenue-automations";
-import { autoMailAllowed, escapeHtml, isEmail, personalize, randomToken, readAutoMail, readMailPrefs, zonedToUtc } from "@/lib/pure";
+import { KINDS, autoMailAllowed, escapeHtml, isEmail, personalize, randomToken, readAutoMail, readMailPrefs, zonedToUtc } from "@/lib/pure";
 
 // ---------------------------------------------------------------- templates & campaigns
 export const saveTemplate = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -201,9 +201,10 @@ export const saveWorkflow = act(async (slug: string, _p: Result, fd: FormData) =
   const trig = s(fd, "trigger_type");
   if (!TRIGGERS[trig]) throw new Fail("Choose a trigger.");
   const steps = validateSteps(pj(s(fd, "steps"), null));
-  const cfg: Record<string, number> = {};
+  const cfg: Record<string, number | string> = {};
   const cid = n(fd, "trigger_course_id");
   if (cid) { if (!(await one("SELECT id FROM courses WHERE id=? AND workspace_id=?", [cid, ctx.ws.id]))) throw new Fail("Course not found."); cfg.course_id = cid; }
+  if (KINDS.some(([k]) => k === s(fd, "trigger_kind"))) cfg.kind = s(fd, "trigger_kind");
   if (trig === "batch.launch") cfg.days_before = Math.min(60, Math.max(1, n(fd, "days_before") ?? 7));
   const category = trig === "offer.expiring" ? "offer" : WELCOME_TRIGGERS.includes(trig) ? "welcome" : "admissions";
   await run("UPDATE workflows SET name=?, trigger_type=?, trigger_config=?, category=?, draft_steps=? WHERE id=?", [s(fd, "name").slice(0, 160) || wf.name, trig, JSON.stringify(cfg), category, JSON.stringify(steps), id]);

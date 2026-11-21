@@ -18,7 +18,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Automations" points={[]} />;
   const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [Number(id) || 0, ctx.ws.id]);
   if (!wf) notFound();
-  const cfg = pj<{ course_id?: number; days_before?: number }>(wf.trigger_config, {});
+  const cfg = pj<{ course_id?: number; kind?: string; days_before?: number }>(wf.trigger_config, {});
   const courses = (await q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [ctx.ws.id])).map((c) => [c.id, c.name] as [number, string]);
   const action = saveWorkflow.bind(null, slug);
   return (
@@ -39,7 +39,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
           canPublish={ctx.access === "full"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color}
           triggers={Object.entries(TRIGGERS).map(([k, v]) => [k, v.label, v.hint] as [string, string, string])}
           courses={courses}
-          wf={{ id: wf.id, name: wf.name, trigger_type: wf.trigger_type, status: wf.status, steps: pj(wf.draft_steps, []), course_id: cfg.course_id ?? "", days_before: cfg.days_before ?? 7 }}
+          wf={{ id: wf.id, name: wf.name, trigger_type: wf.trigger_type, status: wf.status, steps: pj(wf.draft_steps, []), course_id: cfg.course_id ?? "", kind: cfg.kind ?? "", days_before: cfg.days_before ?? 7 }}
         />
       </Card>
     </>

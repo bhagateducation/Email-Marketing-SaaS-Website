@@ -158,4 +158,7 @@ export const MIGRATIONS: Record<number, string[]> = {
   13: [
     `UPDATE plans SET name='Unlimited Use', description='Pay once, valid for 3 years. Unlimited contacts, emails, pages and automations, with 3 GB storage.' WHERE code='lifetime' AND name='Lifetime'`,
   ],
+  14: [
+    "ALTER TABLE courses ADD COLUMN IF NOT EXISTS kind VARCHAR(10) NULL",
+  ],
 };

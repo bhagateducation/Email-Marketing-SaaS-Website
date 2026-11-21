@@ -6,12 +6,12 @@ import { queueMessage, cleanHtml } from "./mail";
 import { enqueue } from "./jobs";
 import { emails as pack } from "./email-templates";
 import { REVENUE_PACK } from "./revenue-automations.ts";
-import { accessFor, autoMailAllowed, isEmail, nextTimeInZone, personalize } from "./pure";
+import { accessFor, autoMailAllowed, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind } from "./pure";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 // ---------------------------------------------------------------- leads
-export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string; msg_campaign?: string; msg_state?: string; msg_workflow?: string };
+export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string; msg_campaign?: string; msg_state?: string; msg_workflow?: string; kind?: string };
 
 const BOUGHT = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active')";
 const TAG = (t: string) => `FIND_IN_SET('${t}', l.tags)`; // constants only, never user input
@@ -155,6 +155,7 @@ export function leadWhere(wsId: number, f: LeadFilter = {}) {
   if (f.not_course) { w.push("NOT EXISTS (SELECT 1 FROM enrollments e2 WHERE e2.workspace_id = l.workspace_id AND e2.lead_id = l.id AND e2.status = 'active' AND e2.course_id = ?)"); p.push(Number(f.not_course)); }
   const rt = RETARGET[f.msg_state ?? ""];
   if (f.msg_campaign && rt) { w.push(`(${rt.sql})`); for (let i = 0; i < rt.n; i++) p.push(Number(f.msg_campaign)); }
+  if (f.kind && leadKindSql(f.kind)) w.push(leadKindSql(f.kind));
   // Automatic emails whose delivery failed and never went through later for the same automation.
   if (f.msg_workflow) {
     const j = "FROM messages rm JOIN workflow_runs wr ON wr.id = rm.run_id WHERE rm.workspace_id = l.workspace_id AND rm.lead_id = l.id AND wr.workflow_id = ?";
@@ -428,6 +429,12 @@ export function validateSteps(raw: unknown): Step[] {
 }
 
 export type TriggerCtx = { courseId?: number | null; batchId?: number | null; offerId?: number | null; pageId?: number | null; eventAt?: Date | null; key?: string; extra?: Record<string, string> };
+/** The product type of a course (its own setting, else from its name); null when the event names no course. */
+async function kindOfCourse(wsId: number, courseId?: number | null) {
+  if (!courseId) return null;
+  const c = await one("SELECT name, kind FROM courses WHERE id=? AND workspace_id=?", [courseId, wsId]);
+  return c ? courseKind(String(c.name), c.kind) : null;
+}
 export async function trigger(wsId: number, type: string, leadId: number, ctx: TriggerCtx = {}) {
   // Nothing automatic starts until the institute switches this email type on (Email automation page).
   if (!autoMailAllowed((await one("SELECT automail FROM workspaces WHERE id=?", [wsId]))?.automail, type)) return;
@@ -435,6 +442,8 @@ export async function trigger(wsId: number, type: string, leadId: number, ctx: T
   for (const f of flows) {
     const cfg = pj<Row>(f.trigger_config, {});
     if (cfg.course_id && Number(cfg.course_id) !== Number(ctx.courseId)) continue;
+    // An automation made for one product type only runs when the course in the event is of that type.
+    if (cfg.kind && (await kindOfCourse(wsId, ctx.courseId)) !== cfg.kind) continue;
     try {
       const r = await run("INSERT INTO workflow_runs (workspace_id, workflow_id, lead_id, course_id, context, dedupe) VALUES (?,?,?,?,?,?)", [
         wsId, f.id, leadId, ctx.courseId ?? null, JSON.stringify(ctx), `wf${f.id}:l${leadId}:${ctx.key ?? "once"}`,

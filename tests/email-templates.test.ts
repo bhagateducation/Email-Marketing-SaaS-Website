@@ -26,7 +26,7 @@ test("payment-failed, test and demo emails carry the student's batch purchase bu
 });
 
 test("revenue pack: 20+ automations, unique keys and names, only known merge fields, every one sends an email", () => {
-  assert.ok(REVENUE_PACK.length >= 20 && REVENUE_PACK.length <= 25);
+  assert.ok(REVENUE_PACK.length >= 20 && REVENUE_PACK.length <= 40);
   assert.equal(new Set(REVENUE_PACK.map((t) => t.key)).size, REVENUE_PACK.length);
   assert.equal(new Set(REVENUE_PACK.map((t) => t.name)).size, REVENUE_PACK.length);
   for (const t of REVENUE_PACK) {

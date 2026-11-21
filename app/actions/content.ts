@@ -17,10 +17,10 @@ export const saveCourse = act(async (slug: string, _p: Result, fd: FormData) => 
   const id = n(fd, "id"), name = s(fd, "name").slice(0, 160), fee = Math.max(0, n(fd, "fee") ?? 0), link = s(fd, "purchase_url");
   if (!name) throw new Fail("Enter a course name.");
   if (link && !/^https:\/\/\S+$/.test(link)) throw new Fail("The purchase link must start with https://");
-  const category = s(fd, "category").slice(0, 80);
+  const category = s(fd, "category").slice(0, 80), kind = ["course", "test", "digital", "other"].includes(s(fd, "kind")) ? s(fd, "kind") : null;
   fd.set("description", [category ? `Category: ${category}` : "", s(fd, "description").replace(/^Category:.*$/m, "").trim()].filter(Boolean).join("\n"));
-  if (id) await run("UPDATE courses SET name=?, description=?, fee=?, purchase_url=?, active=? WHERE id=? AND workspace_id=?", [name, s(fd, "description").slice(0, 2000), fee, link.slice(0, 500) || null, fd.get("active") === "on" ? 1 : 0, id, ctx.ws.id]);
-  else await run("INSERT INTO courses (workspace_id, name, description, fee, purchase_url) VALUES (?,?,?,?,?)", [ctx.ws.id, name, s(fd, "description").slice(0, 2000), fee, link.slice(0, 500) || null]);
+  if (id) await run("UPDATE courses SET name=?, description=?, fee=?, purchase_url=?, kind=?, active=? WHERE id=? AND workspace_id=?", [name, s(fd, "description").slice(0, 2000), fee, link.slice(0, 500) || null, kind, fd.get("active") === "on" ? 1 : 0, id, ctx.ws.id]);
+  else await run("INSERT INTO courses (workspace_id, name, description, fee, purchase_url, kind) VALUES (?,?,?,?,?,?)", [ctx.ws.id, name, s(fd, "description").slice(0, 2000), fee, link.slice(0, 500) || null, kind]);
   revalidatePath(`/w/${slug}/courses`);
 });
 export const saveBatch = act(async (slug: string, _p: Result, fd: FormData) => {

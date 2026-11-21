@@ -171,6 +171,50 @@ export const REVENUE_PACK: Tpl[] = [
     before(2),
     mail("Final 2 hours: {{offer|your offer}}", "🚨", "Final 2 hours", "Last chance", ["Your offer ends in about two hours."], ["Join now", B]),
   ] },
+
+  // ---- Test series (these run only when the course in the event is a test series)
+  { key: "rev-ts-recovery", name: "Test series: payment cancelled recovery", category: "revenue", trigger_type: "payment.cancelled", trigger_config: { kind: "test" }, steps: [
+    wait(20, "minutes"), notBought,
+    mail("Your test series is waiting, {{first_name|there}}", "📝", "Your tests are waiting", "Finish your payment in a minute", ["You were about to join <b>{{course|the test series}}</b>. Full-length tests in the real pattern are the fastest way to find your weak topics."], ["Complete my payment", B]),
+    wait(1), notBought,
+    mail("Practise before the exam: {{course|your test series}}", "⏳", "Practise before the exam", "Do not start late", ["Students who take tests every week improve faster. Your test series is one tap away."], ["Join the test series", B]),
+  ] },
+  { key: "rev-ts-welcome", name: "Test series buyer: how to get the most", category: "revenue", trigger_type: "enrollment.created", trigger_config: { kind: "test" }, steps: [
+    mail("Your test series is unlocked: start here", "🎯", "Your tests are unlocked", "Here is how to use them", ["Welcome to <b>{{course|your test series}}</b>."], undefined, points([["1️⃣", "Take the first test", "It shows your starting point."], ["2️⃣", "Read the analysis", "See topic-wise mistakes."], ["3️⃣", "Re-attempt in a week", "Track your improvement."]])),
+    wait(3),
+    mail("Have you taken your first full test?", "💬", "Take your first full test", "Do it in one sitting", ["Attempt a full test in one sitting, like the real exam. Then read the solutions."], undefined),
+  ] },
+  { key: "rev-ts-upsell", name: "Test series buyer: add the full batch (day 14)", category: "revenue", trigger_type: "enrollment.created", trigger_config: { kind: "test" }, steps: [
+    wait(14),
+    mail("Add live classes to your test series", "🎓", "Add live classes", "Tests plus teaching", ["Your tests show where you lose marks. Our live batch teaches those topics with daily doubt support."], ["See the batch", B]),
+  ] },
+  { key: "rev-ts-renew", name: "Test series: access ending soon", category: "revenue", trigger_type: "course.expiring", trigger_config: { kind: "test" }, steps: [
+    before(168),
+    mail("Your test series ends on {{expiry_date}}", "🔔", "Access ending soon", "Renew to keep your test history", ["Your access to <b>{{course|your test series}}</b> ends on <b>{{expiry_date}}</b>."], ["Renew my access", B]),
+    before(24),
+    mail("Last day of your test series", "⏰", "Last day", "Renew now", ["Your test series access ends tomorrow."], ["Renew now", B]),
+  ] },
+
+  // ---- Digital products (notes, PDFs, books)
+  { key: "rev-dg-recovery", name: "Digital product: payment recovery", category: "revenue", trigger_type: "payment.cancelled", trigger_config: { kind: "digital" }, steps: [
+    wait(20, "minutes"), notBought,
+    mail("Your download is one step away", "📥", "Almost yours", "Finish your payment and download", ["You were about to get <b>{{course|this product}}</b>. It is available to download as soon as the payment is done."], ["Complete my payment", B]),
+    wait(2), notBought,
+    mail("Still want {{course|the notes}}?", "📚", "Still interested?", "Get it today", ["Thousands of students use these notes to revise faster. Get yours now."], ["Get it now", B]),
+  ] },
+  { key: "rev-dg-thanks", name: "Digital buyer: thank you and how to open it", category: "revenue", trigger_type: "enrollment.created", trigger_config: { kind: "digital" }, steps: [
+    mail("Thanks! Here is how to open {{course|your purchase}}", "🙏", "Thank you", "Open it in the app", ["Your purchase <b>{{course|your product}}</b> is ready in the app."], undefined, points([["1️⃣", "Open the app", "Go to My Purchases."], ["2️⃣", "Open the product", "Download or read online."], ["3️⃣", "Need help?", "Reply to this email."]])),
+  ] },
+  { key: "rev-dg-cross", name: "Digital buyer: cross-sell the batch (day 7)", category: "revenue", trigger_type: "enrollment.created", trigger_config: { kind: "digital" }, steps: [
+    wait(7),
+    mail("Notes are good. Live classes are better", "🎓", "Take it further", "Add a live batch", ["Students who pair notes with live classes and tests score best. See the batch for your exam."], ["Choose my exam", EX]),
+  ] },
+
+  // ---- Other products
+  { key: "rev-ot-recovery", name: "Other products: payment recovery", category: "revenue", trigger_type: "payment.cancelled", trigger_config: { kind: "other" }, steps: [
+    wait(30, "minutes"), notBought,
+    mail("Finish your order, {{first_name|there}}", "🛒", "Your order is waiting", "Complete your payment", ["You left <b>{{course|your order}}</b> before paying. It is still available."], ["Complete my payment", B]),
+  ] },
 ];
 
 export const REVENUE_PACK_KEYS = REVENUE_PACK.map((t) => t.key);
