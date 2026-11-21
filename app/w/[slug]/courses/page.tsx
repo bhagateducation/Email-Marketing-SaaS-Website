@@ -1,22 +1,31 @@
-import { Plus } from "lucide-react";
+import Link from "next/link";
+import { BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Plus } from "lucide-react";
 import { HELP } from "@/components/help";
 import { BookOpen as BookOpenIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { money } from "@/lib/billing";
-import { fmtDate, toLocalInput } from "@/lib/pure";
+import { courseKind, fmtDate, toLocalInput, type CourseKind } from "@/lib/pure";
 import { Area, Badge, Card, Check, Empty, Field, PageHeader, Select, Table } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { saveBatch, saveCourse } from "@/app/actions/content";
 
 export const metadata = { title: "Courses & batches" };
 
-export default async function Courses({ params }: { params: Promise<{ slug: string }> }) {
+export default async function Courses({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ type?: string }> }) {
   const { slug } = await params;
+  const sp = await searchParams;
   const ctx = await wsPage(slug, "courses.manage");
   const id = ctx.ws.id, tz = ctx.ws.timezone;
   const courses = await q("SELECT c.*, (SELECT COUNT(*) FROM leads l WHERE l.course_id=c.id) leads, (SELECT COUNT(*) FROM enrollments e WHERE e.course_id=c.id) enrolled FROM courses c WHERE c.workspace_id=? ORDER BY c.active DESC, c.name", [id]);
   const batches = await q("SELECT b.*, c.name course, (SELECT COUNT(*) FROM enrollments e WHERE e.batch_id=b.id) enrolled FROM batches b JOIN courses c ON c.id=b.course_id WHERE b.workspace_id=? ORDER BY b.start_date IS NULL, b.start_date", [id]);
+  // Tiles on top: each product type with its count, students and sales; click one to manage just those.
+  const TYPES: [string, string, typeof BookOpen, string][] = [["all", "All products", Layers, "indigo"], ["course", "Courses", BookOpen, "emerald"], ["digital", "Digital products", FileText, "amber"], ["test", "Test series", ClipboardCheck, "violet"], ["nolink", "Need purchase link", Link2Off, "rose"]];
+  const inType = (c: Row, t: string) => t === "all" ? true : t === "nolink" ? !c.purchase_url && !!c.active : courseKind(String(c.name)) === (t as CourseKind);
+  const type = TYPES.some(([k]) => k === sp.type) ? String(sp.type) : "all";
+  const shown = courses.filter((c) => inType(c, type));
+  const shownIds = new Set(shown.map((c) => c.id));
+  const shownBatches = batches.filter((b) => shownIds.has(b.course_id));
   const courseOpts = courses.filter((c) => c.active).map((c) => [c.id, c.name] as [number, string]);
 
   const CourseForm = ({ c }: { c?: Row }) => (
@@ -50,11 +59,25 @@ export default async function Courses({ params }: { params: Promise<{ slug: stri
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add batch</>} title="Add batch" className="btn">{courseOpts.length ? <BatchForm /> : <p className="text-[13px]">Add a course first.</p>}</Modal>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm /></Modal>
       </PageHeader>
+      <div className="mb-3 grid grid-cols-2 gap-2.5 lg:grid-cols-5" role="tablist" aria-label="Product type">
+        {TYPES.map(([k, label, Icon, tone]) => {
+          const list = courses.filter((c) => inType(c, k)), on = type === k;
+          const enrolled = list.reduce((a, c) => a + Number(c.enrolled), 0), leads = list.reduce((a, c) => a + Number(c.leads), 0);
+          return (
+            <Link key={k} href={k === "all" ? `/${slug}/courses` : `/${slug}/courses?type=${k}`} role="tab" aria-selected={on}
+              className={`block rounded-2xl border bg-white p-3 transition hover:shadow-md ${on ? "border-brand ring-2 ring-brand/25" : "border-line"}`}>
+              <span className={`flex items-center gap-2 text-[12.5px] font-semibold text-ink`}><span className={`flex h-7 w-7 items-center justify-center rounded-lg ${{ indigo: "bg-indigo-50 text-indigo-600", emerald: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", violet: "bg-violet-50 text-violet-600", rose: "bg-rose-50 text-rose-600" }[tone]}`}><Icon className="h-4 w-4" /></span>{label}</span>
+              <span className="mt-2 block text-[22px] font-bold leading-none text-ink">{list.length}</span>
+              <span className="mt-1 block text-[11.5px] text-mute">{k === "nolink" ? "buyers cannot reach checkout" : `${leads.toLocaleString("en-IN")} leads · ${enrolled.toLocaleString("en-IN")} enrolled`}</span>
+            </Link>
+          );
+        })}
+      </div>
       <div className="grid items-start gap-3 xl:grid-cols-2">
-        <Card title="Courses" pad={false}>
-          {courses.length === 0 ? <Empty title="No courses yet" desc="Add the courses your institute offers to track interest and enrollments." /> : (
+        <Card title={TYPES.find(([k]) => k === type)![1]} pad={false}>
+          {shown.length === 0 ? <Empty title={courses.length ? "Nothing in this group" : "No courses yet"} desc={courses.length ? "Pick another tile above." : "Add the courses your institute offers to track interest and enrollments."} /> : (
             <Table head={["Course", "Fee", "Leads", "Enrolled", ""]}>
-              {courses.map((c) => (
+              {shown.map((c) => (
                 <tr key={c.id}>
                   <td className="max-w-[220px]"><span className="block truncate font-semibold text-ink" title={c.name}>{c.name}</span>{!c.active && <Badge tone="gray">inactive</Badge>}{c.purchase_url ? <a href={c.purchase_url} target="_blank" rel="noreferrer" className="block truncate text-[11px] text-brand">{c.purchase_url}</a> : <span className="block text-[11px] text-amber-700">No purchase link</span>}</td>
                   <td className="whitespace-nowrap">{money(c.fee)}</td><td>{c.leads}</td><td>{c.enrolled}</td>
@@ -65,9 +88,9 @@ export default async function Courses({ params }: { params: Promise<{ slug: stri
           )}
         </Card>
         <Card title="Batches" pad={false}>
-          {batches.length === 0 ? <Empty title="No batches yet" desc="Create a batch with a start date to run launch announcements and reminders." /> : (
+          {shownBatches.length === 0 ? <Empty title="No batches yet" desc="Create a batch with a start date to run launch announcements and reminders." /> : (
             <Table head={["Batch", "Starts", "Seats", "Mode", ""]}>
-              {batches.map((b) => (
+              {shownBatches.map((b) => (
                 <tr key={b.id}>
                   <td className="max-w-[220px]"><span className="block truncate font-semibold text-ink" title={b.name}>{b.name}</span><span className="block truncate text-[11px] text-mute">{b.course}</span></td>
                   <td className="whitespace-nowrap">{fmtDate(b.start_date, tz, true)}</td>

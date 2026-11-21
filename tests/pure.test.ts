@@ -147,3 +147,10 @@ test("Lifetime is full access until its end date, then free", async () => {
   assert.equal(accessFor({ ...base, override_until: null }), "free");
   assert.equal(accessFor({ ...base, status: "suspended", override_until: new Date(Date.now() + 864e5) }), "blocked");
 });
+
+test("courseKind sorts products into course, digital and test series", async () => {
+  const { courseKind } = await import("../lib/pure.ts");
+  assert.equal(courseKind("Army GD Foundation Batch - 2027"), "course");
+  assert.equal(courseKind("Army Clerk Mini Mock Test Series"), "test");
+  assert.equal(courseKind("Handwritten Notes PDF"), "digital");
+});

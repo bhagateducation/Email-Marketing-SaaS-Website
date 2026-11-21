@@ -258,3 +258,11 @@ export function cleanCss(css: string) {
 /** First path parts the site itself uses: a workspace can never take one as its address. */
 export const RESERVED_SLUGS = new Set(["cmsone", "w", "a", "p", "t", "u", "admin", "api", "app", "sandbox", "verify", "account", "check-email", "checkout", "data-deletion", "demo", "faq",
   "features", "about", "contact", "forgot", "invite", "login", "logout", "no-workspace", "pricing", "privacy", "reset", "signup", "suspended", "terms", "blog", "help", "support", "static", "public", "manifest.webmanifest"]);
+
+export type CourseKind = "course" | "digital" | "test";
+/** What kind of product a course row is, from its name (the app sends no type): test series and mock tests, digital products (notes, PDFs, books), otherwise a course. */
+export function courseKind(name: string): CourseKind {
+  if (/test|mock|quiz|practice|series/i.test(name)) return "test";
+  if (/\b(pdf|notes?|e-?books?|books?|material|digital|pyqs?|papers?|download|handwritten)\b/i.test(name)) return "digital";
+  return "course";
+}
