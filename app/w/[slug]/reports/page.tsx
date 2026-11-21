@@ -3,7 +3,9 @@ import { HELP } from "@/components/help";
 import { BarChart3 as BarChart3Icon } from "lucide-react";
 import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
-import { Bars, Card, Empty, PageHeader, Stat } from "@/components/ui";
+import { Bars, Card, Empty, PageHeader, Stat, Tabs } from "@/components/ui";
+import { EmailReport } from "./email-report";
+import { readScope } from "@/lib/scope";
 import { DateRange } from "@/components/date-range";
 import { LONG_PRESETS, spanOf } from "@/lib/range";
 
@@ -16,6 +18,19 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const id = ctx.ws.id;
   const span = spanOf(sp, ctx.ws.timezone, "30")!, since = span.from, until = span.to;
   const days = Math.ceil((+until - +since) / 864e5);
+  const tab = sp.tab === "conversion" ? "conversion" : "email", base = `/${slug}/reports`;
+  const tabs = <Tabs current={`${base}${tab === "conversion" ? "?tab=conversion" : ""}`} items={[[base, "Email performance"], [`${base}?tab=conversion`, "Enquiry to enrollment"]]} />;
+  if (tab === "email") {
+    return (
+      <>
+        <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Email reports" desc={`Everything about the emails you sent · ${span.label}`}>
+          <DateRange href={base} span={span} presets={LONG_PRESETS} />
+        </PageHeader>
+        {tabs}
+        <EmailReport ws={ctx.ws} span={span} scope={await readScope()} slug={slug} />
+      </>
+    );
+  }
   // Conversion = of the leads created in the period, how many have an enrollment.
   const by = async (label: string, join: string, group: string) =>
     (await q(`SELECT ${label} label, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l ${join} LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? GROUP BY ${group} ORDER BY a DESC LIMIT 12`, [id, since, until]))
@@ -33,8 +48,9 @@ export default async function Reports({ params, searchParams }: { params: Promis
   return (
     <>
       <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Reports" desc="Enquiry-to-enrollment conversion">
-        <DateRange href={`/${slug}/reports`} span={span} presets={LONG_PRESETS} />
+        <DateRange href={`/${slug}/reports`} span={span} presets={LONG_PRESETS} keep={{ tab: "conversion" }} />
       </PageHeader>
+      {tabs}
       <div className="mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">
         <Stat label="New leads" value={Number(k.leads).toLocaleString("en-IN")} />
         <Stat label="Enrollments" value={k.enr} />

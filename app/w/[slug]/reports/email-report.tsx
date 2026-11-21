@@ -1,0 +1,162 @@
+import Link from "next/link";
+import { AtSign, CalendarClock, CircleX, Clock, Eye, Mail, MailCheck, MousePointerClick, ShoppingCart, UserMinus, Users } from "lucide-react";
+import { q } from "@/lib/db";
+import { money } from "@/lib/billing";
+import { zoneOffset, KINDS, kindSql, leadKindSql, fmtDate } from "@/lib/pure";
+import type { Span } from "@/lib/range";
+import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
+import { AreaChart, Columns, RankBars } from "@/components/charts";
+
+const n = (v: unknown) => Math.round(Number(v) || 0).toLocaleString("en-IN");
+const pc = (a: unknown, b: unknown) => (Number(b) ? Math.round((Number(a) / Number(b)) * 1000) / 10 : 0);
+const BOUGHT = (a = "m") => `EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=${a}.workspace_id AND e.lead_id=${a}.lead_id AND e.status='active' AND e.created_at >= ${a}.sent_at AND e.created_at < DATE_ADD(${a}.sent_at, INTERVAL 7 DAY))`;
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+type Row = Record<string, unknown>;
+/** A failed section must not blank the whole report: it shows empty and the rest still renders. */
+const safe = async (label: string, p: Promise<Row[]>, bad: string[]) => p.catch((e) => { console.error(`[email-report] ${label}`, e); bad.push(label); return [] as Row[]; });
+
+/** Full email report: totals with change vs the period before, trend, every campaign and automation with sales, best send time, inbox providers, list health, funnel and failures. */
+export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number; timezone: string }; span: Span; scope: string; slug: string }) {
+  const id = ws.id, tz = ws.timezone, off = zoneOffset(tz);
+  const len = +span.to - +span.from, prevFrom = new Date(+span.from - len);
+  const sc = scope && leadKindSql(scope, "kl") ? ` AND EXISTS (SELECT 1 FROM leads kl WHERE kl.id=m.lead_id AND kl.workspace_id=m.workspace_id AND ${leadKindSql(scope, "kl")})` : "";
+  const W = `m.workspace_id=? AND m.lead_id IS NOT NULL AND m.created_at >= ? AND m.created_at < ?${sc}`;
+  const P = [id, span.from, span.to], bad: string[] = [];
+  const NUM = `COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.status='bounced') bounced, SUM(m.status='skipped') skipped,
+    SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, COUNT(DISTINCT IF(m.status='sent', m.lead_id, NULL)) people, COUNT(DISTINCT IF(m.opened_at IS NOT NULL, m.lead_id, NULL)) openers,
+    COUNT(DISTINCT IF(m.clicked_at IS NOT NULL, m.lead_id, NULL)) clickers`;
+  const oneDay = span.fromDay === span.toDay;
+
+  const [now, prev, series, camps, autos, byHour, byDay, domains, subjects, reasons, kinds, health, unsubs, bought] = await Promise.all([
+    safe("totals", q(`SELECT ${NUM} FROM messages m WHERE ${W}`, P), bad),
+    safe("previous", q(`SELECT ${NUM} FROM messages m WHERE m.workspace_id=? AND m.lead_id IS NOT NULL AND m.created_at >= ? AND m.created_at < ?${sc}`, [id, prevFrom, span.from]), bad),
+    safe("trend", q(`SELECT ${oneDay ? "HOUR" : "DATE"}(CONVERT_TZ(m.created_at, '+00:00', ?)) b, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status IN ('failed','bounced')) failed
+      FROM messages m WHERE ${W} GROUP BY b ORDER BY b`, [off, ...P]), bad),
+    safe("campaigns", q(`SELECT c.id, c.name, MAX(m.sent_at) last_at, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked,
+        COUNT(DISTINCT IF(m.status='sent' AND ${BOUGHT()}, m.lead_id, NULL)) buyers
+      FROM messages m JOIN campaigns c ON c.id=m.campaign_id WHERE ${W} GROUP BY c.id, c.name ORDER BY sent DESC LIMIT 15`, P), bad),
+    safe("automations", q(`SELECT w.id, w.name, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked,
+        COUNT(DISTINCT IF(m.status='sent' AND ${BOUGHT()}, m.lead_id, NULL)) buyers
+      FROM messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id WHERE ${W} AND r.is_test=0 GROUP BY w.id, w.name ORDER BY sent DESC LIMIT 15`, P), bad),
+    safe("hours", q(`SELECT HOUR(CONVERT_TZ(m.sent_at, '+00:00', ?)) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, [off, ...P]), bad),
+    safe("weekdays", q(`SELECT WEEKDAY(CONVERT_TZ(m.sent_at, '+00:00', ?)) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, [off, ...P]), bad),
+    safe("domains", q(`SELECT SUBSTRING_INDEX(m.to_email, '@', -1) d, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} GROUP BY d ORDER BY total DESC LIMIT 8`, P), bad),
+    safe("subjects", q(`SELECT m.subject, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.campaign_id IS NOT NULL GROUP BY m.subject HAVING sent >= 30 ORDER BY opened / sent DESC LIMIT 8`, P), bad),
+    safe("failures", q(`SELECT LEFT(m.error, 120) reason, COUNT(*) cnt, COUNT(DISTINCT m.to_email) people FROM messages m WHERE ${W} AND m.status IN ('failed','bounced') GROUP BY reason ORDER BY cnt DESC LIMIT 6`, P), bad),
+    safe("types", q(`SELECT ${kindSql("c")} k, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m JOIN leads l ON l.id=m.lead_id LEFT JOIN courses c ON c.id=l.course_id WHERE ${W} AND m.status='sent' GROUP BY k`, P), bad),
+    safe("health", q("SELECT COUNT(*) leads, SUM(consent=1 AND unsubscribed_at IS NULL AND bounced_at IS NULL) mailable, SUM(unsubscribed_at IS NOT NULL) unsub, SUM(bounced_at IS NOT NULL) bounced FROM leads WHERE workspace_id=?", [id]), bad),
+    safe("unsubscribed", q("SELECT COUNT(*) n FROM leads WHERE workspace_id=? AND unsubscribed_at >= ? AND unsubscribed_at < ?", P), bad),
+    safe("sales", q(`SELECT COUNT(DISTINCT e.id) n, COALESCE(SUM(e.amount),0) rev FROM messages m JOIN enrollments e ON e.workspace_id=m.workspace_id AND e.lead_id=m.lead_id AND e.status='active' AND e.amount > 0
+      AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY) WHERE ${W} AND m.status='sent'`, P), bad),
+  ]);
+
+  const t = now[0] ?? {}, p = prev[0] ?? {}, h = health[0] ?? {}, s = bought[0] ?? { n: 0, rev: 0 };
+  const ch = (a: unknown, b: unknown) => (Number(b) ? Math.round(((Number(a) - Number(b)) / Number(b)) * 100) : null);
+  const labels = series.map((r) => (oneDay ? `${String(r.b).padStart(2, "0")}:00` : fmtDate(`${String(r.b).slice(0, 10)}T12:00:00Z`, "UTC")));
+  const openRate = pc(t.opened, t.sent), clickRate = pc(t.clicked, t.sent), failRate = pc(t.failed, t.total);
+  const bestHour = [...byHour].filter((r) => Number(r.sent) >= 20).sort((a, b) => pc(b.opened, b.sent) - pc(a.opened, a.sent))[0];
+  const bestDay = [...byDay].filter((r) => Number(r.sent) >= 20).sort((a, b) => pc(b.opened, b.sent) - pc(a.opened, a.sent))[0];
+  const hr = (v: unknown) => { const x = Number(v); return `${((x + 11) % 12) + 1} ${x < 12 ? "AM" : "PM"}`; };
+  const funnel = [["Emailed", Number(t.people), "#4f46e5"], ["Opened", Number(t.openers), "#06b6d4"], ["Clicked", Number(t.clickers), "#f59e0b"], ["Bought within 7 days", Number(s.n), "#10b981"]] as const;
+  const rate = (a: unknown, b: unknown) => `${pc(a, b)}%`;
+  const perf = (rows: Row[], key: string, href?: (r: Row) => string) => (
+    <Table head={["Name", "Sent", "Opened", "Clicked", "Failed", "Bought within 7 days"]}>
+      {rows.map((r) => (
+        <tr key={String(r.id)}>
+          <td className="max-w-[260px] truncate font-semibold text-ink" title={String(r[key])}>{href ? <Link href={href(r)} className="hover:text-brand">{String(r[key])}</Link> : String(r[key])}</td>
+          <td className="tabular-nums">{n(r.sent)}</td><td className="tabular-nums">{n(r.opened)} <span className="text-mute">({rate(r.opened, r.sent)})</span></td>
+          <td className="tabular-nums">{n(r.clicked)} <span className="text-mute">({rate(r.clicked, r.sent)})</span></td>
+          <td className={`tabular-nums ${Number(r.failed) ? "font-semibold text-red-700" : ""}`}>{n(r.failed)}</td><td className="tabular-nums font-semibold text-emerald-700">{n(r.buyers)}</td>
+        </tr>
+      ))}
+    </Table>
+  );
+
+  return (
+    <div className="space-y-3">
+      {bad.length > 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900" role="status">Some sections could not load ({bad.join(", ")}). The rest of the report is correct.</p>}
+
+      <div className="stagger grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-6">
+        <Stat icon={<Mail />} tone="blue" label="Emails" value={n(t.total)} change={ch(t.total, p.total)} sub={`${n(t.people)} people · vs the period before`} />
+        <Stat icon={<MailCheck />} tone="green" label="Delivered" value={n(t.sent)} change={ch(t.sent, p.sent)} sub={`${pc(t.sent, t.total)}% of emails`} />
+        <Stat icon={<Eye />} tone="teal" label="Opened" value={n(t.opened)} change={ch(pc(t.opened, t.sent), pc(p.opened, p.sent))} sub={`${openRate}% of delivered`} />
+        <Stat icon={<MousePointerClick />} tone="orange" label="Clicked" value={n(t.clicked)} change={ch(pc(t.clicked, t.sent), pc(p.clicked, p.sent))} sub={`${clickRate}% of delivered`} />
+        <Stat icon={<ShoppingCart />} tone="green" label="Sales after emails" value={money(Number(s.rev))} sub={`${n(s.n)} purchases within 7 days`} />
+        <Stat icon={<CircleX />} tone="red" invert label="Failed" value={n(t.failed)} change={ch(t.failed, p.failed)} sub={`${failRate}% · ${n(t.bounced)} bounced · ${n(t.skipped)} not sent`} />
+      </div>
+
+      <div className="grid gap-3 xl:grid-cols-[1.6fr_1fr]">
+        <Card title={oneDay ? "By hour" : "By day"} icon={<CalendarClock />} sub="Delivered, opened and clicked. Hover for numbers">
+          {series.length === 0 ? <Empty title="No emails in this period" desc="Pick a longer period." /> : (
+            <AreaChart labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: series.map((r) => Number(r.sent)) }, { name: "Opened", color: "#10b981", values: series.map((r) => Number(r.opened)) }, { name: "Clicked", color: "#f59e0b", values: series.map((r) => Number(r.clicked)) }, { name: "Failed", color: "#ef4444", values: series.map((r) => Number(r.failed)) }]} />
+          )}
+        </Card>
+        <Card title="From sent to sale" icon={<Users />} sub="Distinct people">
+          {Number(t.people) === 0 ? <Empty title="Nothing sent" /> : (
+            <ul className="space-y-2.5">
+              {funnel.map(([label, v, color], i) => (
+                <li key={label}>
+                  <div className="flex justify-between text-[12.5px]"><span className="font-semibold text-ink">{label}</span><span className="tabular-nums text-copy">{n(v)} <span className="text-mute">{i ? `· ${pc(v, funnel[i - 1][1])}% of previous` : ""}</span></span></div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full" style={{ width: `${Math.max(2, pc(v, funnel[0][1]))}%`, backgroundColor: color }} /></div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      <Card title="Campaigns" pad={false} sub="Every campaign sent in this period. “Bought” counts purchases within 7 days after the email.">
+        {camps.length === 0 ? <Empty title="No campaign emails in this period" /> : perf(camps, "name", (r) => `/${slug}/campaigns/${r.id}`)}
+      </Card>
+      <Card title="Automatic emails" pad={false} sub="Each automation, all its emails together">
+        {autos.length === 0 ? <Empty title="No automatic emails in this period" /> : perf(autos, "name", (r) => `/${slug}/automations/${r.id}`)}
+      </Card>
+
+      <div className="grid gap-3 xl:grid-cols-2">
+        <Card title="Best time to send" icon={<Clock />} sub={bestHour ? `Opens are highest around ${hr(bestHour.b)}${bestDay ? ` on ${DAYS[Number(bestDay.b)]}` : ""}` : "Needs at least 20 emails in an hour"}>
+          {byHour.length === 0 ? <Empty title="Not enough data" /> : <Columns height={150} color="#06b6d4" data={byHour.map((r) => ({ label: hr(r.b), value: pc(r.opened, r.sent), hint: `${n(r.sent)} sent · ${pc(r.opened, r.sent)}% opened` }))} />}
+          {byDay.length > 0 && <div className="mt-3"><Columns height={110} color="#4f46e5" data={DAYS.map((label, i) => { const r = byDay.find((x) => Number(x.b) === i); return { label, value: r ? pc(r.opened, r.sent) : 0, hint: r ? `${n(r.sent)} sent` : "none" }; })} /></div>}
+          <p className="hint mt-2">Bars show the open rate (%).</p>
+        </Card>
+        <Card title="Inbox providers" icon={<AtSign />} pad={false} sub="Where your emails land">
+          {domains.length === 0 ? <Empty title="No data" /> : (
+            <Table head={["Domain", "Emails", "Opened", "Clicked", "Failed"]}>
+              {domains.map((r) => <tr key={String(r.d)}><td className="font-semibold text-ink">{String(r.d)}</td><td className="tabular-nums">{n(r.total)}</td><td className="tabular-nums">{rate(r.opened, r.sent)}</td><td className="tabular-nums">{rate(r.clicked, r.sent)}</td><td className={`tabular-nums ${Number(r.failed) ? "font-semibold text-red-700" : ""}`}>{n(r.failed)}</td></tr>)}
+            </Table>
+          )}
+        </Card>
+      </div>
+
+      <div className="grid gap-3 xl:grid-cols-3">
+        <Card title="Best subject lines" pad={false} sub="Campaigns, at least 30 sent">
+          {subjects.length === 0 ? <Empty title="Not enough data" /> : (
+            <RankBars data={subjects.map((r) => ({ label: String(r.subject), value: pc(r.opened, r.sent), sub: `${n(r.sent)} sent · ${rate(r.clicked, r.sent)} clicked` }))} />
+          )}
+        </Card>
+        <Card title="By product type" pad={false} sub="Students by the type of course they follow">
+          {kinds.length === 0 ? <Empty title="No data" /> : (
+            <Table head={["Type", "Delivered", "Opened", "Clicked"]}>
+              {kinds.map((r) => <tr key={String(r.k)}><td className="font-semibold text-ink">{KINDS.find(([k]) => k === r.k)?.[1] ?? String(r.k)}</td><td className="tabular-nums">{n(r.sent)}</td><td className="tabular-nums">{rate(r.opened, r.sent)}</td><td className="tabular-nums">{rate(r.clicked, r.sent)}</td></tr>)}
+            </Table>
+          )}
+        </Card>
+        <Card title="Why emails failed" icon={<CircleX />} pad={false}>
+          {reasons.length === 0 ? <Empty title="No failures" desc="Nothing failed in this period." /> : (
+            <ul className="divide-y divide-line/70 text-[12.5px]">{reasons.map((r) => <li key={String(r.reason)} className="flex items-start gap-2 px-4 py-2.5"><span className="min-w-0 flex-1 break-words text-ink">{String(r.reason || "No reason given")}</span><span className="shrink-0 tabular-nums text-mute">{n(r.cnt)} · {n(r.people)} people</span></li>)}</ul>
+          )}
+        </Card>
+      </div>
+
+      <Card title="List health" icon={<UserMinus />} sub="Your whole contact list, today">
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+          {([["Contacts", h.leads, ""], ["Can be emailed", h.mailable, `${pc(h.mailable, h.leads)}% of contacts`], ["Unsubscribed", h.unsub, `${n(unsubs[0]?.n)} in this period`], ["Bounced addresses", h.bounced, "Their address does not work"]] as [string, unknown, string][]).map(([l, v, sub]) => (
+            <div key={l} className="rounded-xl bg-gray-50 p-3"><div className="text-[11.5px] text-mute">{l}</div><div className="text-[20px] font-bold text-ink">{n(v)}</div><div className="text-[11.5px] text-mute">{sub}</div></div>
+          ))}
+        </div>
+        <p className="hint mt-2">{Number(t.sent) > 0 && Number(unsubs[0]?.n) > 0 ? `Unsubscribe rate this period: ${pc(unsubs[0]?.n, t.sent)}% of delivered emails. ` : ""}<Badge tone="gray">Tip</Badge> Under 0.5% is healthy. Remove bounced addresses and never mail people who unsubscribed.</p>
+      </Card>
+    </div>
+  );
+}
+
