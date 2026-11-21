@@ -612,7 +612,10 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     let w = w0;
     setDragging(i); document.documentElement.dataset.colDrag = "1";
     const min0 = tableRef.current ? parseFloat(tableRef.current.style.minWidth) || tableRef.current.getBoundingClientRect().width : 0;
-    const mv = (ev: PointerEvent) => { w = clampW(w0 + ev.clientX - x0); const col = colRefs.current[i + lead0]; if (col) col.style.width = `${w}px`; if (tableRef.current) tableRef.current.style.minWidth = `${Math.round(min0 + w - w0)}px`; };
+    // A column can grow only while the whole table still fits the page width (the last column keeps 140px); past that, the table would run off the screen.
+    const room = (tableRef.current?.parentElement?.clientWidth ?? 0) - (numbered || bulk ? (bulk && selecting ? 84 : 52) : 0) - Object.values(snap).reduce((a, b) => a + b, 0) - 140;
+    const cap = room > 0 ? Math.max(room, w0) : 900;
+    const mv = (ev: PointerEvent) => { w = Math.min(cap, clampW(w0 + ev.clientX - x0)); const col = colRefs.current[i + lead0]; if (col) col.style.width = `${w}px`; if (tableRef.current) tableRef.current.style.minWidth = `${Math.round(min0 + w - w0)}px`; };
     const up = () => {
       removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
       delete document.documentElement.dataset.colDrag; setDragging(null);
@@ -623,7 +626,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   /** Arrow keys on a focused handle: 16px a step (Shift: 64px); Delete or Enter puts the column back to automatic. */
   const keyResize = (i: number, e: React.KeyboardEvent) => {
     const th = (e.target as HTMLElement).parentElement!, cur = widths[i] ?? th.getBoundingClientRect().width, step = e.shiftKey ? 64 : 16;
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setWidth(i, cur + (e.key === "ArrowRight" ? step : -step)); }
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); const max = (tableRef.current?.parentElement?.clientWidth ?? 9999) - (tableRef.current?.getBoundingClientRect().width ?? 0) + cur - 0; setWidth(i, e.key === "ArrowRight" && fixed ? Math.min(cur + step, Math.max(cur, max)) : cur + (e.key === "ArrowRight" ? step : -step)); }
     else if (e.key === "Delete" || e.key === "Backspace" || e.key === "Enter") { e.preventDefault(); setWidth(i, null); }
   };
   const labels = head.map((h) => (typeof h === "string" ? h : ""));
