@@ -589,7 +589,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   });
   // Drag the right edge of a header. The other columns are frozen at their current width first, so only this one changes and
   // nothing jumps. The width follows the pointer by writing the <col> directly (no re-render of every row per frame) and is saved on release.
-  const colRefs = useRef<(HTMLTableColElement | null)[]>([]);
+  const colRefs = useRef<(HTMLTableColElement | null)[]>([]), tableRef = useRef<HTMLTableElement>(null);
   const lead0 = numbered || bulk ? 1 : 0; // the number column comes first in the colgroup
   const drag = (i: number, e: React.PointerEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -600,7 +600,8 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     setWidths((cur) => ({ ...snap, ...cur }));
     let w = w0;
     setDragging(i); document.documentElement.dataset.colDrag = "1";
-    const mv = (ev: PointerEvent) => { w = clampW(w0 + ev.clientX - x0); const col = colRefs.current[i + lead0]; if (col) col.style.width = `${w}px`; };
+    const min0 = tableRef.current ? parseFloat(tableRef.current.style.minWidth) || tableRef.current.getBoundingClientRect().width : 0;
+    const mv = (ev: PointerEvent) => { w = clampW(w0 + ev.clientX - x0); const col = colRefs.current[i + lead0]; if (col) col.style.width = `${w}px`; if (tableRef.current) tableRef.current.style.minWidth = `${Math.round(min0 + w - w0)}px`; };
     const up = () => {
       removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
       delete document.documentElement.dataset.colDrag; setDragging(null);
@@ -644,6 +645,9 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const off = numbered || bulk ? 2 : 1; // nth-child offset for the number column
   // Widths live in a <colgroup> with a fixed table layout (see .tbl-fixed); only hidden columns need generated rules.
   const fixed = Object.keys(widths).length > 0;
+  // The last column stays flexible and takes the spare room; the table is never narrower than the columns plus a minimum for it, so it scrolls sideways instead of squeezing that column away.
+  const leadW = numbered || bulk ? (bulk && selecting ? 84 : 52) : 0;
+  const tableMin = fixed ? leadW + head.reduce<number>((a, _, i) => (i === head.length - 1 || hidden.includes(i) ? a : a + (widths[i] ?? 120)), 0) + 140 : undefined;
   const css = hidden.map((i) => `[data-t="${tid}"] tr > :nth-child(${i + off}){display:none}`).join("");
   // Hidden columns go in a <style> we own in <head>; a <style> rendered by React was not always re-inserted after a reload.
   useLayoutEffect(() => {
@@ -691,7 +695,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className={cx("tbl cards", dense && "tbl-dense", grid && "tbl-grid", selecting && "tbl-selecting", fixed && "tbl-fixed")} data-t={tid}>
+        <table className={cx("tbl cards", dense && "tbl-dense", grid && "tbl-grid", selecting && "tbl-selecting", fixed && "tbl-fixed")} data-t={tid} ref={tableRef} style={tableMin ? { minWidth: tableMin } : undefined}>
           <colgroup>
             {(numbered || bulk) && <col style={{ width: bulk && selecting ? 84 : 52 }} />}
             {head.map((_, i) => <col key={i} ref={(el) => { colRefs.current[i + lead0] = el; }} style={{ width: widths[i] ? `${widths[i]}px` : undefined, display: hidden.includes(i) ? "none" : undefined }} />)}
