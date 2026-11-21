@@ -14,7 +14,7 @@ const points = (rows: [string, string, string][]) =>
   `<table width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 10px">${rows.map(([i, t, d]) => `<tr><td width="38" valign="top" style="font-size:21px;padding:7px 0">${i}</td><td valign="top" style="padding:7px 0;font-size:15px;color:#1f2937"><b>${t}</b><br><span style="color:#6b7280;font-size:13.5px">${d}</span></td></tr>`).join("")}</table>`;
 const batch = (c: string, label: string, note: string) =>
   `<table width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 18px"><tr><td style="border:2px solid ${c};border-radius:12px;padding:14px 16px;text-align:center"><div style="font-size:12px;letter-spacing:.04em;color:#6b7280">${label}</div><div style="font-size:19px;font-weight:bold;color:${c};margin:4px 0">{{course|your batch}}</div><div style="font-size:13px;color:#6b7280">${note}</div></td></tr></table>`;
-const callout = (c: string, html: string) => `<div style="background-color:${c}14;border-left:4px solid ${c};border-radius:10px;padding:14px 16px;margin:16px 0;font-size:14.5px;line-height:1.6;color:#1f2937">${html}</div>`;
+const callout = (c: string, html: string) => `<div style="background-color:${c}14;border:1px solid ${c}40;border-radius:10px;padding:14px 16px;margin:16px 0;font-size:14.5px;line-height:1.6;color:#1f2937">${html}</div>`;
 const sign = p("Team {{institute}}", "margin-top:18px");
 
 export type Pre = { name: string; subject: string; html: string };
