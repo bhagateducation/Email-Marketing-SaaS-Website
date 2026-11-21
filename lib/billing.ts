@@ -17,9 +17,6 @@ export const UNLIMITED = 1_000_000_000;
 /** A Lifetime plan is valid this long from activation, and has this much storage (MB). */
 export const LIFETIME_YEARS = 3;
 export const LIFETIME_STORAGE_MB = 3072;
-/** GST added on top of one-time (lifetime) prices. */
-export const GST_RATE = 18;
-export const withGst = (amount: number) => Math.round((amount * (100 + GST_RATE)) / 100);
 /** A plan's limits as numbers, with "unlimited" plans expanded. */
 export function planLimits(raw: unknown): Limits {
   const l = pj<Partial<Limits> & { unlimited?: boolean }>(raw, {});
@@ -189,17 +186,17 @@ export async function startSubscriptionCheckout(ws: Row, planId: number, interva
   return sub.url;
 }
 
-/** One-time payment for a lifetime plan: the plan price plus GST, through a hosted payment link. */
+/** One-time payment for the Unlimited Use plan (3 years), through a hosted payment link. The price is final, no tax added on top. */
 export async function startLifetimeCheckout(ws: Row, planId: number, couponCode = "") {
   // Lifetime is activated by the owner only, after talking to the client (Owner panel → client → Upgrade to Lifetime).
-  if (process.env.LIFETIME_ONLINE !== "1") throw new Fail("Lifetime is activated by our team. Contact us and we will set it up for you.");
+  if (process.env.LIFETIME_ONLINE !== "1") throw new Fail("The Unlimited Use plan is activated by our team. Contact us and we will set it up for you.");
   const plan = await one("SELECT * FROM plans WHERE id=? AND active=1 AND price_lifetime > 0", [planId]);
-  if (!plan) throw new Fail("That lifetime plan is not available.");
-  if (ws.billing_interval === "lifetime" && ws.plan_id === plan.id && ws.status === "active") throw new Fail("This workspace already has lifetime access.");
+  if (!plan) throw new Fail("That plan is not available.");
+  if (ws.billing_interval === "lifetime" && ws.plan_id === plan.id && ws.status === "active") throw new Fail("This workspace already has the Unlimited Use plan.");
   const coupon = await findCoupon(couponCode);
-  const amount = withGst(discounted(plan.price_lifetime, coupon));
+  const amount = discounted(plan.price_lifetime, coupon);
   const token = randomToken(24);
-  const pay = await provider().createPayment({ token, amount, currency: plan.currency, wsId: ws.id, description: `${plan.name}: lifetime access for ${ws.name} (incl. ${GST_RATE}% GST)` });
+  const pay = await provider().createPayment({ token, amount, currency: plan.currency, wsId: ws.id, description: `${plan.name}: 3 years of unlimited use for ${ws.name}` });
   await run("UPDATE checkout_sessions SET status='cancelled' WHERE workspace_id=? AND kind IN ('saas','lifetime') AND status='pending'", [ws.id]);
   await run("INSERT INTO checkout_sessions (token, kind, workspace_id, plan_id, billing_interval, coupon_id, amount, currency, provider_ref, url) VALUES (?, 'lifetime', ?,?, 'lifetime', ?,?,?,?,?)", [
     token, ws.id, plan.id, coupon?.id ?? null, amount, plan.currency, pay.ref, pay.url,
@@ -213,9 +210,9 @@ async function activateLifetime(cs: Row, paymentId: string) {
   if (!ws) return;
   const oldSub = ws.provider_subscription_id as string | null;
   await run(`UPDATE workspaces SET status=IF(status='suspended','suspended','active'), plan_id=?, billing_interval='lifetime', provider_subscription_id=NULL,
-    override_until=DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${LIFETIME_YEARS} YEAR), override_reason='Lifetime (paid online)', current_period_end=NULL, cancel_at_period_end=0, grace_ends_at=NULL, trial_ends_at=NULL, pending_plan_id=NULL WHERE id=?`, [cs.plan_id, ws.id]);
+    override_until=DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${LIFETIME_YEARS} YEAR), override_reason='Unlimited Use (paid online)', current_period_end=NULL, cancel_at_period_end=0, grace_ends_at=NULL, trial_ends_at=NULL, pending_plan_id=NULL WHERE id=?`, [cs.plan_id, ws.id]);
   await run("INSERT IGNORE INTO invoices (workspace_id, provider_invoice_id, amount, currency, status, description, paid_at) VALUES (?,?,?,?, 'paid', ?, UTC_TIMESTAMP())", [
-    ws.id, paymentId, cs.amount, cs.currency ?? "INR", `Lifetime plan (incl. ${GST_RATE}% GST)`,
+    ws.id, paymentId, cs.amount, cs.currency ?? "INR", `Unlimited Use plan (3 years)`,
   ]);
   await logSub(ws.id, "lifetime.activated", { from: ws.status, plan: cs.plan_id, amount: cs.amount });
   // Stop renewals of the old subscription; access no longer depends on it.

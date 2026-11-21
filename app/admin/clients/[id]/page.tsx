@@ -73,7 +73,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
               <dt className="text-mute">Period ends</dt><dd>{fmtDate(ws.current_period_end, "Asia/Kolkata", true)}{ws.cancel_at_period_end ? " (cancels)" : ""}</dd>
               <dt className="text-mute">Trial ends</dt><dd>{fmtDate(ws.trial_ends_at, "Asia/Kolkata", true)}</dd>
               <dt className="text-mute">Grace ends</dt><dd>{fmtDate(ws.grace_ends_at, "Asia/Kolkata", true)}</dd>
-              <dt className="text-mute">Access override</dt><dd>{ws.billing_interval === "lifetime" ? <><Badge tone={ws.override_until && new Date(ws.override_until) > new Date() ? "green" : "red"}>Lifetime</Badge> valid until {fmtDate(ws.override_until, "Asia/Kolkata")}</> : ws.override_until && new Date(ws.override_until).getFullYear() >= 2099 ? <><Badge tone="green">No end date</Badge> {ws.override_reason}</> : ws.override_until ? `until ${fmtDate(ws.override_until, "Asia/Kolkata", true)}: ${ws.override_reason}` : "—"}</dd>
+              <dt className="text-mute">Access override</dt><dd>{ws.billing_interval === "lifetime" ? <><Badge tone={ws.override_until && new Date(ws.override_until) > new Date() ? "green" : "red"}>Unlimited Use</Badge> valid until {fmtDate(ws.override_until, "Asia/Kolkata")}</> : ws.override_until && new Date(ws.override_until).getFullYear() >= 2099 ? <><Badge tone="green">No end date</Badge> {ws.override_reason}</> : ws.override_until ? `until ${fmtDate(ws.override_until, "Asia/Kolkata", true)}: ${ws.override_reason}` : "—"}</dd>
             </dl>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {can("clients.manage") && (ws.status === "suspended" ? (
@@ -88,8 +88,8 @@ export default async function Client({ params }: { params: Promise<{ id: string 
                 </Modal>
               )}
               {can("clients.manage") && (
-                <Modal label="Upgrade to Lifetime" title="Upgrade to Lifetime" className="btn-primary btn-sm">
-                  <ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="lifetime" /><Select label="Plan" name="plan_id" defaultValue={lifetimeId} options={plans} hint="Full access with this plan's limits for 3 years from today (granting again restarts the 3 years). No online billing: record the payment with Mark paid. Any running subscription is cancelled." /><Reason /><Submit>Grant lifetime</Submit></ActionForm>
+                <Modal label="Upgrade to Unlimited Use" title="Upgrade to Unlimited Use (3 years)" className="btn-primary btn-sm">
+                  <ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="lifetime" /><Select label="Plan" name="plan_id" defaultValue={lifetimeId} options={plans} hint="Full access with this plan's limits for 3 years from today (granting again restarts the 3 years). No online billing: record the payment with Mark paid. Any running subscription is cancelled." /><Reason /><Submit>Grant Unlimited Use</Submit></ActionForm>
                 </Modal>
               )}
               {can("billing.manage") && (

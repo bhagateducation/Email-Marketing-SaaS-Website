@@ -67,9 +67,9 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     // Stop any recurring charge so a lifetime client is never billed again.
     if (ws.provider_subscription_id && ["active", "past_due", "trialing"].includes(ws.status)) await provider().cancel(ws.provider_subscription_id).catch(() => {});
     await run(`UPDATE workspaces SET status='active', plan_id=?, billing_interval='lifetime', provider_subscription_id=NULL, current_period_end=NULL,
-      override_until=DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${LIFETIME_YEARS} YEAR), override_reason=?, trial_ends_at=NULL, grace_ends_at=NULL, cancel_at_period_end=0, pending_plan_id=NULL WHERE id=?`, [plan.id, `Lifetime: ${reason}`, wsId]);
+      override_until=DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${LIFETIME_YEARS} YEAR), override_reason=?, trial_ends_at=NULL, grace_ends_at=NULL, cancel_at_period_end=0, pending_plan_id=NULL WHERE id=?`, [plan.id, `Unlimited Use: ${reason}`, wsId]);
     await logSub(wsId, "lifetime.granted", { plan: plan.code, by: user.email, years: LIFETIME_YEARS });
-    msg = `Lifetime ${plan.name} granted for ${LIFETIME_YEARS} years.`;
+    msg = `${plan.name} (Unlimited Use) granted for ${LIFETIME_YEARS} years.`;
   } else if (intent === "clear_override") {
     await run("UPDATE workspaces SET override_until=NULL, override_reason=NULL WHERE id=?", [wsId]);
   } else if (intent === "extend_trial") {

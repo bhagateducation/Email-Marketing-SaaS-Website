@@ -15,7 +15,7 @@ export default async function CheckoutReturn({ searchParams }: { searchParams: P
   const Icon = cs.status === "pending" ? Clock : CircleX;
   const tone = cs.status === "paid" ? "bg-emerald-500" : cs.status === "pending" ? "bg-amber-500" : "bg-red-500";
   const copy: Record<string, [string, string]> = {
-    paid: cs.kind === "lifetime" ? ["Lifetime access active", `${cs.wsname} now has the Lifetime plan, valid for 3 years.`] : saas ? ["Subscription active", `${cs.wsname} is ready. Continue to finish setting up your workspace.`] : ["Payment received", `Your enrollment with ${cs.wsname} is confirmed. A welcome email is on its way.`],
+    paid: cs.kind === "lifetime" ? ["Unlimited Use plan active", `${cs.wsname} now has the Unlimited Use plan, valid for 3 years.`] : saas ? ["Subscription active", `${cs.wsname} is ready. Continue to finish setting up your workspace.`] : ["Payment received", `Your enrollment with ${cs.wsname} is confirmed. A welcome email is on its way.`],
     pending: ["Waiting for payment confirmation", "This page updates automatically once the payment provider confirms. You can also return to checkout to finish paying."],
     failed: ["Payment failed", "No money was taken, or it will be refunded by your bank. You can try again."],
     cancelled: ["Checkout cancelled", saas ? "No subscription was started. Pick a plan again whenever you are ready." : "No payment was taken."],

@@ -34,7 +34,7 @@ export default async function SandboxCheckout({ params }: { params: Promise<{ to
       <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900"><b>Sandbox checkout.</b> No real payment is taken. Add Razorpay keys to switch to the live hosted checkout.</div>
       <div className="card p-5">
         <div className="flex items-center gap-2 text-[12px] text-mute"><ShieldCheck className="h-4 w-4 text-emerald-600" />Hosted payment page</div>
-        <h1 className="mt-2 text-[17px]">{cs.kind === "saas" ? "Subscription" : cs.kind === "lifetime" ? "Lifetime plan" : "Course fee"} for {cs.wsname}</h1>
+        <h1 className="mt-2 text-[17px]">{cs.kind === "saas" ? "Subscription" : cs.kind === "lifetime" ? "Unlimited Use plan" : "Course fee"} for {cs.wsname}</h1>
         <div className="mt-3 text-[28px] font-bold text-ink">{money(cs.amount, cs.currency)}</div>
         <div className="text-[12px] text-mute">{cs.kind === "saas" ? `Billed ${cs.billing_interval === "annual" ? "yearly" : "monthly"} until cancelled` : "One-time payment"}</div>
         {open ? (

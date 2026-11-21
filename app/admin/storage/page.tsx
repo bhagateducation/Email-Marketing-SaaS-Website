@@ -27,7 +27,7 @@ export default async function AdminStorage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader icon={<HardDrive />} tone="slate" title="Storage" desc="Every client's storage, their limit, and controls to change it"
-        info={<><p>Limits come from the plan (Storage in Plans; Lifetime has 3 GB). A size you set here wins over the plan.</p><p>Files are counted exactly; saved data is estimated from row counts and refreshed every 10 minutes.</p></>}>
+        info={<><p>Limits come from the plan (Storage in Plans; Unlimited Use has 3 GB). A size you set here wins over the plan.</p><p>Files are counted exactly; saved data is estimated from row counts and refreshed every 10 minutes.</p></>}>
         <Link href="/admin/storage?fresh=1" prefetch={false} className="btn btn-sm !flex-none"><RefreshCw className="h-3.5 w-3.5" />Recount now</Link>
       </PageHeader>
       <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">

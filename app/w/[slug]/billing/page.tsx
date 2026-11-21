@@ -44,7 +44,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
                 <p className="mt-1">
                   {ws.status === "pending" && "Choose a plan below to activate this workspace."}
                   {ws.status === "trialing" && `Free trial ends ${fmtDate(ws.trial_ends_at, tz, true)}. Subscribe before then to keep full access.`}
-                  {lifetime && `Lifetime: paid once, valid until ${fmtDate(ws.override_until, tz)}. No renewals.`}
+                  {lifetime && `Unlimited Use: paid once, valid until ${fmtDate(ws.override_until, tz)}. No renewals.`}
                   {ws.status === "active" && !lifetime && !ws.cancel_at_period_end && `${money(ws.billing_interval === "annual" ? current?.price_annual : current?.price_monthly, current?.currency)} per ${ws.billing_interval === "annual" ? "year" : "month"}. Renews ${fmtDate(ws.current_period_end, tz)}.`}
                   {ws.status === "active" && !!ws.cancel_at_period_end && `Cancelled. You keep full access until ${fmtDate(ws.current_period_end, tz)}.`}
                   {ws.status === "past_due" && `Your last payment failed. Update your payment method before ${fmtDate(ws.grace_ends_at, tz, true)}, after which the workspace becomes read-only.`}

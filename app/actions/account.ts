@@ -91,7 +91,7 @@ export const choosePlan = act(async (slug: string, _p: Result, fd: FormData) => 
     redirect(`/${slug}/onboarding`);
   }
   if (interval === "lifetime") redirect(await startLifetimeCheckout(ctx.ws, planId, s(fd, "coupon")));
-  if (ctx.ws.billing_interval === "lifetime" && ctx.ws.status === "active") throw new Fail("This workspace has lifetime access, so it does not need a subscription.");
+  if (ctx.ws.billing_interval === "lifetime" && ctx.ws.status === "active") throw new Fail("This workspace has the Unlimited Use plan, so it does not need a subscription.");
   const live = ctx.ws.provider_subscription_id && ["active", "past_due"].includes(ctx.ws.status);
   if (live) {
     // Existing subscription: change it at the provider instead of opening a second one.

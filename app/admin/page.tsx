@@ -39,7 +39,7 @@ export default async function AdminHome() {
       <PageHeader icon={<LayoutDashboardIcon />} tone="purple" title="Platform overview" desc={`Payments: ${{ razorpay: "Razorpay", sandbox: "sandbox (test only)", none: "off (add Razorpay keys)" }[providerName()]} · Email: ${smtpConfigured() ? "SMTP connected" : "simulated (no SMTP set)"}`} />
       <div className="stagger grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-6">
         <Stat href="/admin/clients" label="Clients" value={n(k.clients)} sub={`${n(k.leads)} students in all`} icon={<Building2 />} tone="blue" />
-        <Stat href="/admin/clients?status=active" label="Paying" value={n(k.active)} sub={`${n(k.lifetime)} lifetime`} icon={<Crown />} tone="green" />
+        <Stat href="/admin/clients?status=active" label="Paying" value={n(k.active)} sub={`${n(k.lifetime)} unlimited use`} icon={<Crown />} tone="green" />
         <Stat href="/admin/clients?status=trialing" label="On trial" value={n(k.trials)} icon={<CalendarClock />} tone="teal" />
         <Stat href="/admin/clients?status=pending" label="Free (no plan)" value={n(k.free)} sub="Upgrade candidates" icon={<UserPlus />} tone="gray" />
         <Stat href="/admin/clients?status=past_due" label="Past due or expired" value={n(k.atrisk)} icon={<TriangleAlert />} tone="orange" />

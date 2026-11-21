@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { q, pj, type Row } from "@/lib/db";
-import { money, LIMIT_LABELS, type Limits, planLimits, fmtLimit, GST_RATE, withGst } from "@/lib/billing";
+import { money, LIMIT_LABELS, type Limits, planLimits, fmtLimit } from "@/lib/billing";
 import { cx } from "./ui";
 import { Tick } from "@/components/tick";
 
@@ -54,7 +54,7 @@ export function PlanCards({ plans: all, annual = false }: { plans: Awaited<Retur
   );
 }
 
-/** The one-time plan, shown wide under the monthly plans: price + GST, and everything unlimited. */
+/** The Unlimited Use plan, shown wide under the monthly plans: one payment, 3 years, everything unlimited except 3 GB storage. */
 export function LifetimeCard({ p, href, action }: { p: Awaited<ReturnType<typeof getPlans>>[number]; href?: string; action?: React.ReactNode }) {
   return (
     <div className="card relative mt-4 overflow-hidden border-amber-300 p-5 ring-1 ring-amber-300">
@@ -71,8 +71,8 @@ export function LifetimeCard({ p, href, action }: { p: Awaited<ReturnType<typeof
         </div>
         <div className="text-center md:min-w-[220px]">
           <div className="text-[30px] font-bold leading-none text-ink">{money(p.price_lifetime, p.currency)}</div>
-          <div className="mt-1 text-[12.5px] font-semibold text-amber-700">+ {GST_RATE}% GST · one-time</div>
-          <div className="text-[11.5px] text-mute">{money(withGst(p.price_lifetime), p.currency)} total · valid 3 years</div>
+          <div className="mt-1 text-[12.5px] font-semibold text-amber-700">One-time payment</div>
+          <div className="text-[11.5px] text-mute">Valid 3 years · 3 GB storage</div>
           {action ?? (href && <Link href={href} className="btn-primary mt-3 w-full">Talk to us to get it</Link>)}
           <div className="mt-1.5 text-[11px] text-mute">Activated by our team after payment</div>
         </div>

@@ -154,4 +154,8 @@ export const MIGRATIONS: Record<number, string[]> = {
   ],
   9: ["ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS custom_domain VARCHAR(190) NULL, ADD COLUMN IF NOT EXISTS domain_verified_at DATETIME NULL, ADD UNIQUE INDEX IF NOT EXISTS custom_domain_u (custom_domain)"],
   12: ["ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20) NULL"],
+  // The one-time plan is 3 years, not lifetime: renamed to Unlimited Use, and its price is final (no GST on top). Storage stays 3 GB.
+  13: [
+    `UPDATE plans SET name='Unlimited Use', description='Pay once, valid for 3 years. Unlimited contacts, emails, pages and automations, with 3 GB storage.' WHERE code='lifetime' AND name='Lifetime'`,
+  ],
 };
