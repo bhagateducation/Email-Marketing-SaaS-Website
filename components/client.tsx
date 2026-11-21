@@ -707,7 +707,7 @@ export function AutoRefresh({ minutes = 5 }: { minutes?: number }) {
 
 /** "Custom" pill that shows From / To date boxes only when pressed, so preset ranges take less room.
  *  While closed the boxes are not in the form, so applying other filters keeps the preset range (sent as `days`). */
-export function CustomDates({ from, to, on, days }: { from: string; to: string; on: boolean; days?: string }) {
+export function CustomDates({ from, to, on, days, apply }: { from: string; to: string; on: boolean; days?: string; apply?: boolean }) {
   const [open, setOpen] = useState(on);
   return (
     <>
@@ -719,6 +719,7 @@ export function CustomDates({ from, to, on, days }: { from: string; to: string; 
         <span className="pop-in inline-flex flex-wrap items-center gap-1.5">
           <label className="inline-label">From<input type="date" name="from" defaultValue={from} className="input" required /></label>
           <label className="inline-label">To<input type="date" name="to" defaultValue={to} className="input" required /></label>
+          {apply && <button className="btn-primary btn-sm">Apply</button>}
         </span>
       ) : days ? <input type="hidden" name="days" value={days} /> : null}
     </>

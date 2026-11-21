@@ -1,13 +1,13 @@
 import Link from "next/link";
-import { HardDrive, Image as ImageIcon, Database, Trash2 } from "lucide-react";
+import { HardDrive, Image as ImageIcon, Database, Trash2, Eraser } from "lucide-react";
 import { wsPage } from "@/lib/auth";
-import { q } from "@/lib/db";
+import { one, q } from "@/lib/db";
 import { limitsFor, isUnlimited } from "@/lib/billing";
 import { fmtBytes, fmtMb, storageOf, storageOverride, usedMb } from "@/lib/storage";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Meter, PageHeader, Stat, Table } from "@/components/ui";
-import { ActionButton } from "@/components/client";
-import { deleteFile } from "@/app/actions/storage";
+import { ActionButton, ActionForm, Submit } from "@/components/client";
+import { cleanData, deleteFile } from "@/app/actions/storage";
 
 export const metadata = { title: "Storage" };
 
@@ -15,15 +15,25 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
   const { slug } = await params;
   const ctx = await wsPage(slug, "settings.manage");
   const id = ctx.ws.id;
-  const [use, lim, own, files] = await Promise.all([
+  const [use, lim, own, counts, files] = await Promise.all([
     storageOf(id), limitsFor(id), storageOverride(id),
+    one(`SELECT (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND html IS NOT NULL AND status IN ('sent','bounced','skipped')) bodies,
+                (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status IN ('sent','failed','bounced','skipped')) emails,
+                (SELECT COUNT(*) FROM inbound_events WHERE workspace_id=? AND status IN ('duplicate','rejected','ignored')) events,
+                (SELECT COUNT(*) FROM imports WHERE workspace_id=?) imports`, [id, id, id, id]),
     q("SELECT hash, mime, LENGTH(data) size, created_at FROM assets WHERE workspace_id=? ORDER BY LENGTH(data) DESC LIMIT 60", [id]),
   ]);
   const used = usedMb(use), max = lim.storage, unl = isUnlimited(max);
   const pct = unl || !max ? 0 : Math.round((used / max) * 100);
   const parts = Object.entries(use.parts).filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1]);
   const total = use.files + use.data || 1;
-  const del = deleteFile.bind(null, slug);
+  const del = deleteFile.bind(null, slug), clean = cleanData.bind(null, slug), n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
+  const CLEAN: [string, string, string, string][] = [
+    ["bodies", "Saved email text", `${n(counts?.bodies)} sent emails still keep their full text`, "Removes the text and pictures of old emails. The email log, opens, clicks and reports stay as they are."],
+    ["emails", "Email log", `${n(counts?.emails)} sent, failed or bounced emails`, "Deletes old emails from the log. Their opens, clicks and report numbers go too, and an old campaign could be sent again to the same students."],
+    ["events", "Failed app events", `${n(counts?.events)} rejected, duplicate or ignored app calls`, "Deletes app calls that did not create any data. Your sales and signups are not touched."],
+    ["imports", "Import history", `${n(counts?.imports)} past CSV imports`, "Deletes the record of old imports, including their list of invalid rows. Imported students stay."],
+  ];
   return (
     <>
       <PageHeader icon={<HardDrive />} tone="slate" title="Storage" desc={unl ? "Unlimited storage on your plan" : `${fmtMb(used)} of ${fmtMb(max)} used`}
@@ -67,6 +77,21 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
           )}
         </Card>
       </div>
+
+      <Card title="Free up space" icon={<Eraser />} className="mt-3" sub="Clear old logs you no longer need. Items must be at least 30 days old." info={<p>These clear logs, never your students, courses, sales or pages. Each button shows what goes. Clearing cannot be undone, and the meter above updates within a minute.</p>} pad={false}>
+        <ul className="divide-y divide-line/70">
+          {CLEAN.map(([kind, title, count, desc]) => (
+            <li key={kind} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <div className="min-w-[220px] flex-1"><div className="text-[13px] font-semibold text-ink">{title}</div><div className="text-[12px] text-mute">{count}</div><p className="mt-0.5 text-[12px]">{desc}</p></div>
+              <ActionForm action={clean} className="flex items-center gap-2">
+                <input type="hidden" name="kind" value={kind} />
+                <label className="inline-label">Older than<select name="days" defaultValue="90" className="input" aria-label={`${title}: older than`}>{[30, 90, 180, 365].map((d) => <option key={d} value={d}>{d} days</option>)}</select></label>
+                <Submit className="btn btn-sm text-red-700" confirm={`Clear ${title.toLowerCase()} older than the chosen age? This cannot be undone.`}><Trash2 className="h-3.5 w-3.5" />Clear</Submit>
+              </ActionForm>
+            </li>
+          ))}
+        </ul>
+      </Card>
     </>
   );
 }

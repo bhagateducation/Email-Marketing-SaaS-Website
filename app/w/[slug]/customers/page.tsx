@@ -7,6 +7,8 @@ import { money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, NewBadge, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
 import { LinkSpinner, MoreMenu, FilterMenu } from "@/components/client";
+import { DateRange } from "@/components/date-range";
+import { spanOf, spanParams } from "@/lib/range";
 import { bulkLeads } from "@/app/actions/leads";
 import { LEAD_STATUSES, SCORE_SQL } from "@/lib/domain";
 import { SegmentChips } from "@/components/segments";
@@ -28,7 +30,9 @@ export default async function Customers({ params, searchParams }: { params: Prom
   const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}`;
   const tab = sp.tab === "emails" ? "emails" : sp.tab === "customers" ? "customers" : "all";
   const page = Math.max(1, Number(sp.page) || 1), search = (sp.q ?? "").trim().slice(0, 100), like = `%${search}%`;
-  const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: search, status: sp.status ?? "", sort: sp.sort ?? "", bought: sp.bought ?? "", ...x }).filter(([, v]) => v)).toString();
+  const span = spanOf(sp, tz); // date filter: students added (or, for paid customers, purchases made) in the period; none = all time
+  const dateSql = (col: string) => (span ? ` AND ${col} >= ? AND ${col} < ?` : ""), dateP = span ? [span.from, span.to] : [];
+  const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: search, status: sp.status ?? "", sort: sp.sort ?? "", bought: sp.bought ?? "", ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
 
   const k = (await one(
     `SELECT (SELECT COUNT(DISTINCT lead_id) FROM enrollments WHERE workspace_id=? AND status='active') customers,
@@ -46,8 +50,8 @@ export default async function Customers({ params, searchParams }: { params: Prom
   if (tab === "all") {
     const hot = sp.bought === "hot" ? ` AND ${SCORE_SQL} >= 50 AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')` : "";
     const bought = sp.bought === "yes" ? " AND EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : sp.bought === "no" ? " AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : "";
-    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${bought}${hot}`;
-    const p = search ? [id, like, like, like] : [id];
+    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${bought}${hot}${dateSql("l.created_at")}`;
+    const p = [...(search ? [id, like, like, like] : [id]), ...dateP];
     total = Number((await one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p))?.t ?? 0);
     rows = await q(
       `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.tags, l.created_at, ${STATUS_SQL} mail, ${SCORE_SQL} score,
@@ -56,8 +60,8 @@ export default async function Customers({ params, searchParams }: { params: Prom
        FROM leads l WHERE ${where} ORDER BY ${sp.sort === "score" || sp.bought === "hot" ? "score DESC, l.id DESC" : "l.id DESC"} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
   } else if (tab === "customers") {
     const sort = sp.sort === "recent" ? "last_at DESC" : sp.sort === "orders" ? "orders DESC, spent DESC" : "spent DESC";
-    const where = `l.workspace_id=? AND e.status='active'${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}`;
-    const p = search ? [id, like, like, like] : [id];
+    const where = `l.workspace_id=? AND e.status='active'${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${dateSql("e.created_at")}`;
+    const p = [...(search ? [id, like, like, like] : [id]), ...dateP];
     total = Number((await one(`SELECT COUNT(DISTINCT l.id) t FROM leads l JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id WHERE ${where}`, p))?.t ?? 0);
     rows = await q(
       `SELECT l.id, MAX(l.name) name, MAX(l.email) email, MAX(l.phone) phone, COUNT(e.id) orders, COALESCE(SUM(e.amount),0) spent, MIN(e.created_at) first_at, MAX(e.created_at) last_at,
@@ -66,8 +70,8 @@ export default async function Customers({ params, searchParams }: { params: Prom
        WHERE ${where} GROUP BY l.id ORDER BY ${sort} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
   } else {
     const st = MAIL_STATUS[sp.status ?? ""] ? sp.status : "";
-    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ?)" : ""}${st ? ` AND (${STATUS_SQL})=?` : ""}`;
-    const p = [id, ...(search ? [like, like] : []), ...(st ? [st] : [])];
+    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ?)" : ""}${st ? ` AND (${STATUS_SQL})=?` : ""}${dateSql("l.created_at")}`;
+    const p = [id, ...(search ? [like, like] : []), ...(st ? [st] : []), ...dateP];
     total = Number((await one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p))?.t ?? 0);
     rows = await q(`SELECT l.id, l.name, l.email, l.source, l.created_at, ${STATUS_SQL} mail FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
     const ids = rows.map((r) => r.id);
@@ -106,9 +110,11 @@ export default async function Customers({ params, searchParams }: { params: Prom
       </nav>
       <SegmentChips href={(k) => `${base}/leads?smart=${k}`} />
 
+      <div className="mb-3"><DateRange href={`${base}/customers`} span={span} all keep={{ tab, q: search, status: sp.status, bought: sp.bought, sort: sp.sort }} /></div>
       <Card pad={false}>
         <form className="filters border-b border-line/80 p-3" role="search">
           <input type="hidden" name="tab" value={tab} />
+          {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
           <FilterMenu count={[sp.bought, sp.sort, sp.status].filter(Boolean).length} clearHref={`${base}/customers${tab === "all" ? "" : `?tab=${tab}`}`}>
           {tab === "all" ? <><label className="block"><span className="label"><LabelIcon text="Paid" />Paid or not</span><select name="bought" defaultValue={sp.bought ?? ""} className="input" aria-label="Paid or not"><option value="">Paid and not paid</option><option value="hot">Hot leads, not paid</option><option value="yes">Paid students</option><option value="no">Not paid yet</option></select></label>
@@ -117,7 +123,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
             ? <label className="block"><span className="label"><LabelIcon text="Sort" />Sort</span><select name="sort" defaultValue={sp.sort ?? ""} className="input" aria-label="Sort"><option value="">Highest spend</option><option value="recent">Latest purchase</option><option value="orders">Most orders</option></select></label>
             : <label className="block"><span className="label"><LabelIcon text="Status" />Mail status</span><select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Mail status"><option value="">Every status</option>{Object.entries(MAIL_STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}</select></label>}
           </FilterMenu>
-          <span className="ml-auto text-[12px] text-mute">{n(total)} {tab === "emails" ? "addresses" : tab === "all" ? "students" : "customers"}</span>
+          <span className="ml-auto text-[12px] text-mute">{n(total)} {tab === "emails" ? "addresses" : tab === "all" ? "students" : "customers"}{span ? ` · ${span.label}` : ""}</span>
         </form>
         {rows.length === 0 ? <Empty title={tab === "customers" ? "No paying customers yet" : tab === "all" ? "No students found" : "No email addresses yet"} desc={tab === "customers" ? "Purchases from your Appx app appear here automatically." : "Signups, demos and imports add students here."} /> : tab === "all" ? (
           <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined}

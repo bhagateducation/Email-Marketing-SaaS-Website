@@ -9,16 +9,19 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { recordEnrollment } from "@/app/actions/leads";
+import { DateRange } from "@/components/date-range";
+import { spanOf } from "@/lib/range";
 
 export const metadata = { title: "Enrollments" };
 
-export default async function Enrollments({ params }: { params: Promise<{ slug: string }> }) {
+export default async function Enrollments({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
   const { slug } = await params;
   const ctx = await wsPage(slug, "enrollments.manage");
   const id = ctx.ws.id;
+  const span = spanOf(await searchParams, ctx.ws.timezone); // none = all time
   const rows = await q(
     `SELECT e.*, l.name, l.email, c.name course, b.name batch, o.name offer, cp.name campaign FROM enrollments e JOIN leads l ON l.id=e.lead_id JOIN courses c ON c.id=e.course_id
-     LEFT JOIN batches b ON b.id=e.batch_id LEFT JOIN offers o ON o.id=e.offer_id LEFT JOIN campaigns cp ON cp.id=e.campaign_id WHERE e.workspace_id=? ORDER BY e.id DESC LIMIT 300`, [id]);
+     LEFT JOIN batches b ON b.id=e.batch_id LEFT JOIN offers o ON o.id=e.offer_id LEFT JOIN campaigns cp ON cp.id=e.campaign_id WHERE e.workspace_id=?${span ? " AND e.created_at >= ? AND e.created_at < ?" : ""} ORDER BY e.id DESC LIMIT 300`, span ? [id, span.from, span.to] : [id]);
   const opt = async (sql: string) => (await q(sql, [id])).map((r) => [r.id, r.name] as [number, string]);
   const courses = await opt("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name");
   const batches = await opt("SELECT id, name FROM batches WHERE workspace_id=? ORDER BY start_date DESC");
@@ -27,7 +30,7 @@ export default async function Enrollments({ params }: { params: Promise<{ slug: 
 
   return (
     <>
-      <PageHeader info={HELP.enrollments} icon={<GraduationCapIcon />} tone="teal" title="Enrollments" desc={`${rows.length} recorded · ${money(total)} collected`}>
+      <PageHeader info={HELP.enrollments} icon={<GraduationCapIcon />} tone="teal" title="Enrollments" desc={`${rows.length} recorded · ${money(total)} collected${span ? ` · ${span.label}` : ""}`}>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Record enrollment</>} title="Record enrollment" className="btn-primary">
           {courses.length === 0 ? <p className="text-[13px]">Add a course first under Courses & batches.</p> : (
             <ActionForm action={recordEnrollment.bind(null, slug)} reset className="grid gap-3 sm:grid-cols-2">
@@ -42,8 +45,9 @@ export default async function Enrollments({ params }: { params: Promise<{ slug: 
           )}
         </Modal>
       </PageHeader>
+      <div className="mb-3"><DateRange href={`/${slug}/enrollments`} span={span} all /></div>
       <Card pad={false}>
-        {rows.length === 0 ? <Empty title="No enrollments yet" desc="Purchases in your Appx app appear here automatically once the Successful Purchase webhook is connected. You can also record one by hand." /> : (
+        {rows.length === 0 ? <Empty title={span ? "No enrollments in this period" : "No enrollments yet"} desc="Purchases in your Appx app appear here automatically once the Successful Purchase webhook is connected. You can also record one by hand." /> : (
           <Table head={["Student", "Course", "Amount", "Recorded by", "Offer", "Campaign", "Date"]}>
             {rows.map((e) => (
               <tr key={e.id}>

@@ -9,7 +9,7 @@ import { accessFor, autoMailAllowed, isEmail, nextTimeInZone, personalize } from
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 // ---------------------------------------------------------------- leads
-export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string };
+export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string };
 
 const BOUGHT = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active')";
 const TAG = (t: string) => `FIND_IN_SET('${t}', l.tags)`; // constants only, never user input
@@ -143,6 +143,9 @@ export function leadWhere(wsId: number, f: LeadFilter = {}) {
   const boughtSql = f.bought_course ? "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active' AND e.course_id = ?)" : BOUGHT;
   if (f.bought === "yes" || f.bought === "no") { w.push(f.bought === "no" ? `NOT ${boughtSql}` : boughtSql); if (f.bought_course) p.push(Number(f.bought_course)); }
   if (f.not_course) { w.push("NOT EXISTS (SELECT 1 FROM enrollments e2 WHERE e2.workspace_id = l.workspace_id AND e2.lead_id = l.id AND e2.status = 'active' AND e2.course_id = ?)"); p.push(Number(f.not_course)); }
+  // Date filter: leads created in [created_from, created_to) (ISO times).
+  if (f.created_from && !isNaN(Date.parse(f.created_from))) { w.push("l.created_at >= ?"); p.push(new Date(f.created_from)); }
+  if (f.created_to && !isNaN(Date.parse(f.created_to))) { w.push("l.created_at < ?"); p.push(new Date(f.created_to)); }
   if (f.consent === "yes") w.push("l.consent = 1 AND l.unsubscribed_at IS NULL");
   if (f.consent === "no") w.push("(l.consent = 0 OR l.unsubscribed_at IS NOT NULL)");
   return { where: w.join(" AND "), params: p };

@@ -2,6 +2,7 @@ import { audit, wsCtx } from "@/lib/auth";
 import { q, pj } from "@/lib/db";
 import { leadWhere, type LeadFilter } from "@/lib/domain";
 import { toCsv } from "@/lib/csv";
+import { spanOf } from "@/lib/range";
 
 // Permissioned export: requires leads.export, is workspace-scoped by leadWhere, and is always audited.
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
@@ -9,7 +10,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   if (!ctx.can("leads.export")) return new Response("You do not have permission to export leads.", { status: 403 });
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const seg = sp.segment ? await q("SELECT filter FROM segments WHERE id=? AND workspace_id=?", [Number(sp.segment), ctx.ws.id]) : [];
-  const f: LeadFilter = seg[0] ? pj<LeadFilter>(seg[0].filter, {}) : sp;
+  const span = spanOf(sp, ctx.ws.timezone);
+  const f: LeadFilter = { ...(seg[0] ? pj<LeadFilter>(seg[0].filter, {}) : sp), created_from: span?.from.toISOString(), created_to: span?.to.toISOString() };
   const { where, params: p } = leadWhere(ctx.ws.id, f);
   const rows = await q(`SELECT l.email, l.name, l.phone, l.status, l.source, l.tags, c.name course, l.consent, l.unsubscribed_at, l.created_at FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY l.id LIMIT 50000`, p);
   await audit({ actor: ctx.user.id, type: ctx.support ? "platform" : "user", ws: ctx.ws.id, action: ctx.support ? "support.lead.export" : "lead.exported", reason: ctx.support?.reason, meta: { rows: rows.length, filter: f } });

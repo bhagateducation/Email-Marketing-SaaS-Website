@@ -38,3 +38,32 @@ export const setClientStorage = act(async (wsId: number, _p: Result, fd: FormDat
   revalidatePath(`/admin/clients/${wsId}`);
   return { ok: mb == null ? "Storage now follows the client's plan." : `Storage set to ${fmtMb(mb)}.` };
 });
+
+/** What a client may clear to free space. Old rows only (30 days or more), never anything reports or sending depend on. */
+const CLEAN: Record<string, { sql: string; what: string }> = {
+  // Keeps the log row, opens, clicks and report numbers; only the saved email text goes.
+  bodies: { sql: "UPDATE messages SET html=NULL WHERE workspace_id=? AND html IS NOT NULL AND status IN ('sent','bounced','skipped') AND created_at < ?", what: "saved email text" },
+  emails: { sql: "DELETE FROM messages WHERE workspace_id=? AND status IN ('sent','failed','bounced','skipped') AND created_at < ?", what: "emails from the log" },
+  // Only calls that created nothing: sales and signups (processed / logged) are what the analytics are built from.
+  events: { sql: "DELETE FROM inbound_events WHERE workspace_id=? AND status IN ('duplicate','rejected','ignored') AND created_at < ?", what: "failed app events" },
+  imports: { sql: "DELETE FROM imports WHERE workspace_id=? AND created_at < ?", what: "import history entries" },
+};
+
+/** Client: clear old logs to free space. Works in small batches so the database is never locked for long. */
+export const cleanData = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "storage.clean", { allowReadonly: true });
+  const kind = s(fd, "kind"), days = Number(s(fd, "days")), c = CLEAN[kind];
+  if (!c) throw new Fail("Choose what to clear.");
+  if (![30, 90, 180, 365].includes(days)) throw new Fail("Choose how old the items must be (30 days or more).");
+  const cutoff = new Date(Date.now() - days * 864e5);
+  let rows = 0, last = 0;
+  for (let i = 0; i < 40; i++) { // up to 200,000 rows per click
+    last = (await run(`${c.sql} LIMIT 5000`, [ctx.ws.id, cutoff])).affectedRows;
+    rows += last;
+    if (last < 5000) break;
+  }
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "storage.cleaned", target: kind, meta: { days, rows } });
+  await storageAll(true);
+  revalidatePath(`/${slug}/storage`);
+  return { ok: rows ? `Cleared ${rows.toLocaleString("en-IN")} ${c.what} older than ${days} days.${last === 5000 ? " More remain: run it again." : ""}` : `Nothing older than ${days} days to clear.` };
+});

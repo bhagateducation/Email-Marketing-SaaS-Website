@@ -9,6 +9,8 @@ import { LEAD_STATUSES, leadWhere, SMART_SEGMENTS, type LeadFilter } from "@/lib
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Field, NewBadge, PageHeader, Select, Table } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, MoreMenu, Submit, FilterMenu } from "@/components/client";
+import { DateRange } from "@/components/date-range";
+import { spanOf, spanParams } from "@/lib/range";
 import { deleteSegment, saveLead, saveSegment, bulkLeads } from "@/app/actions/leads";
 import { SegmentChips, SegmentOptions } from "@/components/segments";
 import { sentence } from "@/lib/fmt";
@@ -24,19 +26,20 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const segments = await q("SELECT id, name, filter FROM segments WHERE workspace_id=? ORDER BY name", [id]);
   const seg = sp.segment ? segments.find((x) => String(x.id) === sp.segment) : null;
   const f: LeadFilter = seg ? pj<LeadFilter>(seg.filter, {}) : { q: sp.q, status: sp.status, source: sp.source, course_id: sp.course_id, tag: sp.tag, consent: sp.consent, smart: sp.smart, bought: sp.bought, bought_course: sp.bought_course };
-  const { where, params: p } = leadWhere(id, f);
+  const span = spanOf(sp, ctx.ws.timezone); // Today / Yesterday / 7 days / 1 month / Custom; none = all time
+  const { where, params: p } = leadWhere(id, { ...f, created_from: span?.from.toISOString(), created_to: span?.to.toISOString() });
   const page = Math.max(1, Number(sp.page) || 1);
   const total = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p))!.n);
   const rows = await q(`SELECT l.*, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
   const courses = await q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [id]);
   const sources = (await q("SELECT DISTINCT source FROM leads WHERE workspace_id=? ORDER BY source", [id])).map((r) => r.source as string);
   const active = Object.entries(f).filter(([, v]) => v) as [string, string][];
-  const qs = (extra: Record<string, string | number>) => "?" + new URLSearchParams({ ...(seg ? { segment: String(seg.id) } : Object.fromEntries(active)), ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
+  const qs = (extra: Record<string, string | number>) => "?" + new URLSearchParams({ ...(seg ? { segment: String(seg.id) } : Object.fromEntries(active)), ...spanParams(span), ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
   const canEdit = ctx.can("leads.edit");
 
   return (
     <>
-      <PageHeader info={HELP.leads} icon={<UsersIcon />} tone="blue" title="Leads" desc={`${total.toLocaleString("en-IN")} ${active.length ? "matching" : "total"}`}>
+      <PageHeader info={HELP.leads} icon={<UsersIcon />} tone="blue" title="Leads" desc={`${total.toLocaleString("en-IN")} ${active.length || span ? "matching" : "total"}${span ? ` · ${span.label}` : ""}`}>
         {ctx.can("leads.export") && <a href={`${base}/export${qs({})}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
         {canEdit && <Link href={`${base}/import`} className="btn"><Upload className="h-3.5 w-3.5" />Import</Link>}
         {canEdit && (
@@ -56,8 +59,10 @@ export default async function Leads({ params, searchParams }: { params: Promise<
       </PageHeader>
       <SegmentChips href={(k) => `${base}?smart=${k}`} active={seg ? undefined : sp.smart} clear={base} />
 
+      <div className="mb-3"><DateRange href={base} span={span} all keep={seg ? { segment: String(seg.id) } : Object.fromEntries(active)} /></div>
       <Card pad={false}>
         <form className="filters border-b border-line p-2.5" role="search">
+          {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><input name="q" defaultValue={seg ? "" : sp.q} placeholder="Search name, email or phone" className="input" /></label>
           <FilterMenu count={seg ? 1 : [sp.status, sp.course_id, sp.source, sp.consent, sp.tag, sp.smart].filter(Boolean).length} clearHref={base}>
             <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={seg ? "" : sp.status ?? ""} aria-label="Status" className="input"><option value="">Any status</option>{LEAD_STATUSES.map((x) => <option key={x} value={x}>{sentence(x)}</option>)}</select></label>

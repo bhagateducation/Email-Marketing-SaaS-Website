@@ -4,6 +4,8 @@ import { Crosshair } from "lucide-react";
 import { leadWhere, MAILABLE, SMART_SEGMENTS } from "@/lib/domain";
 import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
+import { DateRange } from "@/components/date-range";
+import { spanOf, spanParams } from "@/lib/range";
 import { BadgeIndianRupee, Bot, CalendarClock, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
@@ -31,7 +33,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const ctx = await wsPage(slug, "campaigns.manage");
   const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}/emails`;
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : "overview";
-  const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", ...x }).filter(([, v]) => v)).toString();
+  const span = spanOf(sp, tz); // date filter for the email log tabs; none = all time
+  const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
   const prefs = readMailPrefs(ctx.ws.mailprefs);
   const [lim, use] = [await limitsFor(id), await usageFor(id)];
   const left = Math.max(0, lim.sends - use.sends);
@@ -157,6 +160,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
     if (sp.status === "clicked") where.push("m.clicked_at IS NOT NULL");
     if (sp.status === "bought") where.push(`m.status='sent' AND ${BOUGHT_AFTER}`);
     if (search) { where.push("(m.to_email LIKE ? OR m.subject LIKE ?)"); p.push(`%${search}%`, `%${search}%`); }
+    if (span) { where.push("m.created_at >= ? AND m.created_at < ?"); p.push(span.from, span.to); }
     const total = Number((await one(`SELECT COUNT(*) t FROM messages m WHERE ${where.join(" AND ")}`, p))?.t ?? 0);
     const rows = await q(
       `SELECT m.id, m.to_email, m.subject, m.status, m.error, m.created_at, m.sent_at, m.opened_at, m.clicked_at, m.lead_id, m.campaign_id, c.name campaign, w.name workflow,
@@ -166,13 +170,15 @@ export default async function Emails({ params, searchParams }: { params: Promise
     const pages = Math.max(1, Math.ceil(total / PER));
     body = (
       <Card pad={false}>
+        <div className="border-b border-line/80 p-3"><DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status }} /></div>
         <form className="filters border-b border-line/80 p-3" role="search">
           <input type="hidden" name="tab" value={tab} />
+          {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search email address or subject" className="input pl-8" /></span></label>
           <FilterMenu count={sp.status ? 1 : 0} clearHref={`${base}?tab=log`}>
             <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select></label>
           </FilterMenu>
-          <span className="ml-auto text-[12px] text-mute">{n(total)} emails</span>
+          <span className="ml-auto text-[12px] text-mute">{n(total)} emails{span ? ` · ${span.label}` : ""}</span>
         </form>
         {rows.length === 0 ? <Empty title="No emails match" desc="Emails appear here as soon as they are queued." /> : (
           <Table start={(page - 1) * PER} head={["Student", "Subject", "From", "Status", "Opened", "Clicked", "Bought", "When", ""]}>

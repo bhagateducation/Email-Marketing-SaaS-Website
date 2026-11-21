@@ -80,6 +80,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
       <Card className="mb-3">
         <div className="filters">
           <div className="inline-flex rounded-full border border-line bg-gray-50 p-0.5" role="group" aria-label="Date range">
+            {([["Today", 0], ["Yesterday", 1]] as const).map(([l, back]) => { const d = toInput(new Date(Date.now() - back * 864e5)), on = range.custom && sp.from === d && sp.to === d; return <Link key={l} href={qs({ days: "", from: d, to: d })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
             {RANGES.map(([d, l]) => { const on = !range.custom && Number(d) === range.days; return <Link key={d} href={qs({ days: d, from: "", to: "" })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
           </div>
           <form className="filters" role="search">

@@ -15,26 +15,33 @@ import { money } from "@/lib/billing";
 import { ChartPie, Contact, Megaphone, Rocket as RocketI, ShoppingCart, BadgeIndianRupee, XCircle } from "lucide-react";
 import { LabelIcon } from "@/components/icons";
 import { sentence } from "@/lib/fmt";
+import { daysOf, spanOf, spanQuery } from "@/lib/range";
+import { DateRange } from "@/components/date-range";
 
 export const metadata = { title: "Dashboard" };
 
-export default async function Dashboard({ params }: { params: Promise<{ slug: string }> }) {
+export default async function Dashboard({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
   const { slug } = await params;
+  const sp = await searchParams;
   const ctx = await wsPage(slug);
   const { ws } = ctx, id = ws.id, base = `/${slug}`;
+  // Everything below follows the period picked in the date bar (default: the last month). Longer than 92 days: the newest 92.
+  const span = spanOf(sp, ws.timezone, "30")!, capped = +span.to - +span.from > 92 * 864e5;
+  const from = capped ? new Date(+span.to - 92 * 864e5) : span.from, to = span.to, per = spanQuery(span);
+  const chartFrom = new Date(Math.min(+from, +to - 7 * 864e5)), chartDays = daysOf(chartFrom, to, ws.timezone), inPeriod = new Set(daysOf(from, to, ws.timezone));
   const canLeads = ctx.can("leads.view");
   const [kRow, limits, usage, recent, ev, callList] = await Promise.all([one(
     `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) leads,
-            (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) new7,
-            (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) enr30,
-            (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) sent30,
-            (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) clicks30,
+            (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
+            (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
+            (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
+            (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND clicked_at >= ? AND clicked_at < ?) clicks,
             (SELECT COUNT(*) FROM scholarship_applications WHERE workspace_id=? AND status='pending') pendingApps`,
-    [id, id, id, id, id, id],
+    [id, id, from, to, id, from, to, id, from, to, id, from, to, id],
   ), limitsFor(id), usageFor(id),
-  canLeads ? q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? ORDER BY l.id DESC LIMIT 6", [id]) : [],
-  // Last 14 days of app activity for the trend chart and today's numbers.
-  ctx.can("reports.view") ? (q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY) ORDER BY id LIMIT 50000", [id]) as Promise<EventRow[]>) : [],
+  canLeads ? q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? ORDER BY l.id DESC LIMIT 6", [id, from, to]) : [],
+  // App activity for the trend chart and the period's numbers.
+  ctx.can("reports.view") ? (q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 50000", [id, chartFrom, to]) as Promise<EventRow[]>) : [],
   // Who to call today: unpaid students most likely to buy, with a phone number.
   canLeads ? q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
@@ -42,10 +49,8 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
   ]);
   const k = kRow!;
   const st = appxStats(ev, { tz: ws.timezone });
-  const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: ws.timezone }).format(new Date());
-  const today = st.series.find((d) => d.label === todayKey);
-  const days = Array.from({ length: 14 }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: ws.timezone }).format(new Date(Date.now() - (13 - i) * 864e5)));
   const byDay = new Map(st.series.map((d) => [d.label, d]));
+  const sum = (k: "revenue" | "purchases" | "signups" | "cancelled") => st.series.filter((d) => inPeriod.has(d.label)).reduce((a, d) => a + (d[k] ?? 0), 0);
   const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full";
 
   return (
@@ -53,6 +58,10 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
       <PageHeader info={HELP.dashboard} icon={<LayoutDashboardIcon />} tone="blue" title={`Welcome, ${ctx.user.name.split(" ")[0]}`} desc={`${ws.name} · ${ws.timezone}`}>
         {ctx.can("leads.edit") && <Link href={`${base}/leads?new=1`} className="btn-primary"><UserPlus className="h-3.5 w-3.5" />Add lead</Link>}
       </PageHeader>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <DateRange href={base} span={span} />
+        <span className="text-[12px] text-mute">Showing {span.label}{capped ? " (newest 92 days of your range)" : ""}</span>
+      </div>
       {setupLeft && (
         <div className="card mb-3 flex flex-wrap items-center gap-3 border-indigo-200 bg-indigo-50/60 px-3.5 py-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white"><Rocket className="h-4 w-4" /></span>
@@ -61,20 +70,20 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
         </div>
       )}
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat href={`${base}/leads`} label="Total leads" value={Number(k.leads).toLocaleString("en-IN")} sub={`${k.new7} new in 7 days`} icon={<Users />} tone="blue" />
-        <Stat href={`${base}/enrollments`} label="Enrollments (30 days)" value={k.enr30} sub={k.leads ? `${Math.round((k.enr30 / k.leads) * 100)}% of all leads` : "No leads yet"} icon={<GraduationCap />} tone="green" />
-        <Stat href={`${base}/emails?tab=log&status=sent`} label="Emails sent (30 days)" value={Number(k.sent30).toLocaleString("en-IN")} icon={<Mail />} tone="purple" />
-        <Stat href={`${base}/emails?tab=log&status=clicked`} label="Email clicks (30 days)" value={k.clicks30} sub={k.sent30 ? `${Math.round((k.clicks30 / k.sent30) * 100)}% click rate` : undefined} icon={<MousePointerClick />} tone="orange" />
+        <Stat href={`${base}/leads?${per}`} label="New leads" value={Number(k.newLeads).toLocaleString("en-IN")} sub={`${Number(k.leads).toLocaleString("en-IN")} leads in total`} icon={<Users />} tone="blue" />
+        <Stat href={`${base}/enrollments?${per}`} label="Enrollments" value={k.enr} sub={k.newLeads ? `${Math.round((k.enr / k.newLeads) * 100)}% of new leads` : "No new leads in this period"} icon={<GraduationCap />} tone="green" />
+        <Stat href={`${base}/emails?tab=log&status=sent&${per}`} label="Emails sent" value={Number(k.sent).toLocaleString("en-IN")} icon={<Mail />} tone="purple" />
+        <Stat href={`${base}/emails?tab=log&status=clicked&${per}`} label="Email clicks" value={k.clicks} sub={k.sent ? `${Math.round((k.clicks / k.sent) * 100)}% click rate` : undefined} icon={<MousePointerClick />} tone="orange" />
       </div>
       {ctx.can("reports.view") && (
         <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
-          <Card title="Your app, last 14 days" icon={<ChartPie />} actions={<Link href={`${base}/appx-analytics`} className="btn btn-sm">Analytics</Link>}>
-            {ev.length === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart independent height={160} labels={days.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: days.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#6366f1", values: days.map((d) => byDay.get(d)?.signups ?? 0) }]} />}
+          <Card title="Your app activity" sub={`${chartDays[0].slice(8)}/${chartDays[0].slice(5, 7)} – ${chartDays[chartDays.length - 1].slice(8)}/${chartDays[chartDays.length - 1].slice(5, 7)}`} icon={<ChartPie />} actions={<Link href={`${base}/appx-analytics`} className="btn btn-sm">Analytics</Link>}>
+            {ev.length === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart independent height={160} labels={chartDays.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: chartDays.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#6366f1", values: chartDays.map((d) => byDay.get(d)?.signups ?? 0) }]} />}
           </Card>
           <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-1">
-            <Stat href={`${base}/enrollments`} label="Sales today" value={money(today?.revenue ?? 0)} sub={`${today?.purchases ?? 0} orders`} icon={<BadgeIndianRupee />} tone="green" />
-            <Stat href={`${base}/leads?source=appx_signup`} label="Signups today" value={String(today?.signups ?? 0)} icon={<ShoppingCart />} tone="blue" />
-            <Stat href={`${base}/leads?smart=cancelled_not_bought`} label="Cancelled today" value={String(today?.cancelled ?? 0)} sub="Payment recovery follows up" icon={<XCircle />} tone="orange" />
+            <Stat href={`${base}/enrollments?${per}`} label="Sales" value={money(sum("revenue"))} sub={`${sum("purchases")} orders · ${span.label}`} icon={<BadgeIndianRupee />} tone="green" />
+            <Stat href={`${base}/leads?source=appx_signup&${per}`} label="App signups" value={String(sum("signups"))} sub={span.label} icon={<ShoppingCart />} tone="blue" />
+            <Stat href={`${base}/leads?smart=cancelled_not_bought`} label="Cancelled payments" value={String(sum("cancelled"))} sub={`Payment recovery follows up · ${span.label}`} icon={<XCircle />} tone="orange" />
           </div>
         </div>
       )}
@@ -89,7 +98,7 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
       <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
         <Card title="Recent leads" pad={false} actions={canLeads && <Link href={`${base}/leads`} className="btn btn-sm">View all</Link>}>
           {!canLeads ? <Empty title="Leads are hidden for your role" desc="Ask an admin if you need access to lead records." />
-          : recent.length === 0 ? <Empty title="No leads yet" desc="Publish a landing page or import a CSV to bring in your first enquiries.">{ctx.can("leads.edit") && <Link href={`${base}/leads/import`} className="btn btn-sm">Import CSV</Link>}</Empty>
+          : recent.length === 0 ? <Empty title="No leads in this period" desc="Pick a longer period above, or publish a landing page or import a CSV to bring in enquiries.">{ctx.can("leads.edit") && <Link href={`${base}/leads/import`} className="btn btn-sm">Import CSV</Link>}</Empty>
           : (
             <Table head={["Lead", "Course", "Source", "Status", "Added"]}>
               {recent.map((l) => (
