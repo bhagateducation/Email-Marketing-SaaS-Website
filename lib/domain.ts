@@ -10,7 +10,7 @@ import { accessFor, autoMailAllowed, isEmail, nextTimeInZone, personalize } from
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 // ---------------------------------------------------------------- leads
-export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string; msg_campaign?: string; msg_state?: string };
+export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string; msg_campaign?: string; msg_state?: string; msg_workflow?: string };
 
 const BOUGHT = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active')";
 const TAG = (t: string) => `FIND_IN_SET('${t}', l.tags)`; // constants only, never user input
@@ -154,6 +154,11 @@ export function leadWhere(wsId: number, f: LeadFilter = {}) {
   if (f.not_course) { w.push("NOT EXISTS (SELECT 1 FROM enrollments e2 WHERE e2.workspace_id = l.workspace_id AND e2.lead_id = l.id AND e2.status = 'active' AND e2.course_id = ?)"); p.push(Number(f.not_course)); }
   const rt = RETARGET[f.msg_state ?? ""];
   if (f.msg_campaign && rt) { w.push(`(${rt.sql})`); for (let i = 0; i < rt.n; i++) p.push(Number(f.msg_campaign)); }
+  // Automatic emails whose delivery failed and never went through later for the same automation.
+  if (f.msg_workflow) {
+    const j = "FROM messages rm JOIN workflow_runs wr ON wr.id = rm.run_id WHERE rm.workspace_id = l.workspace_id AND rm.lead_id = l.id AND wr.workflow_id = ?";
+    w.push(`EXISTS (SELECT 1 ${j} AND rm.status IN ('failed','bounced')) AND NOT EXISTS (SELECT 1 ${j} AND rm.status = 'sent')`); p.push(Number(f.msg_workflow), Number(f.msg_workflow));
+  }
   // Date filter: leads created in [created_from, created_to) (ISO times).
   if (f.created_from && !isNaN(Date.parse(f.created_from))) { w.push("l.created_at >= ?"); p.push(new Date(f.created_from)); }
   if (f.created_to && !isNaN(Date.parse(f.created_to))) { w.push("l.created_at < ?"); p.push(new Date(f.created_to)); }

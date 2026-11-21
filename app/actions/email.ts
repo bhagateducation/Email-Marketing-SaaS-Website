@@ -44,6 +44,22 @@ export const retargetCampaign = act(async (slug: string, _p: Result, fd: FormDat
   redirect(`/${slug}/campaigns/${r.insertId}`);
 });
 
+/** Automatic emails that failed to deliver cannot be retargeted like a campaign: this makes a DRAFT campaign with the same message for the students who never got it. Nothing is sent until Send is pressed. */
+export const retryWorkflowFailed = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "campaigns.manage", "campaign.retry_automatic");
+  const wf = await one("SELECT id, name FROM workflows WHERE id=? AND workspace_id=?", [n(fd, "workflow_id"), ctx.ws.id]);
+  if (!wf) throw new Fail("Automation not found.");
+  // Sent emails hold one student's merged text, so the draft takes the automation's own template (its first email step) instead; the user reviews it before sending.
+  const full = await one("SELECT steps, draft_steps FROM workflows WHERE id=?", [wf.id]);
+  const step = pj<{ type: string; subject?: string; html?: string }[]>(full?.steps || full?.draft_steps, []).find((x) => x.type === "email" && x.html);
+  if (!step) throw new Fail("This automation has no email step to copy.");
+  const m = { subject: step.subject ?? "", html: step.html };
+  const seg = await segmentFor(ctx.ws.id, `${wf.name}: failed to deliver`, { msg_workflow: String(wf.id) });
+  const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, `Retry: ${wf.name} (failed to deliver)`.slice(0, 160), String(m.subject).slice(0, 190), m.html, seg, ctx.user.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "campaign.retry_automatic", target: String(r.insertId), meta: { workflow: wf.id } });
+  redirect(`/${slug}/campaigns/${r.insertId}`);
+});
+
 async function draftCampaign(wsId: number, id: number | null) {
   const c = await one("SELECT * FROM campaigns WHERE id=? AND workspace_id=?", [id, wsId]);
   if (!c) throw new Fail("Campaign not found.");

@@ -8,7 +8,7 @@ import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
 import { AreaChart } from "@/components/charts";
 import { ActionForm, AutoRefresh, Submit } from "@/components/client";
 import { DateRange } from "@/components/date-range";
-import { retargetCampaign } from "@/app/actions/email";
+import { retargetCampaign, retryWorkflowFailed } from "@/app/actions/email";
 
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
@@ -36,11 +36,11 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
                 SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W}`, p),
     q(`SELECT ${oneDay ? "HOUR" : "DATE"}(CONVERT_TZ(m.created_at, '+00:00', ?)) b, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened
        FROM messages m WHERE ${W} GROUP BY b ORDER BY b`, [zoneOffset(tz), ...p]),
-    q(`SELECT m.campaign_id cid, COALESCE(c.name, w.name, 'Single emails') name, IF(m.campaign_id IS NOT NULL, 'campaign', IF(m.run_id IS NOT NULL, 'auto', 'other')) kind, c.status cstatus,
+    q(`SELECT m.campaign_id cid, w.id wid, COALESCE(c.name, w.name, 'Single emails') name, IF(m.campaign_id IS NOT NULL, 'campaign', IF(m.run_id IS NOT NULL, 'auto', 'other')) kind, c.status cstatus,
               COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('queued','sending')) waiting, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened,
               SUM(m.clicked_at IS NOT NULL) clicked, MAX(COALESCE(m.sent_at, m.created_at)) last_at
        FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
-       WHERE ${W} AND (r.is_test IS NULL OR r.is_test=0) GROUP BY m.campaign_id, name, kind, c.status ORDER BY total DESC LIMIT 50`, p),
+       WHERE ${W} AND (r.is_test IS NULL OR r.is_test=0) GROUP BY m.campaign_id, w.id, name, kind, c.status ORDER BY total DESC LIMIT 50`, p),
     q(`SELECT LEFT(m.error, 140) reason, COUNT(*) cnt, COUNT(DISTINCT m.to_email) people FROM messages m WHERE ${W} AND m.status IN ('failed','bounced') GROUP BY reason ORDER BY cnt DESC LIMIT 8`, p),
     q("SELECT id, name FROM campaigns WHERE workspace_id=? AND status IN ('sent','sending') ORDER BY id DESC LIMIT 60", [id]),
   ]);
@@ -122,6 +122,11 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
                       <input type="hidden" name="campaign_id" value={String(r.cid)} />
                       <select name="state" className="input" style={{ width: 175 }} aria-label={`Retarget ${r.name}`}>{Object.entries(RETARGET).map(([k, v]) => <option key={k} value={k}>{v.label[0].toUpperCase() + v.label.slice(1)}</option>)}</select>
                       <Submit className="btn btn-sm">Retarget</Submit>
+                    </ActionForm>
+                  ) : r.kind === "auto" && r.wid && Number(r.failed) > 0 ? (
+                    <ActionForm action={retryWorkflowFailed.bind(null, slug)} className="flex items-center gap-1.5">
+                      <input type="hidden" name="workflow_id" value={String(r.wid)} />
+                      <Submit className="btn btn-sm">Retry {n(r.failed)} failed</Submit>
                     </ActionForm>
                   ) : <span className="text-mute">—</span>}
                 </td>
