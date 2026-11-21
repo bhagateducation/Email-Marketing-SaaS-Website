@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LabelIcon } from "@/components/icons";
-import { Crosshair } from "lucide-react";
+import { Activity, Crosshair } from "lucide-react";
+import { DeliveryReport } from "./delivery";
 import { leadWhere, MAILABLE, SMART_SEGMENTS } from "@/lib/domain";
 import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
@@ -22,7 +23,7 @@ export const metadata = { title: "Email hub" };
 const PER = 50;
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
-const TABS = [["overview", "Overview", Gauge], ["target", "Who to email", Crosshair], ["log", "Every email", Inbox], ["auto", "Automatic emails", Bot], ["campaign", "Campaign emails", Megaphone], ["settings", "Delivery settings", Settings2]] as const;
+const TABS = [["overview", "Overview", Gauge], ["report", "Delivery report", Activity], ["target", "Who to email", Crosshair], ["log", "Every email", Inbox], ["auto", "Automatic emails", Bot], ["campaign", "Campaign emails", Megaphone], ["settings", "Delivery settings", Settings2]] as const;
 const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
 // A purchase counts for an email when the same student bought within 7 days after it was sent.
 const BOUGHT_AFTER = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=m.workspace_id AND e.lead_id=m.lead_id AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))";
@@ -92,6 +93,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
         </div>
       </>
     );
+  } else if (tab === "report") {
+    body = <DeliveryReport slug={slug} id={id} tz={tz} sp={sp} />;
   } else if (tab === "target") {
     // Expected sales from one email = students who can be emailed × how likely that audience is to buy × average order.
     const LIKELY: Record<string, number> = { cancelled_not_bought: 0.2, hot_score_not_bought: 0.15, hot_not_bought: 0.15, demo_not_bought: 0.1, high_score_not_bought: 0.08,

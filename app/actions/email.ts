@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { one, run, pj } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { withLimit, limitsFor, usageFor } from "@/lib/billing";
-import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
+import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
 import { escapeHtml, isEmail, personalize, randomToken, readMailPrefs, zonedToUtc } from "@/lib/pure";
@@ -27,6 +27,19 @@ export const createCampaign = act(async (slug: string, _p: Result, fd: FormData)
   const tpl = n(fd, "template_id") ? await one("SELECT subject, html FROM templates WHERE id=? AND workspace_id=?", [n(fd, "template_id"), ctx.ws.id]) : null;
   const seg = await audienceSegment(ctx.ws.id, s(fd, "audience"));
   const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, name, tpl?.subject ?? "", tpl?.html ?? "<p>Hi {{first_name|there}},</p><p>Write your message here.</p>", seg, ctx.user.id]);
+  redirect(`/${slug}/campaigns/${r.insertId}`);
+});
+
+/** Retarget: a new DRAFT campaign for the students of a sent campaign who did (not) open it, click it or buy, or whose email failed. Nothing is sent until the user presses Send. */
+export const retargetCampaign = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "campaigns.manage", "campaign.retarget");
+  const state = s(fd, "state"), rt = RETARGET[state];
+  const c = await one("SELECT * FROM campaigns WHERE id=? AND workspace_id=? AND status IN ('sent','sending')", [n(fd, "campaign_id"), ctx.ws.id]);
+  if (!c || !rt) throw new Fail("Choose a sent campaign and who to retarget.");
+  const seg = await segmentFor(ctx.ws.id, `${c.name}: ${rt.label}`, { msg_campaign: String(c.id), msg_state: state });
+  const subject = state === "not_opened" && !/^reminder:/i.test(String(c.subject)) ? `Reminder: ${c.subject}`.slice(0, 190) : String(c.subject);
+  const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, `Retarget: ${c.name} (${rt.label})`.slice(0, 160), subject, c.html, seg, ctx.user.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "campaign.retargeted", target: String(r.insertId), meta: { from: c.id, state } });
   redirect(`/${slug}/campaigns/${r.insertId}`);
 });
 

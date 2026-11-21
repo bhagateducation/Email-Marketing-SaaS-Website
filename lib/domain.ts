@@ -9,10 +9,18 @@ import { accessFor, autoMailAllowed, isEmail, nextTimeInZone, personalize } from
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 // ---------------------------------------------------------------- leads
-export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string };
+export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string; msg_campaign?: string; msg_state?: string };
 
 const BOUGHT = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active')";
 const TAG = (t: string) => `FIND_IN_SET('${t}', l.tags)`; // constants only, never user input
+const RMSG = (cond: string) => `EXISTS (SELECT 1 FROM messages rm WHERE rm.workspace_id = l.workspace_id AND rm.lead_id = l.id AND rm.campaign_id = ? AND ${cond})`;
+/** Retarget audiences: students who got a given campaign and did (not) open it, click it, buy, or whose email failed. `n` = how many times the campaign id is used. */
+export const RETARGET: Record<string, { label: string; sql: string; n: number }> = {
+  not_opened: { label: "didn't open", sql: `${RMSG("rm.status = 'sent'")} AND NOT ${RMSG("rm.opened_at IS NOT NULL")}`, n: 2 },
+  no_click: { label: "opened, didn't click", sql: `${RMSG("rm.opened_at IS NOT NULL")} AND NOT ${RMSG("rm.clicked_at IS NOT NULL")}`, n: 2 },
+  clicked_not_bought: { label: "clicked, didn't buy", sql: `${RMSG("rm.clicked_at IS NOT NULL")} AND NOT ${BOUGHT}`, n: 1 },
+  failed: { label: "failed to deliver", sql: RMSG("rm.status IN ('failed','bounced')"), n: 1 },
+};
 /**
  * Lead score 0-100: how likely a student is to buy soon. Built only from signals the app and emails give us.
  * Hot >= 50, warm >= 25. Constants only, never user input.
@@ -143,6 +151,8 @@ export function leadWhere(wsId: number, f: LeadFilter = {}) {
   const boughtSql = f.bought_course ? "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active' AND e.course_id = ?)" : BOUGHT;
   if (f.bought === "yes" || f.bought === "no") { w.push(f.bought === "no" ? `NOT ${boughtSql}` : boughtSql); if (f.bought_course) p.push(Number(f.bought_course)); }
   if (f.not_course) { w.push("NOT EXISTS (SELECT 1 FROM enrollments e2 WHERE e2.workspace_id = l.workspace_id AND e2.lead_id = l.id AND e2.status = 'active' AND e2.course_id = ?)"); p.push(Number(f.not_course)); }
+  const rt = RETARGET[f.msg_state ?? ""];
+  if (f.msg_campaign && rt) { w.push(`(${rt.sql})`); for (let i = 0; i < rt.n; i++) p.push(Number(f.msg_campaign)); }
   // Date filter: leads created in [created_from, created_to) (ISO times).
   if (f.created_from && !isNaN(Date.parse(f.created_from))) { w.push("l.created_at >= ?"); p.push(new Date(f.created_from)); }
   if (f.created_to && !isNaN(Date.parse(f.created_to))) { w.push("l.created_at < ?"); p.push(new Date(f.created_to)); }
