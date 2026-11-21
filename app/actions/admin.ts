@@ -287,7 +287,7 @@ export const saveBrand = act(async (_p: Result, fd: FormData) => {
   if (logo === null || icon === null) throw new Fail("Logo and icon must be uploaded images or https:// links.");
   const email = s(fd, "email").toLowerCase();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Fail("Enter a valid support email.");
-  await setSetting("brand", { name: s(fd, "name").slice(0, 60), logo, icon, company: s(fd, "company").slice(0, 120), email, phone: s(fd, "phone").slice(0, 30), address: s(fd, "address").slice(0, 300), website: s(fd, "website").slice(0, 200) });
+  await setSetting("brand", { name: s(fd, "name").slice(0, 60), logo, icon, company: s(fd, "company").slice(0, 120), email, phone: s(fd, "phone").slice(0, 30), address: s(fd, "address").slice(0, 300), website: s(fd, "website").slice(0, 200), profiles: s(fd, "profiles").split(/\s+/).filter((u) => { try { return new URL(u).protocol === "https:"; } catch { return false; } }).slice(0, 12).join("\n").slice(0, 1200) });
   await audit({ actor: user.id, type: "platform", action: "site.brand_saved" });
   revalidatePath("/", "layout");
   return { ok: "Brand saved" };

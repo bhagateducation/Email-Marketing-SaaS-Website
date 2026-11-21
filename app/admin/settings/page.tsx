@@ -16,7 +16,7 @@ export default async function SiteSettings() {
   const seo = await getSetting("seo", { title: "", description: "", ogImage: "" });
   const grace = await getSetting("grace_days", 5);
   const metaApp = await getSetting<{ id?: string; secret?: string; config?: string }>("meta_app", {});
-  const brand = await getSetting("brand", { name: "", logo: "", icon: "", company: "", email: "", phone: "", address: "", website: "" });
+  const brand = await getSetting("brand", { name: "", logo: "", icon: "", company: "", email: "", phone: "", address: "", website: "", profiles: "" });
   return (
     <>
       <PageHeader icon={<SettingsIcon />} tone="gray" title="Site settings" desc="Search and social sharing for the public website, and billing policy." />
@@ -31,6 +31,7 @@ export default async function SiteSettings() {
           <Field label="Phone" name="phone" defaultValue={brand.phone} maxLength={30} />
           <Field label="Website" name="website" type="url" defaultValue={brand.website} placeholder="https://" wrap="sm:col-span-2" />
           <Area label="Address" name="address" defaultValue={brand.address} rows={2} maxLength={300} wrap="sm:col-span-2" />
+          <Area label="Social and directory profiles" name="profiles" defaultValue={brand.profiles} rows={3} maxLength={1200} placeholder={"https://www.facebook.com/yourpage\nhttps://www.instagram.com/yourpage"} hint="One https:// link per line (Facebook, Instagram, YouTube, LinkedIn, Google Business). Search engines and AI assistants use them to confirm who you are." wrap="sm:col-span-2" />
           <div className="sm:col-span-2"><Submit>Save brand</Submit></div>
         </ActionForm>
       </Card>

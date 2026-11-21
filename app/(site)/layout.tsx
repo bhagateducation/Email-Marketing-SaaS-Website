@@ -29,6 +29,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             <Link href="/data-deletion" className="hover:text-ink">Data deletion</Link>
             <Link href="/login" className="hover:text-ink">Sign in</Link>
           </nav>
+          {b.profiles && <span className="flex flex-wrap gap-3">{b.profiles.split(/\s+/).filter(Boolean).map((u) => <a key={u} href={u} rel="me noopener" target="_blank" className="hover:text-ink">{new URL(u).hostname.replace(/^www\./, "")}</a>)}</span>}
           <span>© {new Date().getFullYear()} {b.company || b.name}. Built for coaching institutes.</span>
         </div>
       </footer>

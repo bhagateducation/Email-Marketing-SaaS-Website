@@ -88,12 +88,14 @@ export default async function Home() {
   const [plans, b] = [await getPlans(), await platformBrand()];
   const name = b.name || PRODUCT;
   // Structured data so search engines and AI assistants can describe the product and answer its FAQs.
-  const sameAs = (process.env.ORG_SAME_AS ?? "").split(",").map((x) => x.trim()).filter((x) => /^https:\/\//.test(x)); // social / directory profile URLs, set in the host's environment
+  const sameAs = (b.profiles || "").split(/\s+/).filter(Boolean); // profile links from Super Admin > Site settings
   const ld = [
     { "@context": "https://schema.org", "@type": "SoftwareApplication", name, applicationCategory: "BusinessApplication", operatingSystem: "Web",
       description: "Admissions and email marketing software for coaching institutes: captures app signups and enquiries, sends automated emails and reminders, and shows which ads bring paid students.",
       offers: plans.filter((p) => p.price_monthly > 0 || p.price_lifetime > 0).map((p) => ({ "@type": "Offer", name: p.name, price: p.price_lifetime || p.price_monthly, priceCurrency: p.currency })) },
     { "@context": "https://schema.org", "@type": "Organization", name: b.company || name, url: APP_URL(),
+      ...(b.email ? { email: b.email } : {}), ...(b.phone ? { telephone: b.phone } : {}),
+      ...(b.address ? { address: { "@type": "PostalAddress", streetAddress: b.address, addressCountry: "IN" } } : {}),
       ...(b.email || b.phone ? { contactPoint: { "@type": "ContactPoint", contactType: "sales", ...(b.email ? { email: b.email } : {}), ...(b.phone ? { telephone: b.phone } : {}), areaServed: "IN", availableLanguage: ["en", "hi"] } } : {}),
       ...(sameAs.length ? { sameAs } : {}) },
     { "@context": "https://schema.org", "@type": "WebSite", name, url: APP_URL() },
