@@ -7,6 +7,7 @@ import { withLimit, limitsFor, usageFor } from "@/lib/billing";
 import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
+import { templateLibrary } from "@/lib/email-templates";
 import { escapeHtml, isEmail, personalize, randomToken, readMailPrefs, zonedToUtc } from "@/lib/pure";
 
 // ---------------------------------------------------------------- templates & campaigns
@@ -257,23 +258,27 @@ export const saveEmailDesign = act(async (slug: string, _p: Result, fd: FormData
   return { ok: "Email design saved. Every email from now on uses it." };
 });
 
-/** Adds ready-made colourful templates to this institute's templates (once each). */
+/** Adds the ready-made email designs (payment failed, test taken, demo, launch, offer, renewal...) to this institute's templates, in its colour (once each). */
 export const addStarterTemplates = act(async (slug: string, _p: Result) => {
   const ctx = await wsAction(slug, "campaigns.manage", "template.starters");
-  const c = ctx.brand.color ?? "#4f46e5";
-  const btn = (t: string, href = "{{purchase_link}}") => `<p style="text-align:center;margin:22px 0"><a href="${href}" style="background-color:${c};color:#ffffff;padding:12px 26px;border-radius:999px;text-decoration:none;font-weight:bold;display:inline-block">${t}</a></p>`;
-  const list: [string, string, string][] = [
-    ["Course launch (colourful)", "New batch: {{course|our new course}} starts soon", `<h2 style="color:${c};font-size:24px;margin:0 0 8px">A new batch is starting</h2><p>Hi {{first_name|there}},</p><p><b>{{course|Our new course}}</b> opens for admission this week. Seats are limited.</p><div style="background-color:#eef2ff;border-radius:12px;padding:14px 16px;margin:16px 0"><p style="margin:0">✔ Live classes &nbsp; ✔ Daily practice &nbsp; ✔ Full mock tests</p></div>${btn("Reserve my seat")}`],
-    ["Limited-time offer with coupon", "{{first_name|Hi}}, your discount ends Sunday", `<h2 style="color:${c};font-size:24px;margin:0 0 8px">A special price, just for you</h2><p>Hi {{first_name|there}}, join {{course|your course}} this week and save.</p><div style="border:2px dashed ${c};border-radius:12px;padding:16px;margin:18px 0;text-align:center"><p style="margin:0 0 4px;font-size:13px;color:#6b7280">Use code</p><p style="margin:0;font-size:26px;font-weight:bold;color:${c}">SAVE20</p><p style="margin:4px 0 0;font-size:12px;color:#6b7280">Valid till Sunday midnight</p></div>${btn("Use my discount")}`],
-    ["Test result follow-up", "{{score_percent}}% in your last test: here is your next step", `<h2 style="color:${c};font-size:22px;margin:0 0 8px">Your score: {{score_percent}}%</h2><p>Hi {{first_name|there}}, well done for attempting the test. Students who practise daily with our full course improve their score fastest.</p><table width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0"><tr><td width="50%" style="padding:0 8px 0 0;vertical-align:top"><p style="margin:0"><b>Step-by-step solutions</b><br>Learn from every mistake</p></td><td width="50%" style="padding:0 0 0 8px;vertical-align:top"><p style="margin:0"><b>All-India rank</b><br>See where you stand</p></td></tr></table>${btn("Start the full course")}`],
-    ["Payment reminder (soft)", "Your seat in {{course|the course}} is still waiting", `<p>Hi {{first_name|there}},</p><p>Your payment for <b>{{course|the course}}</b> did not finish. No problem: you can complete it in the app in under a minute.</p>${btn("Complete my enrollment")}<p style="font-size:13px;color:#6b7280">Facing an issue with payment? Just reply to this email and we will help.</p>`],
-  ];
   let added = 0;
-  for (const [name, subject, html] of list) {
-    if (await one("SELECT id FROM templates WHERE workspace_id=? AND name=?", [ctx.ws.id, name])) continue;
-    await run("INSERT INTO templates (workspace_id, name, subject, html) VALUES (?,?,?,?)", [ctx.ws.id, name, subject, cleanHtml(html)]);
+  for (const t of templateLibrary(ctx.brand.color ?? "#4f46e5")) {
+    if (await one("SELECT id FROM templates WHERE workspace_id=? AND name=?", [ctx.ws.id, t.name])) continue;
+    await run("INSERT INTO templates (workspace_id, name, subject, html) VALUES (?,?,?,?)", [ctx.ws.id, t.name, t.subject, cleanHtml(t.html)]);
     added++;
   }
   revalidatePath(`/w/${slug}/campaigns`);
-  return { ok: added ? `${added} colourful templates added.` : "You already have these templates." };
+  return { ok: added ? `${added} ready-made templates added. Open one to edit it.` : "You already have all the ready-made templates." };
+});
+
+/** Puts the recommended steps (and emails) of a built-in automation into this workflow's DRAFT. Nothing changes for students until it is published. */
+export const useRecommendedEmails = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "workflow.recommended");
+  const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [n(fd, "id"), ctx.ws.id]);
+  const tpl = wf && WORKFLOW_TEMPLATES.find((t) => t.name === wf.name && t.trigger_type === wf.trigger_type);
+  if (!wf || !tpl) throw new Fail("There is no recommended version of this workflow.");
+  await run("UPDATE workflows SET draft_steps=? WHERE id=?", [JSON.stringify(tpl.steps), wf.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.recommended_applied", target: String(wf.id) });
+  revalidatePath(`/w/${slug}/automations`, "layout");
+  return { ok: "Recommended emails loaded as a draft. Review them, then press Publish to make them live." };
 });

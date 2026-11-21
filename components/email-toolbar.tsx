@@ -17,12 +17,9 @@ function insert(from: HTMLElement, html: string) {
   ta.setSelectionRange(start + html.length, start + html.length);
 }
 
-/** Toolbar above an email's HTML: images, buttons, coloured boxes and personal fields, in the institute's colour. */
-export function EmailToolbar({ upload, color = "#4f46e5" }: { upload?: Upload; color?: string }) {
-  const bar = useRef<HTMLDivElement>(null), file = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const add = (html: string) => bar.current && insert(bar.current, html);
-  const blocks: [string, typeof Heading, string][] = [
+/** Ready-made email blocks in the institute's colour (used by the HTML toolbar and the visual editor). */
+export function emailBlocks(color: string): [string, typeof Heading, string][] {
+  return [
     ["Heading", Heading, `<h2 style="color:${color};font-size:22px;line-height:1.3;margin:0 0 10px">Your heading here</h2>\n`],
     ["Button", MousePointerClick, `<p style="text-align:center;margin:22px 0"><a href="{{purchase_link}}" style="background-color:${color};color:#ffffff;padding:12px 26px;border-radius:999px;text-decoration:none;font-weight:bold;display:inline-block">Join now</a></p>\n`],
     ["Highlight", Sparkles, `<div style="background-color:${color}14;border-left:4px solid ${color};border-radius:10px;padding:14px 16px;margin:16px 0"><p style="margin:0"><b>Why join:</b> live classes, notes and full mock tests.</p></div>\n`],
@@ -30,6 +27,14 @@ export function EmailToolbar({ upload, color = "#4f46e5" }: { upload?: Upload; c
     ["2 columns", Columns2, `<table width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0"><tr><td width="50%" style="padding:0 8px 0 0;vertical-align:top"><p style="margin:0"><b>Live classes</b><br>Daily doubt sessions</p></td><td width="50%" style="padding:0 0 0 8px;vertical-align:top"><p style="margin:0"><b>Mock tests</b><br>All-India ranking</p></td></tr></table>\n`],
     ["Divider", Minus, `<hr style="border:0;border-top:1px solid #e6e9f2;margin:22px 0">\n`],
   ];
+}
+
+/** Toolbar above an email's HTML: images, buttons, coloured boxes and personal fields, in the institute's colour. */
+export function EmailToolbar({ upload, color = "#4f46e5" }: { upload?: Upload; color?: string }) {
+  const bar = useRef<HTMLDivElement>(null), file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const add = (html: string) => bar.current && insert(bar.current, html);
+  const blocks = emailBlocks(color);
   return (
     <div ref={bar} className="mb-1.5 flex flex-wrap items-center gap-1 rounded-xl border border-line bg-gray-50/80 p-1" role="toolbar" aria-label="Email blocks">
       {upload && (

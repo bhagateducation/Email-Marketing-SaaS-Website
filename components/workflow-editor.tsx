@@ -1,5 +1,6 @@
 "use client";
 import { EmailToolbar } from "./email-toolbar";
+import { EmailEditor } from "./email-editor";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Clock, GitBranch, Mail, Plus, Tag, Trash2, UserCheck, Zap } from "lucide-react";
 import { ActionForm, type Result } from "./client";
@@ -84,7 +85,7 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
                 {s.type === "email" && (
                   <div className="space-y-2">
                     <input className="input" placeholder="Subject" aria-label="Email subject" value={s.subject} onChange={(e) => set(i, { subject: e.target.value })} />
-                    <div data-email-editor><EmailToolbar upload={upload} color={color} /><textarea className="input font-mono text-[12px]" rows={6} aria-label="Email content" value={s.html} onChange={(e) => set(i, { html: e.target.value })} /></div>
+                    <EmailEditor value={s.html} onChange={(h) => set(i, { html: h })} upload={upload} color={color} label="Email content" />
                   </div>
                 )}
                 {s.type === "delay" && (

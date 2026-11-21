@@ -10,7 +10,7 @@ import { fmtDate } from "@/lib/pure";
 import { Area, Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { addStarterTemplates, createCampaign, saveTemplate, uploadEmailImage } from "@/app/actions/email";
-import { EmailToolbar } from "@/components/email-toolbar";
+import { EmailEditor } from "@/components/email-editor";
 import { SegmentOptions } from "@/components/segments";
 
 export const metadata = { title: "Campaigns" };
@@ -36,8 +36,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
       {t && <input type="hidden" name="id" value={t.id} />}
       <Field label="Template name" name="name" required defaultValue={t?.name} maxLength={120} />
       <Field label="Subject" name="subject" required defaultValue={t?.subject} maxLength={190} />
-      <div data-email-editor><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} />
-      <Area label="Content (HTML)" name="html" rows={9} defaultValue={t?.html ?? "<p>Hi {{first_name|there}},</p>\n<p></p>"} hint={HINT} className="font-mono text-[12px]" /></div>
+      <EmailEditor name="html" defaultValue={t?.html ?? "<p>Hi {{first_name|there}},</p>\n<p></p>"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} label="Email content" hint={HINT} />
       <div className="flex gap-2"><Submit>{t ? "Save template" : "Create template"}</Submit>{t && <button name="intent" value="delete" className="btn-danger">Delete</button>}</div>
     </ActionForm>
   );
@@ -45,7 +44,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
   return (
     <>
       <PageHeader info={HELP.campaigns} icon={<MailIcon />} tone="pink" title="Campaigns" desc="Manual broadcasts: pick a course’s non-paid batch, paid students, an app audience or any saved segment.">
-        {tab === "templates" && <ActionButton action={addStarterTemplates.bind(null, slug)} className="btn btn-sm">Add colourful templates</ActionButton>}
+        {tab === "templates" && <ActionButton action={addStarterTemplates.bind(null, slug)} className="btn btn-sm">Add ready-made templates</ActionButton>}
         {tab === "templates"
           ? <Modal label={<><Plus className="h-3.5 w-3.5" />New template</>} title="New template" className="btn-primary" wide><TemplateForm /></Modal>
           : (

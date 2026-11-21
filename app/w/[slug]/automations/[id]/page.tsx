@@ -4,11 +4,11 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj } from "@/lib/db";
-import { TRIGGERS } from "@/lib/domain";
+import { TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { Badge, Card, PageHeader, Upgrade } from "@/components/ui";
 import { ActionButton } from "@/components/client";
 import { WorkflowEditor } from "@/components/workflow-editor";
-import { saveWorkflow, uploadEmailImage } from "@/app/actions/email";
+import { saveWorkflow, uploadEmailImage, useRecommendedEmails } from "@/app/actions/email";
 
 export const metadata = { title: "Workflow editor" };
 
@@ -27,12 +27,14 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
       <PageHeader icon={<WorkflowIcon />} tone="purple" title={wf.name} desc={wf.category === "welcome" ? "Welcome flow: keeps running after enrollment." : "Admissions flow: stops for a lead as soon as they enroll in the course."}>
         <Badge>{wf.status}</Badge>
         {wf.status !== "draft" && wf.steps !== wf.draft_steps && <Badge tone="orange">unpublished changes</Badge>}
+        {WORKFLOW_TEMPLATES.some((t) => t.name === wf.name && t.trigger_type === wf.trigger_type) && <ActionButton action={useRecommendedEmails.bind(null, slug)} fields={{ id: wf.id }} confirm="Replace this workflow's draft with the recommended steps and emails (payment link button, conversion message)? Your live version does not change until you publish." className="btn">Use recommended emails</ActionButton>}
         {wf.status === "active" && <ActionButton action={action} fields={{ id: wf.id, intent: "pause" }} className="btn">Pause</ActionButton>}
         {wf.status === "paused" && <ActionButton action={action} fields={{ id: wf.id, intent: "resume" }} className="btn">Resume</ActionButton>}
         <ActionButton action={action} fields={{ id: wf.id, intent: "delete" }} confirm="Delete this workflow? Runs in progress are cancelled." className="btn-danger">Delete</ActionButton>
       </PageHeader>
       <Card>
         <WorkflowEditor
+          key={String(wf.draft_steps)}
           action={action}
           canPublish={ctx.access === "full"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color}
           triggers={Object.entries(TRIGGERS).map(([k, v]) => [k, v.label, v.hint] as [string, string, string])}

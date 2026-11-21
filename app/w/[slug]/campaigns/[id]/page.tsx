@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { EmailToolbar } from "@/components/email-toolbar";
+import { EmailEditor } from "@/components/email-editor";
 import { emailDocument, previewHtml } from "@/lib/mail";
 import { uploadEmailImage } from "@/app/actions/email";
 import { zoneOffset, hour12 } from "@/lib/pure";
@@ -57,7 +57,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
           <Stat label="Failed / skipped" value={Number(st.failed ?? 0) + Number(st.skipped ?? 0)} />
         </div>
       )}
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Card title={draft ? "Compose" : "Content"}>
           <ActionForm action={saveCampaign.bind(null, slug)} className="space-y-3">
             <input type="hidden" name="id" value={c.id} />
@@ -65,9 +65,8 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
             <Select label="Audience" name="segment_id" blank="All leads who can be emailed" defaultValue={c.segment_id ?? ""} disabled={!draft} options={segments.map((s) => [s.id, s.name] as [number, string])}
               hint={`${audience.toLocaleString("en-IN")} recipients right now. ${excluded} leads in this workspace are excluded for missing consent, unsubscribes or bounces. Save to refresh the count after changing the audience.`} />
             <Field label="Subject" name="subject" defaultValue={c.subject} disabled={!draft} maxLength={190} />
-            <div data-email-editor>{draft && <EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} />}
-            <Area label="Content (HTML + CSS)" name="html" defaultValue={c.html ?? ""} rows={11} disabled={!draft} className="font-mono text-[12px]" hint="Full HTML and CSS: <style> blocks, tables and inline styles all work. Use {{first_name|there}}, {{course|our courses}}, {{institute}}. Scripts are removed; your branding and an unsubscribe link are added automatically." />
-            </div>
+            <EmailEditor name="html" defaultValue={c.html ?? ""} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} disabled={!draft} label="Email content"
+              hint="Use Personal field for each student's name, batch and payment link. Scripts are removed; your branding and an unsubscribe link are added automatically." />
             {draft && (
               <>
                 <div className="flex flex-wrap gap-2">

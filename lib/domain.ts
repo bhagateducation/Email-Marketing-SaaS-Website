@@ -4,6 +4,7 @@ import { Fail } from "./auth";
 import { APP_URL, withLimit, money } from "./billing";
 import { queueMessage, cleanHtml } from "./mail";
 import { enqueue } from "./jobs";
+import { emails as pack } from "./email-templates";
 import { accessFor, autoMailAllowed, isEmail, nextTimeInZone, personalize } from "./pure";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
@@ -335,16 +336,20 @@ export const WORKFLOW_TEMPLATES: { key: string; name: string; category: string; 
     { type: "delay", mode: "before_event", hours: 6 },
     { type: "email", subject: "Final hours for {{offer}}", html: p("Hi {{first_name|there}}, this is the last reminder: {{offer}} ends today.") },
   ] },
+  // Emails go to the student with the payment link of the SAME batch they tried to buy ({{purchase_link}}), a button and a short persuasive message.
   { key: "recovery", name: "Payment recovery", category: "admissions", trigger_type: "payment.cancelled", steps: [
     { type: "delay", mode: "for", amount: 30, unit: "minutes" },
     { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
-    { type: "email", subject: "Your seat in {{course}} is still waiting", html: p("Hi {{first_name|there}},") + p("Your payment for {{course}} did not go through. If something went wrong, you can complete it here:") + p('<a href="{{purchase_link}}">Complete enrollment in the app</a>') + p("Reply to this email if you need help with payment.") },
+    { type: "email", ...pack().recovery1 },
     { type: "delay", mode: "for", amount: 1, unit: "days" },
     { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
-    { type: "email", subject: "Need help enrolling, {{first_name|there}}?", html: p("Hi {{first_name|there}},") + p("Many students pay by UPI or EMI in the app. If you have a question about {{course}}, just reply and our team will call you.") + p('<a href="{{purchase_link}}">Open the course</a>') },
+    { type: "email", ...pack().recovery2 },
+    { type: "delay", mode: "for", amount: 3, unit: "days" },
+    { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
+    { type: "email", ...pack().recovery3 },
   ] },
   { key: "test", name: "Test result follow-up", category: "admissions", trigger_type: "test.submitted", steps: [
-    { type: "email", subject: "Your result: {{test_title|your test}}", html: p("Hi {{first_name|there}},") + p("You scored {{marks}} out of {{total_marks}} in {{test_title|the test}}. Our full course helps you close the gap with live classes and detailed solutions.") + p('<a href="{{purchase_link}}">Explore {{course|the full course}}</a>') },
+    { type: "email", ...pack().test },
   ] },
   { key: "welcome", name: "Enrollment welcome", category: "welcome", trigger_type: "enrollment.created", steps: [
     { type: "email", subject: "Welcome to {{course}}", html: p("Hi {{first_name|there}},") + p("Welcome to {{institute}}. You are enrolled in {{course}}. We will share your schedule and joining details shortly.") },
@@ -363,7 +368,7 @@ export const WORKFLOW_TEMPLATES: { key: string; name: string; category: string; 
     { type: "email", subject: "Students are joining this week", html: p("Hi {{first_name|there}},") + p("New students joined {{institute}} this week. Seats in live batches are limited; open the app to see current courses and offers.") },
   ] },
   { key: "app-demo", name: "Demo lead follow-up", category: "admissions", trigger_type: "demo.booked", steps: [
-    { type: "email", subject: "Your demo of {{course|our course}}", html: p("Hi {{first_name|there}},") + p("Thanks for taking a demo of {{course|our course}}. When you are ready to join, you can enroll here:") + p('<a href="{{purchase_link}}">Enroll in {{course|the course}}</a>') },
+    { type: "email", ...pack().demo },
     { type: "delay", mode: "for", amount: 1, unit: "days" },
     { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
     { type: "email", subject: "Any questions about {{course|the course}}?", html: p("Hi {{first_name|there}},") + p("Most students ask about the schedule, fees and study material. Reply with your question and our team will answer personally.") + p('<a href="{{purchase_link}}">See the course</a>') },
