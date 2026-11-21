@@ -83,6 +83,7 @@ const abs = (u: string) => (u.startsWith("/") ? `${APP_URL()}${u}` : u);
  * and for marketing email the unsubscribe link and open pixel. Settings → Email design controls it.
  */
 function shell(body: string, ws: Row | null, track: string, marketing: boolean) {
+  body = body.split("{{exam_link}}").join(`${APP_URL()}/u/${track}/exam`); // the student's own page to pick their exam; the link is then click-tracked like any other
   const brand = pj<Row>(ws?.brand, {}), d = (brand.mail ?? {}) as MailDesign;
   const accent = hex(d.accent ?? brand.color, "#4f46e5"), bg = hex(d.bg, "#f5f6fb");
   const name = escapeHtml(ws?.name ?? process.env.NEXT_PUBLIC_PRODUCT_NAME ?? "AdmitFlow");

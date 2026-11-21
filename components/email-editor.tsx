@@ -128,7 +128,7 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
             <select aria-label="Insert a personal field" className={sel} defaultValue="" onChange={(e) => { if (e.target.value) insert(e.target.value); e.target.value = ""; }}>
               <option value="">Personal field…</option>
               <option value="{{first_name|there}}">First name</option><option value="{{name}}">Full name</option><option value="{{course|our courses}}">Batch / course</option>
-              <option value="{{purchase_link}}">Purchase link (their batch)</option><option value="{{institute}}">Institute</option><option value="{{score_percent}}">Test score %</option><option value="{{marks}}">Marks</option><option value="{{expiry_date}}">Access expiry date</option>
+              <option value="{{exam_link}}">Choose-your-exam link</option><option value="{{purchase_link}}">Purchase link (their batch)</option><option value="{{institute}}">Institute</option><option value="{{score_percent}}">Test score %</option><option value="{{marks}}">Marks</option><option value="{{expiry_date}}">Access expiry date</option>
             </select>
           </div>
           {icons && (

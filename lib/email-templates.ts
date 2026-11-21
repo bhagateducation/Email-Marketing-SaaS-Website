@@ -2,7 +2,7 @@
 // Merge fields ({{purchase_link}} is the payment link of the student's own batch/course) are filled per student at send time.
 
 /** Fields a template may use. The send step knows all of them; an unknown one would print as an empty gap. */
-export const MERGE_FIELDS = ["first_name", "name", "email", "institute", "course", "batch", "offer", "offer_code", "event_date", "test_title", "marks", "total_marks", "score_percent", "amount", "expiry_date", "purchase_link"];
+export const MERGE_FIELDS = ["first_name", "name", "email", "institute", "course", "batch", "offer", "offer_code", "event_date", "test_title", "marks", "total_marks", "score_percent", "amount", "expiry_date", "purchase_link", "exam_link"];
 
 const p = (t: string, extra = "") => `<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#374151;${extra}">${t}</p>`;
 const small = (t: string) => `<p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#6b7280">${t}</p>`;
@@ -76,6 +76,10 @@ export function templateLibrary(c = "#4f46e5"): Pre[] {
     { name: "Still deciding? Answers to common questions", subject: "Questions about {{course|the course}}? Here are the answers", html:
       hero(c, "💬", "Still deciding?", "Quick answers before you join") + p("Hi {{first_name|there}},") + p("Most students ask us the same things about <b>{{course|our batches}}</b>:") +
       points([["📅", "When do classes run?", "Daily live classes, with recordings."], ["💳", "Can I pay by UPI or EMI?", "Yes, at checkout in the app."], ["🙋", "What if I have doubts?", "Ask in the app or reply here."]]) + button(c, "See the batch and join") + sign },
+    { name: "Choose your exam (tags the student's course)", subject: "{{first_name|Hi}}, which exam are you preparing for?", html:
+      hero(c, "🎯", "Which exam are you preparing for?", "One tap, so we send only what helps you") + p("Hi {{first_name|there}},") + p("Tell us your exam and we will show the right batch, test series and study plan for you. It takes five seconds.") +
+      points([["🪖", "Army, Navy, Airforce, Police", "Pick your exam and your batch."], ["📚", "Only relevant messages", "No more emails about exams you are not giving."], ["🎁", "Go straight to your batch", "Your batch page opens right after you choose."]]) +
+      button(c, "Choose my exam", "{{exam_link}}") + small("Not preparing now? Just ignore this email.") + sign },
     { name: "Last day: seats closing", subject: "Last day: admissions for {{course|the batch}} close tonight", html:
       hero(c, "⏳", "Admissions close tonight", "{{course|Our batch}}") + p("Hi {{first_name|there}},") + p("Today is the last day to join <b>{{course|this batch}}</b> at the current price. After tonight the seats go to the waiting list.") + button(c, "Join before it closes") + sign },
   ];

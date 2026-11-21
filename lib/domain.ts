@@ -453,7 +453,7 @@ export async function mergeVars(ws: Row, lead: Row | null, ctx: TriggerCtx) {
   const offer = ctx.offerId ? await one("SELECT name, code FROM offers WHERE id=? AND workspace_id=?", [ctx.offerId, ws.id]) : null;
   const name = String(lead?.name ?? "");
   return { first_name: name.split(" ")[0], name, email: lead?.email ?? "", institute: ws.name, course: course?.name ?? "", batch: batch?.name ?? "", offer: offer?.name ?? "", offer_code: offer?.code ?? "", event_date: fmtWhen(ctx.eventAt, ws.timezone),
-    test_title: "", marks: "", total_marks: "", score_percent: "", amount: "", expiry_date: "", ...ctx.extra, purchase_link: course?.purchase_url || ctx.extra?.purchase_link || "" };
+    test_title: "", marks: "", total_marks: "", score_percent: "", amount: "", expiry_date: "", exam_link: "{{exam_link}}", ...ctx.extra, purchase_link: course?.purchase_url || ctx.extra?.purchase_link || "" };
 }
 
 const finish = (id: number, status: string, note = "") => run("UPDATE workflow_runs SET status=?, note=?, finished_at=UTC_TIMESTAMP() WHERE id=? AND status='running'", [status, note, id]);

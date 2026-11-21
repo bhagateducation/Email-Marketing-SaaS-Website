@@ -56,7 +56,7 @@ export function EmailToolbar({ upload, color = "#4f46e5" }: { upload?: Upload; c
       <select aria-label="Insert a personal field" className="input h-7 w-auto py-0 text-[12px]" value="" onChange={(e) => { if (e.target.value) add(e.target.value); }}>
         <option value="">Personal field…</option>
         <option value="{{first_name|there}}">First name</option><option value="{{name}}">Full name</option><option value="{{course|our courses}}">Course</option>
-        <option value="{{purchase_link}}">Purchase link</option><option value="{{institute}}">Institute</option><option value="{{score_percent}}">Test score %</option><option value="{{expiry_date}}">Access expiry date</option>
+        <option value="{{exam_link}}">Choose-your-exam link</option><option value="{{purchase_link}}">Purchase link</option><option value="{{institute}}">Institute</option><option value="{{score_percent}}">Test score %</option><option value="{{expiry_date}}">Access expiry date</option>
       </select>
     </div>
   );
