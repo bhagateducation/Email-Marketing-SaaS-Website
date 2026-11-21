@@ -21,17 +21,17 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/leads", "Leads", Users, "leads.view", "sky", "Students"],
   ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage", "teal", "Students"],
   ["/courses", "Courses & batches", BookOpen, "courses.manage", "amber", "Students"],
-  ["/emails", "Email hub", Mail, "campaigns.manage", "rose", "Email & marketing", [["", "Overview"], ["?tab=target", "Who to email"], ["?tab=log", "Every email"], ["?tab=auto", "Automatic emails"], ["?tab=campaign", "Campaign emails"], ["?tab=settings", "Delivery settings"]]],
-  ["/campaigns", "Campaigns", Megaphone, "campaigns.manage", "orange", "Email & marketing", [["", "All campaigns"], ["?tab=templates", "Templates"]]],
-  ["/automations", "Automations", Workflow, "automations.manage", "violet", "Email & marketing"],
-  ["/email-automation", "Email on/off", ToggleRight, "automations.manage", "emerald", "Email & marketing"],
-  ["/appx-marketing", "App marketing", Smartphone, "campaigns.manage", "sky", "Email & marketing"],
-  ["/offers", "Offers", Tag, "offers.manage", "pink", "Email & marketing"],
+  ["/emails", "Email hub", Mail, "campaigns.manage", "rose", "Email", [["", "Overview"], ["?tab=target", "Who to email"], ["?tab=log", "Every email"], ["?tab=auto", "Automatic emails"], ["?tab=campaign", "Campaign emails"], ["?tab=settings", "Delivery settings"]]],
+  ["/campaigns", "Campaigns", Megaphone, "campaigns.manage", "orange", "Email", [["", "All campaigns"], ["?tab=templates", "Templates"]]],
+  ["/automations", "Automations", Workflow, "automations.manage", "violet", "Email"],
+  ["/email-automation", "Email on/off", ToggleRight, "automations.manage", "emerald", "Email"],
+  ["/appx-marketing", "App marketing", Smartphone, "campaigns.manage", "sky", "Marketing"],
+  ["/offers", "Offers", Tag, "offers.manage", "pink", "Marketing"],
   ["/meta-ads", "Meta Ads", MetaIcon, "settings.manage", "sky", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adsets", "Ad sets"], ["?tab=ads", "Ads"], ["?tab=creatives", "Creatives"], ["?tab=audience", "Audience & placements"], ["?tab=sales", "Sales from ads"]]],
   ["/google-ads", "Google Ads", Target, "settings.manage", "emerald", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adgroups", "Ad groups"], ["?tab=ads", "Ads"], ["?tab=assets", "Images, videos & text"], ["?tab=audience", "Networks, devices & places"], ["?tab=conversions", "Conversions"]]],
   ["/ads", "Ads setup & ROI", BadgeIndianRupee, "settings.manage", "amber", "Ads"],
-  ["/pages", "Landing pages", LayoutTemplate, "pages.manage", "indigo", "Email & marketing"],
-  ["/reports", "Email reports", BarChart3, "reports.view", "teal", "Email & marketing"],
+  ["/pages", "Landing pages", LayoutTemplate, "pages.manage", "indigo", "Marketing"],
+  ["/reports", "Email reports", BarChart3, "reports.view", "teal", "Email"],
   ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],
   ["/integrations", "Appx integration", Plug, "settings.manage", "teal", "Workspace"],
   ["/billing", "Billing", CreditCard, "billing.manage", "amber", "Workspace"],
@@ -59,6 +59,8 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const jar = await cookies();
   const order = (jar.get("nav_order_ws")?.value ?? "").split(",").filter(Boolean).map((h) => h.replace(/^\/(?:w\/)?[^/]+/, base));
 
+  // Alert when the mail account starts rejecting emails, so a stopped sender is noticed within the hour, not days later.
+  const failedNow = ctx.can("campaigns.manage") ? Number((await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)", [ws.id]).catch(() => null))?.n ?? 0) : 0;
   const billingNote =
     ws.status === "pending" ? "Choose a plan to activate this workspace."
     : ws.status === "trialing" && ctx.access === "full" ? `Free trial ends ${fmtDate(ws.trial_ends_at, tz)}.`
@@ -84,6 +86,11 @@ export default async function WorkspaceLayout({ children, params }: { children: 
       top={
         <>
           <span className="truncate text-[12.5px] font-semibold text-ink lg:hidden">{ws.name}</span>
+          {ctx.can("leads.view") && (
+            <form action={`${base}/leads`} role="search" className="hidden min-w-0 max-w-xs grow sm:block">
+              <label><span className="sr-only">Find a student</span><input name="q" type="search" placeholder="Find a student: name, email or phone" className="input h-8 w-full text-[12.5px]" /></label>
+            </form>
+          )}
           <div className="ml-auto flex items-center gap-2">
             {others.length > 1 && <JumpSelect label="Switch workspace" value={base} options={others.map((o) => [`/${o.slug}`, o.name] as [string, string])} />}
           </div>
@@ -96,6 +103,12 @@ export default async function WorkspaceLayout({ children, params }: { children: 
               <LifeBuoy className="h-4 w-4 shrink-0" />
               <span><b>Support view</b> by {user.name} ({user.email}). Reason: {ctx.support.reason}. Every action here is logged. Ends {fmtDate(ctx.support.expires_at, tz, true)}.</span>
               <form action={endSupport.bind(null, ws.id)} className="ml-auto"><button className="btn btn-sm">End support view</button></form>
+            </div>
+          )}
+          {failedNow >= 10 && (
+            <div className="flex flex-wrap items-center gap-2 bg-red-50 px-3 py-1.5 text-[12.5px] text-red-800" role="alert">
+              <TriangleAlert className="h-3.5 w-3.5 shrink-0" /><span><b>{failedNow} emails failed in the last hour.</b> Your email account may be blocked or out of limit. Check the reason, then retarget the students who missed out.</span>
+              <Link href={`${base}/emails?tab=report&range=today`} className="btn-primary btn-sm ml-auto">See why</Link>
             </div>
           )}
           {!canSend(ws) && (

@@ -10,7 +10,7 @@ import { spanOf, spanParams } from "@/lib/range";
 import { BadgeIndianRupee, Bot, CalendarClock, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
-import { limitsFor, money, resetDate, usageFor } from "@/lib/billing";
+import { isUnlimited, limitsFor, money, resetDate, usageFor } from "@/lib/billing";
 import { dayNumbers, startOfDay } from "@/lib/reports";
 import { fmtDate, readMailPrefs, zoneOffset, hour12 } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from "@/components/ui";
@@ -38,7 +38,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
   const prefs = readMailPrefs(ctx.ws.mailprefs);
   const [lim, use] = [await limitsFor(id), await usageFor(id)];
-  const left = Math.max(0, lim.sends - use.sends);
+  const left = Math.max(0, lim.sends - use.sends), unl = isUnlimited(lim.sends), nl = (v: number) => (unl ? "Unlimited" : n(v));
   const today = await dayNumbers(ctx.ws as never, startOfDay(tz));
 
   let body: React.ReactNode = null;
@@ -70,7 +70,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <Card title="Monthly sending limit" icon={<Gauge />} info={<p>Every delivered email uses one send. When few sends are left, campaigns stop at your reserve so automatic emails like payment recovery still go out. Change the reserve in Delivery settings.</p>}>
             <Meter label="Sends used" used={use.sends} limit={lim.sends} sub={`Resets ${fmtDate(resetDate(), tz)}`} />
             <div className="mt-3 grid grid-cols-2 gap-2 text-[12.5px]">
-              <div className="rounded-xl bg-gray-50 p-2.5"><div className="text-mute">Left this month</div><div className="text-[17px] font-bold text-ink">{n(left)}</div></div>
+              <div className="rounded-xl bg-gray-50 p-2.5"><div className="text-mute">Left this month</div><div className="text-[17px] font-bold text-ink">{nl(left)}</div></div>
               <div className="rounded-xl bg-gray-50 p-2.5"><div className="text-mute">Kept for automatic</div><div className="text-[17px] font-bold text-ink">{n(prefs.reserve)}</div></div>
             </div>
             {left <= prefs.reserve && prefs.reserve > 0 && <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">Campaigns are paused: only the reserve is left, and it is used for automatic emails.</p>}
@@ -133,7 +133,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Delivery priority" icon={<ShieldAlert />} info={<p>When your monthly limit is nearly used, the reserve keeps the last sends for automatic emails such as payment recovery and welcome emails. Campaigns stop when only the reserve is left.</p>}>
           <ActionForm action={saveMailPrefs.bind(null, slug)} className="space-y-3">
-            <label className="block"><span className="label"><LabelIcon text="Keep this many sends for automatic emails" />Keep this many sends for automatic emails</span><input name="reserve" type="number" min={0} step={50} defaultValue={prefs.reserve} className="input" /><span className="hint block">You have {n(left)} sends left this month of {n(lim.sends)}. 0 means no reserve.</span></label>
+            <label className="block"><span className="label"><LabelIcon text="Keep this many sends for automatic emails" />Keep this many sends for automatic emails</span><input name="reserve" type="number" min={0} step={50} defaultValue={prefs.reserve} className="input" /><span className="hint block">You have {unl ? "unlimited sends" : `${n(left)} sends left this month of ${n(lim.sends)}`}. 0 means no reserve.</span></label>
             <div className="rounded-xl border border-line p-3">
               <Check toggle name="daily" value="1" defaultChecked={prefs.daily.on} label={<><b className="text-ink">Daily report email</b>: today&apos;s sales, signups and email results</>} />
               <div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr]">
@@ -225,7 +225,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
         <Stat href={`${base}?tab=log&status=clicked`} icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} />
         <Stat href={`${base}?tab=log&status=queued`} icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
         <Stat href={`${base}?tab=log&status=failed`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
-        <Stat href={`/${slug}/billing`} icon={<CalendarClock />} tone="purple" label="Sends left" value={n(left)} sub={`of ${n(lim.sends)} this month`} />
+        <Stat href={`/${slug}/billing`} icon={<CalendarClock />} tone="purple" label="Sends left" value={nl(left)} sub={unl ? "no monthly limit" : `of ${n(lim.sends)} this month`} />
       </div>
       <nav className="seg-tabs" aria-label="Email sections">
         {TABS.map(([k, l, Icon]) => <Link key={k} href={`${base}?tab=${k}`} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
