@@ -1,7 +1,7 @@
 "use client";
 import { EmailToolbar } from "./email-toolbar";
 import { EmailEditor } from "./email-editor";
-import { KINDS as PRODUCT_KINDS } from "@/lib/pure";
+import { KINDS as PRODUCT_KINDS } from "@/lib/kinds";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Clock, GitBranch, Mail, Plus, Tag, Trash2, UserCheck, Zap } from "lucide-react";
 import { ActionForm, type Result } from "./client";

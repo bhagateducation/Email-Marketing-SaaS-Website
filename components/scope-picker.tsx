@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { KINDS } from "@/lib/pure";
+import { KINDS } from "@/lib/kinds";
 
 /** Top-bar menu: show everything combined, or only one product type (courses, test series, digital products, other) across the lists. */
 export function ScopePicker({ value }: { value: string }) {

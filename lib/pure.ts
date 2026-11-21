@@ -259,9 +259,9 @@ export function cleanCss(css: string) {
 export const RESERVED_SLUGS = new Set(["cmsone", "w", "a", "p", "t", "u", "admin", "api", "app", "sandbox", "verify", "account", "check-email", "checkout", "data-deletion", "demo", "faq",
   "features", "about", "contact", "forgot", "invite", "login", "logout", "no-workspace", "pricing", "privacy", "reset", "signup", "suspended", "terms", "blog", "help", "support", "static", "public", "manifest.webmanifest"]);
 
-export type CourseKind = "course" | "test" | "digital" | "other";
-/** Product types: tiles, filters and automations are separated by these. "other" is set by hand on a course. */
-export const KINDS: [CourseKind, string][] = [["course", "Courses & batches"], ["test", "Test series"], ["digital", "Digital products"], ["other", "Other"]];
+import { KINDS, type CourseKind } from "./kinds.ts";
+export { KINDS };
+export type { CourseKind };
 const TEST_RX = "test|mock|quiz|practice|series", DIGITAL_RX = "pdf|notes|ebook|e-book|book|material|digital|pyq|papers|download|handwritten";
 /** The app sends no product type, so it comes from the course's own setting, else from its name (test series, digital notes), else it is a course. */
 export function courseKind(name: string, set?: string | null): CourseKind {
