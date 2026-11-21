@@ -6,6 +6,8 @@ import { AD_PERIODS, fmtDate, hour12, metaResults, vsLabel, type AdPeriod, type 
 import { appPurchases, campaignDetail, liveReport, type AdLine, type CampaignDetail, type CampaignLine, type Slice } from "@/lib/meta-live";
 import { Badge, Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
 import { AutoRefresh } from "@/components/client";
+import { SalesFromAds } from "./sales";
+import { readScope } from "@/lib/scope";
 import { AreaChart, Columns, Donut, RankBars } from "@/components/charts";
 import { Compare, Delta, Toolbar, pct, PeriodTabs, StatusBadge, StatusFilter, Tabs, Thumb, qsFor, statusGroup } from "@/components/ads-report";
 
@@ -42,7 +44,8 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
   let cd: CampaignDetail | null = null;
   const camp = r && tab === "campaigns" && sp.c ? r.campaigns.find((c) => c.id === sp.c) : undefined;
   if (camp) try { cd = await campaignDetail(ctx.ws.id, ctx.ws.ads, period, camp.id, sp.fresh === "1", tz); } catch { cd = null; }
-  const app = r && (tab === "overview" || tab === "campaigns" || tab === "ads" || tab === "sales") ? await appPurchases(ctx.ws.id, tz, period) : null;
+  const scope = await readScope();
+  const app = r && (tab === "overview" || tab === "campaigns" || tab === "ads" || tab === "sales") ? await appPurchases(ctx.ws.id, tz, period, scope) : null;
   const base = `/${slug}/meta-ads`, qs = qsFor(base, sp);
   const cur = r?.currency ?? "INR";
   const m = (v: number) => money(Math.round(v), cur);
@@ -181,31 +184,9 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
             </>
           )}
 
-          {tab === "sales" && app && (
-            <Card title="Where purchases came from" icon={<GraduationCap />} pad={false} sub={`${range} · every purchase in your app, split into ads and general`}
-              info={<ul><li><b>From ads (tracked)</b>: came through an ad link tagged with utm_source or a Meta lead form.</li><li><b>Likely from ads</b>: a new app signup on a day your ads were spending, who bought within 30 days.</li><li><b>General</b>: older students, renewals, imports, signups on days without ads.</li></ul>}>
-              <div className="grid gap-3 border-b border-line p-3 sm:grid-cols-3">
-                {([["tracked", "From ads (tracked)", "text-emerald-700"], ["likely", "Likely from ads", "text-blue-700"], ["general", "General", "text-copy"]] as const).map(([k, l, c]) => (
-                  <div key={k} className="rounded-xl bg-gray-50 p-3">
-                    <div className="text-[11.5px] text-mute">{l}</div>
-                    <div className={`whitespace-nowrap text-[18px] font-bold ${c}`}>{n(app.split[k].n)} <span className="text-[13px] font-semibold">· {m(app.split[k].amount)}</span></div>
-                    <div className="text-[11.5px] text-mute">{app.n ? Math.round((app.split[k].n / app.n) * 100) : 0}% of purchases</div>
-                  </div>
-                ))}
-              </div>
-              {app.list.length === 0 ? <Empty title="No purchases in this period" /> : (
-                <Table head={["When", "Student", "Course", "Amount", "Came from", "Signed up"]}>
-                  {app.list.map((x, i) => (
-                    <tr key={i}>
-                      <td className="whitespace-nowrap">{fmtDate(x.at, tz, true)}</td><td className="max-w-[220px] truncate">{x.email}</td>
-                      <td className="max-w-[220px] truncate" title={x.course}>{x.course || "—"}</td><td className="tabular-nums font-semibold text-ink">{m(x.amount)}</td>
-                      <td><Badge tone={x.origin === "tracked" ? "green" : x.origin === "likely" ? "blue" : "gray"}>{x.origin === "tracked" ? "Ads (tracked)" : x.origin === "likely" ? "Likely ads" : "General"}</Badge></td>
-                      <td className="whitespace-nowrap">{x.signup}</td>
-                    </tr>
-                  ))}
-                </Table>
-              )}
-            </Card>
+          {tab === "sales" && app && r && (
+            <SalesFromAds app={app} spend={r.now.spend} metaValue={r.now.value} range={range} m={m} n={n} tz={tz} origin={["tracked", "likely", "general"].includes(sp.o ?? "") ? sp.o! : ""} href={(o) => qs({ tab: "sales", o })}
+              scopeLabel={scope ? { course: "Courses & batches", test: "Test series", digital: "Digital products", other: "Other products" }[scope] : undefined} />
           )}
         </>
       )}

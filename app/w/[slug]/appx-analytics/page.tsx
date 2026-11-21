@@ -5,6 +5,7 @@ import { BadgeIndianRupee, BookOpen, ChartPie, ClipboardCheck, Download, Layers,
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
+import { readScope } from "@/lib/scope";
 import { loadAnalytics } from "@/lib/analytics";
 import { RANGES } from "@/lib/appx-range";
 import { AD_CHANNELS, growthInsights } from "@/lib/insights";
@@ -30,7 +31,8 @@ export default async function Analytics({ params, searchParams }: { params: Prom
   const ctx = await wsPage(slug, "reports.view");
   const tz = ctx.ws.timezone, base = `/${slug}`;
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : "overview";
-  const A = await loadAnalytics(ctx, sp);
+  const scope = await readScope();
+  const A = await loadAnalytics(ctx, { ...sp, kind: scope });
   const { range, s, p } = A;
   const c = (e: string, x = s) => x.count[e] ?? 0;
   const canEdit = ctx.can("campaigns.manage");

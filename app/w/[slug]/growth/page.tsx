@@ -3,6 +3,7 @@ import { HELP } from "@/components/help";
 import { ArrowRight, CalendarClock, ChartPie, Gauge, Lightbulb, Rocket, Target } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
+import { readScope } from "@/lib/scope";
 import { loadAnalytics } from "@/lib/analytics";
 import { growthInsights } from "@/lib/insights";
 import { Badge, Card, Empty, PageHeader, SectionTitle, Stat, Upgrade } from "@/components/ui";
@@ -39,7 +40,8 @@ export default async function Growth({ params, searchParams }: { params: Promise
   const ctx = await wsPage(slug, "reports.view");
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Growth plan" points={["Ranked next steps to grow sales", "Monthly goal and projection"]} />;
   const base = `/${slug}`;
-  const A = await loadAnalytics(ctx, sp);
+  const scope = await readScope();
+  const A = await loadAnalytics(ctx, { ...sp, kind: scope });
   const { s } = A;
   const insights = growthInsights(s, { spend: A.spendTotal, goal: A.goals.monthly, monthNet: A.month.net, dayOfMonth: A.month.dayOfMonth, daysInMonth: A.month.daysInMonth });
   const canEmail = ctx.can("campaigns.manage");

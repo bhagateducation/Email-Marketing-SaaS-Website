@@ -143,7 +143,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
  * Everything the Appx analytics page shows, computed from stored webhook bodies (oldest first).
  * `course` keeps only events about that course; `tz` buckets days, weekdays and hours in the institute's zone.
  */
-export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string; category?: string; categoryOf?: Record<string, string>; guess?: (name: string) => string } = {}) {
+export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string; category?: string; categoryOf?: Record<string, string>; guess?: (name: string) => string; kind?: string; kindOf?: (name: string) => string } = {}) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: opt.tz || "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23", weekday: "short" });
   const catOf = (c: string) => (c && (opt.categoryOf?.[c.toLowerCase()] || opt.guess?.(c))) || "Uncategorised";
   // Formatting dates in a zone is slow; every zone offset is a multiple of 15 minutes, so cache per quarter hour.
@@ -190,6 +190,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
     if (opt.course && (!COURSE_EVENTS.has(r.event) || courseName !== opt.course)) continue;
     const cat = catOf(courseName);
     if (opt.category && (!COURSE_EVENTS.has(r.event) || cat !== opt.category)) continue;
+    if (opt.kind && (!COURSE_EVENTS.has(r.event) || opt.kindOf?.(courseName) !== opt.kind)) continue; // product type: courses, test series, digital, other
     const CB = { purchases: 0, revenue: 0, cancelled: 0, refunds: 0, refunded: 0, demos: 0, courses: 0 };
     if (COURSE_EVENTS.has(r.event) && courseName) { catCourses.set(cat, (catCourses.get(cat) ?? new Set()).add(courseName)); }
     count[r.event] = (count[r.event] ?? 0) + 1;

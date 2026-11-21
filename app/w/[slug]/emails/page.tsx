@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { readScope } from "@/lib/scope";
+import { leadKindSql } from "@/lib/pure";
 import { LabelIcon } from "@/components/icons";
 import { Activity, Crosshair } from "lucide-react";
 import { DeliveryReport } from "./delivery";
@@ -39,7 +41,9 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const prefs = readMailPrefs(ctx.ws.mailprefs);
   const [lim, use] = [await limitsFor(id), await usageFor(id)];
   const left = Math.max(0, lim.sends - use.sends), unl = isUnlimited(lim.sends), nl = (v: number) => (unl ? "Unlimited" : n(v));
-  const today = await dayNumbers(ctx.ws as never, startOfDay(tz));
+  const scope = await readScope();
+  const today = await dayNumbers(ctx.ws as never, startOfDay(tz), scope);
+  const mScope = scope && leadKindSql(scope) ? `EXISTS (SELECT 1 FROM leads kl WHERE kl.id=m.lead_id AND kl.workspace_id=m.workspace_id AND ${leadKindSql(scope, "kl")})` : "";
 
   let body: React.ReactNode = null;
   if (tab === "overview") {
@@ -156,6 +160,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
   } else {
     const page = Math.max(1, Number(sp.page) || 1), search = (sp.q ?? "").trim().slice(0, 100);
     const where = ["m.workspace_id=?"], p: unknown[] = [id];
+    if (mScope) where.push(mScope);
     if (tab === "auto") where.push("m.run_id IS NOT NULL");
     if (tab === "campaign") where.push("m.campaign_id IS NOT NULL");
     if (STATUS[sp.status ?? ""]) { where.push("m.status=?"); p.push(sp.status); }

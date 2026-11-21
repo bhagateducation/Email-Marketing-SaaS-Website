@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { readScope } from "@/lib/scope";
+import { leadKindSql } from "@/lib/pure";
 import { Activity, CircleX, Clock, Eye, MailCheck, MousePointerClick, Send } from "lucide-react";
 import { q, one } from "@/lib/db";
 import { fmtDate, hour12, zoneOffset } from "@/lib/pure";
@@ -19,9 +21,11 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
   const span = spanOf(sp, tz, "today")!;
   const kind = sp.kind === "campaign" || sp.kind === "auto" ? sp.kind : "";
   const campaign = Number(sp.campaign) || 0;
+  const scope = await readScope();
   const where = ["m.workspace_id=?", "m.created_at >= ?", "m.created_at < ?"], p: unknown[] = [id, span.from, span.to];
   if (kind === "campaign") where.push("m.campaign_id IS NOT NULL");
   if (kind === "auto") where.push("m.run_id IS NOT NULL");
+  if (scope && leadKindSql(scope, "kl")) where.push(`EXISTS (SELECT 1 FROM leads kl WHERE kl.id=m.lead_id AND kl.workspace_id=m.workspace_id AND ${leadKindSql(scope, "kl")})`);
   if (campaign) { where.push("m.campaign_id=?"); p.push(campaign); }
   const W = where.join(" AND ");
   const oneDay = span.fromDay === span.toDay;

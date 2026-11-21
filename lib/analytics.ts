@@ -2,6 +2,7 @@ import { q, pj } from "./db";
 import { appxStats, normalize, parseBody, parseWhen, type EventRow } from "./appx-map";
 import { appxRange } from "./appx-range";
 import { guessCategory } from "./insights";
+import { courseKind } from "./pure.ts";
 import type { WsCtx } from "./auth";
 
 type Loaded = Awaited<ReturnType<typeof compute>>;
@@ -20,7 +21,7 @@ export const clearAnalyticsCache = (wsId: number, soft = false) => {
  * for the heavy recount (it reads every app event in the range). Two requests for the same view share one recount.
  */
 export async function loadAnalytics(ctx: WsCtx, sp: Record<string, string>) {
-  const key = `${ctx.ws.id}|${ctx.ws.timezone}|${ctx.ws.goals ?? ""}|${["days", "from", "to", "course", "category"].map((k) => sp[k] ?? "").join("|")}`;
+  const key = `${ctx.ws.id}|${ctx.ws.timezone}|${ctx.ws.goals ?? ""}|${["days", "from", "to", "course", "category", "kind"].map((k) => sp[k] ?? "").join("|")}`;
   const hit = CACHE.get(key), age = hit ? Date.now() - hit.at : Infinity;
   if (hit && age < FRESH) return hit.val;
   const run = () => {
@@ -53,9 +54,12 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
     const d = normalize(parseBody(r.payload || ""));
     if (d.course && d.category) categoryOf[d.course.toLowerCase()] ??= d.category;
   }
-  const allCourses = (await q("SELECT name FROM courses WHERE workspace_id=?", [wsId])).map((r) => String(r.name));
+  const courseRows = await q("SELECT name, kind FROM courses WHERE workspace_id=?", [wsId]);
+  const allCourses = courseRows.map((r) => String(r.name));
+  const kindByName = new Map(courseRows.map((r) => [String(r.name).toLowerCase(), courseKind(String(r.name), r.kind)]));
+  const kindOf = (name: string) => kindByName.get(name.toLowerCase()) ?? courseKind(name);
   for (const c of allCourses) { const g = guessCategory(c); if (g) categoryOf[c.toLowerCase()] ??= g; }
-  const opt = { course: sp.course || "", category: sp.category || "", tz, categoryOf, guess: guessCategory };
+  const opt = { course: sp.course || "", category: sp.category || "", kind: sp.kind || "", kindOf, tz, categoryOf, guess: guessCategory };
   // shortcut: aggregates in memory over at most 100k events (this range plus the previous one); move to SQL rollups if an institute outgrows that.
   const all = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 100000", [wsId, prevFrom, range.to])) as EventRow[];
   const cur = all.filter((r) => new Date(r.created_at) >= range.from), prev = all.filter((r) => new Date(r.created_at) < range.from);

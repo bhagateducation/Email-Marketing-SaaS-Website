@@ -5,9 +5,9 @@ import { myWorkspaces, wsCtx } from "@/lib/auth";
 import { one, pj } from "@/lib/db";
 import { canSend } from "@/lib/mail";
 import { ROLES, type Perm } from "@/lib/perm";
-import { fmtDate, PREMIUM_PAGES } from "@/lib/pure";
+import { fmtDate, KINDS, PREMIUM_PAGES } from "@/lib/pure";
 import { Logo, LogoMark } from "@/components/ui";
-import { ScopePicker } from "@/components/scope-picker";
+import { ScopeBanner, ScopePicker } from "@/components/scope-picker";
 import { readScope } from "@/lib/scope";
 import { JumpSelect, Shell, type NavItem } from "@/components/client";
 import { logout } from "@/app/actions/auth";
@@ -62,6 +62,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const order = (jar.get("nav_order_ws")?.value ?? "").split(",").filter(Boolean).map((h) => h.replace(/^\/(?:w\/)?[^/]+/, base));
 
   // Alert when the mail account starts rejecting emails, so a stopped sender is noticed within the hour, not days later.
+  const scope = await readScope(), scopeLabel = KINDS.find(([k]) => k === scope)?.[1];
   const failedNow = ctx.can("campaigns.manage") ? Number((await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)", [ws.id]).catch(() => null))?.n ?? 0) : 0;
   const billingNote =
     ws.status === "pending" ? "Choose a plan to activate this workspace."
@@ -108,6 +109,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
               <form action={endSupport.bind(null, ws.id)} className="ml-auto"><button className="btn btn-sm">End support view</button></form>
             </div>
           )}
+          {scopeLabel && <ScopeBanner label={scopeLabel} />}
           {failedNow >= 10 && (
             <div className="flex flex-wrap items-center gap-2 bg-red-50 px-3 py-1.5 text-[12.5px] text-red-800" role="alert">
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" /><span><b>{failedNow} emails failed in the last hour.</b> Your email account may be blocked or out of limit. Check the reason, then retarget the students who missed out.</span>
