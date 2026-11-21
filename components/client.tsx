@@ -613,7 +613,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     setDragging(i); document.documentElement.dataset.colDrag = "1";
     const min0 = tableRef.current ? parseFloat(tableRef.current.style.minWidth) || tableRef.current.getBoundingClientRect().width : 0;
     // A column can grow only while the whole table still fits the page width (the last column keeps 140px); past that, the table would run off the screen.
-    const room = (tableRef.current?.parentElement?.clientWidth ?? 0) - (numbered || bulk ? (bulk && selecting ? 84 : 52) : 0) - Object.values(snap).reduce((a, b) => a + b, 0) - (head.length > 0 && typeof head[head.length - 1] === "string" && head[head.length - 1] ? 140 : 76);
+    const room = (tableRef.current?.parentElement?.clientWidth ?? 0) - (numbered || bulk ? (bulk && selecting ? 84 : 52) : 0) - Object.values(snap).reduce((a, b) => a + b, 0) - (head.length > 0 && typeof head[head.length - 1] === "string" && head[head.length - 1] ? 140 : 52);
     const cap = room > 0 ? Math.max(room, w0) : 900;
     const mv = (ev: PointerEvent) => { w = Math.min(cap, clampW(w0 + ev.clientX - x0)); const col = colRefs.current[i + lead0]; if (col) col.style.width = `${w}px`; if (tableRef.current) { const tw = `${Math.round(min0 + w - w0)}px`; tableRef.current.style.minWidth = tw; if (lastBlank) tableRef.current.style.width = tw; } };
     const up = () => {
@@ -632,7 +632,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const labels = head.map((h) => (typeof h === "string" ? h : ""));
   // When the last column is only the row menu (no title), the table buttons sit in its header and it stays narrow; otherwise they float over the last header.
   const lastBlank = head.length > 0 && !labels[head.length - 1];
-  const lastW = lastBlank ? 76 : 140;
+  const lastW = lastBlank ? 52 : 140;
   const kinds = labels.map(cellKind);
   let rows = Children.toArray(children).filter(isValidElement) as React.ReactElement<{ children?: ReactNode; "data-id"?: string | number }>[];
   if (sort) rows = [...rows].sort((a, b) => {
@@ -674,12 +674,6 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   useEffect(() => () => document.getElementById(`tblcss-${tid}`)?.remove(), [tid]);
   const ctl = (named.length > 1 || canSelect) ? (
     <div className={cx("flex items-center justify-end gap-0.5", lastBlank ? "" : "border-b border-line/70 px-2 py-1 sm:absolute sm:right-1.5 sm:top-1 sm:z-10 sm:border-0 sm:p-0")}>
-          {canSelect && (
-            <button type="button" onClick={toggleSelect} aria-pressed={selecting} title={selecting ? "Stop selecting" : "Select rows for bulk actions"}
-              className={cx("inline-flex h-7 items-center gap-1 rounded-lg px-1.5 text-[11.5px] font-semibold transition", selecting ? "bg-brand text-white" : "text-mute hover:bg-gray-100 hover:text-ink")}>
-              <SquareCheck className="h-3.5 w-3.5" /><span className={cx(!selecting && "sm:sr-only")}>{selecting ? "Done" : "Select rows"}</span>
-            </button>
-          )}
           <MoreMenu label="Table options" icon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
             {canSelect && <button type="button" onClick={toggleSelect}><SquareCheck />{selecting ? "Stop selecting" : "Select rows (bulk actions)"}</button>}
             {named.length > 1 && <>
@@ -716,11 +710,11 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
         <table className={cx("tbl cards", dense && "tbl-dense", grid && "tbl-grid", selecting && "tbl-selecting", fixed && "tbl-fixed")} data-t={tid} ref={tableRef} style={tableMin ? (lastBlank ? { minWidth: tableMin, width: tableMin } : { minWidth: tableMin }) : undefined}>
           <colgroup>
             {(numbered || bulk) && <col style={{ width: bulk && selecting ? 84 : 52 }} />}
-            {head.map((_, i) => <col key={i} ref={(el) => { colRefs.current[i + lead0] = el; }} style={{ width: widths[i] ? `${widths[i]}px` : lastBlank && i === head.length - 1 ? 76 : undefined, display: hidden.includes(i) ? "none" : undefined }} />)}
+            {head.map((_, i) => <col key={i} ref={(el) => { colRefs.current[i + lead0] = el; }} style={{ width: widths[i] ? `${widths[i]}px` : lastBlank && i === head.length - 1 ? 52 : undefined, display: hidden.includes(i) ? "none" : undefined }} />)}
           </colgroup>
           <thead>
             <tr>
-              {(numbered || bulk) && <th scope="col" className="w-px pr-0">{bulk && ids.length > 0 ? <input type="checkbox" aria-label="Select all rows" checked={all} onChange={(e) => setPicked(e.target.checked ? ids : [])} /> : "#"}</th>}
+              {(numbered || bulk) && <th scope="col" className="w-px pr-0">{bulk && selecting && ids.length > 0 ? <input type="checkbox" aria-label="Select all rows" checked={all} onChange={(e) => setPicked(e.target.checked ? ids : [])} /> : canSelect ? <button type="button" onClick={toggleSelect} title="Select rows for bulk actions" aria-label="Select rows for bulk actions" className="rounded px-1 hover:bg-gray-100 hover:text-ink">#</button> : "#"}</th>}
               {head.map((h, i) => (
                 <th key={i} scope="col" aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
                   className={cx("group/h relative", i === head.length - 1 && (lastBlank ? "w-px px-1" : canSelect ? "pr-24" : "pr-10"))}>
