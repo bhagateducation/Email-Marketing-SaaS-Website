@@ -1,5 +1,5 @@
 "use client";
-import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
@@ -71,6 +71,34 @@ export function ActionButton({ action, fields = {}, children, className = "btn b
       <Submit className={className} confirm={confirm}>{children}</Submit>
       {state?.error && <span role="alert" className="max-w-[220px] text-[11.5px] text-red-700">{state.error}</span>}
     </form>
+  );
+}
+
+/** An on/off switch that saves by itself when flipped. The action gets the fields plus on=1 or on=0; if it fails the switch goes back and the reason is shown. */
+export function SwitchToggle({ action, fields, on, label, confirmOn }: { action: Action; fields: Record<string, string | number>; on: boolean; label: string; confirmOn?: string }) {
+  const [checked, setChecked] = useState(on);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  useEffect(() => setChecked(on), [on]);
+  const flip = () => {
+    const next = !checked;
+    if (next && confirmOn && !window.confirm(confirmOn)) return;
+    setChecked(next);
+    start(async () => {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries(fields)) fd.set(k, String(v));
+      fd.set("on", next ? "1" : "0");
+      const r = await action(undefined, fd);
+      toast(r);
+      if (r?.error) setChecked(!next);
+      router.refresh(); // turning one on can switch silent ones off, so the whole list is re-read
+    });
+  };
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} title={label} disabled={pending} onClick={flip}
+      className={cx("relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors disabled:opacity-60", checked ? "bg-emerald-500" : "bg-gray-300")}>
+      <span className={cx("absolute left-[3px] top-[3px] h-4 w-4 rounded-full bg-white shadow transition-transform", checked && "translate-x-4")} />
+    </button>
   );
 }
 
