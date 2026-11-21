@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { Globe, KeyRound, Mail, UserRound } from "lucide-react";
+import { Globe, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { requireUser, myWorkspaces } from "@/lib/auth";
 import { one } from "@/lib/db";
-import { Card, Field, Note } from "@/components/ui";
+import { Card, Field, Note, PRODUCT } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
-import { changePassword } from "@/app/actions/auth";
+import { changePassword, twoFactorDisable, twoFactorEnable } from "@/app/actions/auth";
+import { ensureTotpSecret } from "@/lib/tokens";
 import { emailChangeCancel, emailChangeStart, emailChangeVerify, saveProfile, setPassword } from "@/app/actions/profile";
 
 export const metadata = { title: "My account", robots: { index: false } };
@@ -17,6 +18,8 @@ export default async function Account() {
     one("SELECT data FROM tokens WHERE kind='email_change' AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1", [user.email]),
   ]);
   const hasPw = !!Number(row?.has_pw);
+  const twoStep = !!user.totp_enabled, secret = twoStep ? "" : (await ensureTotpSecret(user.id)).secret;
+  const uri = `otpauth://totp/${encodeURIComponent(PRODUCT)}:${encodeURIComponent(user.email)}?secret=${secret}&issuer=${encodeURIComponent(PRODUCT)}`;
   const to = pending ? String(JSON.parse(pending.data || "{}").to ?? "") : "";
   return (
     <div className="mx-auto w-full max-w-[760px] px-4 py-8">
@@ -68,6 +71,24 @@ export default async function Account() {
               <Field label="New password" name="password" type="password" required minLength={10} autoComplete="new-password" hint="At least 10 characters with letters and numbers." />
               <Field label="Confirm password" name="confirm" type="password" required minLength={10} autoComplete="new-password" />
               <Submit className="btn-primary">Set password</Submit>
+            </ActionForm>
+          )}
+        </Card>
+
+        <Card title="Two-step sign-in" icon={<ShieldCheck />}>
+          {twoStep ? (
+            <ActionForm action={twoFactorDisable} reset className="space-y-3">
+              <p className="text-[12.5px]"><b className="text-ink">On.</b> Signing in asks for a 6-digit code from your authenticator app.</p>
+              <Field label="Current 6-digit code" name="code" inputMode="numeric" pattern="[0-9 ]{6,7}" maxLength={7} autoComplete="one-time-code" required />
+              <Submit className="btn">Turn off</Submit>
+            </ActionForm>
+          ) : (
+            <ActionForm action={twoFactorEnable} reset className="space-y-3">
+              <p className="text-[12.5px]">Optional. Adds a code from Google Authenticator, Authy or 1Password after your password. Add this account once, then enter the code it shows.</p>
+              <p className="text-[12.5px]"><a href={uri} className="font-semibold text-brand underline">Open in authenticator app</a>, or choose “enter a setup key” (time based):</p>
+              <code className="block select-all break-all rounded bg-gray-50 p-2 text-[13px] font-semibold tracking-wider text-ink">{secret.match(/.{1,4}/g)?.join(" ")}</code>
+              <Field label="6-digit code from the app" name="code" inputMode="numeric" pattern="[0-9 ]{6,7}" maxLength={7} autoComplete="one-time-code" required />
+              <Submit className="btn-primary">Turn on</Submit>
             </ActionForm>
           )}
         </Card>

@@ -73,6 +73,8 @@ export const currentUser = cache(async (): Promise<User | null> => {
 export async function requireUser() {
   const u = await currentUser();
   if (!u) redirect("/login");
+  // Optional two-step sign-in: a member who turned it on must pass the code in each new session.
+  if (!u.is_platform && u.totp_enabled && !u.mfa_ok) redirect("/login/verify");
   return u;
 }
 

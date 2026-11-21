@@ -62,7 +62,7 @@ export const login = act(async (_p: Result, fd: FormData) => {
     redirect("/check-email");
   }
   await createSession(u.id, false);
-  redirect("/app");
+  redirect(u.totp_enabled ? "/login/verify" : "/app");
 });
 
 /** Owner sign-in at /cmsone: platform accounts only, tight limits, every failure logged. A second step (email or app code) follows. */
@@ -225,4 +225,58 @@ export const changePassword = act(async (_p: Result, fd: FormData) => {
     `<p>Hi ${escapeHtml(u.name ? u.name.split(" ")[0] : "there")},</p><p>The password for your account was just changed and every other device was signed out.</p><p>If this was not you, reset your password now:</p>${button(`${APP_URL()}/forgot`, "Reset password")}`,
   ).catch(() => {}); // the change itself succeeded; a mail hiccup must not undo it
   return { ok: "Password changed. Other devices have been signed out." };
+});
+
+// ---- optional two-step sign-in for institute members (authenticator app, with an email code as the way back in).
+/** Sends a one-time sign-in code to the member's email (when the phone with the authenticator app is lost). */
+export const twoFactorSendEmail = act(async () => {
+  const me = await currentUser();
+  if (!me || me.is_platform || !me.totp_enabled) throw new Fail("Not allowed.");
+  await rateLimit(`mfa-mail:${me.id}`, 3, 600);
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='mfa_email' AND email=? AND used_at IS NULL", [me.email]);
+  await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES ('mfa_email', ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))", [mfaKey(me.sid, code), me.email]);
+  await sendSystem(me.email, `Your sign-in code: ${code}`,
+    `<p>Your code to finish signing in:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It works once and expires in 10 minutes. If you did not just sign in, change your password now: someone knows it.</p>`);
+  await audit({ actor: me.id, action: "auth.2fa_email_sent" });
+  return { ok: `Code sent to ${me.email.replace(/^(.).*(@.*)$/, "$1•••$2")}. It expires in 10 minutes.` };
+});
+
+/** Second step of sign-in: the authenticator code, or the emailed code. */
+export const twoFactorLogin = act(async (_p: Result, fd: FormData) => {
+  const me = await currentUser();
+  if (!me || me.is_platform || !me.totp_enabled) throw new Fail("Not allowed.");
+  await rateLimit(`mfa:${me.id}`, 8, 600);
+  const code = s(fd, "code"), u = await one("SELECT totp_secret FROM users WHERE id=?", [me.id]);
+  let ok = !!u?.totp_secret && verifyTotp(u.totp_secret, code);
+  if (!ok && /^\d{6}$/.test(code.replace(/\s/g, ""))) ok = (await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='mfa_email' AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [mfaKey(me.sid, code), me.email])).affectedRows === 1;
+  if (!ok) throw new Fail("That code is not correct. Use the newest code from your authenticator app or your email.");
+  await run("UPDATE sessions SET mfa_ok=1 WHERE id=?", [me.sid]);
+  await audit({ actor: me.id, action: "auth.2fa_passed" });
+  redirect("/app");
+});
+
+/** Turns two-step sign-in on after the member proves the app works by typing a current code. */
+export const twoFactorEnable = act(async (_p: Result, fd: FormData) => {
+  const me = await currentUser();
+  if (!me || me.is_platform) throw new Fail("Not allowed.");
+  await rateLimit(`mfa:${me.id}`, 8, 600);
+  const u = await one("SELECT totp_secret FROM users WHERE id=?", [me.id]);
+  if (!u?.totp_secret || !verifyTotp(u.totp_secret, s(fd, "code"))) throw new Fail("That code is not correct. Check the 6-digit code in your authenticator app and try again.");
+  await run("UPDATE users SET totp_enabled=1 WHERE id=?", [me.id]);
+  await run("UPDATE sessions SET mfa_ok=1 WHERE id=?", [me.sid]);
+  await audit({ actor: me.id, action: "auth.2fa_enabled" });
+  redirect("/account");
+});
+
+/** Turns it off again; needs a current code so a stolen session cannot remove it. */
+export const twoFactorDisable = act(async (_p: Result, fd: FormData) => {
+  const me = await currentUser();
+  if (!me || me.is_platform) throw new Fail("Not allowed.");
+  await rateLimit(`mfa:${me.id}`, 8, 600);
+  const u = await one("SELECT totp_secret FROM users WHERE id=?", [me.id]);
+  if (!u?.totp_secret || !verifyTotp(u.totp_secret, s(fd, "code"))) throw new Fail("That code is not correct.");
+  await run("UPDATE users SET totp_enabled=0, totp_secret=NULL WHERE id=?", [me.id]);
+  await audit({ actor: me.id, action: "auth.2fa_disabled" });
+  redirect("/account");
 });
