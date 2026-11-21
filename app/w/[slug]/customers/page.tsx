@@ -113,9 +113,10 @@ export default async function Customers({ params, searchParams }: { params: Prom
       </nav>
       <SegmentChips href={(k) => `${base}/leads?smart=${k}`} />
 
-      <div className="mb-3"><DateRange href={`${base}/customers`} span={span} all keep={{ tab, q: search, status: sp.status, bought: sp.bought, sort: sp.sort }} /></div>
       <Card pad={false}>
-        <form className="filters border-b border-line/80 p-3" role="search">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
+        <DateRange href={`${base}/customers`} span={span} all keep={{ tab, q: search, status: sp.status, bought: sp.bought, sort: sp.sort }} />
+        <form className="filters min-w-[260px] flex-1" role="search">
           <input type="hidden" name="tab" value={tab} />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
@@ -128,6 +129,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
           </FilterMenu>
           <span className="ml-auto text-[12px] text-mute">{n(total)} {tab === "emails" ? "addresses" : tab === "all" ? "students" : "customers"}{span ? ` · ${span.label}` : ""}</span>
         </form>
+        </div>
         {rows.length === 0 ? <Empty title={tab === "customers" ? "No paying customers yet" : tab === "all" ? "No students found" : "No email addresses yet"} desc={tab === "customers" ? "Purchases from your Appx app appear here automatically." : "Signups, demos and imports add students here."} /> : tab === "all" ? (
           <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined}
             head={["Student", "Score", "Phone", "Courses bought", "Paid", "Status", "Mail", "Source", "Joined", ""]}>

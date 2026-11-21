@@ -178,8 +178,9 @@ export default async function Emails({ params, searchParams }: { params: Promise
     const pages = Math.max(1, Math.ceil(total / PER));
     body = (
       <Card pad={false}>
-        <div className="border-b border-line/80 p-3"><DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status }} /></div>
-        <form className="filters border-b border-line/80 p-3" role="search">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
+        <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status }} />
+        <form className="filters min-w-[260px] flex-1" role="search">
           <input type="hidden" name="tab" value={tab} />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search email address or subject" className="input pl-8" /></span></label>
@@ -188,6 +189,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           </FilterMenu>
           <span className="ml-auto text-[12px] text-mute">{n(total)} emails{span ? ` · ${span.label}` : ""}</span>
         </form>
+        </div>
         {rows.length === 0 ? <Empty title="No emails match" desc="Emails appear here as soon as they are queued." /> : (
           <Table start={(page - 1) * PER} head={["Student", "Subject", "From", "Status", "Opened", "Clicked", "Bought", "When", ""]}>
             {rows.map((r) => {

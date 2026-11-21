@@ -61,9 +61,10 @@ export default async function Leads({ params, searchParams }: { params: Promise<
       </PageHeader>
       <SegmentChips href={(k) => `${base}?smart=${k}`} active={seg ? undefined : sp.smart} clear={base} />
 
-      <div className="mb-3"><DateRange href={base} span={span} all keep={seg ? { segment: String(seg.id) } : Object.fromEntries(active)} /></div>
       <Card pad={false}>
-        <form className="filters border-b border-line p-2.5" role="search">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line p-2.5">
+        <DateRange href={base} span={span} all keep={seg ? { segment: String(seg.id) } : Object.fromEntries(active)} />
+        <form className="filters min-w-[240px] flex-1" role="search">
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><input name="q" defaultValue={seg ? "" : sp.q} placeholder="Search name, email or phone" className="input" /></label>
           <FilterMenu count={seg ? 1 : [sp.status, sp.course_id, sp.source, sp.consent, sp.tag, sp.smart].filter(Boolean).length} clearHref={base}>
@@ -76,6 +77,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
           </FilterMenu>
           <button className="btn sr-only">Search</button>
         </form>
+        </div>
         <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2 text-[12px]">
           <span className="text-mute">Segments:</span>
           {segments.length === 0 && <span className="text-mute">None saved yet</span>}

@@ -42,7 +42,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
     safe("hours", q(`SELECT HOUR(CONVERT_TZ(m.sent_at, '+00:00', ?)) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, [off, ...P]), bad),
     safe("weekdays", q(`SELECT WEEKDAY(CONVERT_TZ(m.sent_at, '+00:00', ?)) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, [off, ...P]), bad),
     safe("domains", q(`SELECT SUBSTRING_INDEX(m.to_email, '@', -1) d, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} GROUP BY d ORDER BY total DESC LIMIT 8`, P), bad),
-    safe("subjects", q(`SELECT m.subject, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.campaign_id IS NOT NULL GROUP BY m.subject HAVING sent >= 30 ORDER BY opened / sent DESC LIMIT 8`, P), bad),
+    safe("subjects", q(`SELECT m.subject, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.campaign_id IS NOT NULL GROUP BY m.subject HAVING COUNT(*) >= 30 ORDER BY SUM(m.opened_at IS NOT NULL) / COUNT(*) DESC LIMIT 8`, P), bad),
     safe("failures", q(`SELECT LEFT(m.error, 120) reason, COUNT(*) cnt, COUNT(DISTINCT m.to_email) people FROM messages m WHERE ${W} AND m.status IN ('failed','bounced') GROUP BY reason ORDER BY cnt DESC LIMIT 6`, P), bad),
     safe("types", q(`SELECT ${kindSql("c")} k, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m JOIN leads l ON l.id=m.lead_id LEFT JOIN courses c ON c.id=l.course_id WHERE ${W} AND m.status='sent' GROUP BY k`, P), bad),
     safe("health", q("SELECT COUNT(*) leads, SUM(consent=1 AND unsubscribed_at IS NULL AND bounced_at IS NULL) mailable, SUM(unsubscribed_at IS NOT NULL) unsub, SUM(bounced_at IS NOT NULL) bounced FROM leads WHERE workspace_id=?", [id]), bad),
@@ -53,7 +53,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
 
   const t = now[0] ?? {}, p = prev[0] ?? {}, h = health[0] ?? {}, s = bought[0] ?? { n: 0, rev: 0 };
   const ch = (a: unknown, b: unknown) => (Number(b) ? Math.round(((Number(a) - Number(b)) / Number(b)) * 100) : null);
-  const labels = series.map((r) => (oneDay ? `${String(r.b).padStart(2, "0")}:00` : fmtDate(`${String(r.b).slice(0, 10)}T12:00:00Z`, "UTC")));
+  const labels = series.map((r) => (oneDay ? `${String(r.b).padStart(2, "0")}:00` : fmtDate(`${r.b instanceof Date ? r.b.toISOString().slice(0, 10) : String(r.b).slice(0, 10)}T12:00:00Z`, "UTC")));
   const openRate = pc(t.opened, t.sent), clickRate = pc(t.clicked, t.sent), failRate = pc(t.failed, t.total);
   const bestHour = [...byHour].filter((r) => Number(r.sent) >= 20).sort((a, b) => pc(b.opened, b.sent) - pc(a.opened, a.sent))[0];
   const bestDay = [...byDay].filter((r) => Number(r.sent) >= 20).sort((a, b) => pc(b.opened, b.sent) - pc(a.opened, a.sent))[0];
