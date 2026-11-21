@@ -587,16 +587,24 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     if (store) save(hidden, next);
     return next;
   });
-  // Drag the right edge of a header: the width follows the pointer (one update per frame) and is saved on release.
+  // Drag the right edge of a header. The other columns are frozen at their current width first, so only this one changes and
+  // nothing jumps. The width follows the pointer by writing the <col> directly (no re-render of every row per frame) and is saved on release.
+  const colRefs = useRef<(HTMLTableColElement | null)[]>([]);
+  const lead0 = numbered || bulk ? 1 : 0; // the number column comes first in the colgroup
   const drag = (i: number, e: React.PointerEvent) => {
     e.preventDefault(); e.stopPropagation();
-    const th = (e.target as HTMLElement).parentElement!, x0 = e.clientX, w0 = th.getBoundingClientRect().width;
-    let w = w0, raf = 0;
+    const grip = e.currentTarget as HTMLElement, th = grip.parentElement!, x0 = e.clientX, w0 = th.getBoundingClientRect().width;
+    try { grip.setPointerCapture(e.pointerId); } catch { /* older browsers: window listeners still follow the pointer */ }
+    const snap: Record<number, number> = {};
+    [...th.parentElement!.children].forEach((c, j) => { const k = j - lead0; if (k >= 0 && k < head.length - 1 && k !== i && !hidden.includes(k)) snap[k] = Math.round(c.getBoundingClientRect().width); });
+    setWidths((cur) => ({ ...snap, ...cur }));
+    let w = w0;
     setDragging(i); document.documentElement.dataset.colDrag = "1";
-    const mv = (ev: PointerEvent) => { w = w0 + ev.clientX - x0; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => setWidth(i, w, false)); };
+    const mv = (ev: PointerEvent) => { w = clampW(w0 + ev.clientX - x0); const col = colRefs.current[i + lead0]; if (col) col.style.width = `${w}px`; };
     const up = () => {
-      cancelAnimationFrame(raf); removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
-      delete document.documentElement.dataset.colDrag; setDragging(null); setWidth(i, w);
+      removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+      delete document.documentElement.dataset.colDrag; setDragging(null);
+      const next = { ...snap, ...widths, [i]: w }; setWidths(next); save(hidden, next);
     };
     addEventListener("pointermove", mv); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   };
@@ -634,9 +642,9 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   });
   const named = head.map((h, i) => [i, labels[i]] as const).filter(([, l]) => l);
   const off = numbered || bulk ? 2 : 1; // nth-child offset for the number column
-  // Fixed widths apply on screens wide enough for a real table (phones show cards); long text is cut with … inside the column.
-  const widthCss = Object.entries(widths).map(([i, w]) => `[data-t="${tid}"] tr > :nth-child(${Number(i) + off}){width:${w}px;min-width:${w}px;max-width:${w}px;overflow:hidden;text-overflow:ellipsis}[data-t="${tid}"] td:nth-child(${Number(i) + off}) *{max-width:100%}`).join("");
-  const css = hidden.map((i) => `[data-t="${tid}"] tr > :nth-child(${i + off}){display:none}`).join("") + (widthCss ? `@media (min-width:640px){${widthCss}}` : "");
+  // Widths live in a <colgroup> with a fixed table layout (see .tbl-fixed); only hidden columns need generated rules.
+  const fixed = Object.keys(widths).length > 0;
+  const css = hidden.map((i) => `[data-t="${tid}"] tr > :nth-child(${i + off}){display:none}`).join("");
   // Hidden columns go in a <style> we own in <head>; a <style> rendered by React was not always re-inserted after a reload.
   useLayoutEffect(() => {
     const el = document.getElementById(`tblcss-${tid}`) ?? Object.assign(document.head.appendChild(document.createElement("style")), { id: `tblcss-${tid}` });
@@ -683,7 +691,11 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className={cx("tbl cards", dense && "tbl-dense", grid && "tbl-grid", selecting && "tbl-selecting")} data-t={tid}>
+        <table className={cx("tbl cards", dense && "tbl-dense", grid && "tbl-grid", selecting && "tbl-selecting", fixed && "tbl-fixed")} data-t={tid}>
+          <colgroup>
+            {(numbered || bulk) && <col style={{ width: bulk && selecting ? 84 : 52 }} />}
+            {head.map((_, i) => <col key={i} ref={(el) => { colRefs.current[i + lead0] = el; }} style={{ width: widths[i] ? `${widths[i]}px` : undefined, display: hidden.includes(i) ? "none" : undefined }} />)}
+          </colgroup>
           <thead>
             <tr>
               {(numbered || bulk) && <th scope="col" className="w-px pr-0">{bulk && ids.length > 0 ? <input type="checkbox" aria-label="Select all rows" checked={all} onChange={(e) => setPicked(e.target.checked ? ids : [])} /> : "#"}</th>}
