@@ -10,7 +10,7 @@ import { Badge, Card, Empty, Field, PageHeader, Select, Table } from "@/componen
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { recordEnrollment } from "@/app/actions/leads";
 import { DateRange } from "@/components/date-range";
-import { spanOf } from "@/lib/range";
+import { spanOf, spanParams } from "@/lib/range";
 
 export const metadata = { title: "Enrollments" };
 
@@ -18,19 +18,25 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
   const { slug } = await params;
   const ctx = await wsPage(slug, "enrollments.manage");
   const id = ctx.ws.id;
-  const span = spanOf(await searchParams, ctx.ws.timezone); // none = all time
+  const sp = await searchParams, PER = 50, page = Math.max(1, Number(sp.page) || 1);
+  const span = spanOf(sp, ctx.ws.timezone); // none = all time
+  const where = `e.workspace_id=?${span ? " AND e.created_at >= ? AND e.created_at < ?" : ""}`, wp = span ? [id, span.from, span.to] : [id];
+  // Totals cover the whole period, not just the page on screen.
+  const sum = (await q(`SELECT COUNT(*) n, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)), 0) collected FROM enrollments e WHERE ${where}`, wp))[0];
+  const pages = Math.max(1, Math.ceil(Number(sum.n) / PER));
   const rows = await q(
     `SELECT e.*, l.name, l.email, c.name course, b.name batch, o.name offer, cp.name campaign FROM enrollments e JOIN leads l ON l.id=e.lead_id JOIN courses c ON c.id=e.course_id
-     LEFT JOIN batches b ON b.id=e.batch_id LEFT JOIN offers o ON o.id=e.offer_id LEFT JOIN campaigns cp ON cp.id=e.campaign_id WHERE e.workspace_id=?${span ? " AND e.created_at >= ? AND e.created_at < ?" : ""} ORDER BY e.id DESC LIMIT 300`, span ? [id, span.from, span.to] : [id]);
+     LEFT JOIN batches b ON b.id=e.batch_id LEFT JOIN offers o ON o.id=e.offer_id LEFT JOIN campaigns cp ON cp.id=e.campaign_id WHERE ${where} ORDER BY e.id DESC LIMIT ? OFFSET ?`, [...wp, PER, (page - 1) * PER]);
   const opt = async (sql: string) => (await q(sql, [id])).map((r) => [r.id, r.name] as [number, string]);
   const courses = await opt("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name");
   const batches = await opt("SELECT id, name FROM batches WHERE workspace_id=? ORDER BY start_date DESC");
   const offers = await opt("SELECT id, name FROM offers WHERE workspace_id=? ORDER BY name");
-  const total = rows.filter((r) => r.status !== "refunded").reduce((a, r) => a + Number(r.amount), 0);
+  const total = Number(sum.collected);
+  const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
 
   return (
     <>
-      <PageHeader info={HELP.enrollments} icon={<GraduationCapIcon />} tone="teal" title="Enrollments" desc={`${rows.length} recorded · ${money(total)} collected${span ? ` · ${span.label}` : ""}`}>
+      <PageHeader info={HELP.enrollments} icon={<GraduationCapIcon />} tone="teal" title="Enrollments" desc={`${Number(sum.n).toLocaleString("en-IN")} recorded · ${money(total)} collected${span ? ` · ${span.label}` : ""}`}>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Record enrollment</>} title="Record enrollment" className="btn-primary">
           {courses.length === 0 ? <p className="text-[13px]">Add a course first under Courses & batches.</p> : (
             <ActionForm action={recordEnrollment.bind(null, slug)} reset className="grid gap-3 sm:grid-cols-2">
@@ -48,7 +54,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
       <div className="mb-3"><DateRange href={`/${slug}/enrollments`} span={span} all /></div>
       <Card pad={false}>
         {rows.length === 0 ? <Empty title={span ? "No enrollments in this period" : "No enrollments yet"} desc="Purchases in your Appx app appear here automatically once the Successful Purchase webhook is connected. You can also record one by hand." /> : (
-          <Table head={["Student", "Course", "Amount", "Recorded by", "Offer", "Campaign", "Date"]}>
+          <Table start={(page - 1) * PER} head={["Student", "Course", "Amount", "Recorded by", "Offer", "Campaign", "Date"]}>
             {rows.map((e) => (
               <tr key={e.id}>
                 <td className="max-w-[220px]"><Link href={`/${slug}/leads/${e.lead_id}`} className="block truncate font-semibold text-ink hover:text-brand">{e.name || e.email}</Link><span className="block truncate text-[11px] text-mute">{e.email}</span></td>
@@ -60,6 +66,12 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
               </tr>
             ))}
           </Table>
+        )}
+        {pages > 1 && (
+          <div className="flex items-center justify-between border-t border-line/80 px-3 py-2 text-[12px]">
+            <span className="text-mute">Page {page} of {pages}</span>
+            <div className="flex gap-1.5">{page > 1 && <Link href={qs({ page: String(page - 1) })} className="btn btn-sm">Previous</Link>}{page < pages && <Link href={qs({ page: String(page + 1) })} className="btn btn-sm">Next</Link>}</div>
+          </div>
         )}
       </Card>
     </>
