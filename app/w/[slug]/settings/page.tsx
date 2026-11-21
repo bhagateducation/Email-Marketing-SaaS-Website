@@ -58,7 +58,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
                   <Field label="Port" name="smtp_port" type="number" defaultValue={sender.smtp_port ?? 465} />
                   <Field label="Mailbox username" name="smtp_user" defaultValue={sender.smtp_user ?? ""} autoComplete="off" />
                   <Field label="Mailbox password" name="smtp_pass" type="password" autoComplete="new-password" placeholder={sender.smtp_pass ? "Saved. Leave empty to keep" : ""} hint="Stored encrypted. Never shown again." />
-                  {ownSmtp && <div className="sm:col-span-2"><Check name="clear_smtp" label="Remove my mailbox and use the platform sender" /></div>}
+                  {ownSmtp && <div className="sm:col-span-2"><Check toggle name="clear_smtp" label="Remove my mailbox and use the platform sender" /></div>}
                 </div>
               </details>
               <div className="sm:col-span-2"><Submit>Save sender</Submit></div>

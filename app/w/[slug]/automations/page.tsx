@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { HELP } from "@/components/help";
-import { Workflow as WorkflowIcon } from "lucide-react";
+import { Workflow as WorkflowIcon, BookOpen, ClipboardCheck, FileText, Layers, Package } from "lucide-react";
 import { Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
 import { TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Upgrade } from "@/components/ui";
+import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Tile, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit, SwitchToggle } from "@/components/client";
 import { addRevenuePack, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
 import { autoMailAllowed, KINDS } from "@/lib/pure";
@@ -32,6 +32,8 @@ export default async function Automations({ params, searchParams }: { params: Pr
   const scope = await readScope();
   const want = spx.kind ?? (scope || "all"); // all | general | course | test | digital | other
   const shown = flows.filter((w) => want === "all" || (want === "general" ? !kindOf(w) : kindOf(w) === want));
+  const TILE_ICON: Record<string, typeof Layers> = { all: Layers, general: WorkflowIcon, course: BookOpen, test: ClipboardCheck, digital: FileText, other: Package };
+  const TILE_TONE: Record<string, string> = { all: "indigo", general: "slate", course: "emerald", test: "violet", digital: "amber", other: "sky" };
   const tiles: [string, string][] = [["all", "All"], ["general", "General (all products)"], ...KINDS];
   const [lim, use] = [await limitsFor(id), await usageFor(id)];
 
@@ -53,11 +55,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
           {tiles.map(([k, label]) => {
             const mine = flows.filter((w) => k === "all" || (k === "general" ? !kindOf(w) : kindOf(w) === k)), on = mine.filter((w) => w.status === "active" && autoMailAllowed(ctx.ws.automail, w.trigger_type)).length;
             return (
-              <Link key={k} href={`${base}?kind=${k}`} role="tab" aria-selected={want === k} className={`block rounded-2xl border bg-white p-3 transition hover:shadow-md ${want === k ? "border-brand ring-2 ring-brand/25" : "border-line"}`}>
-                <span className="block text-[12.5px] font-semibold text-ink">{label}</span>
-                <span className="mt-2 block text-[22px] font-bold leading-none text-ink">{mine.length}</span>
-                <span className="mt-1 block text-[11.5px] text-mute">{on} running</span>
-              </Link>
+              <Tile key={k} href={`${base}?kind=${k}`} on={want === k} label={label} icon={TILE_ICON[k] ?? Layers} tone={TILE_TONE[k] ?? "indigo"} count={mine.length} sub={`${on} running`} />
             );
           })}
         </div>

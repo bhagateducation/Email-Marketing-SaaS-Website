@@ -77,7 +77,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
           </Card>
           <Card title="Email consent">
             <ActionForm action={save} className="space-y-2">
-              <Check name="consent" defaultChecked={integ.consent} label={<>Students from my app agreed to receive emails from us (in my app&apos;s sign-up terms). <Note title="Email consent">When on, students arriving from Appx can receive campaigns and automations. When off, they are saved but not emailed until consent is recorded. Unsubscribes are always respected.</Note></>} />
+              <Check toggle name="consent" defaultChecked={integ.consent} label={<>Students from my app agreed to receive emails from us (in my app&apos;s sign-up terms). <Note title="Email consent">When on, students arriving from Appx can receive campaigns and automations. When off, they are saved but not emailed until consent is recorded. Unsubscribes are always respected.</Note></>} />
               <Submit className="btn btn-sm">Save</Submit>
             </ActionForm>
           </Card>

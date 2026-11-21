@@ -7,7 +7,7 @@ import type { appPurchases } from "@/lib/meta-live";
 
 type App = NonNullable<Awaited<ReturnType<typeof appPurchases>>>;
 const ORIGINS = [["tracked", "From ads (tracked)", "#10b981", "text-emerald-700"], ["likely", "Likely from ads", "#4f46e5", "text-indigo-700"], ["general", "General", "#94a3b8", "text-copy"]] as const;
-const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
 
 /** "Sales from ads": what the app really recorded, split by where it came from, with return, cost per sale and the breakdowns that show what to scale. */
 export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, href, scopeLabel }: {

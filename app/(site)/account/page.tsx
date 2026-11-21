@@ -23,7 +23,7 @@ export default async function Account() {
   const to = pending ? String(JSON.parse(pending.data || "{}").to ?? "") : "";
   return (
     <div className="mx-auto w-full max-w-[760px] px-4 py-8">
-      <h1 className="text-center text-[20px] font-bold sm:text-left">My account</h1>
+      <h1 className="flex items-center justify-center gap-2.5 text-[20px] font-bold sm:justify-start"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm"><UserRound className="h-[18px] w-[18px]" strokeWidth={2.3} /></span>My account</h1>
       <p className="mb-4 text-center text-[13px] text-mute sm:text-left">{user.name ? `${user.name} · ` : ""}{user.email}</p>
       <div className="grid items-start gap-3 md:grid-cols-2">
         <Card title="Profile" icon={<UserRound />}>

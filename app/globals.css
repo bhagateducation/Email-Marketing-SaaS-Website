@@ -52,6 +52,8 @@
   .btn:active, .btn-primary:active, .btn-danger:active, .seg-tab:active, .nav-link:active, .lift:active { transform: scale(.97); transition-duration: 60ms; }
   .btn-danger { @apply border-red-200 text-red-700 hover:bg-red-50; }
   .btn-sm { @apply h-7 px-2.5 text-[12px]; }
+  /* Buttons in a page header are all the same size, whichever variant a page used. */
+  .ph-actions .btn, .ph-actions .btn-primary, .ph-actions .btn-danger { @apply h-8 px-3.5 text-[12.5px]; }
   .btn-lg { @apply h-10 px-5 text-sm; }
   .input { @apply w-full h-8 rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-gray-50 disabled:text-gray-500; }
   textarea.input { @apply h-auto py-2 leading-relaxed; }
@@ -90,7 +92,7 @@
   .tbl tr:last-child td { @apply border-b-0; }
   /* Small dark icon before names, phones, emails, courses and places in tables. */
   .cell-ic { display: inline-flex; align-items: flex-start; gap: 6px; min-width: 0; max-width: 100%; vertical-align: top; text-align: left; }
-  .cell-ico { width: 13px; height: 13px; margin-top: 2px; flex-shrink: 0; color: var(--color-ink); opacity: .78; }
+  .cell-ico { width: 13px; height: 13px; margin-top: 2px; flex-shrink: 0; color: var(--color-ink); }
   .cell-call { display: inline-flex; flex-shrink: 0; border-radius: 6px; padding: 2px; margin: -2px; color: #047857; }
   .cell-call .cell-ico { color: #047857; opacity: 1; margin-top: 2px; }
   .cell-call:hover { background: #ecfdf5; }

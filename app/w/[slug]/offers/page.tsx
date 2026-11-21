@@ -7,7 +7,7 @@ import { q, type Row } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { fmtDate, toLocalInput } from "@/lib/pure";
 import { Badge, Card, Empty, Field, PageHeader, Restricted, Select, Table, Tabs, Upgrade } from "@/components/ui";
-import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
+import { ActionButton, ActionForm, Modal, Submit, SwitchToggle } from "@/components/client";
 import { reviewScholarship, saveOffer, toggleOffer } from "@/app/actions/content";
 
 export const metadata = { title: "Offers" };
@@ -59,7 +59,7 @@ export default async function Offers({ params, searchParams }: { params: Promise
                   <td className="whitespace-nowrap text-[12px]">{o.starts_at || o.ends_at ? `${o.starts_at ? fmtDate(o.starts_at, tz) : "now"} to ${o.ends_at ? fmtDate(o.ends_at, tz) : "open"}` : "Always"}</td>
                   <td className="whitespace-nowrap">{o.claimed_count}{o.max_redemptions ? ` / ${o.max_redemptions}` : ""}</td><td>{o.redeemed_count}</td><td><Badge>{o.status}</Badge></td>
                   <td><div className="flex justify-end gap-1.5">
-                    {["active", "paused"].includes(o.status) && <ActionButton action={toggleOffer.bind(null, slug)} fields={{ id: o.id }}>{o.status === "active" ? "Pause" : "Resume"}</ActionButton>}
+                    {["active", "paused"].includes(o.status) && <SwitchToggle action={toggleOffer.bind(null, slug)} fields={{ id: o.id }} on={o.status === "active"} label={`${o.name}: ${o.status === "active" ? "on" : "paused"}`} />}
                     <Modal label="Edit" title="Edit offer" wide><OfferForm o={o} /></Modal>
                   </div></td>
                 </tr>

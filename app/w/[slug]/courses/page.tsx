@@ -7,7 +7,7 @@ import { q, type Row } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { courseKind, fmtDate, KINDS, toLocalInput } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
-import { Area, Badge, Card, Check, Empty, Field, PageHeader, Select, Table } from "@/components/ui";
+import { Area, Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Tile } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { saveBatch, saveCourse } from "@/app/actions/content";
 
@@ -66,12 +66,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
           const list = courses.filter((c) => inType(c, k)), on = type === k;
           const enrolled = list.reduce((a, c) => a + Number(c.enrolled), 0), leads = list.reduce((a, c) => a + Number(c.leads), 0);
           return (
-            <Link key={k} href={k === "all" ? `/${slug}/courses` : `/${slug}/courses?type=${k}`} role="tab" aria-selected={on}
-              className={`block rounded-2xl border bg-white p-3 transition hover:shadow-md ${on ? "border-brand ring-2 ring-brand/25" : "border-line"}`}>
-              <span className={`flex items-center gap-2 text-[12.5px] font-semibold text-ink`}><span className={`flex h-7 w-7 items-center justify-center rounded-lg ${{ sky: "bg-sky-50 text-sky-600", indigo: "bg-indigo-50 text-indigo-600", emerald: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", violet: "bg-violet-50 text-violet-600", rose: "bg-rose-50 text-rose-600" }[tone]}`}><Icon className="h-4 w-4" /></span>{label}</span>
-              <span className="mt-2 block text-[22px] font-bold leading-none text-ink">{list.length}</span>
-              <span className="mt-1 block text-[11.5px] text-mute">{k === "nolink" ? "buyers cannot reach checkout" : `${leads.toLocaleString("en-IN")} leads · ${enrolled.toLocaleString("en-IN")} enrolled`}</span>
-            </Link>
+            <Tile key={k} href={k === "all" ? `/${slug}/courses` : `/${slug}/courses?type=${k}`} label={label} icon={Icon} tone={tone} on={on} count={list.length} sub={k === "nolink" ? "buyers cannot reach checkout" : `${leads.toLocaleString("en-IN")} leads · ${enrolled.toLocaleString("en-IN")} enrolled`} />
           );
         })}
       </div>

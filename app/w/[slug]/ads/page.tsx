@@ -191,7 +191,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
                   const a = cfg.meta?.aud?.[k];
                   return (
                     <div key={k} className="flex items-start justify-between gap-2">
-                      <Check name={`aud:${k}`} value="1" defaultChecked={cfg.meta?.sync?.includes(k)} label={<><b className="text-ink">{SMART_SEGMENTS[k]?.label}</b><span className="block text-[11.5px] text-mute">{use}</span></>} />
+                      <Check toggle name={`aud:${k}`} value="1" defaultChecked={cfg.meta?.sync?.includes(k)} label={<><b className="text-ink">{SMART_SEGMENTS[k]?.label}</b><span className="block text-[11.5px] text-mute">{use}</span></>} />
                       {a && <span className="shrink-0 text-right text-[11px]">{a.error ? <Badge tone="red">failed</Badge> : <Badge tone="green">{n(a.count)} people</Badge>}</span>}
                     </div>
                   );

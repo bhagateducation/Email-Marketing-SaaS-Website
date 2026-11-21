@@ -20,7 +20,7 @@ import { AllMetrics } from "./metrics";
 
 export const metadata = { title: "Analytics" };
 const n = (v: number) => v.toLocaleString("en-IN");
-const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
 const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const TABS = [["overview", "Overview", ChartPie], ["metrics", "All metrics", ListChecks], ["revenue", "Revenue", Wallet], ["products", "Products & categories", Package], ["students", "Students & funnel", Users], ["tests", "Tests", ClipboardCheck], ["ads", "Ads & ROI", Megaphone]] as const;
 const NEW_DAYS = 14;

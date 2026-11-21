@@ -17,7 +17,7 @@ export const AD_CHANNELS = ["Meta (Facebook / Instagram)", "Google Ads", "YouTub
 
 type Stats = ReturnType<typeof appxStats>;
 export type Insight = { tone: "red" | "orange" | "green" | "blue" | "purple"; area: string; title: string; detail: string; impact: number; audience?: string; href?: string; cta?: string };
-const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
 const inr = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
 
 /** Ranked, data-backed suggestions. `impact` is a rough rupee or student count used only for ordering. */

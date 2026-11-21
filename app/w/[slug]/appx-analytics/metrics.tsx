@@ -12,7 +12,7 @@ import { iconFor } from "@/components/icons";
 type A = Awaited<ReturnType<typeof loadAnalytics>>;
 type M = { label: string; value: string; now?: number; before?: number; invert?: boolean; hint: string; href?: string };
 const n = (v: number) => Math.round(v).toLocaleString("en-IN");
-const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
 const TONES = ["blue", "green", "purple", "orange", "pink", "teal", "red", "gray"];
 const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 

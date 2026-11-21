@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
-import { ChevronRight, Inbox, Lock, TrendingDown, TrendingUp } from "lucide-react";
+import { ChevronRight, Inbox, Lock, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
 import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
 import { iconFor, LabelIcon, toneOf } from "./icons";
 import { fmtMb, sentence } from "@/lib/fmt";
@@ -43,6 +43,24 @@ export function PageHeader({ title, desc, children, icon, tone = "blue", info }:
       </div>
       {children && <div className="ph-actions flex flex-wrap items-center gap-1.5">{children}</div>}
     </div>
+  );
+}
+
+const TILE_TONE: Record<string, string> = {
+  indigo: "from-indigo-500 to-violet-600", emerald: "from-emerald-500 to-teal-600", violet: "from-violet-500 to-purple-600", amber: "from-amber-500 to-orange-600",
+  sky: "from-sky-500 to-blue-600", rose: "from-pink-500 to-rose-600", slate: "from-slate-600 to-slate-800",
+};
+/** One tile of a tile row (product types, filters): solid icon, label, big count and a small line. The same everywhere. */
+export function Tile({ href, label, icon: Icon, tone = "indigo", count, sub, on }: { href: string; label: string; icon: LucideIcon; tone?: string; count: ReactNode; sub?: ReactNode; on?: boolean }) {
+  return (
+    <Link href={href} role="tab" aria-selected={on} className={cx("block rounded-2xl border bg-white p-3 transition hover:shadow-md", on ? "border-brand ring-2 ring-brand/25" : "border-line")}>
+      <span className="flex items-center gap-2 text-[12.5px] font-semibold text-ink">
+        <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm", TILE_TONE[tone] ?? TILE_TONE.indigo)}><Icon className="h-4 w-4" strokeWidth={2.3} /></span>
+        <span className="min-w-0 truncate">{label}</span>
+      </span>
+      <span className="mt-2 block text-[22px] font-bold leading-none text-ink tabular-nums">{count}</span>
+      {sub && <span className="mt-1 block truncate text-[11.5px] text-mute">{sub}</span>}
+    </Link>
   );
 }
 
@@ -150,7 +168,7 @@ export function Field({ label, hint, wrap, ...p }: FieldBase & InputHTMLAttribut
 export function Area({ label, hint, wrap, ...p }: FieldBase & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <label className={cx("block", wrap)}>
-      <span className="label"><LabelIcon text={label} />{label}{hint && <> <InfoTip title={label}>{hint}</InfoTip></>}</span>
+      <span className="label"><LabelIcon text={label} />{label}{p.required && <span className="text-red-600"> *</span>}{hint && <> <InfoTip title={label}>{hint}</InfoTip></>}</span>
       <textarea rows={4} {...p} className={cx("input", p.className)} />
     </label>
   );
@@ -158,7 +176,7 @@ export function Area({ label, hint, wrap, ...p }: FieldBase & TextareaHTMLAttrib
 export function Select({ label, hint, wrap, options, blank, ...p }: FieldBase & SelectHTMLAttributes<HTMLSelectElement> & { options: (string | [string | number, string])[]; blank?: string }) {
   return (
     <label className={cx("block", wrap)}>
-      <span className="label"><LabelIcon text={label} />{label}{hint && <> <InfoTip title={label}>{hint}</InfoTip></>}</span>
+      <span className="label"><LabelIcon text={label} />{label}{p.required && <span className="text-red-600"> *</span>}{hint && <> <InfoTip title={label}>{hint}</InfoTip></>}</span>
       <select {...p} className={cx("input", p.className)}>
         {blank !== undefined && <option value="">{blank}</option>}
         {options.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o.replace(/_/g, " ")]; return <option key={v} value={v}>{l}</option>; })}

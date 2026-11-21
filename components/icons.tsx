@@ -48,5 +48,5 @@ export function iconFor(text: unknown): LucideIcon {
 /** Small icon shown before a form label. */
 export function LabelIcon({ text }: { text: unknown }) {
   const I = iconFor(text);
-  return <I className="mr-1 inline h-3.5 w-3.5 -translate-y-px text-brand/70" aria-hidden />;
+  return <I className="mr-1 inline h-3.5 w-3.5 -translate-y-px text-ink" strokeWidth={2.2} aria-hidden />;
 }

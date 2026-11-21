@@ -13,7 +13,7 @@ import { DateRange } from "@/components/date-range";
 import { retargetCampaign, retryWorkflowFailed } from "@/app/actions/email";
 
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
-const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
 
 /** Email delivery report: what is going out right now, how it ended (delivered, failed, waiting), by campaign, by day or hour, and why emails failed. */
 export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: number; tz: string; sp: Record<string, string> }) {

@@ -53,7 +53,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
               <Select label="Course interest" name="course_id" blank="None" options={courses.map((c) => [c.id, c.name] as [number, string])} />
               <Select label="Status" name="status" options={LEAD_STATUSES} />
               <Field label="Tags" name="tags" hint="Comma separated" wrap="sm:col-span-2" />
-              <div className="sm:col-span-2"><Check name="consent" label="This person agreed to receive marketing email from us." /></div>
+              <div className="sm:col-span-2"><Check toggle name="consent" label="This person agreed to receive marketing email from us." /></div>
               <div className="sm:col-span-2"><Submit>Add lead</Submit></div>
             </ActionForm>
           </Modal>

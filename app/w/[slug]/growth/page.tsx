@@ -13,7 +13,7 @@ import { emailAudience } from "@/app/actions/email";
 import { Tick, TickIcon } from "@/components/tick";
 
 export const metadata = { title: "Growth plan" };
-const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
 
 // A 90-day playbook for a coaching institute selling through an Appx app. Each step points at the panel feature that does it.
 const PLAYBOOK: [string, string, [string, string][]][] = [
