@@ -613,9 +613,9 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     setDragging(i); document.documentElement.dataset.colDrag = "1";
     const min0 = tableRef.current ? parseFloat(tableRef.current.style.minWidth) || tableRef.current.getBoundingClientRect().width : 0;
     // A column can grow only while the whole table still fits the page width (the last column keeps 140px); past that, the table would run off the screen.
-    const room = (tableRef.current?.parentElement?.clientWidth ?? 0) - (numbered || bulk ? (bulk && selecting ? 84 : 52) : 0) - Object.values(snap).reduce((a, b) => a + b, 0) - 140;
+    const room = (tableRef.current?.parentElement?.clientWidth ?? 0) - (numbered || bulk ? (bulk && selecting ? 84 : 52) : 0) - Object.values(snap).reduce((a, b) => a + b, 0) - (head.length > 0 && typeof head[head.length - 1] === "string" && head[head.length - 1] ? 140 : 76);
     const cap = room > 0 ? Math.max(room, w0) : 900;
-    const mv = (ev: PointerEvent) => { w = Math.min(cap, clampW(w0 + ev.clientX - x0)); const col = colRefs.current[i + lead0]; if (col) col.style.width = `${w}px`; if (tableRef.current) tableRef.current.style.minWidth = `${Math.round(min0 + w - w0)}px`; };
+    const mv = (ev: PointerEvent) => { w = Math.min(cap, clampW(w0 + ev.clientX - x0)); const col = colRefs.current[i + lead0]; if (col) col.style.width = `${w}px`; if (tableRef.current) { const tw = `${Math.round(min0 + w - w0)}px`; tableRef.current.style.minWidth = tw; if (lastBlank) tableRef.current.style.width = tw; } };
     const up = () => {
       removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
       delete document.documentElement.dataset.colDrag; setDragging(null);
@@ -630,6 +630,9 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     else if (e.key === "Delete" || e.key === "Backspace" || e.key === "Enter") { e.preventDefault(); setWidth(i, null); }
   };
   const labels = head.map((h) => (typeof h === "string" ? h : ""));
+  // When the last column is only the row menu (no title), the table buttons sit in its header and it stays narrow; otherwise they float over the last header.
+  const lastBlank = head.length > 0 && !labels[head.length - 1];
+  const lastW = lastBlank ? 76 : 140;
   const kinds = labels.map(cellKind);
   let rows = Children.toArray(children).filter(isValidElement) as React.ReactElement<{ children?: ReactNode; "data-id"?: string | number }>[];
   if (sort) rows = [...rows].sort((a, b) => {
@@ -661,7 +664,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const fixed = Object.keys(widths).length > 0;
   // The last column stays flexible and takes the spare room; the table is never narrower than the columns plus a minimum for it, so it scrolls sideways instead of squeezing that column away.
   const leadW = numbered || bulk ? (bulk && selecting ? 84 : 52) : 0;
-  const tableMin = fixed ? leadW + head.reduce<number>((a, _, i) => (i === head.length - 1 || hidden.includes(i) ? a : a + (widths[i] ?? 120)), 0) + 140 : undefined;
+  const tableMin = fixed ? leadW + head.reduce<number>((a, _, i) => (i === head.length - 1 || hidden.includes(i) ? a : a + (widths[i] ?? 120)), 0) + lastW : undefined;
   const css = hidden.map((i) => `[data-t="${tid}"] tr > :nth-child(${i + off}){display:none}`).join("");
   // Hidden columns go in a <style> we own in <head>; a <style> rendered by React was not always re-inserted after a reload.
   useLayoutEffect(() => {
@@ -669,21 +672,8 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     el.textContent = css;
   }, [css, tid]);
   useEffect(() => () => document.getElementById(`tblcss-${tid}`)?.remove(), [tid]);
-  return (
-    <div className="group/t relative">
-      {bulk && selecting && (
-        <form action={run} className="sticky top-14 z-10 flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50/95 px-3 py-2 text-[12.5px] backdrop-blur">
-          {picked.map((id) => <input key={id} type="hidden" name="ids" value={id} />)}
-          <b className="text-ink">{picked.length ? `${picked.length} ${picked.length === 1 ? (bulk.noun ?? "rows").replace(/s$/, "") : bulk.noun ?? "rows"} selected` : "Tick rows, or tap a row, to select it"}</b>
-          {picked.length > 0 && <button type="button" className="text-brand underline" onClick={() => setPicked([])}>Clear</button>}
-          <button type="button" className="ml-auto text-mute underline sm:order-last" onClick={toggleSelect}>Done</button>
-          <select name="op" required value={op} onChange={(e) => setOp(e.target.value)} className="input h-8 w-auto max-w-[220px]" aria-label="Bulk action"><option value="">Choose action…</option>{bulk.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          {bulk.withText && op.startsWith("tag") && <input name="text" required placeholder={bulk.withText} className="input h-8 w-[160px]" />}
-          <button className="btn-primary btn-sm" disabled={busy || !op || !picked.length} onClick={(e) => { if (op === "delete" && !confirm(`Delete ${picked.length} records? This cannot be undone.`)) e.preventDefault(); }}>{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Apply</button>
-        </form>
-      )}
-      {(named.length > 1 || canSelect) && (
-        <div className="flex items-center justify-end gap-1 border-b border-line/70 px-2 py-1 sm:absolute sm:right-1.5 sm:top-1 sm:z-10 sm:border-0 sm:p-0">
+  const ctl = (named.length > 1 || canSelect) ? (
+    <div className={cx("flex items-center justify-end gap-0.5", lastBlank ? "" : "border-b border-line/70 px-2 py-1 sm:absolute sm:right-1.5 sm:top-1 sm:z-10 sm:border-0 sm:p-0")}>
           {canSelect && (
             <button type="button" onClick={toggleSelect} aria-pressed={selecting} title={selecting ? "Stop selecting" : "Select rows for bulk actions"}
               className={cx("inline-flex h-7 items-center gap-1 rounded-lg px-1.5 text-[11.5px] font-semibold transition", selecting ? "bg-brand text-white" : "text-mute hover:bg-gray-100 hover:text-ink")}>
@@ -707,24 +697,38 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
             <button type="button" onClick={() => { setHidden([]); setWidths({}); setDense(false); setGrid(true); setSort(null); try { localStorage.removeItem(key); } catch { /* ignore */ } }}><RotateCcw />Reset table</button>
           </MoreMenu>
         </div>
+  ) : null;
+  return (
+    <div className="group/t relative">
+      {bulk && selecting && (
+        <form action={run} className="sticky top-14 z-10 flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50/95 px-3 py-2 text-[12.5px] backdrop-blur">
+          {picked.map((id) => <input key={id} type="hidden" name="ids" value={id} />)}
+          <b className="text-ink">{picked.length ? `${picked.length} ${picked.length === 1 ? (bulk.noun ?? "rows").replace(/s$/, "") : bulk.noun ?? "rows"} selected` : "Tick rows, or tap a row, to select it"}</b>
+          {picked.length > 0 && <button type="button" className="text-brand underline" onClick={() => setPicked([])}>Clear</button>}
+          <button type="button" className="ml-auto text-mute underline sm:order-last" onClick={toggleSelect}>Done</button>
+          <select name="op" required value={op} onChange={(e) => setOp(e.target.value)} className="input h-8 w-auto max-w-[220px]" aria-label="Bulk action"><option value="">Choose action…</option>{bulk.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          {bulk.withText && op.startsWith("tag") && <input name="text" required placeholder={bulk.withText} className="input h-8 w-[160px]" />}
+          <button className="btn-primary btn-sm" disabled={busy || !op || !picked.length} onClick={(e) => { if (op === "delete" && !confirm(`Delete ${picked.length} records? This cannot be undone.`)) e.preventDefault(); }}>{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Apply</button>
+        </form>
       )}
+      {!lastBlank && ctl}
       <div className="overflow-x-auto">
-        <table className={cx("tbl cards", dense && "tbl-dense", grid && "tbl-grid", selecting && "tbl-selecting", fixed && "tbl-fixed")} data-t={tid} ref={tableRef} style={tableMin ? { minWidth: tableMin } : undefined}>
+        <table className={cx("tbl cards", dense && "tbl-dense", grid && "tbl-grid", selecting && "tbl-selecting", fixed && "tbl-fixed")} data-t={tid} ref={tableRef} style={tableMin ? (lastBlank ? { minWidth: tableMin, width: tableMin } : { minWidth: tableMin }) : undefined}>
           <colgroup>
             {(numbered || bulk) && <col style={{ width: bulk && selecting ? 84 : 52 }} />}
-            {head.map((_, i) => <col key={i} ref={(el) => { colRefs.current[i + lead0] = el; }} style={{ width: widths[i] ? `${widths[i]}px` : undefined, display: hidden.includes(i) ? "none" : undefined }} />)}
+            {head.map((_, i) => <col key={i} ref={(el) => { colRefs.current[i + lead0] = el; }} style={{ width: widths[i] ? `${widths[i]}px` : lastBlank && i === head.length - 1 ? 76 : undefined, display: hidden.includes(i) ? "none" : undefined }} />)}
           </colgroup>
           <thead>
             <tr>
               {(numbered || bulk) && <th scope="col" className="w-px pr-0">{bulk && ids.length > 0 ? <input type="checkbox" aria-label="Select all rows" checked={all} onChange={(e) => setPicked(e.target.checked ? ids : [])} /> : "#"}</th>}
               {head.map((h, i) => (
                 <th key={i} scope="col" aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
-                  className={cx("group/h relative", i === head.length - 1 && (canSelect ? "pr-24" : "pr-10"))}>
+                  className={cx("group/h relative", i === head.length - 1 && (lastBlank ? "w-px px-1" : canSelect ? "pr-24" : "pr-10"))}>
                   {labels[i] ? (
                     <button type="button" className="inline-flex items-center gap-1 hover:text-ink" onClick={() => setSort(sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 })} title="Sort">
                       <ThIcon h={h} />{h}<span className={cx("text-[9px]", sort?.col === i ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sort?.col === i && sort.dir === -1 ? "▼" : "▲"}</span>
                     </button>
-                  ) : <span className="inline-flex items-center gap-1"><ThIcon h={h} />{h}</span>}
+                  ) : lastBlank && i === head.length - 1 ? ctl : <span className="inline-flex items-center gap-1"><ThIcon h={h} />{h}</span>}
                   {i < head.length - 1 && <span role="separator" aria-orientation="vertical" aria-label={`Resize ${labels[i] || "column"}: drag, arrow keys, double-click to reset`} title="Drag to resize · double-click to reset"
                     tabIndex={0} data-on={dragging === i ? "" : undefined} onPointerDown={(e) => drag(i, e)} onDoubleClick={() => setWidth(i, null)} onKeyDown={(e) => keyResize(i, e)} onClick={(e) => e.stopPropagation()} className="col-grip" />}
                 </th>
