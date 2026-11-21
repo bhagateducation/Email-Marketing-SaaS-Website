@@ -72,8 +72,8 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
         <form method="get" action={base} className="flex flex-wrap items-center gap-1.5">
           <input type="hidden" name="tab" value="report" />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-          <select name="kind" defaultValue={kind} className="input" aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaigns only</option><option value="auto">Automatic only</option></select>
-          <select name="campaign" defaultValue={campaign || ""} className="input max-w-[220px]" aria-label="Campaign"><option value="">Any campaign</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+          <select name="kind" defaultValue={kind} className="input" style={{ width: "auto" }} aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaigns only</option><option value="auto">Automatic only</option></select>
+          <select name="campaign" defaultValue={campaign || ""} className="input" style={{ width: "auto", maxWidth: 240 }} aria-label="Campaign"><option value="">Any campaign</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <button className="btn btn-sm">Filter</button>
         </form>
         <span className="text-[12px] text-mute">{span.label}</span>
@@ -120,7 +120,7 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
                   {r.cid && ["sent", "sending"].includes(String(r.cstatus)) ? (
                     <ActionForm action={retargetCampaign.bind(null, slug)} className="flex items-center gap-1.5">
                       <input type="hidden" name="campaign_id" value={String(r.cid)} />
-                      <select name="state" className="input" aria-label={`Retarget ${r.name}`}>{Object.entries(RETARGET).map(([k, v]) => <option key={k} value={k}>{v.label[0].toUpperCase() + v.label.slice(1)}</option>)}</select>
+                      <select name="state" className="input" style={{ width: 175 }} aria-label={`Retarget ${r.name}`}>{Object.entries(RETARGET).map(([k, v]) => <option key={k} value={k}>{v.label[0].toUpperCase() + v.label.slice(1)}</option>)}</select>
                       <Submit className="btn btn-sm">Retarget</Submit>
                     </ActionForm>
                   ) : <span className="text-mute">—</span>}
