@@ -58,7 +58,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             {logo
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={logo} alt="" className="h-11 w-11 max-w-none object-contain" />
-              : <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-[18px] font-bold text-white shadow-md">{name.slice(0, 1).toUpperCase()}</span>}
+              : <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500 text-[18px] font-bold text-white shadow-md">{name.slice(0, 1).toUpperCase()}</span>}
             <div className="min-w-0"><div className="truncate text-[13px] font-semibold text-mute">{name}</div><h1 className="text-[22px] font-bold leading-tight tracking-tight">Welcome back</h1></div>
           </div>
           <p className="mt-2 text-center text-[13px] text-mute sm:text-left">Sign in with your work email to open your panel.</p>

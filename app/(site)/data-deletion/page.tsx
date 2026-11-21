@@ -8,7 +8,7 @@ export default async function DataDeletion() {
   const b = await platformBrand();
   return (
     <article className="prose-lite mx-auto max-w-3xl px-4 py-12 text-[14.5px] leading-relaxed text-copy">
-      <h1 className="mb-1 text-[28px] font-bold text-ink">Data deletion instructions</h1>
+      <h1 className="mb-1 text-center text-[28px] font-bold text-ink">Data deletion instructions</h1>
       <p className="text-mute">For institutes that connected Meta (Facebook and Instagram) ads to {b.name}</p>
 
       <p>When you connect Meta, we store an encrypted access token and the campaign results we read from your ad accounts. You can delete them at any time in any of these ways.</p>

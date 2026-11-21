@@ -91,7 +91,7 @@ export function CountIn({ value, className }: { value: string; className?: strin
 export function ScrollProgress() {
   const { scrollYProgress } = useScroll();
   const x = useSpring(scrollYProgress, { stiffness: 120, damping: 24 });
-  return <motion.div aria-hidden style={{ scaleX: x }} className="fixed inset-x-0 top-0 z-50 h-[3px] origin-left bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400" />;
+  return <motion.div aria-hidden style={{ scaleX: x }} className="fixed inset-x-0 top-0 z-50 h-[3px] origin-left bg-indigo-500" />;
 }
 
 /** Bars that grow up one after another once visible (hero preview chart). */
@@ -100,7 +100,7 @@ export function GrowBars({ values, className }: { values: number[]; className?: 
   return (
     <div className={className} aria-hidden>
       {values.map((h, i) => (
-        <motion.span key={i} className="flex-1 origin-bottom rounded-t-md bg-gradient-to-t from-indigo-500 to-emerald-400" style={{ height: `${h}%` }}
+        <motion.span key={i} className="flex-1 origin-bottom rounded-t-md bg-indigo-500" style={{ height: `${h}%` }}
           initial={still ? false : { scaleY: 0 }} whileInView={{ scaleY: 1 }} viewport={{ once: true }} transition={{ duration: 0.6, delay: 0.3 + i * 0.05, ease: [0.2, 0.7, 0.2, 1] }} />
       ))}
     </div>

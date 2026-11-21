@@ -10,8 +10,8 @@ export default async function Privacy() {
   const contact = b.email ? <a href={`mailto:${b.email}`}>{b.email}</a> : "the support email on our website";
   return (
     <article className="prose-lite mx-auto max-w-3xl px-4 py-12 text-[14.5px] leading-relaxed text-copy">
-      <h1 className="mb-1 text-[28px] font-bold text-ink">Privacy policy</h1>
-      <p className="text-mute">Last updated 19 November 2026</p>
+      <h1 className="mb-1 text-center text-[28px] font-bold text-ink">Privacy policy</h1>
+      <p className="text-center text-mute">Last updated 19 November 2026</p>
 
       <p>{who} (&ldquo;we&rdquo;) runs {b.name}, an admissions and email marketing panel for coaching institutes. This policy explains what we collect, why, and the choices you have. For student data, the institute that uses {b.name} decides what is collected and why; we process it on the institute&apos;s behalf.</p>
 
