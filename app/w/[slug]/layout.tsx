@@ -32,7 +32,7 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/google-ads", "Google Ads", GoogleAdsLogo as unknown as typeof Users, "settings.manage", "gads", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adgroups", "Ad groups"], ["?tab=ads", "Ads"], ["?tab=keywords", "Keywords & searches"], ["?tab=assets", "Images, videos & text"], ["?tab=audience", "Networks, devices & places"], ["?tab=conversions", "Conversions"]]],
   ["/ads", "Ads ROI", BadgeIndianRupee, "settings.manage", "amber", "Ads"],
   ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],
-  ["/integrations", "Integrations", Plug, "settings.manage", "teal", "Workspace", [["", "All integrations"], ["/appx", "Appx app"], ["/webhooks", "Webhooks"], ["/email", "Email sending"], ["/meta", "Meta Ads"], ["/google", "Google Ads"]]],
+  ["/integrations", "Integrations", Plug, "settings.manage", "teal", "Workspace", [["", "All integrations"], ["/appx", "Appx app"], ["/webhooks", "Webhooks"], ["/razorpay", "Razorpay"], ["/email", "Email sending"], ["/meta", "Meta Ads"], ["/google", "Google Ads"]]],
   ["/billing", "Billing", CreditCard, "billing.manage", "amber", "Workspace"],
   ["/storage", "Storage", HardDrive, "settings.manage", "slate", "Workspace"],
   ["/settings", "Settings", Settings, "settings.manage", "slate", "Workspace"],

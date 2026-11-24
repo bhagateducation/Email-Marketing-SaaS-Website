@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { Mail } from "lucide-react";
+import { Mail, Unplug } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { smtpConfigured } from "@/lib/mail";
 import { integrationStatus } from "@/lib/integration-status";
 import { Badge, Card, Check, Field, PageHeader, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
-import { saveSender, verifyDomain } from "@/app/actions/account";
+import { disconnectMailbox, saveSender, verifyDomain } from "@/app/actions/account";
 
 export const metadata = { title: "Email sending" };
 
@@ -23,7 +23,7 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
         <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
       </PageHeader>
       <IntegrationsNav slug={slug} current="email" status={status} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span></div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{ownSmtp && <ActionButton action={disconnectMailbox.bind(null, slug)} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect your mailbox? Emails stop going out until another mailbox is connected."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
       <div className="grid items-start gap-3 lg:grid-cols-2">
           <Card title="Email sender" actions={sender.verified ? <Badge tone="green">domain verified</Badge> : <Badge tone="orange">not verified</Badge>}>
       <ActionForm action={saveSender.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">

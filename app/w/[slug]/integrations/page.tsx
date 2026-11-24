@@ -9,7 +9,7 @@ import { MetaMono } from "@/components/brand-icons";
 
 export const metadata = { title: "Integrations" };
 
-const TONE: Record<string, string> = { teal: "bg-teal-600", indigo: "bg-slate-700", rose: "bg-rose-600", sky: "bg-sky-600", emerald: "bg-emerald-600", meta: "bg-[#0866FF]", gads: "bg-white ring-1 ring-gray-200" };
+const TONE: Record<string, string> = { teal: "bg-teal-600", indigo: "bg-slate-700", rose: "bg-rose-600", sky: "bg-sky-600", emerald: "bg-emerald-600", meta: "bg-[#0866FF]", razor: "bg-[#0C2451]", gads: "bg-white ring-1 ring-gray-200" };
 
 export default async function Integrations({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

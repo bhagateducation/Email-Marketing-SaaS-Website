@@ -307,6 +307,47 @@ export const saveHook = act(async (slug: string, _p: Result, fd: FormData) => {
   return { ok: intent === "rotate_url" ? "New webhook URLs created. Update them in the tool that sends events: the old ones stop working now." : intent === "rotate_secret" ? "New secret created. Update the header in the sending tool." : intent === "no_secret" ? "Secret check is off." : intent === "map" ? "Field map saved." : "Saved." };
 });
 
+/** Razorpay: webhook secret, URL, consent, a signed test payment, and Disconnect (removes the receiver; old URLs stop working). */
+export const saveRazorpay = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "integration.razorpay", { allowReadonly: true });
+  const { razorpayFor, handleRazorpay } = await import("@/lib/appx");
+  const intent = s(fd, "intent");
+  if (intent === "disconnect") {
+    await run("UPDATE workspaces SET integration=JSON_REMOVE(COALESCE(integration, '{}'), '$.razorpay') WHERE id=?", [ctx.ws.id]);
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "integration.razorpay_disconnected" });
+    revalidatePath(`/w/${slug}`, "layout");
+    return { ok: "Razorpay disconnected. Its webhook URL no longer works. Past payments stay." };
+  }
+  const cur = await razorpayFor(ctx.ws);
+  if (intent === "test") {
+    const { hmac } = await import("@/lib/pure");
+    const course = await one("SELECT name FROM courses WHERE workspace_id=? ORDER BY id LIMIT 1", [ctx.ws.id]);
+    const raw = JSON.stringify({ entity: "event", event: "payment.captured", id: `evt_test_${randomToken(4)}`, payload: { payment: { entity: { id: `pay_TEST${randomToken(5)}`, amount: 499900, currency: "INR", status: "captured", method: "upi", email: `sample.student+${randomToken(3)}@example.test`, contact: "+919000000000", description: course?.name ?? "Sample Course", created_at: Math.floor(Date.now() / 1000), notes: { name: "Sample Student", course: course?.name ?? "Sample Course" } } } } });
+    const r = await handleRazorpay(cur.token, raw, hmac(cur.secret, raw));
+    revalidatePath(`/w/${slug}`, "layout");
+    if (r.status === "rejected") throw new Fail(`Test rejected: ${r.note}`);
+    return { ok: `Test payment: ${r.note}. It created a sample student you can delete.` };
+  }
+  const next = { ...cur };
+  if (intent === "rotate_url") next.token = randomToken(16);
+  else if (intent === "rotate_secret") next.secret = randomToken(16);
+  else next.consent = fd.get("consent") === "on";
+  await run("UPDATE workspaces SET integration=JSON_SET(COALESCE(integration, '{}'), '$.razorpay', JSON_COMPACT(?)) WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.razorpay_${intent || "settings"}` });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: intent === "rotate_url" ? "New webhook URL created. Update it in Razorpay: the old one stops working now." : intent === "rotate_secret" ? "New secret created. Update it in the Razorpay webhook." : "Saved." };
+});
+
+/** Removes the business's own mailbox, so emails go through the platform mailbox again (or are held when the platform does not allow it). */
+export const disconnectMailbox = act(async (slug: string) => {
+  const ctx = await wsAction(slug, "settings.manage", "settings.mailbox_removed");
+  const next = { ...ctx.sender, smtp_host: "", smtp_user: "", smtp_pass: "" };
+  await run("UPDATE workspaces SET sender=? WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.mailbox_removed" });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: "Mailbox disconnected." };
+});
+
 /** Sends a realistic sample through the real receiver, so institutes can see the whole path work before going live. */
 export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "integration.test");

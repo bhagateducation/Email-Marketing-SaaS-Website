@@ -291,3 +291,25 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
     recentPurchases: purchases.reverse().slice(0, 25), recentTests: tests.reverse().slice(0, 25),
   };
 }
+
+type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+/**
+ * A Razorpay webhook body as one of the panel's events: payment.captured / order.paid = purchase, payment.failed = cancelled payment, refund.processed = refund.
+ * Amounts arrive in paise. The student comes from the payment (email, contact) and its notes (name, course, coupon); put those in the payment link or checkout notes.
+ */
+export function razorpayEvent(p: Any): { event: AppxEvent; body: Record<string, string>; id: string } | null {
+  const name = String(p?.event ?? ""), pay: Any = p?.payload?.payment?.entity ?? {}, refund: Any = p?.payload?.refund?.entity ?? {};
+  const event: AppxEvent | null = name === "payment.captured" || name === "order.paid" ? "purchase" : name === "payment.failed" ? "payment-cancelled" : name === "refund.processed" ? "refund" : null;
+  if (!event || !pay?.id) return null;
+  const notes: Any = Array.isArray(pay.notes) ? {} : pay.notes ?? {}, str = (v: unknown) => (v == null ? "" : String(v));
+  const rupees = (paise: unknown) => String(Math.round(Number(paise ?? 0)) / 100);
+  const course = str(notes.course ?? notes.course_name ?? notes.item ?? notes.product ?? pay.description);
+  const body: Record<string, string> = {
+    name: str(notes.name ?? notes.student_name ?? notes.student), email: str(pay.email ?? notes.email), phone: str(pay.contact ?? notes.phone),
+    itemName: course, courseName: course, transactionId: str(event === "refund" ? refund.id || pay.id : pay.id), paymentAmount: rupees(event === "refund" ? refund.amount ?? pay.amount_refunded : pay.amount),
+    paymentMode: str(pay.method), currency: str(pay.currency || "INR"), status: str(event === "payment-cancelled" ? "failed" : pay.status),
+    purchaseDate: pay.created_at ? new Date(Number(pay.created_at) * 1000).toISOString() : "", couponCode: str(notes.coupon ?? notes.coupon_code), category: str(notes.category),
+    info1: event === "payment-cancelled" ? str(pay.error_description) : "",
+  };
+  return { event, body, id: str(p?.id ?? p?.payload?.payment?.entity?.id) };
+}

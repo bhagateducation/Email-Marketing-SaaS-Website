@@ -163,3 +163,20 @@ test("ad report periods: presets and custom dates, with the equal period before"
   assert.equal(adPeriodOf({ from: "2026-01-01", to: "2026-11-16" }, "last_7d"), "last_7d", "more than 92 days is ignored");
   assert.equal(adPeriodOf({ p: "last_30d" }, "today"), "last_30d");
 });
+
+test("Razorpay webhooks become the panel's own events, with rupees and the student from notes", async () => {
+  const { razorpayEvent } = await import("../lib/appx-map.ts");
+  const pay = { id: "pay_1", amount: 499900, currency: "INR", status: "captured", method: "upi", email: "a@b.in", contact: "+919000000001", description: "Foundation", created_at: 1767225600, notes: { name: "Asha", course: "Foundation Course", coupon: "NEW10" } };
+  const p = razorpayEvent({ event: "payment.captured", id: "evt_1", payload: { payment: { entity: pay } } })!;
+  assert.equal(p.event, "purchase");
+  assert.equal(p.body.paymentAmount, "4999");
+  assert.equal(p.body.name, "Asha");
+  assert.equal(p.body.courseName, "Foundation Course");
+  assert.equal(p.body.couponCode, "NEW10");
+  assert.equal(razorpayEvent({ event: "payment.failed", payload: { payment: { entity: { ...pay, status: "failed", error_description: "Bank declined" } } } })!.event, "payment-cancelled");
+  const r = razorpayEvent({ event: "refund.processed", payload: { refund: { entity: { id: "rfnd_1", payment_id: "pay_1", amount: 100000 } }, payment: { entity: pay } } })!;
+  assert.equal(r.event, "refund");
+  assert.equal(r.body.paymentAmount, "1000");
+  assert.equal(razorpayEvent({ event: "subscription.charged", payload: {} }), null, "other events are left alone");
+  assert.equal(razorpayEvent({ event: "payment.captured", payload: { payment: { entity: { ...pay, notes: [] } } } })!.body.courseName, "Foundation", "empty notes fall back to the description");
+});

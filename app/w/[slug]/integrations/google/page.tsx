@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Unplug } from "lucide-react";
+import { ActionButton } from "@/components/client";
 import { GoogleAdsLogo } from "@/components/brand-icons";
 import { wsPage } from "@/lib/auth";
 import { APP_URL } from "@/lib/billing";
@@ -32,7 +34,7 @@ export default async function GoogleIntegration({ params, searchParams }: { para
         <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
       </PageHeader>
       <IntegrationsNav slug={slug} current="google" status={status} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span></div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{(cfg.google || cfg.googlePending) && <ActionButton action={act} fields={{ intent: "google_disconnect" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Google Ads? Imported spend is kept, and you can connect again any way you like."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
       <div className="max-w-3xl"><GoogleCard cfg={cfg} act={act} tz={ctx.ws.timezone} hook={hook} slug={slug} ready={!!app} accounts={accounts} error={sp.google_error} pickError={pickError} /></div>
       <GoogleGuide ready={!!app} />
     </>

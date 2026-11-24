@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Mail, Plug, Target, Unplug, Webhook, Infinity as MetaIcon } from "lucide-react";
+import { CreditCard, Mail, Plug, Target, Unplug, Webhook, Infinity as MetaIcon } from "lucide-react";
 import { LinkSpinner } from "@/components/client";
 import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
 import type { IntKey, IntStatus } from "@/lib/integration-status";
@@ -7,6 +7,7 @@ import type { IntKey, IntStatus } from "@/lib/integration-status";
 export const INTEGRATIONS: Record<IntKey, { label: string; path: string; icon: typeof Mail; tone: string; desc: string }> = {
   appx: { label: "Appx app", path: "appx", icon: Plug, tone: "teal", desc: "Signups, demo leads, purchases, cancelled payments and tests from your Appx app." },
   webhooks: { label: "Webhooks", path: "webhooks", icon: Webhook, tone: "indigo", desc: "Any other tool: forms, payment gateways, CRMs or Zapier send events to your panel." },
+  razorpay: { label: "Razorpay", path: "razorpay", icon: CreditCard, tone: "razor", desc: "Payments made through your Razorpay account become sales, failed payments and refunds in the panel." },
   email: { label: "Email sending", path: "email", icon: Mail, tone: "rose", desc: "The mailbox your emails go out from, your From name and domain checks." },
   meta: { label: "Meta Ads", path: "meta", icon: MetaLogo as unknown as typeof Mail, tone: "meta", desc: "Facebook and Instagram ads: live report, pause, start and budget control, sales sent to your Pixel." },
   google: { label: "Google Ads", path: "google", icon: GoogleAdsLogo as unknown as typeof Mail, tone: "gads", desc: "Live Google Ads report with the free API, plus pause, start and budget control." },

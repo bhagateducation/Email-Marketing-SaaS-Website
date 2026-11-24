@@ -1,8 +1,8 @@
 import { one, run, pj, isDup, type Row } from "./db";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
-import { APPX_EVENTS, applyMap, normalize, parseBody, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
-import { escapeHtml, isEmail, randomToken, safeEqual, sha256 } from "./pure";
+import { APPX_EVENTS, applyMap, normalize, parseBody, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
+import { escapeHtml, hmac, isEmail, randomToken, safeEqual, sha256 } from "./pure";
 import { cleanHtml } from "./mail";
 
 export type Integration = { token: string; secret: string; consent: boolean };
@@ -192,4 +192,44 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
     }
   }
   return { code: 200, status: "ignored", note: "nothing to do" };
+}
+
+
+export type Razorpay = { token: string; secret: string; consent: boolean };
+/** This business's Razorpay receiver: its own URL, and the webhook secret to type into Razorpay. Created on first use. */
+export async function razorpayFor(ws: Row): Promise<Razorpay> {
+  const cur = pj<{ razorpay?: Partial<Razorpay> }>(ws.integration, {}).razorpay;
+  if (cur?.token) return { token: cur.token, secret: cur.secret ?? "", consent: cur.consent ?? true };
+  const rz = { token: randomToken(16), secret: randomToken(16), consent: true };
+  await run("UPDATE workspaces SET integration=JSON_SET(COALESCE(integration, '{}'), '$.razorpay', JSON_COMPACT(?)) WHERE id=? AND JSON_VALUE(COALESCE(integration, '{}'), '$.razorpay.token') IS NULL", [JSON.stringify(rz), ws.id]);
+  const now = pj<{ razorpay?: Razorpay }>((await one("SELECT integration FROM workspaces WHERE id=?", [ws.id]))?.integration, {}).razorpay;
+  return now ?? rz;
+}
+
+/** Receives one Razorpay webhook. The URL token finds the business; the X-Razorpay-Signature header (HMAC of the body with the webhook secret) proves it is Razorpay. */
+export async function handleRazorpay(token: string, raw: string, signature: string | null): Promise<Out> {
+  if (!/^[a-f0-9]{32}$/.test(token)) return { code: 404, status: "rejected", note: "unknown endpoint" };
+  const ws = await one("SELECT * FROM workspaces WHERE JSON_VALUE(integration, '$.razorpay.token')=?", [token]);
+  if (!ws) return { code: 404, status: "rejected", note: "unknown endpoint" };
+  const rz = await razorpayFor(ws), integ: Integration = rz;
+  let event = "razorpay";
+  const log = async (o: Out, payload = raw) => {
+    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, "razorpay", event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload.slice(0, 20000)]);
+    return o;
+  };
+  if (!rz.secret || !signature || !safeEqual(hmac(rz.secret, raw), signature.trim())) return log({ code: 401, status: "rejected", note: "wrong or missing X-Razorpay-Signature: check the webhook secret" }, "");
+  if (ws.status === "suspended") return log({ code: 403, status: "rejected", note: "workspace suspended" });
+  if (raw.length > 64000) return log({ code: 413, status: "rejected", note: "payload too large" }, "");
+  let m: ReturnType<typeof razorpayEvent> = null;
+  try { m = razorpayEvent(JSON.parse(raw)); } catch { return log({ code: 400, status: "rejected", note: "not JSON" }, ""); }
+  if (!m) return { code: 200, status: "ignored", note: "event not used" }; // other Razorpay events are acknowledged and left alone
+  event = m.event;
+  if (await one("SELECT id FROM inbound_events WHERE workspace_id=? AND body_hash=? AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)", [ws.id, sha256(event + raw)])) return { code: 200, status: "duplicate", note: "already processed" };
+  try {
+    // Analytics reads the stored payload, so it is kept under the panel's own field names.
+    return await log(await apply(ws, integ, m.event, normalize(m.body)), JSON.stringify(m.body));
+  } catch (e) {
+    if (e instanceof Fail) return log({ code: 200, status: "rejected", note: e.message });
+    throw e;
+  }
 }
