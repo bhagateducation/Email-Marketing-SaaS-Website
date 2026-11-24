@@ -27,7 +27,7 @@ export const inviteMember = act(async (slug: string, _p: Result, fd: FormData) =
   const email = s(fd, "email").toLowerCase(), role = s(fd, "role"), groupId = role === "custom" ? n(fd, "group_id") : null;
   if (!isEmail(email)) throw new Fail("Enter a valid email address.");
   await assertRole(ctx, role, groupId);
-  const user = await one("SELECT id FROM users WHERE email=?", [email]);
+  const user = await one("SELECT id FROM users WHERE email=? AND is_platform=0", [email]); // members are always client accounts
   if (await one("SELECT id FROM memberships WHERE workspace_id=? AND status IN ('active','invited') AND (invited_email=? OR user_id=?)", [ctx.ws.id, email, user?.id ?? 0])) throw new Fail("This person is already a member or has a pending invitation.");
   const id = await withLimit(ctx.ws.id, "seats", 1, async (c) => {
     // A revoked membership for the same user is reused, because (workspace, user) is unique.

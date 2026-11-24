@@ -2,18 +2,24 @@
 import { randomInt } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { one, run, tx } from "@/lib/db";
-import { act, audit, clientIp, createSession, currentUser, destroySession, Fail, rateLimit, s, type Result } from "@/lib/auth";
-import { escapeHtml, hashPassword, isEmail, randomToken, sha256, slugify, verifyPassword, verifyTotp, RESERVED_SLUGS } from "@/lib/pure";
+import { one, run, tx, type Row } from "@/lib/db";
+import { act, audit, clientIp, createSession, currentOwner, currentUser, destroySession, Fail, rateLimit, requireUser, s, type Result, type User } from "@/lib/auth";
+import { hashPassword, isEmail, randomToken, sha256, slugify, verifyPassword, verifyTotp, RESERVED_SLUGS } from "@/lib/pure";
 import { button, sendSystem } from "@/lib/mail";
-import { consumeToken, issueToken } from "@/lib/tokens";
+import { burnToken, consumeToken, issueToken, peekToken, savePassword } from "@/lib/tokens";
 import { APP_URL } from "@/lib/billing";
 
 const checkPassword = (pw: string) => {
   if (pw.length < 10 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) throw new Fail("Use at least 10 characters with letters and numbers.");
 };
+const SAME_PW = "This is already your password. Choose a different one.";
+// Unknown emails still pay for one scrypt check, so a failed sign-in takes as long whether or not the account exists.
+let dummy = "";
+const checkLogin = (pw: string, hash: string | null | undefined) => verifyPassword(pw, hash || (dummy ||= hashPassword(randomToken(16))));
 
-const rememberEmail = async (email: string) => (await cookies()).set("pending_email", email, { httpOnly: true, sameSite: "lax", maxAge: 900, path: "/" });
+// The owner flow keeps its own cookie so a client's pending email never shows on /cmsone and the other way round.
+const pendingCookie = (owner = false) => (owner ? "owner_pending_email" : "pending_email");
+const rememberEmail = async (email: string, owner = false) => (await cookies()).set(pendingCookie(owner), email, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 900, path: "/" });
 
 export const signup = act(async (_p: Result, fd: FormData) => {
   await rateLimit(`signup:${await clientIp()}`, 8, 3600);
@@ -22,7 +28,7 @@ export const signup = act(async (_p: Result, fd: FormData) => {
   if (!isEmail(email)) throw new Fail("Enter a valid email address.");
   checkPassword(pw);
   if (fd.get("terms") !== "on") throw new Fail("Please accept the terms to continue.");
-  if (await one("SELECT id FROM users WHERE email=?", [email])) throw new Fail("An account with this email already exists. Sign in instead.");
+  if (await one("SELECT id FROM users WHERE email=? AND is_platform=0", [email])) throw new Fail("An account with this email already exists. Sign in instead.");
   let slug = slugify(institute) || "institute";
   if (RESERVED_SLUGS.has(slug)) slug = `${slug}-institute`;
   if (await one("SELECT id FROM workspaces WHERE slug=?", [slug])) slug = `${slug.slice(0, 50)}-${randomToken(2)}`;
@@ -41,7 +47,7 @@ export const resendVerification = act(async () => {
   const email = (await cookies()).get("pending_email")?.value;
   if (!email) throw new Fail("Sign in again to request a new link.");
   await rateLimit(`resend:${email}`, 3, 900);
-  const u = await one("SELECT id, email_verified_at FROM users WHERE email=?", [email]);
+  const u = await one("SELECT id, email_verified_at FROM users WHERE email=? AND is_platform=0", [email]);
   if (u && !u.email_verified_at) {
     const w = await one("SELECT w.slug FROM memberships m JOIN workspaces w ON w.id=m.workspace_id WHERE m.user_id=? LIMIT 1", [u.id]);
     const token = await issueToken("verify", email, { slug: w?.slug }, 48);
@@ -54,9 +60,9 @@ export const login = act(async (_p: Result, fd: FormData) => {
   const email = s(fd, "email").toLowerCase(), pw = s(fd, "password");
   await rateLimit(`login:${await clientIp()}`, 20, 900);
   await rateLimit(`login:${email}`, 8, 900);
-  const u = await one("SELECT * FROM users WHERE email=?", [email]);
-  // Owner (platform) accounts sign in only at /cmsone; here they get the same answer as a wrong password.
-  if (!u || u.disabled || !verifyPassword(pw, u.password_hash) || u.is_platform) throw new Fail("Email or password is incorrect.");
+  // Only client accounts are looked up here; an owner account with the same email is a different row and never matches.
+  const u = await one("SELECT * FROM users WHERE email=? AND is_platform=0", [email]);
+  if (!checkLogin(pw, u?.password_hash) || !u || u.disabled) throw new Fail("Email or password is incorrect.");
   if (!u.email_verified_at) {
     await rememberEmail(email);
     redirect("/check-email");
@@ -70,8 +76,8 @@ export const ownerLogin = act(async (_p: Result, fd: FormData) => {
   const ip = await clientIp(), email = s(fd, "email").toLowerCase(), pw = s(fd, "password");
   await rateLimit(`owner-login:${ip}`, 6, 1800);
   await rateLimit(`owner-login:${email}`, 5, 1800);
-  const u = await one("SELECT * FROM users WHERE email=?", [email]);
-  if (!u || u.disabled || !u.is_platform || !verifyPassword(pw, u.password_hash)) {
+  const u = await one("SELECT * FROM users WHERE email=? AND is_platform=1", [email]);
+  if (!checkLogin(pw, u?.password_hash) || !u || u.disabled) {
     await audit({ type: "system", action: "auth.owner_login_failed", target: email.slice(0, 190) }).catch(() => {});
     throw new Fail("Email or password is incorrect.");
   }
@@ -81,72 +87,108 @@ export const ownerLogin = act(async (_p: Result, fd: FormData) => {
   redirect("/admin/mfa");
 });
 
+/** Client sign-out: only the client cookie. An owner session in the same browser stays. */
 export async function logout() {
-  const u = await currentUser();
-  await destroySession();
-  redirect(u?.is_platform ? "/cmsone" : "/login");
+  await destroySession(false);
+  redirect("/login");
+}
+/** Owner sign-out: only the owner cookie. */
+export async function ownerLogout() {
+  await destroySession(true);
+  redirect("/cmsone");
+}
+
+// ---- password reset. Client and owner resets are separate flows with separate token kinds, so a code or link
+// issued for one account can never reset the other account that shares its email.
+const KIND = { client: { link: "reset", code: "reset_code" }, owner: { link: "owner_reset", code: "owner_reset_code" } };
+const kindOf = (owner: boolean) => KIND[owner ? "owner" : "client"];
+const resetKey = (owner: boolean, email: string, code: string) => sha256(`${owner ? "owner-" : ""}reset-code:${email}:${code.replace(/\s/g, "")}`);
+const BAD_CODE = "That code is not correct or has expired. Request a new one.";
+const BAD_LINK = "This reset link has expired or was already used. Request a new one.";
+
+/** Step 1: emails a 6-digit code and a link. The same next step whether or not the account exists. */
+async function sendReset(fd: FormData, owner: boolean) {
+  const email = s(fd, "email").toLowerCase(), k = kindOf(owner), p = owner ? "owner-forgot" : "forgot";
+  await rateLimit(`${p}:${await clientIp()}`, 6, 900);
+  if (!isEmail(email)) throw new Fail("Enter a valid email address.");
+  await rateLimit(`${p}:${email}`, 4, 900);
+  const u = await one("SELECT id FROM users WHERE email=? AND is_platform=? AND disabled=0", [email, owner ? 1 : 0]);
+  if (u) {
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind=? AND email=? AND used_at IS NULL", [k.code, email]); // one live code at a time
+    await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES (?, ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE))", [k.code, resetKey(owner, email, code), email]);
+    const token = await issueToken(k.link, email, {}, 1);
+    // Not awaited: the SMTP round trip would otherwise show by response time that the account exists.
+    void sendSystem(email, `Your password reset code: ${code}`, `<p>Enter this code on the reset page to choose a new password:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It works once and expires in 15 minutes. Or use the button (valid 1 hour):</p>${button(`${APP_URL()}${owner ? "/cmsone/reset/" : "/reset/"}${token}`, "Choose a new password")}<p>If you did not ask for this, you can ignore this email.</p>`).catch(() => {});
+  }
+  if (owner) await audit({ type: "system", action: "auth.owner_reset_requested", target: email.slice(0, 190) });
+  await rememberEmail(email, owner);
+}
+
+const newPassword = (fd: FormData) => {
+  const pw = s(fd, "password");
+  checkPassword(pw);
+  if (pw !== s(fd, "confirm")) throw new Fail("The two passwords do not match.");
+  return pw;
+};
+
+/** Last step of every reset: the live token is checked, then the same-password rule, and only then is the token used up. */
+async function finishReset(t: Row | null, pw: string, owner: boolean, bad: string) {
+  if (!t) {
+    if (owner) await audit({ type: "system", action: "auth.owner_reset_failed" });
+    throw new Fail(bad);
+  }
+  const u = await one("SELECT id, email, password_hash FROM users WHERE email=? AND is_platform=?", [t.email, owner ? 1 : 0]);
+  if (!u) throw new Fail(bad);
+  if (verifyPassword(pw, u.password_hash)) throw new Fail(SAME_PW);
+  if (!(await burnToken(t.id))) throw new Fail(bad);
+  // A staff invite sets the first password: no "your password was changed" alert for that.
+  await savePassword({ id: u.id, email: String(u.email) }, pw, owner, "", null, !JSON.parse(t.data || "{}").invite);
+  const k = kindOf(owner);
+  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind IN (?,?) AND email=? AND used_at IS NULL", [k.link, k.code, u.email]); // other live codes and links die too
+  await audit({ actor: u.id, type: owner ? "platform" : "user", action: owner ? "auth.owner_password_reset" : "auth.password_reset" });
+  redirect(owner ? "/cmsone?reset=1" : "/login?reset=1");
+}
+
+/** Step 2 with the emailed code. */
+async function codeReset(fd: FormData, owner: boolean) {
+  const email = (s(fd, "email") || (await cookies()).get(pendingCookie(owner))?.value || "").toLowerCase(), p = owner ? "owner-reset-code" : "reset-code";
+  if (!isEmail(email)) throw new Fail("Start again from Forgot password.");
+  await rateLimit(`${p}:${email}`, 6, 900);
+  await rateLimit(`${p}-ip:${await clientIp()}`, 15, 900);
+  const pw = newPassword(fd);
+  const t = await peekToken(kindOf(owner).code, resetKey(owner, email, s(fd, "code")));
+  await finishReset(t && t.email === email ? t : null, pw, owner, BAD_CODE);
+}
+
+/** Step 2 with the emailed link. */
+async function linkReset(token: string, fd: FormData, owner: boolean) {
+  await rateLimit(`${owner ? "owner-reset-link" : "reset-link"}:${await clientIp()}`, 15, 900);
+  const pw = newPassword(fd);
+  await finishReset(await peekToken(kindOf(owner).link, sha256(token)), pw, owner, BAD_LINK);
 }
 
 export const forgot = act(async (_p: Result, fd: FormData) => {
-  const email = s(fd, "email").toLowerCase();
-  await rateLimit(`forgot:${await clientIp()}`, 6, 900);
-  if (!isEmail(email)) throw new Fail("Enter a valid email address.");
-  await rateLimit(`forgot:${email}`, 4, 900);
-  const u = await one("SELECT id FROM users WHERE email=? AND disabled=0", [email]);
-  if (u) {
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-    await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='reset_code' AND email=? AND used_at IS NULL", [email]); // one live code at a time
-    await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES ('reset_code', ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE))", [resetKey(email, code), email]);
-    const token = await issueToken("reset", email, {}, 1);
-    await sendSystem(email, `Your password reset code: ${code}`, `<p>Enter this code on the reset page to choose a new password:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It works once and expires in 15 minutes. Or use the button (valid 1 hour):</p>${button(`${APP_URL()}/reset/${token}`, "Choose a new password")}<p>If you did not ask for this, you can ignore this email.</p>`);
-  }
-  // Same next step whether or not the account exists.
-  await rememberEmail(email);
+  await sendReset(fd, false);
   redirect("/forgot/code");
 });
+export const resetWithCode = act(async (_p: Result, fd: FormData) => codeReset(fd, false));
+export const resetPassword = act(async (token: string, _p: Result, fd: FormData) => linkReset(token, fd, false));
 
-const resetKey = (email: string, code: string) => sha256(`reset-code:${email}:${code.replace(/\s/g, "")}`);
-
-/** Forgot password, step 2: the 6-digit code from the email plus a new password. */
-export const resetWithCode = act(async (_p: Result, fd: FormData) => {
-  const email = (s(fd, "email") || (await cookies()).get("pending_email")?.value || "").toLowerCase();
-  if (!isEmail(email)) throw new Fail("Start again from Forgot password.");
-  await rateLimit(`reset-code:${email}`, 6, 900);
-  await rateLimit(`reset-code-ip:${await clientIp()}`, 15, 900);
-  const pw = s(fd, "password");
-  checkPassword(pw);
-  if (pw !== s(fd, "confirm")) throw new Fail("The two passwords do not match.");
-  const r = await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='reset_code' AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [resetKey(email, s(fd, "code")), email]);
-  if (r.affectedRows !== 1) throw new Fail("That code is not correct or has expired. Request a new one.");
-  const u = await one("SELECT id, is_platform FROM users WHERE email=?", [email]);
-  if (!u) throw new Fail("Account not found.");
-  await run("UPDATE users SET password_hash=?, email_verified_at=COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id=?", [hashPassword(pw), u.id]);
-  await run("DELETE FROM sessions WHERE user_id=?", [u.id]);
-  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='reset' AND email=? AND used_at IS NULL", [email]);
-  await audit({ actor: u.id, action: "auth.password_reset_code" });
-  redirect(u.is_platform ? "/cmsone?reset=1" : "/login?reset=1");
+/** Owner reset, reachable only from /cmsone. Resets only the owner account and returns to /cmsone. */
+export const ownerForgot = act(async (_p: Result, fd: FormData) => {
+  await sendReset(fd, true);
+  redirect("/cmsone?forgot=code");
 });
-
-export const resetPassword = act(async (token: string, _p: Result, fd: FormData) => {
-  const pw = s(fd, "password");
-  checkPassword(pw);
-  if (pw !== s(fd, "confirm")) throw new Fail("The two passwords do not match.");
-  const t = await consumeToken("reset", token);
-  if (!t) throw new Fail("This reset link has expired or was already used. Request a new one.");
-  const u = await one("SELECT id FROM users WHERE email=?", [t.email]);
-  if (!u) throw new Fail("Account not found.");
-  await run("UPDATE users SET password_hash=?, email_verified_at=COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id=?", [hashPassword(pw), u.id]);
-  await run("DELETE FROM sessions WHERE user_id=?", [u.id]); // sign out everywhere
-  await audit({ actor: u.id, action: "auth.password_reset" });
-  const p = await one("SELECT is_platform FROM users WHERE id=?", [u.id]);
-  redirect(p?.is_platform ? "/cmsone?reset=1" : "/login?reset=1");
-});
+export const ownerResetWithCode = act(async (_p: Result, fd: FormData) => codeReset(fd, true));
+export const ownerResetPassword = act(async (token: string, _p: Result, fd: FormData) => linkReset(token, fd, true));
 
 export const acceptInvite = act(async (token: string, _p: Result, fd: FormData) => {
   const t = await one("SELECT * FROM tokens WHERE token_hash=? AND kind='invite' AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [sha256(token)]);
   if (!t) throw new Fail("This invitation has expired or was withdrawn. Ask for a new one.");
   const data = JSON.parse(t.data || "{}");
-  let u = await one("SELECT id, is_platform FROM users WHERE email=?", [t.email]);
+  // Invitations are always for the client account of that email, never an owner/staff account.
+  let u = await one("SELECT id, is_platform FROM users WHERE email=? AND is_platform=0", [t.email]);
   if (!u) {
     const name = s(fd, "name"), pw = s(fd, "password");
     if (!name) throw new Fail("Enter your name.");
@@ -176,12 +218,12 @@ export const mfaEmailStart = act(async () => {
 });
 
 export const mfaSendEmail = act(async () => {
-  const me = await currentUser();
-  if (!me?.is_platform) throw new Fail("Not allowed.");
+  const me = await currentOwner();
+  if (!me) throw new Fail("Not allowed.");
   await rateLimit(`mfa-mail:${me.id}`, 3, 600);
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='mfa_email' AND email=? AND used_at IS NULL", [me.email]); // one live code at a time
-  await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES ('mfa_email', ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))", [mfaKey(me.sid, code), me.email]);
+  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='owner_mfa' AND email=? AND used_at IS NULL", [me.email]); // one live code at a time
+  await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES ('owner_mfa', ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))", [mfaKey(me.sid, code), me.email]);
   await sendSystem(me.email, `Your sign-in code: ${code}`,
     `<p>Your code to finish signing in to the admin panel:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It works once and expires in 10 minutes. If you did not just sign in, change your password now: someone knows it.</p>`);
   await audit({ actor: me.id, type: "platform", action: "auth.mfa_email_sent" });
@@ -189,15 +231,15 @@ export const mfaSendEmail = act(async () => {
 });
 
 export const mfaVerify = act(async (_p: Result, fd: FormData) => {
-  const me = await currentUser();
-  if (!me?.is_platform) throw new Fail("Not allowed.");
+  const me = await currentOwner();
+  if (!me) throw new Fail("Not allowed.");
   await rateLimit(`mfa:${me.id}`, 8, 600);
   const code = s(fd, "code");
   const u = await one("SELECT totp_secret, totp_enabled FROM users WHERE id=?", [me.id]);
   const byApp = !!u?.totp_secret && verifyTotp(u.totp_secret, code);
   let byEmail = false;
   if (!byApp && /^\d{6}$/.test(code.replace(/\s/g, ""))) {
-    const r = await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='mfa_email' AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [mfaKey(me.sid, code), me.email]);
+    const r = await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='owner_mfa' AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [mfaKey(me.sid, code), me.email]);
     byEmail = r.affectedRows === 1;
   }
   if (!byApp && !byEmail) throw new Fail("That code is not correct. Use the newest code from your authenticator app or your email.");
@@ -207,24 +249,26 @@ export const mfaVerify = act(async (_p: Result, fd: FormData) => {
   redirect("/admin");
 });
 
-/** Signed-in password change: needs the current password, signs out every other device and emails a notice. */
-export const changePassword = act(async (_p: Result, fd: FormData) => {
-  const u = await currentUser();
-  if (!u) redirect("/login");
+/** Signed-in password change: needs the current password, signs out every other device and emails a security alert. */
+async function changeOwn(u: User, fd: FormData, owner: boolean) {
   await rateLimit(`pwchange:${u.id}`, 5, 900);
   const row = await one("SELECT password_hash FROM users WHERE id=?", [u.id]);
   if (!row?.password_hash || !verifyPassword(s(fd, "current"), row.password_hash)) throw new Fail("Your current password is not correct.");
   const pw = s(fd, "password");
   checkPassword(pw);
   if (pw !== s(fd, "confirm")) throw new Fail("The two new passwords do not match.");
-  if (verifyPassword(pw, row.password_hash)) throw new Fail("Choose a password different from your current one.");
-  await run("UPDATE users SET password_hash=? WHERE id=?", [hashPassword(pw), u.id]);
-  await run("DELETE FROM sessions WHERE user_id=? AND id<>?", [u.id, u.sid]); // this device stays signed in
-  await audit({ actor: u.id, action: "auth.password_changed" });
-  await sendSystem(u.email, "Your password was changed",
-    `<p>Hi ${escapeHtml(u.name ? u.name.split(" ")[0] : "there")},</p><p>The password for your account was just changed and every other device was signed out.</p><p>If this was not you, reset your password now:</p>${button(`${APP_URL()}/forgot`, "Reset password")}`,
-  ).catch(() => {}); // the change itself succeeded; a mail hiccup must not undo it
+  if (verifyPassword(pw, row.password_hash)) throw new Fail(SAME_PW);
+  await savePassword(u, pw, owner, u.sid); // this device stays signed in
+  await audit({ actor: u.id, type: owner ? "platform" : "user", action: "auth.password_changed" });
   return { ok: "Password changed. Other devices have been signed out." };
+}
+export const changePassword = act(async (_p: Result, fd: FormData) => {
+  return changeOwn(await requireUser(), fd, false); // fully signed in, two-step code included
+});
+export const ownerChangePassword = act(async (_p: Result, fd: FormData) => {
+  const u = await currentOwner();
+  if (!u?.mfa_ok) throw new Fail("Not allowed.");
+  return changeOwn(u, fd, true);
 });
 
 // ---- optional two-step sign-in for institute members (authenticator app, with an email code as the way back in).

@@ -1,17 +1,27 @@
 import { one, run } from "./db";
-import { newTotpSecret, randomToken, sha256 } from "./pure";
+import { hashPassword, newTotpSecret, randomToken, sha256 } from "./pure";
+import { passwordAlert } from "./mail";
 
 export async function issueToken(kind: string, email: string, data: unknown, hours: number) {
   const token = randomToken(24);
   await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES (?,?,?,?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? HOUR))", [kind, sha256(token), email, JSON.stringify(data ?? {}), hours]);
   return token;
 }
+/** A live token by its stored hash, without using it up (so a failed check after it does not burn the link or code). */
+export const peekToken = (kind: string, hash: string) => one("SELECT * FROM tokens WHERE token_hash=? AND kind=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [hash, kind]);
 /** Single use: the UPDATE only succeeds once, even if two requests race. */
+export const burnToken = async (id: number) => (await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE id=? AND used_at IS NULL", [id])).affectedRows === 1;
 export async function consumeToken(kind: string, token: string) {
-  const t = await one("SELECT * FROM tokens WHERE token_hash=? AND kind=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [sha256(token), kind]);
-  if (!t) return null;
-  const r = await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE id=? AND used_at IS NULL", [t.id]);
-  return r.affectedRows ? t : null;
+  const t = await peekToken(kind, sha256(token));
+  return t && (await burnToken(t.id)) ? t : null;
+}
+
+/** Sets a new password on one account (client or owner row), signs out its other sessions and emails a security alert.
+ *  `notice` is shown once in the client panel (an owner reset); a self-change clears any old notice. */
+export async function savePassword(u: { id: number; email: string }, pw: string, owner: boolean, keepSid = "", notice: string | null = null, alert = true) {
+  await run("UPDATE users SET password_hash=?, email_verified_at=COALESCE(email_verified_at, UTC_TIMESTAMP()), password_notice=? WHERE id=?", [hashPassword(pw), notice, u.id]);
+  await run("DELETE FROM sessions WHERE user_id=? AND id<>?", [u.id, keepSid]);
+  if (alert) await passwordAlert(u.email, owner);
 }
 export async function ensureTotpSecret(userId: number) {
   const u = await one("SELECT totp_secret, totp_enabled FROM users WHERE id=?", [userId]);

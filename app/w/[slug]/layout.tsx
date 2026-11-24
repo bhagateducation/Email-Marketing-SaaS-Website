@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket, Smartphone, BadgeIndianRupee, Infinity as MetaIcon, Target, HardDrive } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
-import { one, pj } from "@/lib/db";
+import { one, pj, run } from "@/lib/db";
 import { canSend } from "@/lib/mail";
 import { ROLES, type Perm } from "@/lib/perm";
 import { fmtDate, KINDS, PREMIUM_PAGES } from "@/lib/pure";
@@ -10,7 +10,7 @@ import { Logo, LogoMark } from "@/components/ui";
 import { ScopeBanner, ScopePicker } from "@/components/scope-picker";
 import { readScope } from "@/lib/scope";
 import { JumpSelect, Shell, type NavItem } from "@/components/client";
-import { logout } from "@/app/actions/auth";
+import { logout, ownerLogout } from "@/app/actions/auth";
 import { endSupport } from "@/app/actions/admin";
 
 // [href, label, icon, permission, colour, section, sub-pages]
@@ -54,6 +54,9 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const { ws, user } = ctx;
   const base = `/${slug}`;
   const others = await myWorkspaces(user.id);
+  // One-time alert after the platform owner reset this person's password: shown once, then cleared.
+  const pwNotice = ctx.support ? null : (await one("SELECT password_notice FROM users WHERE id=? AND password_notice IS NOT NULL", [user.id]).catch(() => null))?.password_notice as string | undefined;
+  if (pwNotice) await run("UPDATE users SET password_notice=NULL WHERE id=?", [user.id]);
   const tz = ws.timezone;
   // Scholarship reviewers without offers.manage still need the Offers page.
   const visible = NAV.filter(([href, , , perm]) => !perm || ctx.can(perm) || (href === "/offers" && ctx.can("scholarships.review")));
@@ -82,8 +85,9 @@ export default async function WorkspaceLayout({ children, params }: { children: 
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-pink-500 text-[11px] font-bold text-white">{user.name.slice(0, 1).toUpperCase()}</span>
             <div className="min-w-0"><div className="truncate text-[12px] font-semibold text-ink">{user.name}</div><div className="truncate text-[11px] text-mute">{ctx.support ? "Platform support" : ROLES[ctx.role]?.label ?? ctx.role}</div></div>
           </div>
-          <Link href="/account" title="My account" className="nav-link mt-1 flex h-8 items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-white"><KeyRound className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">My account</span></Link>
-          <form action={logout}><button title="Sign out" className="nav-link flex h-8 w-full items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-white"><LogOut className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">Sign out</span></button></form>
+          {/* In a support view the person is an owner: no client account page, and Sign out ends the owner session. */}
+          {!ctx.support && <Link href="/account" title="My account" className="nav-link mt-1 flex h-8 items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-white"><KeyRound className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">My account</span></Link>}
+          <form action={ctx.support ? ownerLogout : logout}><button title="Sign out" className="nav-link flex h-8 w-full items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-white"><LogOut className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">Sign out</span></button></form>
         </>
       }
       top={
@@ -107,6 +111,12 @@ export default async function WorkspaceLayout({ children, params }: { children: 
               <LifeBuoy className="h-4 w-4 shrink-0" />
               <span><b>Support view</b> by {user.name} ({user.email}). Reason: {ctx.support.reason}. Every action here is logged. Ends {fmtDate(ctx.support.expires_at, tz, true)}.</span>
               <form action={endSupport.bind(null, ws.id)} className="ml-auto"><button className="btn btn-sm">End support view</button></form>
+            </div>
+          )}
+          {pwNotice && (
+            <div className="flex flex-wrap items-center gap-2 bg-amber-50 px-3 py-1.5 text-[12.5px] text-amber-900" role="alert">
+              <KeyRound className="h-3.5 w-3.5 shrink-0" /><span><b>Password reset.</b> {pwNotice}</span>
+              <Link href="/account" className="btn btn-sm ml-auto">Change password</Link>
             </div>
           )}
           {scopeLabel && <ScopeBanner label={scopeLabel} />}

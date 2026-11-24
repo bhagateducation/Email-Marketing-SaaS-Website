@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import sanitizeHtml from "sanitize-html";
 import { one, run, pj, isDup, type Row } from "./db";
 import { APP_URL, takeSend } from "./billing";
-import { accessFor, escapeHtml, hmac, randomToken, readMailPrefs, cleanCss } from "./pure";
+import { accessFor, escapeHtml, fmtDate, hmac, randomToken, readMailPrefs, cleanCss } from "./pure";
 
 // Never encrypt or sign with a guessable key in production: stop instead of falling back.
 const appSecret = () => {
@@ -214,3 +214,10 @@ export async function sendSystem(to: string, subject: string, body: string) {
 }
 export const button = (href: string, label: string) =>
   `<p style="margin:20px 0"><a href="${href}" style="background:#4f46e5;color:#fff;padding:11px 20px;border-radius:999px;text-decoration:none;font-weight:600;display:inline-block">${escapeHtml(label)}</a></p>`;
+
+/** Security alert after any password change or reset. A client's alert never mentions the owner panel. */
+export async function passwordAlert(to: string, owner: boolean) {
+  await sendSystem(to, "Your password was changed",
+    `<p>Your password was changed on ${fmtDate(new Date(), "Asia/Kolkata", true)} (IST). If this wasn't you, reset it now.</p>${button(`${APP_URL()}${owner ? "/cmsone?forgot=1" : "/forgot"}`, "Reset password")}`,
+  ).catch(() => {}); // the change itself succeeded; a mail hiccup must not undo it
+}

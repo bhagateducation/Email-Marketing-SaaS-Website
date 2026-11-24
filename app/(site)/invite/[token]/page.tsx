@@ -20,7 +20,7 @@ export default async function Invite({ params }: { params: Promise<{ token: stri
       </AuthCard>
     );
   }
-  const existing = await one("SELECT id FROM users WHERE email=?", [t.email]);
+  const existing = await one("SELECT id FROM users WHERE email=? AND is_platform=0", [t.email]);
   return (
     <AuthCard title={`Join ${data.wsName}`} desc={`You were invited as ${ROLES[data.role ?? ""]?.label ?? "a member"} (${t.email}).`}>
       <ActionForm action={acceptInvite.bind(null, token)} className="space-y-3">

@@ -1,19 +1,19 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Mail, ShieldCheck, Smartphone } from "lucide-react";
-import { currentUser } from "@/lib/auth";
+import { currentOwner } from "@/lib/auth";
 import { ensureTotpSecret } from "@/lib/tokens";
 import { AuthCard } from "@/components/site";
 import { Field, PRODUCT } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
-import { logout, mfaEmailStart, mfaSendEmail, mfaVerify } from "@/app/actions/auth";
+import { ownerLogout, mfaEmailStart, mfaSendEmail, mfaVerify } from "@/app/actions/auth";
 
 export const metadata = { title: "Two-step verification" };
 
 // Step 1 asks how to get the code (email or authenticator app); step 2 asks for the code.
 export default async function Mfa({ searchParams }: { searchParams: Promise<{ via?: string }> }) {
-  const user = await currentUser();
-  if (!user?.is_platform) notFound();
+  const user = await currentOwner();
+  if (!user) notFound();
   if (user.mfa_ok) redirect("/admin");
   const via = (await searchParams).via;
   const { secret, enabled } = await ensureTotpSecret(user.id);
@@ -66,7 +66,7 @@ export default async function Mfa({ searchParams }: { searchParams: Promise<{ vi
           <span className="min-w-0"><b className="block text-[14px] text-ink">Authenticator app</b><span className="block text-[12px] text-mute">{enabled ? "Google Authenticator, Authy or 1Password" : "Set it up now (takes a minute)"}</span></span>
         </Link>
       </div>
-      <form action={logout} className="mt-3"><button className="btn w-full">Sign out</button></form>
+      <form action={ownerLogout} className="mt-3"><button className="btn w-full">Sign out</button></form>
     </AuthCard>
   );
 }

@@ -3,11 +3,11 @@ import { Building2 as Building2Icon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ArrowLeft, BadgeIndianRupee, CalendarClock, ExternalLink, KeyRound, Mail, Settings2, StickyNote, Trash2, Users } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
-import { getSetting, one, q } from "@/lib/db";
+import { getSetting, one, pj, q } from "@/lib/db";
 import { LIMIT_LABELS, limitsFor, money, providerName, usageFor, type Limits } from "@/lib/billing";
 import { ROLES } from "@/lib/perm";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Field, Meter, PageHeader, Select, Stat, Table } from "@/components/ui";
+import { Badge, Card, Field, ImagePick, Meter, PageHeader, Select, Stat, Table } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { clientAction, startSupport } from "@/app/actions/admin";
 
@@ -149,7 +149,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
           {can("clients.manage") && (
             <Card title="Client tools" icon={<Settings2 />}>
               <div className="flex flex-wrap gap-1.5">
-                <Modal label="Name & URL" title="Institute name and panel address" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="rename" /><Field label="Institute name" name="name" defaultValue={ws.name} required maxLength={120} /><Field label="Panel address" name="slug" defaultValue={ws.slug} required maxLength={60} hint="Letters, numbers and dashes. Old links stop working." />{R}<Submit>Save</Submit></ActionForm></Modal>
+                <Modal label="Name, logo & URL" title="Business name, logo and panel address" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="rename" /><Field label="Business name" name="name" defaultValue={ws.name} required maxLength={120} /><ImagePick label="Logo" name="logo" value={pj<{ logo?: string }>(ws.brand, {}).logo} hint="Square PNG, JPG or WebP, up to 500 KB. Shown in their sidebar and on landing pages." /><Field label="Panel address" name="slug" defaultValue={ws.slug} required maxLength={60} hint="Letters, numbers and dashes. Old links stop working." />{R}<Submit>Save</Submit></ActionForm></Modal>
                 <Modal label="Bonus emails" title="Give extra emails this month" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="bonus_emails" /><Field label="Extra emails" name="emails" type="number" min={1} defaultValue={500} />{R}<Submit>Add</Submit></ActionForm></Modal>
                 <Modal label="Email the owner" title="Write to the owner and admins" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="email_owner" /><Field label="Subject" name="subject" required maxLength={150} /><label className="block"><span className="label">Message</span><textarea name="message" rows={6} required maxLength={5000} className="input h-auto py-2" /></label>{R}<Submit>Send</Submit></ActionForm></Modal>
               </div>

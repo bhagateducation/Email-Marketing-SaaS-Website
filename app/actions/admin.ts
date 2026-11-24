@@ -5,9 +5,9 @@ import { getSetting, one, q, run, setSetting, isDup, tx } from "@/lib/db";
 import { act, adminCtx, audit, Fail, n, d, s, type Result } from "@/lib/auth";
 import { APP_URL, LIFETIME_YEARS, logSub, provider, providerName, reconcile, sandboxCharge } from "@/lib/billing";
 import { button, sendSystem } from "@/lib/mail";
-import { issueToken } from "@/lib/tokens";
+import { issueToken, savePassword } from "@/lib/tokens";
 import { ALL_PLATFORM } from "@/lib/perm";
-import { escapeHtml, hashPassword, isEmail, randomToken, slugify, RESERVED_SLUGS } from "@/lib/pure";
+import { escapeHtml, fmtDate, hashPassword, isEmail, randomToken, slugify, verifyPassword, RESERVED_SLUGS } from "@/lib/pure";
 
 const reasonOf = (fd: FormData) => {
   const r = s(fd, "reason").slice(0, 250);
@@ -42,7 +42,7 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
   const reason = reasonOf(fd);
   const ws = await one("SELECT * FROM workspaces WHERE id=?", [wsId]);
   if (!ws) throw new Fail("Client not found.");
-  let msg = "Done";
+  let msg = "Done", target: string | undefined, meta: unknown;
   if (intent === "suspend") {
     await run("UPDATE workspaces SET status='suspended' WHERE id=?", [wsId]);
     await logSub(wsId, "status.suspended", { from: ws.status, by: user.email });
@@ -104,22 +104,23 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     await sandboxCharge(ws.provider_subscription_id, intent === "sim_renew");
     msg = intent === "sim_renew" ? "Sandbox: renewal payment succeeded." : "Sandbox: renewal payment failed. Grace period started.";
   } else if (intent === "reset_link" || intent === "set_password" || intent === "block_login" || intent === "unblock_login" || intent === "edit_member") {
-    // Only people who belong to this client: staff accounts are never touched from here.
+    // Only the client accounts of people in this client: owner/staff accounts (even with the same email) are never touched from here.
     const email = s(fd, "email").toLowerCase();
-    const u = await one("SELECT u.id, u.email, u.is_platform FROM users u JOIN memberships m ON m.user_id=u.id WHERE m.workspace_id=? AND u.email=? AND m.status<>'revoked'", [wsId, email]);
+    const u = await one("SELECT u.id, u.email, u.password_hash FROM users u JOIN memberships m ON m.user_id=u.id WHERE m.workspace_id=? AND u.email=? AND u.is_platform=0 AND m.status<>'revoked'", [wsId, email]);
     if (!u) throw new Fail("Choose a member of this client.");
-    if (u.is_platform) throw new Fail("Staff accounts are managed on the Staff page.");
+    target = String(u.email);
     if (intent === "edit_member") {
       // Blank fields keep what is there. A new email is marked verified: staff changed it on the client's request.
       const name = s(fd, "name").slice(0, 120), to = s(fd, "new_email").toLowerCase(), phone = s(fd, "phone").replace(/[\s()-]/g, "");
       if (phone && !/^\+?\d{8,15}$/.test(phone)) throw new Fail("Enter a valid mobile number, for example +91 98765 43210.");
       if (to && !isEmail(to)) throw new Fail("Enter a valid new email.");
-      if (to && to !== u.email && (await one("SELECT id FROM users WHERE email=?", [to]))) throw new Fail("Another account already uses that email.");
+      if (to && to !== u.email && (await one("SELECT id FROM users WHERE email=? AND is_platform=0", [to]))) throw new Fail("Another account already uses that email.");
       await run("UPDATE users SET name=COALESCE(NULLIF(?, ''), name), phone=COALESCE(NULLIF(?, ''), phone), email=COALESCE(NULLIF(?, ''), email), email_verified_at=IF(NULLIF(?, '') IS NULL, email_verified_at, UTC_TIMESTAMP()) WHERE id=?", [name, phone, to, to, u.id]);
       if (to && to !== u.email) {
         await run("DELETE FROM sessions WHERE user_id=?", [u.id]);
         await sendSystem(u.email, "Your sign-in email was changed", `<p>Our team changed the sign-in email of your panel account to <b>${escapeHtml(to)}</b>. If you did not ask for this, reply to this email right away.</p>`).catch(() => {});
       }
+      if (to && to !== u.email) meta = { from: u.email, to };
       msg = `Profile of ${to || u.email} updated.`;
     } else if (intent === "reset_link") {
       const token = await issueToken("reset", u.email, {}, 24);
@@ -128,9 +129,11 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     } else if (intent === "set_password") {
       const pw = s(fd, "password");
       if (pw.length < 10 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) throw new Fail("Use at least 10 characters with letters and numbers.");
-      await run("UPDATE users SET password_hash=?, disabled=0 WHERE id=?", [await hashPassword(pw), u.id]);
-      await run("DELETE FROM sessions WHERE user_id=?", [u.id]);
-      msg = `New password set for ${u.email}. They were signed out everywhere; share the password with them privately.`;
+      if (verifyPassword(pw, u.password_hash)) throw new Fail("This is already their password. Choose a different one.");
+      // Signs out all their client sessions, emails them an alert and shows a one-time notice in their panel at next sign-in.
+      await savePassword({ id: u.id, email: String(u.email) }, pw, false, "", `Your password was reset by the platform owner on ${fmtDate(new Date(), "Asia/Kolkata", true)}. If you did not ask for this, contact support.`);
+      await run("UPDATE users SET disabled=0 WHERE id=?", [u.id]);
+      msg = `New password set for ${u.email}. They were signed out everywhere and emailed an alert; share the password with them privately.`;
     } else {
       await run("UPDATE users SET disabled=? WHERE id=?", [intent === "block_login" ? 1 : 0, u.id]);
       if (intent === "block_login") await run("DELETE FROM sessions WHERE user_id=?", [u.id]);
@@ -141,7 +144,7 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     msg = `Signed out ${r.affectedRows} session${r.affectedRows === 1 ? "" : "s"}.`;
   } else if (intent === "transfer_owner") {
     const email = s(fd, "email").toLowerCase();
-    const m = await one("SELECT m.id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=? AND u.email=? AND m.status='active'", [wsId, email]);
+    const m = await one("SELECT m.id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=? AND u.email=? AND u.is_platform=0 AND m.status='active'", [wsId, email]);
     if (!m) throw new Fail("That person is not an active member of this client. Invite them first.");
     await run("UPDATE memberships SET role='admin' WHERE workspace_id=? AND role='owner'", [wsId]);
     await run("UPDATE memberships SET role='owner', group_id=NULL WHERE id=?", [m.id]);
@@ -151,7 +154,12 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     if (!name) throw new Fail("Enter the institute name.");
     if (!slug || slug.length < 3) throw new Fail("The address needs at least 3 letters or numbers.");
     if (RESERVED_SLUGS.has(slug)) throw new Fail("That address is used by the site itself. Pick another.");
-    try { await run("UPDATE workspaces SET name=?, slug=? WHERE id=?", [name, slug, wsId]); } catch (e) { if (isDup(e)) throw new Fail("Another client already uses that address."); throw e; }
+    // Business logo: the same upload/link/remove field and storage as the client's own Settings.
+    const { saveImage, imageRef } = await import("@/lib/assets");
+    const logo = (await saveImage(fd.get("logo_file"), wsId)) ?? (fd.get("logo_clear") ? "" : imageRef(s(fd, "logo")));
+    if (logo === null) throw new Fail("The logo must be an uploaded image or an https:// link.");
+    const brand = { ...JSON.parse(String(ws.brand || "{}")), logo };
+    try { await run("UPDATE workspaces SET name=?, slug=?, brand=? WHERE id=?", [name, slug, JSON.stringify(brand), wsId]); } catch (e) { if (isDup(e)) throw new Fail("Another client already uses that address."); throw e; }
     msg = `Saved. The panel is now at /${slug}.`;
   } else if (intent === "mark_paid") {
     // Payment received outside the gateway (UPI, bank transfer, cash): full access for the months paid, and an invoice record.
@@ -193,7 +201,7 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     });
     redirect("/admin/clients?deleted=1");
   } else throw new Fail("Unknown action.");
-  await audit({ actor: user.id, type: "platform", ws: wsId, action: `client.${intent}`, reason });
+  await audit({ actor: user.id, type: "platform", ws: wsId, action: `client.${intent}`, target, reason, meta });
   revalidatePath(`/admin/clients/${wsId}`);
   return { ok: msg };
 });
@@ -208,7 +216,7 @@ export const onboardClient = act(async (_p: Result, fd: FormData) => {
   if (RESERVED_SLUGS.has(slug)) slug = `${slug}-institute`;
   if (await one("SELECT id FROM workspaces WHERE slug=?", [slug])) slug = `${slug.slice(0, 50)}-${randomToken(2)}`;
   const ws = await run("INSERT INTO workspaces (name, slug, sender, plan_id, status, trial_ends_at) VALUES (?,?,?,?,?, IF(?>0, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY), NULL))", [name, slug, JSON.stringify({ from_name: name }), planId, days > 0 ? "trialing" : "pending", days, days]);
-  const owner = await one("SELECT id FROM users WHERE email=?", [email]);
+  const owner = await one("SELECT id FROM users WHERE email=? AND is_platform=0", [email]); // the client account, never a staff account
   const m = await run("INSERT INTO memberships (workspace_id, user_id, invited_email, role, status) VALUES (?,?,?, 'owner', 'invited')", [ws.insertId, owner?.id ?? null, email]);
   const token = await issueToken("invite", email, { membershipId: m.insertId, slug, wsName: name, role: "owner" }, 24 * 7);
   await sendSystem(email, `Your ${name} workspace is ready`, `<p>A workspace for <b>${escapeHtml(name)}</b> has been set up for you.</p>${button(`${APP_URL()}/invite/${token}`, "Accept and sign in")}<p>This invitation expires in 7 days.</p>`);
@@ -312,11 +320,12 @@ export const saveStaff = act(async (_p: Result, fd: FormData) => {
   } else {
     const email = s(fd, "email").toLowerCase(), name = s(fd, "name").slice(0, 120);
     if (!isEmail(email) || !name) throw new Fail("Enter a name and a valid email.");
-    if (await one("SELECT id FROM users WHERE email=?", [email])) throw new Fail("An account with that email already exists.");
+    // Staff accounts are separate from client logins: the same email may also have a client account with its own password.
+    if (await one("SELECT id FROM users WHERE email=? AND is_platform=1", [email])) throw new Fail("A staff account with that email already exists.");
     // No usable password is set: the new staff member chooses one through the reset link, then enrols MFA on first sign-in.
     await run("INSERT INTO users (email, name, password_hash, email_verified_at, is_platform, platform_perms) VALUES (?,?,?, UTC_TIMESTAMP(), 1, ?)", [email, name, hashPassword(randomToken(24)), JSON.stringify(perms)]);
-    const token = await issueToken("reset", email, {}, 48);
-    await sendSystem(email, "Your staff account", `<p>${escapeHtml(user.name)} created a platform staff account for you.</p>${button(`${APP_URL()}/reset/${token}`, "Set your password")}<p>Staff sign in at ${APP_URL()}/cmsone (not the client login page). After your password you confirm with a code from your email or an authenticator app.</p>`);
+    const token = await issueToken("owner_reset", email, { invite: true }, 48);
+    await sendSystem(email, "Your staff account", `<p>${escapeHtml(user.name)} created a platform staff account for you.</p>${button(`${APP_URL()}/cmsone/reset/${token}`, "Set your password")}<p>Staff sign in at ${APP_URL()}/cmsone (not the client login page). After your password you confirm with a code from your email or an authenticator app.</p>`);
     await audit({ actor: user.id, type: "platform", action: "staff.created", target: email, meta: { perms } });
   }
   revalidatePath("/admin/staff");

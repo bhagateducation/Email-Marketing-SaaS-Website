@@ -11,7 +11,7 @@ export const metadata = { title: "Two-step sign-in", robots: { index: false } };
 export default async function VerifyLogin() {
   const me = await currentUser();
   if (!me) redirect("/login");
-  if (me.is_platform || !me.totp_enabled || me.mfa_ok) redirect("/app");
+  if (!me.totp_enabled || me.mfa_ok) redirect("/app");
   return (
     <AuthCard title="Enter your code" desc="Open your authenticator app and type the 6-digit code for this account.">
       <ActionForm action={twoFactorLogin} className="space-y-3">

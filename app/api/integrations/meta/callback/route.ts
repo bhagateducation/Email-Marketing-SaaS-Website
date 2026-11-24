@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { audit, currentUser, wsCtx } from "@/lib/auth";
+import { audit, wsCtx } from "@/lib/auth";
 import { one } from "@/lib/db";
 import { encrypt, readAds, saveAds } from "@/lib/ads";
 import { exchangeCode, metaApp, readState } from "@/lib/meta-oauth";
@@ -9,12 +9,13 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const app = await metaApp();
   const st = app ? readState(app.secret, sp.get("state") ?? "") : null;
-  const user = await currentUser();
-  if (!app || !st || !user || user.id !== st.userId) redirect("/app");
+  if (!app || !st) redirect("/app");
   const ws = await one("SELECT slug FROM workspaces WHERE id=?", [st.wsId]);
   if (!ws) redirect("/app");
   const back = (msg?: string) => redirect(`/${ws.slug}/ads${msg ? `?meta_error=${encodeURIComponent(msg)}` : "?meta=pick"}`);
-  const ctx = await wsCtx(ws.slug);
+  // The person who started the login (a member, or staff in a support view) must be the one finishing it.
+  const ctx = await wsCtx(ws.slug), user = ctx.user;
+  if (user.id !== st.userId) redirect("/app");
   if (!ctx.can("settings.manage") || ctx.access !== "full") back("You do not have permission to connect ads.");
   if (sp.get("error")) back(sp.get("error_reason") === "user_denied" ? "Facebook login was cancelled." : "Facebook did not allow the connection. Try again.");
   let got;

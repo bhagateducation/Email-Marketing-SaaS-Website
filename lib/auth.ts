@@ -5,7 +5,7 @@ import { one, q, run, pj, type Row } from "./db";
 import { accessFor, randomToken, sha256, type Access } from "./pure";
 import { ROLES, supportPerms, type Perm, type PlatformPerm } from "./perm";
 
-const COOKIE = "sid";
+const COOKIE = "sid", OWNER_COOKIE = "osid";
 export class Fail extends Error {}
 export type Result = { ok?: string; error?: string } | undefined;
 
@@ -44,43 +44,51 @@ export async function audit(a: { actor?: number | null; type?: "user" | "platfor
   ]);
 }
 
+// Client and owner accounts are separate rows with separate cookies: signing in or out of one never touches the other.
+const cookieOf = (platform: boolean) => (platform ? OWNER_COOKIE : COOKIE);
+
 export async function createSession(userId: number, platform: boolean) {
   const token = randomToken(32);
   const hours = platform ? 12 : 24 * 30;
   await run("INSERT INTO sessions (id, user_id, expires_at, ip) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? HOUR), ?)", [sha256(token), userId, hours, await clientIp()]);
-  (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: hours * 3600 });
+  (await cookies()).set(cookieOf(platform), token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: hours * 3600 });
 }
-export async function destroySession() {
+export async function destroySession(platform: boolean) {
   const jar = await cookies();
-  const t = jar.get(COOKIE)?.value;
+  const t = jar.get(cookieOf(platform))?.value;
   if (t) await run("DELETE FROM sessions WHERE id=?", [sha256(t)]);
-  jar.delete(COOKIE);
+  jar.delete(cookieOf(platform));
 }
 
 export type User = { id: number; email: string; name: string; is_platform: number; platform_perms: string[]; totp_enabled: number; mfa_ok: number; sid: string };
 
-export const currentUser = cache(async (): Promise<User | null> => {
-  const t = (await cookies()).get(COOKIE)?.value;
+// A cookie only counts for its own kind of account, so an owner session can never act as a client and the other way round.
+async function readSession(platform: boolean): Promise<User | null> {
+  const t = (await cookies()).get(cookieOf(platform))?.value;
   if (!t) return null;
   const r = await one(
     `SELECT u.id, u.email, u.name, u.is_platform, u.platform_perms, u.totp_enabled, s.mfa_ok, s.id sid
-     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id=? AND s.expires_at > UTC_TIMESTAMP() AND u.disabled = 0`,
-    [sha256(t)],
+     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id=? AND s.expires_at > UTC_TIMESTAMP() AND u.disabled = 0 AND u.is_platform = ?`,
+    [sha256(t), platform ? 1 : 0],
   );
   return r ? ({ ...r, platform_perms: pj<string[]>(r.platform_perms, []) } as User) : null;
-});
+}
+/** The signed-in client (institute) account, from the client cookie. */
+export const currentUser = cache(() => readSession(false));
+/** The signed-in owner/staff account, from the owner cookie. */
+export const currentOwner = cache(() => readSession(true));
 
 export async function requireUser() {
   const u = await currentUser();
   if (!u) redirect("/login");
   // Optional two-step sign-in: a member who turned it on must pass the code in each new session.
-  if (!u.is_platform && u.totp_enabled && !u.mfa_ok) redirect("/login/verify");
+  if (u.totp_enabled && !u.mfa_ok) redirect("/login/verify");
   return u;
 }
 
 // Platform staff must have completed TOTP in this session before any Super Admin access.
 export async function adminCtx(perm?: PlatformPerm) {
-  const user = await currentUser();
+  const user = await currentOwner();
   if (!user?.is_platform) notFound(); // never point strangers to a sign-in page
   if (!user.mfa_ok) redirect("/admin/mfa");
   const can = (p: PlatformPerm) => user.platform_perms.includes(p);
@@ -97,10 +105,16 @@ export type WsCtx = {
 // Every workspace page and action goes through here: membership (or an open support session) is re-read on each
 // request, so revoking a member or ending support takes effect immediately.
 export const wsCtx = cache(async (slug: string): Promise<WsCtx> => {
-  const user = await requireUser();
+  // The client cookie comes first. Owner/staff are never members: they get in only through an open, audited support session.
+  // A client cookie that is not a member here falls through to the owner cookie, so support still opens in a browser
+  // that is also signed in to some other client account.
+  const client = await currentUser(), owner = await currentOwner();
+  if (!client && !owner) redirect("/login");
   const ws = (await one("SELECT * FROM workspaces WHERE slug=?", [slug])) as Ws | null;
   if (!ws) notFound();
-  const m = await one("SELECT role, group_id FROM memberships WHERE workspace_id=? AND user_id=? AND status='active'", [ws.id, user.id]);
+  const m = client ? await one("SELECT role, group_id FROM memberships WHERE workspace_id=? AND user_id=? AND status='active'", [ws.id, client.id]) : null;
+  if (m) await requireUser(); // two-step sign-in check
+  const user = (m ? client : owner ?? client)!;
   let perms: Perm[] = [], role = "", support: Row | null = null;
   if (m) {
     role = m.role;
@@ -109,7 +123,7 @@ export const wsCtx = cache(async (slug: string): Promise<WsCtx> => {
       const g = await one("SELECT permissions FROM permission_groups WHERE id=? AND workspace_id=?", [m.group_id, ws.id]);
       perms = pj<Perm[]>(g?.permissions, []);
     }
-  } else if (user.is_platform && user.mfa_ok) {
+  } else if (owner?.mfa_ok) {
     support = await one("SELECT * FROM support_sessions WHERE staff_id=? AND workspace_id=? AND ended_at IS NULL AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1", [user.id, ws.id]);
     if (!support) notFound();
     role = "support";

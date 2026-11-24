@@ -5,9 +5,10 @@ const ws = "workspace_id BIGINT UNSIGNED NOT NULL";
 const ts = "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP";
 
 export const SCHEMA: string[] = [
-  `CREATE TABLE IF NOT EXISTS users (${id}, email VARCHAR(190) NOT NULL UNIQUE, name VARCHAR(120) NOT NULL DEFAULT '',
+  // An email can have one client account (is_platform=0) and one owner/staff account (is_platform=1), each with its own password.
+  `CREATE TABLE IF NOT EXISTS users (${id}, email VARCHAR(190) NOT NULL, name VARCHAR(120) NOT NULL DEFAULT '',
     password_hash VARCHAR(255), email_verified_at DATETIME NULL, is_platform TINYINT NOT NULL DEFAULT 0,
-    platform_perms LONGTEXT, totp_secret VARCHAR(64), totp_enabled TINYINT NOT NULL DEFAULT 0, disabled TINYINT NOT NULL DEFAULT 0, ${ts}) ${T}`,
+    platform_perms LONGTEXT, totp_secret VARCHAR(64), totp_enabled TINYINT NOT NULL DEFAULT 0, disabled TINYINT NOT NULL DEFAULT 0, ${ts}, UNIQUE KEY email_kind (email, is_platform)) ${T}`,
   `CREATE TABLE IF NOT EXISTS sessions (id CHAR(64) PRIMARY KEY, user_id BIGINT UNSIGNED NOT NULL, mfa_ok TINYINT NOT NULL DEFAULT 0,
     expires_at DATETIME NOT NULL, ip VARCHAR(64), ${ts}, KEY (user_id)) ${T}`,
   `CREATE TABLE IF NOT EXISTS tokens (${id}, kind VARCHAR(20) NOT NULL, token_hash CHAR(64) NOT NULL UNIQUE, email VARCHAR(190) NOT NULL,
@@ -160,5 +161,30 @@ export const MIGRATIONS: Record<number, string[]> = {
   ],
   14: [
     "ALTER TABLE courses ADD COLUMN IF NOT EXISTS kind VARCHAR(10) NULL",
+  ],
+  // Owner/staff and client logins become separate accounts. An owner who was also a live member of a client workspace gets a
+  // separate client account (same email and name, NO password: the owner password must not open /login without MFA; they
+  // set one with client Forgot password or the owner sets it), and the memberships move to it. Safe to run again.
+  15: [
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS password_notice VARCHAR(255) NULL",
+    "ALTER TABLE users DROP INDEX IF EXISTS email",
+    "ALTER TABLE users ADD UNIQUE INDEX IF NOT EXISTS email_kind (email, is_platform)",
+    `INSERT INTO users (email, name, phone, password_hash, email_verified_at, is_platform, disabled)
+     SELECT p.email, p.name, p.phone, NULL, p.email_verified_at, 0, p.disabled FROM users p
+     WHERE p.is_platform = 1 AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = p.id AND m.status IN ('active','invited'))
+       AND NOT EXISTS (SELECT 1 FROM users c WHERE c.email = p.email AND c.is_platform = 0)`,
+    `UPDATE memberships m JOIN users p ON p.id = m.user_id AND p.is_platform = 1 JOIN users c ON c.email = p.email AND c.is_platform = 0
+     LEFT JOIN memberships x ON x.workspace_id = m.workspace_id AND x.user_id = c.id
+     SET m.user_id = c.id WHERE x.id IS NULL AND m.status IN ('active','invited')`,
+    "DELETE m FROM memberships m JOIN users p ON p.id = m.user_id WHERE p.is_platform = 1",
+    // Reset links/codes issued before this point used the shared flow; for owner/staff emails they are now ambiguous, so they die.
+    // (Staff invited before deploy use Forgot password on /cmsone.)
+    `UPDATE tokens t JOIN users p ON p.email = t.email AND p.is_platform = 1 SET t.used_at = UTC_TIMESTAMP()
+     WHERE t.kind IN ('reset','reset_code') AND t.used_at IS NULL`,
+    // Rows they created in those workspaces are credited to the new client account.
+    ...["campaigns", "ad_spend"].map((t) => `UPDATE ${t} r JOIN users p ON p.id = r.created_by AND p.is_platform = 1 JOIN users c ON c.email = p.email AND c.is_platform = 0
+     JOIN memberships m ON m.workspace_id = r.workspace_id AND m.user_id = c.id SET r.created_by = c.id`),
+    `UPDATE imports r JOIN users p ON p.id = r.user_id AND p.is_platform = 1 JOIN users c ON c.email = p.email AND c.is_platform = 0
+     JOIN memberships m ON m.workspace_id = r.workspace_id AND m.user_id = c.id SET r.user_id = c.id`,
   ],
 };

@@ -1,13 +1,13 @@
 "use server";
 // Your own account: name and mobile, email change with a code sent to the new address, set or change password.
 import { randomInt } from "node:crypto";
-import { redirect } from "next/navigation";
 import { one, run } from "@/lib/db";
-import { act, audit, currentUser, Fail, rateLimit, s, type Result } from "@/lib/auth";
+import { act, audit, Fail, rateLimit, requireUser, s, type Result } from "@/lib/auth";
 import { escapeHtml, hashPassword, isEmail, sha256, verifyPassword } from "@/lib/pure";
 import { sendSystem } from "@/lib/mail";
 
-const me = async () => { const u = await currentUser(); if (!u) redirect("/login"); return u; };
+// A session that passed the password but not the two-step code may not change the account.
+const me = requireUser;
 const checkPassword = (pw: string) => {
   if (pw.length < 10 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) throw new Fail("Use at least 10 characters with letters and numbers.");
 };
@@ -50,7 +50,7 @@ export const emailChangeStart = act(async (_p: Result, fd: FormData) => {
   if (to === u.email) throw new Fail("That is already your email.");
   const row = await one("SELECT password_hash FROM users WHERE id=?", [u.id]);
   if (row?.password_hash && !verifyPassword(s(fd, "current"), row.password_hash)) throw new Fail("Your current password is not correct.");
-  if (await one("SELECT id FROM users WHERE email=?", [to])) throw new Fail("Another account already uses that email.");
+  if (await one("SELECT id FROM users WHERE email=? AND is_platform=0", [to])) throw new Fail("Another account already uses that email.");
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='email_change' AND email=? AND used_at IS NULL", [u.email]);
   await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES ('email_change', ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE))", [codeKey(u.id, code), u.email, JSON.stringify({ to })]);
@@ -64,7 +64,7 @@ export const emailChangeVerify = act(async (_p: Result, fd: FormData) => {
   const t = await one("SELECT id, data FROM tokens WHERE kind='email_change' AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [codeKey(u.id, s(fd, "code")), u.email]);
   if (!t) throw new Fail("That code is not correct or has expired.");
   const to = String(JSON.parse(t.data || "{}").to ?? "");
-  if (!isEmail(to) || (await one("SELECT id FROM users WHERE email=?", [to]))) throw new Fail("That email cannot be used any more. Start again.");
+  if (!isEmail(to) || (await one("SELECT id FROM users WHERE email=? AND is_platform=0", [to]))) throw new Fail("That email cannot be used any more. Start again.");
   await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE id=?", [t.id]);
   await run("UPDATE users SET email=?, email_verified_at=UTC_TIMESTAMP() WHERE id=?", [to, u.id]);
   await audit({ actor: u.id, action: "account.email_changed", meta: { from: u.email, to } });
