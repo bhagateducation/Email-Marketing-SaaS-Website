@@ -9,7 +9,6 @@ import { RETARGET } from "@/lib/domain";
 import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
 import { AreaChart } from "@/components/charts";
 import { ActionForm, Submit } from "@/components/client";
-import { DateRange } from "@/components/date-range";
 import { retargetCampaign, retryWorkflowFailed } from "@/app/actions/email";
 
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
@@ -59,7 +58,6 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <DateRange href={base} span={span} keep={{ tab: "report", kind, campaign: campaign ? String(campaign) : "" }} />
         <form method="get" action={base} className="flex flex-wrap items-center gap-1.5">
           <input type="hidden" name="tab" value="report" />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
@@ -67,7 +65,6 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
           <select name="campaign" defaultValue={campaign || ""} className="input" style={{ width: "auto", maxWidth: 240 }} aria-label="Campaign"><option value="">Any campaign</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <button className="btn">Filter</button>
         </form>
-        <span className="text-[12px] text-mute">{span.label}</span>
       </div>
 
       <div className="stagger mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">

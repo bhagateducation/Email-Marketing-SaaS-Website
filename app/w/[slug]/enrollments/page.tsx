@@ -43,6 +43,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
   return (
     <>
       <PageHeader info={HELP.enrollments} icon={<GraduationCapIcon />} tone="teal" title="Enrollments" desc={`${Number(sum.n).toLocaleString("en-IN")} recorded · ${money(total)} collected${span ? ` · ${span.label}` : ""}`}>
+        <DateRange href={`/${slug}/enrollments`} span={span} all />
         <Modal label={<><Plus className="h-3.5 w-3.5" />Record enrollment</>} title="Record enrollment" className="btn-primary">
           {courses.length === 0 ? <p className="text-[13px]">Add a course first under Courses.</p> : (
             <ActionForm action={recordEnrollment.bind(null, slug)} reset className="grid gap-3 sm:grid-cols-2">
@@ -64,7 +65,6 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
         <Stat icon={<XCircle />} tone="red" label="Refunded" value={money(Number(sum.refunded))} sub={`${n(sum.refunds)} ${Number(sum.refunds) === 1 ? "refund" : "refunds"}`} />
       </div>
       <Card pad={false}>
-        <div className="border-b border-line/80 p-3"><DateRange href={`/${slug}/enrollments`} span={span} all /></div>
         {rows.length === 0 ? <Empty title={span ? "No enrollments in this period" : "No enrollments yet"} desc="Purchases in your Appx app appear here automatically once the Successful Purchase webhook is connected. You can also record one by hand." /> : (
           <Table start={(page - 1) * PER} head={["Student", "Course", "Amount", "Recorded by", "Offer", "Campaign", "Date"]}>
             {rows.map((e) => (

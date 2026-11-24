@@ -371,26 +371,6 @@ export function LinkSpinner() {
   return pending ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-label="Loading" /> : null;
 }
 
-/** Thin bar at the top while the next page loads after a link click. */
-function NavProgress() {
-  const path = usePathname();
-  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as HTMLElement).closest?.("a");
-      if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || a.target === "_blank" || a.hasAttribute("download")) return;
-      const url = new URL(a.href, location.href);
-      if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search) || url.pathname.includes("/export")) return;
-      setState("busy");
-    };
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  }, []);
-  useEffect(() => { setState((s) => (s === "busy" ? "done" : s)); const t = setTimeout(() => setState("idle"), 400); return () => clearTimeout(t); }, [path]);
-  if (state === "idle") return null;
-  return <div aria-hidden className={cx("fixed inset-x-0 top-0 z-[60] h-[3px] origin-left bg-brand shadow-[0_0_8px_rgba(79,70,229,.6)]", state === "busy" ? "nav-progress" : "w-full opacity-0 transition-opacity duration-300")} />;
-}
-
 /**
  * App frame. Desktop: an icon rail that opens on hover, or stays open when pinned. Mobile: a slide-over drawer.
  * Pin state and menu order live in cookies so the server renders the same layout (no flash).
@@ -515,7 +495,6 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
 
   return (
     <div className={cx("min-h-screen pb-[76px] lg:pb-0", wide ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
-      <NavProgress />
       <Toaster />
       <aside data-wide={wide || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setHover(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !editing) setHover(false); }}

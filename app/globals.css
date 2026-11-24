@@ -127,7 +127,8 @@
   .chart-fade { animation: fade 0.35s ease-out both; }
   .chart-grow { transform-origin: bottom; animation: grow 0.4s cubic-bezier(.2,.8,.2,1) both; }
   .chart-bar { transform-origin: left; animation: growx 0.4s cubic-bezier(.2,.8,.2,1) both; }
-  .skeleton { @apply rounded-[16px] bg-gradient-to-r from-gray-100 via-gray-50 to-gray-100 bg-[length:200%_100%]; animation: shimmer 1.2s linear infinite; }
+  .skeleton { @apply rounded-[12px] bg-[length:220%_100%]; background-color: #eceff6; background-image: linear-gradient(100deg, #eceff6 30%, #f8f9fd 50%, #eceff6 70%); animation: shimmer 1.5s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
   .seg-tabs { @apply mb-4 flex gap-1.5 overflow-x-auto rounded-2xl border border-line/80 bg-white/90 p-1.5 shadow-soft; scrollbar-width: none; }
   .seg-tab { @apply inline-flex h-9 shrink-0 items-center gap-2 rounded-xl py-0 pl-1.5 pr-3 text-[12.5px] font-semibold text-copy transition hover:bg-gray-50 hover:text-ink; }
   .seg-tab > svg:first-child { box-sizing: content-box; width: 14px; height: 14px; padding: 5px; border-radius: 8px; transition: background-color .2s, color .2s; }

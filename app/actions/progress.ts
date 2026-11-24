@@ -3,7 +3,7 @@ import { wsCtx } from "@/lib/auth";
 import { one, pj, q } from "@/lib/db";
 import { batchFilter } from "@/lib/batch";
 
-export type Batch = { key: string; name: string; kind: "campaign" | "auto" | "other"; total: number; sent: number; failed: number; retryable: number; skipped: number; stopped: number; pending: number; paused: number; perMin: number; etaMin: number | null; startedAt: string; active: boolean };
+export type Batch = { key: string; name: string; kind: "campaign" | "auto" | "other"; total: number; sent: number; failed: number; retryable: number; skipped: number; stopped: number; pending: number; paused: number; perMin: number; etaMin: number | null; startedAt: string; lastAt: string; active: boolean };
 export type Person = { id: number; email: string; name: string; status: string; error: string | null; at: string };
 export type Feed = { key: string; next: Person[]; sent: Person[]; failed: Person[] };
 export type Progress = { batches: Batch[]; paused: string | null; reasons: { error: string; n: number }[]; perHour: number; feed: Feed | null };
@@ -28,7 +28,7 @@ export async function sendProgress(slug: string, open?: string): Promise<Progres
   const batches: Batch[] = rows.map((r) => {
     const pending = Number(r.pending), paused = Number(r.paused), perMin = Number(r.recent) / 5, rate = perMin || perHour / 60;
     const kind = r.cid ? "campaign" : r.auto ? "auto" : "other";
-    return { key: `${r.cid}-${r.auto ? 1 : 0}`, name: String(r.cname ?? (kind === "auto" ? "Automatic emails" : "Single emails")), kind, total: Number(r.total), sent: Number(r.sent), failed: Number(r.failed), retryable: Number(r.retryable), skipped: Number(r.skipped), stopped: Number(r.stopped), pending, paused, perMin, etaMin: pending ? Math.ceil(pending / rate) : null, startedAt: new Date(r.started).toISOString(), active: pending > 0 || paused > 0 };
+    return { key: `${r.cid}-${r.auto ? 1 : 0}`, name: String(r.cname ?? (kind === "auto" ? "Automatic emails" : "Single emails")), kind, total: Number(r.total), sent: Number(r.sent), failed: Number(r.failed), retryable: Number(r.retryable), skipped: Number(r.skipped), stopped: Number(r.stopped), pending, paused, perMin, etaMin: pending ? Math.ceil(pending / rate) : null, startedAt: new Date(r.started).toISOString(), lastAt: new Date(r.last).toISOString(), active: pending > 0 || paused > 0 };
   });
   const lane = pj<{ smtp_host?: string }>(ctx.ws.sender, {}).smtp_host ? `ws${id}` : "platform";
   const hold = await one("SELECT reset_at FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailblock:${lane}`]);

@@ -92,6 +92,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
   return (
     <>
       <PageHeader title="Student database" icon={<Contact />} tone="green" desc="Every student in one place: paid or not, what they bought, and whether you can email them." info={<><p>Three views of the same students, kept up to date by your Appx webhooks.</p><ul><li><b>All students</b>: everyone, with courses bought and total paid. Tick rows to change status, tag or delete in bulk.</li><li><b>Paid customers</b>: lifetime value, repeat buyers, first and last purchase.</li><li><b>Email database</b>: who can be emailed, who unsubscribed or bounced, and opens and clicks.</li></ul><p>Click a column name to sort. Use the settings button on a table to hide columns.</p></>}>
+        <DateRange href={`${base}/customers`} span={span} all keep={{ tab, q: search, status: sp.status, bought: sp.bought, sort: sp.sort }} />
         {ctx.can("leads.export") && <a href={`${base}/leads/export${tab === "customers" ? "?smart=buyers" : ""}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>
 
@@ -118,7 +119,6 @@ export default async function Customers({ params, searchParams }: { params: Prom
 
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
-        <DateRange href={`${base}/customers`} span={span} all keep={{ tab, q: search, status: sp.status, bought: sp.bought, sort: sp.sort }} />
         <form className="filters min-w-[260px] flex-1" role="search">
           <input type="hidden" name="tab" value={tab} />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}

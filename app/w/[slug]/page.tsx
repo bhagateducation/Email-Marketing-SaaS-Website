@@ -71,13 +71,10 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <PageHeader info={HELP.dashboard} icon={<LayoutDashboardIcon />} tone="blue" title={`Welcome, ${ctx.user.name.split(" ")[0]}`} desc={`${ws.name} · ${ws.timezone}`}>
+      <PageHeader info={HELP.dashboard} icon={<LayoutDashboardIcon />} tone="blue" title={`Welcome, ${ctx.user.name.split(" ")[0]}`} desc={`${ws.name} · ${ws.timezone} · ${span.label}${capped ? " (newest 92 days of your range)" : ""}`}>
+        <DateRange href={base} span={span} />
         {ctx.can("leads.edit") && <Link href={`${base}/leads?new=1`} className="btn-primary"><UserPlus className="h-3.5 w-3.5" />Add lead</Link>}
       </PageHeader>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <DateRange href={base} span={span} />
-        <span className="text-[12px] text-mute">Showing {span.label}{capped ? " (newest 92 days of your range)" : ""}</span>
-      </div>
       {attention.length > 0 && (
         <div className="mb-3 flex flex-wrap gap-2" aria-label="Needs attention">
           {attention.map(([t, href, cta]) => <Link key={t} href={href} className="flex min-w-0 items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12.5px] text-amber-900 hover:bg-amber-100"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-amber-500 text-white"><TriangleAlert className="h-3 w-3" strokeWidth={2.5} /></span><span className="min-w-0">{t}</span><b className="shrink-0 underline">{cta}</b></Link>)}

@@ -155,7 +155,6 @@ export default async function Emails({ params, searchParams }: { params: Promise
     body = (
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
-        <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status, kind }} />
         <form className="filters min-w-[260px] flex-1" role="search">
           <input type="hidden" name="tab" value={tab} />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
@@ -201,6 +200,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
     <>
       <PageHeader title="Email hub" icon={<Mail />} tone="pink" desc="Every email you send, automatic or campaign: delivery, opens, clicks and sales after it."
         info={<><p>One place to see and manage all email.</p><ul><li><b>Overview</b>: today&apos;s delivery, 14-day trend, sales after emails, sending limit.</li><li><b>Every email</b>: each email with its status. Filter by campaign or automatic, and by delivered, failed, opened, clicked or bought.</li><li><b>Delivery settings</b>: keep sends for automatic emails when the limit is low, and get a daily report by email.</li></ul></>}>
+        {tab === "log" && <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status, kind }} />}
+        {tab === "report" && <DateRange href={base} span={spanOf(sp, tz, "today")!} keep={{ tab: "report", kind, campaign: sp.campaign }} />}
         <Link href={`/${slug}/campaigns`} className="btn-primary"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
       </PageHeader>
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">

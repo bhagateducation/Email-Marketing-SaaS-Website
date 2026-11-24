@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ChevronDown, CircleCheck, CircleX, Clock, Gauge, Loader2, Pause, Play, Radio, RotateCw, SkipForward, Square, TriangleAlert, Users } from "lucide-react";
 import { sendProgress, type Batch, type Feed, type Person, type Progress } from "@/app/actions/progress";
 import { sendControl } from "@/app/actions/sendcontrol";
@@ -17,9 +18,13 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour:
 export function SendProgress({ slug, compact = false }: { slug: string; compact?: boolean }) {
   const [p, setP] = useState<Progress | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const path = usePathname();
+  // The thin strip belongs to the email pages only; elsewhere it is just noise.
+  const here = !compact || /\/(emails|campaigns|automations|email-automation|reports|appx-marketing)(\/|$)/.test(path);
   const openRef = useRef<string | null>(null), nudge = useRef<() => void>(() => {});
   openRef.current = open;
   useEffect(() => {
+    if (!here) return;
     let stop = false, t: ReturnType<typeof setTimeout>;
     const tick = async () => {
       clearTimeout(t);
@@ -32,14 +37,17 @@ export function SendProgress({ slug, compact = false }: { slug: string; compact?
     nudge.current = tick;
     tick();
     return () => { stop = true; clearTimeout(t); };
-  }, [slug]);
+  }, [slug, here]);
   useEffect(() => { if (open) nudge.current(); }, [open]);
 
+  if (!here) return null;
   if (!p) return compact ? null : <div className="card flex items-center gap-2 p-4 text-[13px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading live report…</div>;
   const live = p.batches.filter((b) => b.active);
   if (compact) {
-    if (!live.length) return null;
-    const t = live.reduce((a, b) => ({ done: a.done + b.sent + b.failed + b.skipped, total: a.total + b.total, failed: a.failed + b.failed, eta: Math.max(a.eta, b.etaMin ?? 0), held: a.held + b.paused }), { done: 0, total: 0, failed: 0, eta: 0, held: 0 });
+    // A batch with nothing sent for half an hour is stuck or waiting for a retry, not "sending": no strip for it (see Live sending).
+    const fresh = live.filter((b) => Date.now() - Date.parse(b.lastAt) < 30 * 60_000);
+    if (!fresh.length) return null;
+    const t = fresh.reduce((a, b) => ({ done: a.done + b.sent + b.failed + b.skipped, total: a.total + b.total, failed: a.failed + b.failed, eta: Math.max(a.eta, b.etaMin ?? 0), held: a.held + b.paused }), { done: 0, total: 0, failed: 0, eta: 0, held: 0 });
     const pct = t.total ? Math.round((t.done / t.total) * 100) : 0;
     return (
       <Link href={`/${slug}/emails?tab=live`} className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-sky-50 px-3 py-1.5 text-[12.5px] text-sky-950" role="status">
