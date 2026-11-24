@@ -1,0 +1,63 @@
+"use server";
+import { run, q } from "@/lib/db";
+import { act, Fail, n, s, wsAction, type Result } from "@/lib/auth";
+import { batchFilter } from "@/lib/batch";
+import { enqueue } from "@/lib/jobs";
+
+/** Puts emails back in the send queue and schedules one send job each. Returns how many were put back. */
+async function requeue(where: string, params: unknown[]) {
+  const ids = (await q(`SELECT m.id FROM messages m WHERE ${where} LIMIT 20000`, params)).map((r) => Number(r.id));
+  const stamp = Date.now();
+  for (let i = 0; i < ids.length; i += 1000) {
+    const part = ids.slice(i, i + 1000);
+    await run("UPDATE messages SET status='queued', error=NULL WHERE id IN (?)", [part]);
+    await run("INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT workspace_id, 'message.send', JSON_OBJECT('id', id), UTC_TIMESTAMP(), CONCAT('msg:', id, ':r', ?) FROM messages WHERE id IN (?)", [stamp, part]);
+  }
+  return ids.length;
+}
+
+/**
+ * Manage a sending batch: pause, resume, stop, start again, resend failed (one email or all). Emails already sent are never touched.
+ * A campaign that is still being queued in chunks is paused and stopped as well, so it does not keep adding recipients.
+ */
+export const sendControl = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "campaigns.manage", "send.control");
+  const op = s(fd, "op"), f = batchFilter(s(fd, "key"));
+  const W = `m.workspace_id=?${f.sql}`, P = [ctx.ws.id, ...f.params];
+  const camp = (from: string, to: string, extra = "") => run(`UPDATE campaigns SET status=?${extra} WHERE workspace_id=? AND status=?${f.cid ? " AND id=?" : ""}`, [to, ctx.ws.id, from, ...(f.cid ? [f.cid] : [])]);
+  const resume = async () => { // chunked campaigns carry on adding recipients where they stopped
+    const list = await q(`SELECT id FROM campaigns WHERE workspace_id=? AND status='sending'${f.cid ? " AND id=?" : ""}`, [ctx.ws.id, ...(f.cid ? [f.cid] : [])]);
+    for (const c of list) await enqueue("campaign.send", { id: c.id }, { wsId: ctx.ws.id, dedupe: `camp:${c.id}:r${Date.now()}` });
+  };
+  if (op === "pause") {
+    const r = await run(`UPDATE messages m SET m.status='paused', m.error=NULL WHERE ${W} AND m.status='queued'`, P);
+    await camp("sending", "paused");
+    return { ok: `Paused. ${r.affectedRows} emails are on hold; nothing more goes out until you resume.` };
+  }
+  if (op === "resume") {
+    const c = await requeue(`${W} AND m.status='paused'`, P);
+    await camp("paused", "sending"); await resume();
+    return { ok: c ? `Resumed: ${c} emails are back in the queue.` : "Resumed." };
+  }
+  if (op === "stop") {
+    const r = await run(`UPDATE messages m SET m.status='skipped', m.error='Stopped by you' WHERE ${W} AND m.status IN ('queued','paused')`, P);
+    await camp("sending", "sent", ", sent_at=UTC_TIMESTAMP()"); await camp("paused", "sent", ", sent_at=UTC_TIMESTAMP()");
+    return { ok: `Stopped. ${r.affectedRows} waiting emails will not be sent. Press Start again to send them.` };
+  }
+  if (op === "start") {
+    const c = await requeue(`${W} AND m.status='skipped' AND m.error='Stopped by you'`, P);
+    if (f.cid) { await camp("sent", "sending"); await resume(); }
+    return { ok: `Started: ${c} emails are back in the queue.` };
+  }
+  if (op === "resend") {
+    const c = await requeue(`${W} AND m.status='failed'`, P);
+    if (!c) throw new Fail("No failed emails to resend. Bounced addresses are not retried because they do not exist.");
+    return { ok: `${c} failed emails queued to send again.` };
+  }
+  if (op === "resend_one") {
+    const id = n(fd, "id");
+    if (!id || !(await requeue("m.workspace_id=? AND m.id=? AND m.status='failed'", [ctx.ws.id, id]))) throw new Fail("This email cannot be resent. Bounced addresses are not retried.");
+    return { ok: "Queued to send again." };
+  }
+  throw new Fail("Unknown action.");
+});

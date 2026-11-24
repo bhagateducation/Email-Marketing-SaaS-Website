@@ -27,7 +27,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const nav: NavItem[] = NAV.filter(([, , , p]) => !p || user.platform_perms.includes(p)).map(([href, label, Icon], i) => ({ href: `/admin${href}`, label, icon: <Icon />, tone: TONES[i % TONES.length], exact: !href }));
   return (
     <Shell
-      scope="admin" nav={nav} initialPinned={jar.get("nav_pin")?.value === "1"} initialOrder={(jar.get("nav_order_admin")?.value ?? "").split(",").filter(Boolean)}
+      scope="admin" nav={nav} initialPinned={jar.get("nav_pin")?.value === "1"} initialOrder={(jar.get("nav_order_admin")?.value ?? "").split(",").filter(Boolean)} initialGroups={(() => { try { return JSON.parse(jar.get("nav_group_admin")?.value || "{}"); } catch { return {}; } })()}
       brand={<Link href="/admin" className="flex min-w-0 items-center gap-2"><Logo name={b.name} color="#111827" logo={b.logo || undefined} /><span className="nav-hide chip bg-ink text-white">Admin</span></Link>}
       mark={<Link href="/admin" aria-label="Super Admin"><LogoMark name={b.name} color="#111827" logo={b.logo || undefined} /></Link>}
       footer={

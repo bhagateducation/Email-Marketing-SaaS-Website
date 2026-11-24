@@ -1,46 +1,57 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CircleCheck, CircleX, Clock, Gauge, Loader2, Radio, SkipForward, TriangleAlert } from "lucide-react";
-import { sendProgress, type Batch, type Progress } from "@/app/actions/progress";
+import { ChevronDown, CircleCheck, CircleX, Clock, Gauge, Loader2, Pause, Play, Radio, RotateCw, SkipForward, Square, TriangleAlert, Users } from "lucide-react";
+import { sendProgress, type Batch, type Feed, type Person, type Progress } from "@/app/actions/progress";
+import { sendControl } from "@/app/actions/sendcontrol";
+import { ActionButton } from "@/components/client";
 
 const n = (v: number) => v.toLocaleString("en-IN");
 const dur = (min: number) => (min < 1 ? "under a minute" : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${Math.round(min / 1440)} days`);
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 /**
  * Live sending report. Polls every 3 s while emails are going out, slowly when idle.
- * compact = one thin strip under the top bar, only while something is sending; full = the Live sending tab.
+ * compact = one thin strip under the top bar, only while something is sending; full = the Live sending tab with controls.
  */
 export function SendProgress({ slug, compact = false }: { slug: string; compact?: boolean }) {
   const [p, setP] = useState<Progress | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const openRef = useRef<string | null>(null), nudge = useRef<() => void>(() => {});
+  openRef.current = open;
   useEffect(() => {
     let stop = false, t: ReturnType<typeof setTimeout>;
     const tick = async () => {
+      clearTimeout(t);
       let next: Progress | null = null;
-      try { next = await sendProgress(slug); } catch { /* offline or signed out: try again later */ }
+      try { next = await sendProgress(slug, openRef.current ?? undefined); } catch { /* offline or signed out: try again later */ }
       if (stop) return;
       if (next) setP(next);
-      t = setTimeout(tick, document.hidden ? 20000 : next?.batches.some((b) => b.active) ? 3000 : 15000);
+      t = setTimeout(tick, document.hidden ? 20000 : next?.batches.some((b) => b.active) ? 2500 : 15000);
     };
+    nudge.current = tick;
     tick();
     return () => { stop = true; clearTimeout(t); };
   }, [slug]);
+  useEffect(() => { if (open) nudge.current(); }, [open]);
 
   if (!p) return compact ? null : <div className="card flex items-center gap-2 p-4 text-[13px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading live report…</div>;
   const live = p.batches.filter((b) => b.active);
   if (compact) {
     if (!live.length) return null;
-    const t = live.reduce((a, b) => ({ done: a.done + b.sent + b.failed + b.skipped, total: a.total + b.total, failed: a.failed + b.failed, eta: Math.max(a.eta, b.etaMin ?? 0) }), { done: 0, total: 0, failed: 0, eta: 0 });
+    const t = live.reduce((a, b) => ({ done: a.done + b.sent + b.failed + b.skipped, total: a.total + b.total, failed: a.failed + b.failed, eta: Math.max(a.eta, b.etaMin ?? 0), held: a.held + b.paused }), { done: 0, total: 0, failed: 0, eta: 0, held: 0 });
     const pct = t.total ? Math.round((t.done / t.total) * 100) : 0;
     return (
       <Link href={`/${slug}/emails?tab=live`} className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-sky-50 px-3 py-1.5 text-[12.5px] text-sky-950" role="status">
-        <Radio className="h-3.5 w-3.5 shrink-0 animate-pulse" />
-        <span><b>Sending emails:</b> {n(t.done)} of {n(t.total)} done · {t.failed ? <b className="text-red-700">{n(t.failed)} rejected</b> : "0 rejected"} · {p.paused ? "paused by mail provider" : `about ${dur(t.eta)} left`}</span>
+        {t.held && !t.eta ? <Pause className="h-3.5 w-3.5 shrink-0" /> : <Radio className="h-3.5 w-3.5 shrink-0 animate-pulse" />}
+        <span><b>{t.held && !t.eta ? "Sending paused:" : "Sending emails:"}</b> {n(t.done)} of {n(t.total)} done · {t.failed ? <b className="text-red-700">{n(t.failed)} rejected</b> : "0 rejected"} · {t.held && !t.eta ? `${n(t.held)} on hold` : p.paused ? "paused by mail provider" : `about ${dur(t.eta)} left`}</span>
         <span className="h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-sky-200"><span className="block h-full rounded-full bg-sky-600 transition-all" style={{ width: `${pct}%` }} /></span>
         <span className="font-semibold">{pct}%</span>
       </Link>
     );
   }
+  const act = sendControl.bind(null, slug);
+  const anyRunning = live.some((b) => b.pending > 0), anyHeld = live.some((b) => b.paused > 0);
   return (
     <div className="space-y-3">
       {p.paused && (
@@ -48,8 +59,15 @@ export function SendProgress({ slug, compact = false }: { slug: string; compact?
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span><b>The mail provider refused sending.</b> Emails wait and retry on their own after {new Date(p.paused).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}. Check the reason below and your email account in Delivery settings.</span>
         </div>
       )}
+      {(anyRunning || anyHeld) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[12.5px] font-semibold text-ink">All sending</span>
+          {anyRunning && <ActionButton action={act} fields={{ op: "pause", key: "all" }} confirm="Pause all emails waiting to go out? Emails already sent stay sent."><Pause className="h-3.5 w-3.5" />Pause all</ActionButton>}
+          {anyHeld && <ActionButton action={act} fields={{ op: "resume", key: "all" }} className="btn-primary btn-sm"><Play className="h-3.5 w-3.5" />Resume all</ActionButton>}
+        </div>
+      )}
       {p.batches.length === 0 && <div className="card p-6 text-center text-[13px] text-mute"><Radio className="mx-auto mb-2 h-6 w-6" />No emails sent in the last hour. When you send a campaign, its progress shows here live.</div>}
-      {p.batches.map((b) => <BatchCard key={b.key} b={b} perHour={p.perHour} />)}
+      {p.batches.map((b) => <BatchCard key={b.key} b={b} perHour={p.perHour} act={act} open={open === b.key} feed={open === b.key && p.feed?.key === b.key ? p.feed : null} onToggle={() => setOpen(open === b.key ? null : b.key)} />)}
       {p.reasons.length > 0 && (
         <div className="card p-3.5">
           <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-ink"><CircleX className="h-4 w-4 text-red-600" />Why emails were rejected (last 24 hours)</div>
@@ -64,15 +82,18 @@ function Tile({ icon: I, label, v, tone }: { icon: typeof Clock; label: string; 
   return <div className="rounded-xl bg-gray-50 p-2.5"><div className={`flex items-center gap-1 text-[11.5px] ${tone}`}><I className="h-3.5 w-3.5" strokeWidth={2.2} />{label}</div><div className="text-[17px] font-bold tabular-nums text-ink">{v}</div></div>;
 }
 
-function BatchCard({ b, perHour }: { b: Batch; perHour: number }) {
+type Act = React.ComponentProps<typeof ActionButton>["action"];
+
+function BatchCard({ b, perHour, act, open, feed, onToggle }: { b: Batch; perHour: number; act: Act; open: boolean; feed: Feed | null; onToggle: () => void }) {
   const done = b.sent + b.failed + b.skipped, pct = b.total ? Math.round((done / b.total) * 100) : 0;
   const kind = b.kind === "campaign" ? "Campaign" : b.kind === "auto" ? "Automatic" : "Single";
+  const held = b.paused > 0 && b.pending === 0;
   return (
     <div className="card p-3.5">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="min-w-0 truncate text-[14px] font-semibold text-ink">{b.name}</span>
         <span className="chip bg-gray-100 text-copy">{kind}</span>
-        <span className={`chip ${b.active ? "bg-sky-50 text-sky-800" : "bg-emerald-50 text-emerald-800"}`}>{b.active ? <><Loader2 className="h-3 w-3 animate-spin" />Sending</> : <><CircleCheck className="h-3 w-3" />Finished</>}</span>
+        <span className={`chip ${held ? "bg-amber-50 text-amber-800" : b.active ? "bg-sky-50 text-sky-800" : "bg-emerald-50 text-emerald-800"}`}>{held ? <><Pause className="h-3 w-3" />Paused</> : b.active ? <><Loader2 className="h-3 w-3 animate-spin" />Sending</> : <><CircleCheck className="h-3 w-3" />Finished</>}</span>
         <span className="ml-auto text-[12px] text-mute">Started {new Date(b.startedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
       </div>
       <div className="mb-1 flex items-center gap-2"><span className="h-2.5 flex-1 overflow-hidden rounded-full bg-gray-100"><span className={`block h-full rounded-full transition-all ${b.failed ? "bg-amber-500" : "bg-emerald-600"}`} style={{ width: `${pct}%` }} /></span><b className="w-10 text-right text-[13px] tabular-nums text-ink">{pct}%</b></div>
@@ -80,10 +101,41 @@ function BatchCard({ b, perHour }: { b: Batch; perHour: number }) {
         <Tile icon={CircleCheck} label="Delivered" v={n(b.sent)} tone="text-emerald-700" />
         <Tile icon={CircleX} label="Rejected" v={n(b.failed)} tone="text-red-700" />
         <Tile icon={SkipForward} label="Not sent" v={n(b.skipped)} tone="text-mute" />
-        <Tile icon={Clock} label="Waiting" v={n(b.pending)} tone="text-sky-700" />
-        <Tile icon={Gauge} label={b.active ? "Time left" : "Speed"} v={b.active ? (b.etaMin == null ? "—" : dur(b.etaMin)) : `${Math.round(b.perMin * 60)}/h`} tone="text-ink" />
+        <Tile icon={b.paused ? Pause : Clock} label={b.paused ? "Waiting · on hold" : "Waiting"} v={b.paused ? `${n(b.pending)} · ${n(b.paused)}` : n(b.pending)} tone="text-sky-700" />
+        <Tile icon={Gauge} label={b.active ? "Time left" : "Speed"} v={held ? "Paused" : b.active ? (b.etaMin == null ? "—" : dur(b.etaMin)) : `${Math.round(b.perMin * 60)}/h`} tone="text-ink" />
       </div>
-      {b.active && <p className="mt-2 text-[12px] text-mute">{b.perMin > 0 ? `Sending about ${Math.round(b.perMin)} a minute right now.` : `Waiting for the next slot. The mailbox sends at most ${n(perHour)} emails an hour to avoid a block.`} Time left is an estimate.</p>}
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        {b.pending > 0 && <ActionButton action={act} fields={{ op: "pause", key: b.key }}><Pause className="h-3.5 w-3.5" />Pause</ActionButton>}
+        {b.paused > 0 && <ActionButton action={act} fields={{ op: "resume", key: b.key }} className="btn-primary btn-sm"><Play className="h-3.5 w-3.5" />Resume</ActionButton>}
+        {b.pending + b.paused > 0 && <ActionButton action={act} fields={{ op: "stop", key: b.key }} className="btn btn-sm btn-danger" confirm={`Stop "${b.name}"? ${n(b.pending + b.paused)} waiting emails will not be sent. Emails already sent stay sent. You can press Start again later.`}><Square className="h-3.5 w-3.5" />Stop</ActionButton>}
+        {b.stopped > 0 && <ActionButton action={act} fields={{ op: "start", key: b.key }} className="btn-primary btn-sm"><Play className="h-3.5 w-3.5" />Start again ({n(b.stopped)})</ActionButton>}
+        {b.retryable > 0 && <ActionButton action={act} fields={{ op: "resend", key: b.key }} confirm={`Send ${n(b.retryable)} failed emails again?`}><RotateCw className="h-3.5 w-3.5" />Resend failed ({n(b.retryable)})</ActionButton>}
+        <button type="button" onClick={onToggle} aria-expanded={open} className="btn btn-sm ml-auto"><Users className="h-3.5 w-3.5" />{open ? "Hide students" : "Who is getting it"}<ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} /></button>
+      </div>
+      {b.active && !held && <p className="mt-2 text-[12px] text-mute">{b.perMin > 0 ? `Sending about ${Math.round(b.perMin)} a minute right now.` : `Waiting for the next slot. The mailbox sends at most ${n(perHour)} emails an hour to avoid a block.`} Time left is an estimate.</p>}
+      {open && <Board feed={feed} act={act} />}
+    </div>
+  );
+}
+
+/** Three live lists: who is next, who just got it, who failed (with a resend button). */
+function Board({ feed, act }: { feed: Feed | null; act: Act }) {
+  if (!feed) return <div className="mt-3 flex items-center gap-2 text-[12.5px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading students…</div>;
+  const col = (title: string, tone: string, icon: typeof Clock, list: Person[], empty: string, row: (p: Person) => React.ReactNode) => {
+    const I = icon;
+    return (
+      <div className="min-w-0 rounded-xl border border-line">
+        <div className={`flex items-center gap-1.5 border-b border-line px-3 py-2 text-[12.5px] font-semibold ${tone}`}><I className="h-3.5 w-3.5" strokeWidth={2.3} />{title}<span className="ml-auto tabular-nums text-mute">{list.length}</span></div>
+        {list.length === 0 ? <p className="px-3 py-4 text-center text-[12px] text-mute">{empty}</p> : <ul className="divide-y divide-line/70">{list.map((x) => <li key={x.id} className="flex items-center gap-2 px-3 py-1.5 text-[12.5px]">{row(x)}</li>)}</ul>}
+      </div>
+    );
+  };
+  const who = (x: Person) => <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span>{x.name && <span className="block truncate text-[11px] text-mute">{x.email}</span>}</span>;
+  return (
+    <div className="mt-3 grid gap-2.5 lg:grid-cols-3" aria-live="polite">
+      {col("Next in line", "text-sky-800", Clock, feed.next, "Nobody is waiting.", (x) => <>{who(x)}<span className={`chip ${x.status === "sending" ? "bg-sky-50 text-sky-800" : x.status === "paused" ? "bg-amber-50 text-amber-800" : "bg-gray-100 text-copy"}`}>{x.status === "sending" ? "Sending now" : x.status === "paused" ? "On hold" : "Waiting"}</span></>)}
+      {col("Delivered", "text-emerald-800", CircleCheck, feed.sent, "Nothing delivered yet.", (x) => <>{who(x)}<span className="shrink-0 text-[11px] tabular-nums text-mute">{clock(x.at)}</span></>)}
+      {col("Failed", "text-red-800", CircleX, feed.failed, "No failures.", (x) => <>{who(x)}<span className="max-w-[40%] truncate text-[11px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Bad address" : x.error ?? "Failed"}</span>{x.status === "failed" && <ActionButton action={act} fields={{ op: "resend_one", id: x.id, key: "all" }} className="btn btn-sm h-7 px-2" title="Send this email again"><RotateCw className="h-3 w-3" />Resend</ActionButton>}</>)}
     </div>
   );
 }

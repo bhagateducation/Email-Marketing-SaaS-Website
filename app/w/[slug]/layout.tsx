@@ -68,6 +68,9 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const visible = NAV.filter(([href, , , perm]) => (href === "/emails" ? EMAIL_SUB.some(([, , p]) => ctx.can(p)) : !perm || ctx.can(perm)) || (href === "/offers" && ctx.can("scholarships.review")));
   const nav: NavItem[] = visible.map(([href, label, Icon, , tone, group, sub]) => ({ href: base + href, label, icon: <Icon />, tone, group, exact: !href, locked: ctx.access === "free" && href in PREMIUM_PAGES, also: href === "/emails" ? EMAIL_PAGES.map((h) => base + h) : undefined, children: href === "/emails" ? EMAIL_SUB.filter(([, , p]) => ctx.can(p)).map(([h, l, , g]) => ({ href: base + h, label: l, group: g })) : ctx.access === "free" && href in PREMIUM_PAGES ? undefined : sub?.map(([h, l]) => ({ href: base + href + h, label: l })) }));
   const jar = await cookies();
+  // Items the person dragged into another section: { "/slug/leads": "Marketing" }
+  const moved: Record<string, string> = {};
+  try { for (const [k, v] of Object.entries(JSON.parse(jar.get("nav_group_ws")?.value || "{}"))) if (typeof v === "string") moved[k.replace(/^\/(?:w\/)?[^/]+/, base)] = v; } catch { /* bad cookie: ignore */ }
   const order = (jar.get("nav_order_ws")?.value ?? "").split(",").filter(Boolean).map((h) => h.replace(/^\/(?:w\/)?[^/]+/, base));
 
   // Alert when the mail account starts rejecting emails, so a stopped sender is noticed within the hour, not days later.
@@ -82,7 +85,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
 
   return (
     <Shell
-      scope="ws" nav={nav} initialPinned={jar.get("nav_pin")?.value === "1"} initialOrder={order}
+      scope="ws" nav={nav} initialPinned={jar.get("nav_pin")?.value === "1"} initialOrder={order} initialGroups={moved}
       brand={<Link href={base} className="block min-w-0"><Logo name={ws.name} color={ctx.brand.color} logo={ctx.brand.logo} /></Link>}
       mark={<Link href={base} aria-label={ws.name}><LogoMark name={ws.name} color={ctx.brand.color} logo={ctx.brand.logo} /></Link>}
       footer={

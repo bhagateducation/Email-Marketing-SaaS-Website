@@ -4,7 +4,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { headIcon, iconFor, toneOf } from "./icons";
-import { Activity, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
+import { Activity, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Tick } from "@/components/tick";
 
@@ -355,7 +355,8 @@ function NavLinkInner({ item, on, onMove, editing }: { item: NavItem; on: boolea
       {item.count ? <span className="nav-label chip bg-indigo-50 text-brand">{item.count}</span> : null}
       {item.locked && <Lock className="nav-label h-3.5 w-3.5 shrink-0 text-ink" aria-label="Paid plans" />}
       {editing && onMove && (
-        <span className="nav-label flex shrink-0 gap-0.5">
+        <span className="nav-label flex shrink-0 items-center gap-0.5">
+          <GripVertical className="h-4 w-4 cursor-grab text-mute" aria-hidden />
           <button type="button" aria-label={`Move ${item.label} up`} className="rounded p-0.5 hover:bg-gray-100" onClick={(e) => { e.preventDefault(); onMove(-1); }}><ChevronUp className="h-3.5 w-3.5" /></button>
           <button type="button" aria-label={`Move ${item.label} down`} className="rounded p-0.5 hover:bg-gray-100" onClick={(e) => { e.preventDefault(); onMove(1); }}><ChevronDown className="h-3.5 w-3.5" /></button>
         </span>
@@ -394,8 +395,8 @@ function NavProgress() {
  * App frame. Desktop: an icon rail that opens on hover, or stays open when pinned. Mobile: a slide-over drawer.
  * Pin state and menu order live in cookies so the server renders the same layout (no flash).
  */
-export function Shell({ nav, brand, mark, footer, top, banner, children, scope, initialPinned = false, initialOrder = [] }: {
-  nav: NavItem[]; brand: ReactNode; mark: ReactNode; footer?: ReactNode; top: ReactNode; banner?: ReactNode; children: ReactNode; scope: string; initialPinned?: boolean; initialOrder?: string[];
+export function Shell({ nav, brand, mark, footer, top, banner, children, scope, initialPinned = false, initialOrder = [], initialGroups = {} }: {
+  nav: NavItem[]; brand: ReactNode; mark: ReactNode; footer?: ReactNode; top: ReactNode; banner?: ReactNode; children: ReactNode; scope: string; initialPinned?: boolean; initialOrder?: string[]; initialGroups?: Record<string, string>;
 }) {
   const [pinned, setPinned] = useState(initialPinned);
   const [hover, setHover] = useState(false);
@@ -404,17 +405,97 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const path = usePathname();
   // The hover panel closes only when the pointer leaves it, so clicking between options keeps it open.
-  const rank = (h: string) => { const i = order.indexOf(h); return i < 0 ? 1e3 + nav.findIndex((n) => n.href === h) : i; };
+  // Items can be dragged to any position, also into another section: `ov` holds the section an item was moved to.
   const groups = [...new Set(nav.map((n) => n.group ?? ""))];
-  const sorted = groups.map((g) => [g, nav.filter((n) => (n.group ?? "") === g).sort((a, b) => rank(a.href) - rank(b.href))] as const);
+  const [ov, setOv] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(initialGroups).filter(([, g]) => groups.includes(g))));
+  const eff = nav.map((n) => (ov[n.href] != null ? { ...n, group: ov[n.href] } : n));
+  const rank = (h: string) => { const i = order.indexOf(h); return i < 0 ? 1e3 + nav.findIndex((n) => n.href === h) : i; };
+  const sorted = groups.map((g) => [g, eff.filter((n) => (n.group ?? "") === g).sort((a, b) => rank(a.href) - rank(b.href))] as const);
   const flat = sorted.flatMap(([, items]) => items);
+  const save = (o: string[], v: Record<string, string>) => {
+    setCookie(`nav_order_${scope}`, o.join(","));
+    const moved = Object.fromEntries(Object.entries(v).filter(([h, g]) => (nav.find((n) => n.href === h)?.group ?? "") !== g));
+    setCookie(`nav_group_${scope}`, Object.keys(moved).length ? JSON.stringify(moved) : "");
+  };
   const move = (href: string, dir: -1 | 1) => {
     const hrefs = flat.map((i) => i.href);
-    const g = nav.find((n) => n.href === href)?.group ?? "";
+    const g = eff.find((n) => n.href === href)?.group ?? "";
     const i = hrefs.indexOf(href), j = i + dir;
-    if (j < 0 || j >= hrefs.length || (nav.find((n) => n.href === hrefs[j])?.group ?? "") !== g) return; // reorder within a section
+    if (j < 0 || j >= hrefs.length || (eff.find((n) => n.href === hrefs[j])?.group ?? "") !== g) return; // the arrows reorder within a section; drag to change section
     [hrefs[i], hrefs[j]] = [hrefs[j], hrefs[i]];
-    setOrder(hrefs); setCookie(`nav_order_${scope}`, hrefs.join(","));
+    setOrder(hrefs); save(hrefs, ov);
+  };
+
+  // Drag and drop. The row follows the pointer; the others slide aside (FLIP) as it passes over them; dropping saves the position.
+  const rows = useRef(new Map<string, HTMLElement>()), zones = useRef(new Map<string, HTMLElement>()), navBox = useRef<HTMLElement>(null);
+  const live = useRef({ order, ov, eff, groups, flat });
+  live.current = { order, ov, eff, groups, flat };
+  const flip = useRef<Map<string, number> | null>(null), place = useRef<() => void>(() => {});
+  const [dragging, setDragging] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const prev = flip.current;
+    if (prev) {
+      flip.current = null;
+      for (const [h, top] of prev) {
+        const el = rows.current.get(h);
+        if (!el || h === dragging) continue;
+        const dy = top - el.getBoundingClientRect().top;
+        if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 190, easing: "cubic-bezier(.2,.8,.2,1)" });
+      }
+    }
+    place.current();
+  }, [order, ov, dragging]);
+  const startDrag = (e: React.PointerEvent, href: string) => {
+    if (!editing || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    const el = rows.current.get(href);
+    if (!el) return;
+    e.preventDefault();
+    const grab = e.clientY - el.getBoundingClientRect().top;
+    let y = e.clientY, shift = 0, edge = 0;
+    const L = live.current;
+    setOrder(L.flat.map((i) => i.href)); live.current.order = L.flat.map((i) => i.href); // from now on every item has its own position
+    setDragging(href);
+    place.current = () => { // keep the row under the pointer, whatever the layout did
+      el.style.transform = "none";
+      const natural = el.getBoundingClientRect().top;
+      shift = y - grab - natural;
+      el.style.transform = `translateY(${shift}px)`;
+    };
+    const reorder = () => {
+      const { order: ord, ov: o, eff: items, groups: gs } = live.current;
+      const gOf = (h: string) => o[h] ?? items.find((n) => n.href === h)?.group ?? "";
+      let g = gs[0];
+      for (const x of gs) { const z = zones.current.get(x); if (z && z.getBoundingClientRect().top <= y) g = x; }
+      const inG = ord.filter((h) => h !== href && gOf(h) === g);
+      const before = inG.find((h) => { const r = rows.current.get(h)?.getBoundingClientRect(); return r ? y < r.top + r.height / 2 : false; });
+      const rest = ord.filter((h) => h !== href);
+      const at = before ? rest.indexOf(before) : inG.length ? rest.indexOf(inG[inG.length - 1]) + 1 : rest.length;
+      const next = [...rest.slice(0, at), href, ...rest.slice(at)];
+      if (next.join() === ord.join() && gOf(href) === g) return;
+      flip.current = new Map(ord.map((h) => [h, rows.current.get(h)?.getBoundingClientRect().top ?? 0]));
+      const nov = { ...o, [href]: g };
+      live.current.order = next; live.current.ov = nov;
+      setOrder(next); setOv(nov);
+    };
+    const onMove = (ev: PointerEvent) => {
+      y = ev.clientY;
+      const nb = navBox.current?.getBoundingClientRect();
+      edge = nb ? (y < nb.top + 48 ? -1 : y > nb.bottom - 48 ? 1 : 0) : 0;
+      place.current(); reorder();
+    };
+    const timer = setInterval(() => { if (edge && navBox.current) { navBox.current.scrollTop += edge * 9; place.current(); reorder(); } }, 16);
+    const end = () => {
+      clearInterval(timer);
+      removeEventListener("pointermove", onMove); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+      const from = shift;
+      el.style.transform = "";
+      el.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { duration: 170, easing: "cubic-bezier(.2,.8,.2,1)" });
+      place.current = () => {};
+      setDragging(null);
+      save(live.current.order, live.current.ov);
+    };
+    addEventListener("pointermove", onMove); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+    requestAnimationFrame(() => place.current());
   };
   const pin = (v: boolean) => { setPinned(v); setHover(false); setCookie("nav_pin", v ? "1" : "0"); };
   const wide = pinned || hover;
@@ -445,18 +526,24 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
             {pinned ? <PanelLeftClose className="h-[18px] w-[18px]" /> : <PanelLeftOpen className="h-[18px] w-[18px]" />}
           </button>
         </div>
-        <nav className="nav-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3" aria-label="Main">
-          {sorted.map(([g, items]) => (
-            <div key={g} className="nav-group space-y-0.5">
+        <nav ref={navBox} className="nav-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3" aria-label="Main">
+          {sorted.map(([g, items]) => (!items.length && !editing ? null : (
+            <div key={g} ref={(z) => { if (z) zones.current.set(g, z); else zones.current.delete(g); }} className="nav-group space-y-0.5">
               {g && <div className="nav-group-label truncate px-2 text-[11px] font-semibold text-mute/80">{g}</div>}
-              {items.map((item) => <NavLink key={item.href} item={item} editing={editing} onMove={(d) => move(item.href, d)} />)}
+              {items.map((item) => (
+                <div key={item.href} ref={(r) => { if (r) rows.current.set(item.href, r); else rows.current.delete(item.href); }} onPointerDown={(e) => startDrag(e, item.href)}
+                  className={cx(editing && "touch-none select-none", dragging === item.href && "relative z-50 cursor-grabbing rounded-xl bg-white shadow-lg ring-1 ring-brand/30")}>
+                  <NavLink item={item} editing={editing} onMove={(d) => move(item.href, d)} />
+                </div>
+              ))}
+              {editing && !items.length && <div className="nav-label mx-1 rounded-lg border border-dashed border-line py-2.5 text-center text-[11.5px] text-mute">Drop here</div>}
             </div>
-          ))}
+          )))}
         </nav>
         <div className="shrink-0 border-t border-line p-3">
           <div className="nav-label mb-1 flex gap-1">
             <button type="button" onClick={() => setEditing(!editing)} className={cx("btn btn-sm flex-1", editing && "border-brand text-brand")}><ArrowUpDown className="h-3.5 w-3.5" />{editing ? "Done" : "Arrange menu"}</button>
-            {editing && order.length > 0 && <button type="button" className="btn btn-sm" onClick={() => { setOrder([]); setCookie(`nav_order_${scope}`, ""); }}>Reset</button>}
+            {editing && (order.length > 0 || Object.keys(ov).length > 0) && <button type="button" className="btn btn-sm" onClick={() => { setOrder([]); setOv({}); setCookie(`nav_order_${scope}`, ""); setCookie(`nav_group_${scope}`, ""); }}>Reset</button>}
           </div>
           {footer}
         </div>
