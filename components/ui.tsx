@@ -30,6 +30,7 @@ export function Badge({ children, tone }: { children: ReactNode; tone?: string }
 const ICON_TONE: Record<string, string> = {
   blue: "from-blue-500 to-indigo-500", green: "from-emerald-500 to-teal-500", purple: "from-[#9b4a8a] to-[#6d2f61]", orange: "from-amber-500 to-orange-500",
   pink: "from-pink-500 to-rose-500", teal: "from-teal-500 to-cyan-500", red: "from-red-500 to-rose-500", gray: "from-slate-500 to-slate-600",
+  meta: "from-[#0866FF] to-[#0866FF]", gads: "from-white to-white ring-1 ring-gray-200",
 };
 // Stat/PageHeader use blue/green/... and Tile uses indigo/emerald/...; either name works in both, so an icon never loses its tile.
 const grad = (tone: string, first: Record<string, string>, fallback: string) => first[tone] ?? ICON_TONE[tone] ?? TILE_TONE[tone] ?? fallback;

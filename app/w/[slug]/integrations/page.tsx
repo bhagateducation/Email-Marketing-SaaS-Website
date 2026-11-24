@@ -5,10 +5,11 @@ import { integrationStatus } from "@/lib/integration-status";
 import { Badge, PageHeader, Stat } from "@/components/ui";
 import { INTEGRATIONS, STATE } from "@/components/integrations-nav";
 import { HELP } from "@/components/help";
+import { MetaMono } from "@/components/brand-icons";
 
 export const metadata = { title: "Integrations" };
 
-const TONE: Record<string, string> = { teal: "bg-teal-600", indigo: "bg-slate-700", rose: "bg-rose-600", sky: "bg-sky-600", emerald: "bg-emerald-600" };
+const TONE: Record<string, string> = { teal: "bg-teal-600", indigo: "bg-slate-700", rose: "bg-rose-600", sky: "bg-sky-600", emerald: "bg-emerald-600", meta: "bg-[#0866FF]", gads: "bg-white ring-1 ring-gray-200" };
 
 export default async function Integrations({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -29,7 +30,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
           return (
             <Link key={s.key} href={`/${slug}/integrations/${i.path}`} className="card group flex flex-col gap-3 p-4 transition hover:shadow-md">
               <div className="flex items-center gap-3">
-                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-soft [&>svg]:h-[22px] [&>svg]:w-[22px] ${TONE[i.tone]}`}><I /></span>
+                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-soft [&>svg]:h-[22px] [&>svg]:w-[22px] ${TONE[i.tone]}`}>{s.key === "meta" ? <MetaMono /> : <I />}</span>
                 <div className="min-w-0 flex-1"><div className="truncate text-[15px] font-semibold text-ink">{i.label}</div><Badge tone={tone}>{label}</Badge></div>
               </div>
               <p className="text-[12.5px] leading-relaxed text-copy">{i.desc}</p>

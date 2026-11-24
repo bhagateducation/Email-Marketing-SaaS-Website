@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Target } from "lucide-react";
+import { GoogleAdsLogo } from "@/components/brand-icons";
 import { wsPage } from "@/lib/auth";
 import { APP_URL } from "@/lib/billing";
 import { readAds } from "@/lib/ads";
@@ -27,7 +27,7 @@ export default async function GoogleIntegration({ params, searchParams }: { para
   const hook = cfg.google?.token ? `${APP_URL()}/api/integrations/ads/${cfg.google.token}` : "";
   return (
     <>
-      <PageHeader icon={<Target />} tone="emerald" title="Google Ads" desc="Live report from the free Google Ads API: campaigns, keywords, search terms and more. Pause, start and change budgets from here.">
+      <PageHeader icon={<GoogleAdsLogo />} tone="gads" title="Google Ads" desc="Live report from the free Google Ads API: campaigns, keywords, search terms and more. Pause, start and change budgets from here.">
         <Link href={`/${slug}/google-ads`} className="btn">Google Ads report</Link>
         <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
       </PageHeader>

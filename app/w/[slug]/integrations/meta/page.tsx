@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Infinity as MetaIcon } from "lucide-react";
+import { MetaMono } from "@/components/brand-icons";
 import { wsPage } from "@/lib/auth";
 import { metaChoices, readAds } from "@/lib/ads";
 import { metaApp } from "@/lib/meta-oauth";
@@ -25,7 +25,7 @@ export default async function MetaIntegration({ params, searchParams }: { params
   if (cfg.metaPending) { try { choices = await metaChoices(decrypt(cfg.metaPending.token)); } catch (e) { choiceError = (e as Error).message; } }
   return (
     <>
-      <PageHeader icon={<MetaIcon />} tone="sky" title="Meta Ads" desc="Facebook and Instagram ads: live report, pause, start and budget control, and purchases sent back to your Pixel.">
+      <PageHeader icon={<MetaMono />} tone="meta" title="Meta Ads" desc="Facebook and Instagram ads: live report, pause, start and budget control, and purchases sent back to your Pixel.">
         <Link href={`/${slug}/meta-ads`} className="btn">Meta Ads report</Link>
         <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
       </PageHeader>

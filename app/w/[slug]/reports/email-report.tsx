@@ -1,4 +1,8 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { ActionForm, Submit } from "@/components/client";
+import { RETARGET } from "@/lib/domain";
+import { retargetCampaign, retryWorkflowFailed } from "@/app/actions/email";
 import { AtSign, CalendarClock, CircleX, Clock, Eye, Mail, MailCheck, MousePointerClick, ShoppingCart, UserMinus, Users } from "lucide-react";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
@@ -17,23 +21,24 @@ type Row = Record<string, unknown>;
 const safe = async (label: string, p: Promise<Row[]>, bad: string[]) => p.catch((e) => { console.error(`[email-report] ${label}`, e); bad.push(label); return [] as Row[]; });
 
 /** Full email report: totals with change vs the period before, trend, every campaign and automation with sales, best send time, inbox providers, list health, funnel and failures. */
-export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number; timezone: string }; span: Span; scope: string; slug: string }) {
+export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = false }: { ws: { id: number; timezone: string }; span: Span; scope: string; slug: string; kind?: string; canAct?: boolean }) {
   const id = ws.id, tz = ws.timezone, off = zoneOffset(tz);
   const len = +span.to - +span.from, prevFrom = new Date(+span.from - len);
   const sc = scope && leadKindSql(scope, "kl") ? ` AND EXISTS (SELECT 1 FROM leads kl WHERE kl.id=m.lead_id AND kl.workspace_id=m.workspace_id AND ${leadKindSql(scope, "kl")})` : "";
-  const W = `m.workspace_id=? AND m.lead_id IS NOT NULL AND m.created_at >= ? AND m.created_at < ?${sc}`;
+  const kc = kind === "campaign" ? " AND m.campaign_id IS NOT NULL" : kind === "auto" ? " AND m.run_id IS NOT NULL" : "";
+  const W = `m.workspace_id=? AND m.lead_id IS NOT NULL AND m.created_at >= ? AND m.created_at < ?${sc}${kc}`;
   const P = [id, span.from, span.to], bad: string[] = [];
-  const NUM = `COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.status='bounced') bounced, SUM(m.status='skipped') skipped,
+  const NUM = `COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.status='bounced') bounced, SUM(m.status='skipped') skipped, SUM(m.status IN ('queued','sending','paused')) waiting,
     SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, COUNT(DISTINCT IF(m.status='sent', m.lead_id, NULL)) people, COUNT(DISTINCT IF(m.opened_at IS NOT NULL, m.lead_id, NULL)) openers,
     COUNT(DISTINCT IF(m.clicked_at IS NOT NULL, m.lead_id, NULL)) clickers`;
   const oneDay = span.fromDay === span.toDay;
 
-  const [now, prev, series, camps, autos, byHour, byDay, heat, domains, subjects, kinds, health, unsubs, bought] = await Promise.all([
+  const [now, prev, series, camps, autos, byHour, byDay, heat, domains, subjects, kinds, health, unsubs, bought, reasons] = await Promise.all([
     safe("totals", q(`SELECT ${NUM} FROM messages m WHERE ${W}`, P), bad),
-    safe("previous", q(`SELECT ${NUM} FROM messages m WHERE m.workspace_id=? AND m.lead_id IS NOT NULL AND m.created_at >= ? AND m.created_at < ?${sc}`, [id, prevFrom, span.from]), bad),
+    safe("previous", q(`SELECT ${NUM} FROM messages m WHERE m.workspace_id=? AND m.lead_id IS NOT NULL AND m.created_at >= ? AND m.created_at < ?${sc}${kc}`, [id, prevFrom, span.from]), bad),
     safe("trend", q(`SELECT ${oneDay ? "HOUR" : "DATE"}(CONVERT_TZ(m.created_at, '+00:00', ?)) b, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status IN ('failed','bounced')) failed
       FROM messages m WHERE ${W} GROUP BY b ORDER BY b`, [off, ...P]), bad),
-    safe("campaigns", q(`SELECT c.id, c.name, MAX(m.sent_at) last_at, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked,
+    safe("campaigns", q(`SELECT c.id, c.name, MAX(c.status) cstatus, MAX(m.sent_at) last_at, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked,
         COUNT(DISTINCT IF(m.status='sent' AND ${BOUGHT()}, m.lead_id, NULL)) buyers
       FROM messages m JOIN campaigns c ON c.id=m.campaign_id WHERE ${W} GROUP BY c.id, c.name ORDER BY sent DESC LIMIT 50`, P), bad),
     safe("automations", q(`SELECT w.id, w.name, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked,
@@ -50,6 +55,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
     // EXISTS, not a join: a purchase after two emails must be counted (and its amount summed) once.
     safe("sales", q(`SELECT COUNT(*) n, COUNT(DISTINCT e.lead_id) people, COALESCE(SUM(e.amount),0) rev FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.amount > 0
       AND EXISTS (SELECT 1 FROM messages m WHERE ${W} AND m.status='sent' AND m.lead_id=e.lead_id AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))`, [id, ...P]), bad),
+    safe("failures", q(`SELECT LEFT(m.error, 140) reason, COUNT(*) cnt, COUNT(DISTINCT m.to_email) people FROM messages m WHERE ${W} AND m.status IN ('failed','bounced') GROUP BY reason ORDER BY cnt DESC LIMIT 6`, P), bad),
   ]);
 
   const t = now[0] ?? {}, p = prev[0] ?? {}, h = health[0] ?? {}, s = bought[0] ?? { n: 0, people: 0, rev: 0 };
@@ -65,14 +71,14 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
   const hr = (v: unknown) => { const x = Number(v); return `${((x + 11) % 12) + 1} ${x < 12 ? "AM" : "PM"}`; };
   const funnel = [["Emailed", Number(t.people), "#4f46e5"], ["Opened", Number(t.openers), "#06b6d4"], ["Clicked", Number(t.clickers), "#f59e0b"], ["Bought within 7 days", Number(s.people), "#10b981"]] as const;
   const rate = (a: unknown, b: unknown) => `${pc(a, b)}%`;
-  const perf = (rows: Row[], key: string, href?: (r: Row) => string) => (
-    <Table head={["Name", "Sent", "Opened", "Clicked", "Failed", "Bought within 7 days"]}>
+  const perf = (rows: Row[], key: string, href?: (r: Row) => string, action?: (r: Row) => ReactNode) => (
+    <Table head={["Name", "Sent", "Opened", "Clicked", "Failed", "Bought within 7 days", ...(action ? ["Follow up"] : [])]}>
       {rows.map((r) => (
         <tr key={String(r.id)}>
           <td className="max-w-[260px] truncate font-semibold text-ink" title={String(r[key])}>{href ? <Link href={href(r)} className="hover:text-brand">{String(r[key])}</Link> : String(r[key])}</td>
           <td className="tabular-nums">{n(r.sent)}</td><td className="tabular-nums">{n(r.opened)} <span className="text-mute">({rate(r.opened, r.sent)})</span></td>
           <td className="tabular-nums">{n(r.clicked)} <span className="text-mute">({rate(r.clicked, r.sent)})</span></td>
-          <td className={`tabular-nums ${Number(r.failed) ? "font-semibold text-red-700" : ""}`}>{n(r.failed)}</td><td className="tabular-nums font-semibold text-emerald-700">{n(r.buyers)}</td>
+          <td className={`tabular-nums ${Number(r.failed) ? "font-semibold text-red-700" : ""}`}>{n(r.failed)}</td><td className="tabular-nums font-semibold text-emerald-700">{n(r.buyers)}</td>{action && <td>{action(r) ?? <span className="text-mute">—</span>}</td>}
         </tr>
       ))}
     </Table>
@@ -83,7 +89,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
       {bad.length > 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900" role="status">Some sections could not load ({bad.join(", ")}). The rest of the report is correct.</p>}
 
       <div className="stagger grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-6">
-        <Stat icon={<Mail />} tone="blue" label="Emails" value={n(t.total)} change={ch(t.total, p.total)} sub={`${n(t.people)} people · vs the period before`} />
+        <Stat icon={<Mail />} tone="blue" label="Emails" value={n(t.total)} change={ch(t.total, p.total)} sub={`${n(t.people)} people${Number(t.waiting) ? ` · ${n(t.waiting)} waiting` : ""} · vs the period before`} />
         <Stat icon={<MailCheck />} tone="green" label="Delivered" value={n(t.sent)} change={ch(t.sent, p.sent)} sub={`${pc(t.sent, t.total)}% of emails`} />
         <Stat icon={<Eye />} tone="teal" label="Opened" value={n(t.opened)} change={ch(pc(t.opened, t.sent), pc(p.opened, p.sent))} sub={`${openRate}% of delivered`} />
         <Stat icon={<MousePointerClick />} tone="orange" label="Clicked" value={n(t.clicked)} change={ch(pc(t.clicked, t.sent), pc(p.clicked, p.sent))} sub={`${clickRate}% of delivered`} />
@@ -103,10 +109,15 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
       </div>
 
       <Card title="Campaigns" pad={false} sub="Every campaign sent in this period. “Bought” counts purchases within 7 days after the email.">
-        {camps.length === 0 ? <Empty title="No campaign emails in this period" /> : perf(camps, "name", (r) => `/${slug}/campaigns/${r.id}`)}
+        {camps.length === 0 ? <Empty title="No campaign emails in this period" /> : perf(camps, "name", (r) => `/${slug}/campaigns/${r.id}`, canAct ? (r) => (["sent", "sending"].includes(String(r.cstatus)) ? (
+          <ActionForm action={retargetCampaign.bind(null, slug)} className="flex items-center gap-1.5"><input type="hidden" name="campaign_id" value={String(r.id)} />
+            <select name="state" className="input" style={{ width: 175 }} aria-label={`Retarget ${r.name}`}>{Object.entries(RETARGET).map(([k, v]) => <option key={k} value={k}>{v.label[0].toUpperCase() + v.label.slice(1)}</option>)}</select><Submit className="btn btn-sm">Retarget</Submit></ActionForm>
+        ) : null) : undefined)}
       </Card>
       <Card title="Automatic emails" pad={false} sub="Each automation, all its emails together">
-        {autos.length === 0 ? <Empty title="No automatic emails in this period" /> : perf(autos, "name", (r) => `/${slug}/automations/${r.id}`)}
+        {autos.length === 0 ? <Empty title="No automatic emails in this period" /> : perf(autos, "name", (r) => `/${slug}/automations/${r.id}`, canAct ? (r) => (Number(r.failed) > 0 ? (
+          <ActionForm action={retryWorkflowFailed.bind(null, slug)} className="flex items-center gap-1.5"><input type="hidden" name="workflow_id" value={String(r.id)} /><Submit className="btn btn-sm">Retry {n(r.failed)} failed</Submit></ActionForm>
+        ) : null) : undefined)}
       </Card>
 
       <div className="grid gap-3 xl:grid-cols-2">
@@ -123,7 +134,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
         </Card>
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-3">
         <Card title="Best subject lines" pad={false} sub="Open rate, campaigns with at least 30 sent">
           {subjects.length === 0 ? <Empty title="Not enough data" /> : (
             <RankBars unit="%" data={subjects.map((r) => ({ label: String(r.subject), value: pc(r.opened, r.sent), sub: `${n(r.sent)} sent · ${rate(r.clicked, r.sent)} clicked` }))} />
@@ -134,6 +145,11 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
             <Table head={["Type", "Delivered", "Opened", "Clicked"]}>
               {kinds.map((r) => <tr key={String(r.k)}><td className="font-semibold text-ink">{KINDS.find(([k]) => k === r.k)?.[1] ?? String(r.k)}</td><td className="tabular-nums">{n(r.sent)}</td><td className="tabular-nums">{rate(r.opened, r.sent)}</td><td className="tabular-nums">{rate(r.clicked, r.sent)}</td></tr>)}
             </Table>
+          )}
+        </Card>
+        <Card title="Why emails failed" icon={<CircleX />} pad={false} actions={Number(t.failed) > 0 && <Link href={`/${slug}/emails?tab=log&status=failed&range=${span.key}`} className="btn btn-sm">Open failed</Link>}>
+          {reasons.length === 0 ? <Empty title="No failures" desc="Nothing failed in this period." /> : (
+            <ul className="divide-y divide-line/70 text-[12.5px]">{reasons.map((r) => <li key={String(r.reason)} className="flex items-start gap-2 px-4 py-2.5"><span className="min-w-0 flex-1 break-words text-ink">{String(r.reason || "No reason given")}</span><span className="shrink-0 tabular-nums text-mute">{n(r.cnt)} · {n(r.people)} people</span></li>)}</ul>
           )}
         </Card>
       </div>

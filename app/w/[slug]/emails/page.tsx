@@ -1,10 +1,10 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { readScope } from "@/lib/scope";
 import { leadKindSql } from "@/lib/pure";
 import { LabelIcon } from "@/components/icons";
 import { Activity, Crosshair, Radio } from "lucide-react";
 import { SendProgress } from "@/components/send-progress";
-import { DeliveryReport } from "./delivery";
 import { leadWhere, MAILABLE, SMART_SEGMENTS } from "@/lib/domain";
 import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
@@ -26,7 +26,7 @@ export const metadata = { title: "Email hub" };
 const PER = 50;
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
-const TABS = [["overview", "Overview", Gauge], ["live", "Live sending", Radio], ["report", "Delivery report", Activity], ["target", "Who to email", Crosshair], ["log", "Every email", Inbox], ["settings", "Delivery settings", Settings2]] as const;
+const TABS = [["overview", "Overview", Gauge], ["live", "Live sending", Radio], ["target", "Who to email", Crosshair], ["log", "Every email", Inbox], ["settings", "Delivery settings", Settings2]] as const;
 const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], paused: ["On hold", "orange"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
 // A purchase counts for an email when the same student bought (and did not refund) within 7 days after it was sent; matches the Email reports page.
 const BOUGHT_AFTER = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=m.workspace_id AND e.lead_id=m.lead_id AND e.status='active' AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))";
@@ -37,6 +37,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const ctx = await wsPage(slug, "campaigns.manage");
   const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}/emails`;
   // Old links to the "Automatic emails" and "Campaign emails" tabs now open Every email with the type filter set.
+  // The old Delivery report is part of Email reports now.
+  if (sp.tab === "report") redirect(`/${slug}/reports?${new URLSearchParams({ ...(sp.range ? { range: sp.range } : {}), ...(sp.kind ? { kind: sp.kind } : {}) })}`);
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : sp.tab === "auto" || sp.tab === "campaign" ? "log" : "overview";
   const kind = sp.kind === "campaign" || sp.kind === "auto" ? sp.kind : sp.tab === "auto" || sp.tab === "campaign" ? sp.tab : "";
   const span = spanOf(sp, tz); // date filter for the email log tabs; none = all time
@@ -80,8 +82,6 @@ export default async function Emails({ params, searchParams }: { params: Promise
     );
   } else if (tab === "live") {
     body = <SendProgress slug={slug} />;
-  } else if (tab === "report") {
-    body = <DeliveryReport slug={slug} id={id} tz={tz} sp={sp} />;
   } else if (tab === "target") {
     // Expected sales from one email = students who can be emailed × how likely that audience is to buy × average order.
     const LIKELY: Record<string, number> = { cancelled_not_bought: 0.2, hot_score_not_bought: 0.15, hot_not_bought: 0.15, demo_not_bought: 0.1, high_score_not_bought: 0.08,
@@ -201,7 +201,6 @@ export default async function Emails({ params, searchParams }: { params: Promise
       <PageHeader title="Email hub" icon={<Mail />} tone="pink" desc="Every email you send, automatic or campaign: delivery, opens, clicks and sales after it."
         info={<><p>One place to see and manage all email.</p><ul><li><b>Overview</b>: today&apos;s delivery, 14-day trend, sales after emails, sending limit.</li><li><b>Every email</b>: each email with its status. Filter by campaign or automatic, and by delivered, failed, opened, clicked or bought.</li><li><b>Delivery settings</b>: keep sends for automatic emails when the limit is low, and get a daily report by email.</li></ul></>}>
         {tab === "log" && <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status, kind }} />}
-        {tab === "report" && <DateRange href={base} span={spanOf(sp, tz, "today")!} keep={{ tab: "report", kind, campaign: sp.campaign }} />}
         <Link href={`/${slug}/campaigns`} className="btn-primary"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
               {tab !== "log" && <FilterMenu bare />}
       </PageHeader>

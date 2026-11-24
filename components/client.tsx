@@ -4,9 +4,10 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { headIcon, iconFor, toneOf } from "./icons";
-import { Activity, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
+import { Activity, BarChart3, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { ScopeField, useScope } from "@/components/scope-picker";
+import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
 import { Tick } from "@/components/tick";
 
 export type Result = { ok?: string; error?: string } | undefined;
@@ -298,6 +299,7 @@ const TILE: Record<string, string> = {
   pink: "bg-gradient-to-br from-pink-500 to-rose-600 text-white", sky: "bg-gradient-to-br from-sky-500 to-blue-600 text-white", violet: "bg-gradient-to-br from-[#9b4a8a] to-[#6d2f61] text-white",
   teal: "bg-gradient-to-br from-teal-500 to-cyan-600 text-white", rose: "bg-gradient-to-br from-rose-500 to-red-600 text-white", slate: "bg-gradient-to-br from-slate-500 to-slate-700 text-white",
   orange: "bg-gradient-to-br from-orange-500 to-amber-600 text-white",
+  meta: "bg-[#0866FF] text-white", gads: "bg-white text-ink ring-1 ring-gray-200",
 };
 const tile = (tone: string | undefined, on: boolean) => cx(TILE[tone ?? "indigo"], on ? "shadow-md ring-2 ring-white ring-offset-1 ring-offset-indigo-200" : "shadow-sm");
 const setCookie = (k: string, v: string) => { document.cookie = `${k}=${encodeURIComponent(v)}; path=/; max-age=31536000; samesite=lax`; };
@@ -306,9 +308,9 @@ const setCookie = (k: string, v: string) => { document.cookie = `${k}=${encodeUR
 const SUB_ICON: Record<string, LucideIcon> = {
   Overview: LayoutDashboard, "All metrics": ListChecks, Revenue: BadgeIndianRupee, "Products & categories": Package, "Students & funnel": Users, Tests: ClipboardCheck, "Ads & ROI": Megaphone,
   "All students": Users, "Paid customers": Crown, "Email database": MailOpen, "Who to email": Crosshair, "Every email": Inbox, "Automatic emails": Bot, "Campaign emails": Megaphone,
-  "Delivery settings": Settings2, "Live sending": Radio, "Delivery report": Activity, "All campaigns": Megaphone, Templates: LayoutTemplate, "Connect & results": Plug, "Live report": Radio,
+  "Delivery settings": Settings2, "Live sending": Radio, "Email reports": BarChart3, "All campaigns": Megaphone, Templates: LayoutTemplate, "Connect & results": Plug, "Live report": Radio,
   Campaigns: Megaphone, "Ad sets": Layers, "Ad groups": Layers, Ads: Flame, Creatives: ImageIcon, "Images, videos & text": ImageIcon, "Audience & placements": Users, "Networks, devices & places": Radio,
-  "Sales from ads": BadgeIndianRupee, "All integrations": Plug, "Appx app": Smartphone, Webhooks: Webhook, "Email sending": MailIcon, "Meta Ads": Megaphone, "Google Ads": Target, Conversions: ListChecks,
+  "Sales from ads": BadgeIndianRupee, "All integrations": Plug, "Appx app": Smartphone, Webhooks: Webhook, "Email sending": MailIcon, "Meta Ads": MetaLogo as unknown as LucideIcon, "Google Ads": GoogleAdsLogo as unknown as LucideIcon, Conversions: ListChecks,
 };
 /** A menu item is open on its own page and on the other pages it groups (Email Marketing covers campaigns, automations and reports). */
 const navOn = (i: NavItem, path: string) => [i.href, ...(i.also ?? [])].some((h) => (i.exact && !i.also ? path === h : path === h || path.startsWith(h + "/")));

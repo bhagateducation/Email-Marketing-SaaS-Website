@@ -13,6 +13,7 @@ import { JumpSelect, Shell, type NavItem } from "@/components/client";
 import { logout, ownerLogout } from "@/app/actions/auth";
 import { endSupport } from "@/app/actions/admin";
 import { SendProgress } from "@/components/send-progress";
+import { GoogleAdsLogo, MetaMono } from "@/components/brand-icons";
 
 // [href, label, icon, permission, colour, section, sub-pages]
 type Sub = [string, string][];
@@ -27,8 +28,8 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/emails", "Email Marketing", Mail, null, "rose", "Email"],
   ["/offers", "Offers", Tag, "offers.manage", "pink", "Marketing", [["", "Offers"], ["?tab=scholarships", "Scholarship review"]]],
   ["/pages", "Landing pages", LayoutTemplate, "pages.manage", "indigo", "Marketing"],
-  ["/meta-ads", "Meta Ads", MetaIcon, "settings.manage", "sky", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adsets", "Ad sets"], ["?tab=ads", "Ads"], ["?tab=creatives", "Creatives"], ["?tab=audience", "Audience & placements"], ["?tab=sales", "Sales from ads"]]],
-  ["/google-ads", "Google Ads", Target, "settings.manage", "emerald", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adgroups", "Ad groups"], ["?tab=ads", "Ads"], ["?tab=keywords", "Keywords & searches"], ["?tab=assets", "Images, videos & text"], ["?tab=audience", "Networks, devices & places"], ["?tab=conversions", "Conversions"]]],
+  ["/meta-ads", "Meta Ads", MetaMono as unknown as typeof Users, "settings.manage", "meta", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adsets", "Ad sets"], ["?tab=ads", "Ads"], ["?tab=creatives", "Creatives"], ["?tab=audience", "Audience & placements"], ["?tab=sales", "Sales from ads"]]],
+  ["/google-ads", "Google Ads", GoogleAdsLogo as unknown as typeof Users, "settings.manage", "gads", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adgroups", "Ad groups"], ["?tab=ads", "Ads"], ["?tab=keywords", "Keywords & searches"], ["?tab=assets", "Images, videos & text"], ["?tab=audience", "Networks, devices & places"], ["?tab=conversions", "Conversions"]]],
   ["/ads", "Ads ROI", BadgeIndianRupee, "settings.manage", "amber", "Ads"],
   ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],
   ["/integrations", "Integrations", Plug, "settings.manage", "teal", "Workspace", [["", "All integrations"], ["/appx", "Appx app"], ["/webhooks", "Webhooks"], ["/email", "Email sending"], ["/meta", "Meta Ads"], ["/google", "Google Ads"]]],
@@ -42,7 +43,7 @@ const EMAIL_SUB: [string, string, Perm, string][] = [
   ["/emails", "Overview", "campaigns.manage", "Overview"], ["/emails?tab=live", "Live sending", "campaigns.manage", "Overview"],
   ["/campaigns", "All campaigns", "campaigns.manage", "Send"], ["/campaigns?tab=templates", "Templates", "campaigns.manage", "Send"], ["/emails?tab=target", "Who to email", "campaigns.manage", "Send"],
   ["/automations", "Workflows", "automations.manage", "Automation"], ["/automations?tab=runs", "Run history", "automations.manage", "Automation"], ["/automations?tab=failed", "Failed jobs", "automations.manage", "Automation"], ["/email-automation", "Auto emails on/off", "automations.manage", "Automation"], ["/appx-marketing", "App automations", "campaigns.manage", "Automation"],
-  ["/emails?tab=report", "Delivery report", "campaigns.manage", "Analytics"], ["/reports", "Email performance", "reports.view", "Analytics"], ["/reports?tab=conversion", "Enquiry to enrollment", "reports.view", "Analytics"], ["/emails?tab=log", "Every email", "campaigns.manage", "Analytics"],
+  ["/reports", "Email reports", "reports.view", "Analytics"], ["/reports?tab=conversion", "Enquiry to enrollment", "reports.view", "Analytics"], ["/emails?tab=log", "Every email", "campaigns.manage", "Analytics"],
   ["/emails?tab=settings", "Delivery settings", "campaigns.manage", "Settings"],
 ];
 const EMAIL_PAGES = ["/campaigns", "/automations", "/email-automation", "/reports", "/appx-marketing"];
@@ -132,7 +133,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
           {failedNow >= 10 && (
             <div className="flex flex-wrap items-center gap-2 bg-red-50 px-3 py-1.5 text-[12.5px] text-red-800" role="alert">
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" /><span><b>{failedNow} emails failed in the last hour.</b> Your email account may be blocked or out of limit. Check the reason, then retarget the students who missed out.</span>
-              <Link href={`${base}/emails?tab=report&range=today`} className="btn-primary btn-sm ml-auto">See why</Link>
+              <Link href={`${base}/reports?range=today`} className="btn-primary btn-sm ml-auto">See why</Link>
             </div>
           )}
           {!canSend(ws) && (

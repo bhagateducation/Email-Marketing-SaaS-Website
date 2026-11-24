@@ -67,7 +67,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   // Things that need a person today: failed emails (last 24 h), cancelled payments with no recovery draft, hot leads waiting for a call.
   const failed24 = ctx.can("campaigns.manage") ? Number((await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)", [id]).catch(() => null))?.n ?? 0) : 0;
   const attention: [string, string, string][] = [];
-  if (failed24 > 0) attention.push([`${failed24.toLocaleString("en-IN")} emails failed in 24 hours`, `${base}/emails?tab=report&range=today`, "Why and retarget"]);
+  if (failed24 > 0) attention.push([`${failed24.toLocaleString("en-IN")} emails failed in 24 hours`, `${base}/reports?range=today`, "Why and retarget"]);
   if (k.pendingApps > 0 && ctx.can("scholarships.review")) attention.push([`${k.pendingApps} scholarship application${k.pendingApps > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);
   if (callList.length > 0) attention.push([`${callList.length}+ hot students are waiting for a call`, `${base}/leads?smart=hot_not_bought`, "Open list"]);
   const st = appxStats(ev, { tz: ws.timezone });

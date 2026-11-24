@@ -8,6 +8,8 @@ import { sendControl } from "@/app/actions/sendcontrol";
 import { ActionButton } from "@/components/client";
 
 const n = (v: number) => v.toLocaleString("en-IN");
+/** Sending right now: emails are waiting and something went out in the last half hour. Pause and Stop only make sense then. */
+const isRunning = (b: Batch) => b.pending > 0 && Date.now() - Date.parse(b.lastAt) < 30 * 60_000;
 const dur = (min: number) => (min < 1 ? "under a minute" : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${Math.round(min / 1440)} days`);
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
@@ -59,7 +61,7 @@ export function SendProgress({ slug, compact = false }: { slug: string; compact?
     );
   }
   const act = sendControl.bind(null, slug);
-  const anyRunning = live.some((b) => b.pending > 0), anyHeld = live.some((b) => b.paused > 0);
+  const anyRunning = live.some(isRunning), anyHeld = live.some((b) => b.paused > 0);
   return (
     <div className="space-y-3">
       {p.paused && (
@@ -95,13 +97,13 @@ type Act = React.ComponentProps<typeof ActionButton>["action"];
 function BatchCard({ b, perHour, act, open, feed, onToggle }: { b: Batch; perHour: number; act: Act; open: boolean; feed: Feed | null; onToggle: () => void }) {
   const done = b.sent + b.failed + b.skipped, pct = b.total ? Math.round((done / b.total) * 100) : 0;
   const kind = b.kind === "campaign" ? "Campaign" : b.kind === "auto" ? "Automatic" : "Single";
-  const held = b.paused > 0 && b.pending === 0;
+  const held = b.paused > 0 && b.pending === 0, running = isRunning(b);
   return (
     <div className="card p-3.5">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="min-w-0 truncate text-[14px] font-semibold text-ink">{b.name}</span>
         <span className="chip bg-gray-100 text-copy">{kind}</span>
-        <span className={`chip ${held ? "bg-amber-50 text-amber-800" : b.active ? "bg-sky-50 text-sky-800" : "bg-emerald-50 text-emerald-800"}`}>{held ? <><Pause className="h-3 w-3" />Paused</> : b.active ? <><Loader2 className="h-3 w-3 animate-spin" />Sending</> : <><CircleCheck className="h-3 w-3" />Finished</>}</span>
+        <span className={`chip ${held ? "bg-amber-50 text-amber-800" : running ? "bg-sky-50 text-sky-800" : b.active ? "bg-gray-100 text-copy" : "bg-emerald-50 text-emerald-800"}`}>{held ? <><Pause className="h-3 w-3" />Paused</> : running ? <><Loader2 className="h-3 w-3 animate-spin" />Sending</> : b.active ? <><Clock className="h-3 w-3" />Waiting to retry</> : <><CircleCheck className="h-3 w-3" />Finished</>}</span>
         <span className="ml-auto text-[12px] text-mute">Started {new Date(b.startedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
       </div>
       <div className="mb-1 flex items-center gap-2"><span className="h-2.5 flex-1 overflow-hidden rounded-full bg-gray-100"><span className={`block h-full rounded-full transition-all ${b.failed ? "bg-amber-500" : "bg-emerald-600"}`} style={{ width: `${pct}%` }} /></span><b className="w-10 text-right text-[13px] tabular-nums text-ink">{pct}%</b></div>
@@ -113,10 +115,10 @@ function BatchCard({ b, perHour, act, open, feed, onToggle }: { b: Batch; perHou
         <Tile icon={Gauge} label={b.active ? "Time left" : "Speed"} v={held ? "Paused" : b.active ? (b.etaMin == null ? "—" : dur(b.etaMin)) : `${Math.round(b.perMin * 60)}/h`} tone="text-ink" />
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
-        {b.pending > 0 && <ActionButton action={act} fields={{ op: "pause", key: b.key }}><Pause className="h-3.5 w-3.5" />Pause</ActionButton>}
+        {running && <ActionButton action={act} fields={{ op: "pause", key: b.key }}><Pause className="h-3.5 w-3.5" />Pause</ActionButton>}
         {b.paused > 0 && <ActionButton action={act} fields={{ op: "resume", key: b.key }} className="btn-primary btn-sm"><Play className="h-3.5 w-3.5" />Resume</ActionButton>}
-        {b.pending + b.paused > 0 && <ActionButton action={act} fields={{ op: "stop", key: b.key }} className="btn btn-sm btn-danger" confirm={`Stop "${b.name}"? ${n(b.pending + b.paused)} waiting emails will not be sent. Emails already sent stay sent. You can press Start again later.`}><Square className="h-3.5 w-3.5" />Stop</ActionButton>}
-        {b.stopped > 0 && <ActionButton action={act} fields={{ op: "start", key: b.key }} className="btn-primary btn-sm"><Play className="h-3.5 w-3.5" />Start again ({n(b.stopped)})</ActionButton>}
+        {(running || b.paused > 0) && <ActionButton action={act} fields={{ op: "stop", key: b.key }} className="btn btn-sm btn-danger" confirm={`Stop "${b.name}"? ${n(b.pending + b.paused)} waiting emails will not be sent. Emails already sent stay sent. You can press Start again later.`}><Square className="h-3.5 w-3.5" />Stop</ActionButton>}
+        {b.stopped > 0 && !running && <ActionButton action={act} fields={{ op: "start", key: b.key }} className="btn-primary btn-sm"><Play className="h-3.5 w-3.5" />Start again ({n(b.stopped)})</ActionButton>}
         {b.retryable > 0 && <ActionButton action={act} fields={{ op: "resend", key: b.key }} confirm={`Send ${n(b.retryable)} failed emails again?`}><RotateCw className="h-3.5 w-3.5" />Resend failed ({n(b.retryable)})</ActionButton>}
         <button type="button" onClick={onToggle} aria-expanded={open} className="btn btn-sm ml-auto"><Users className="h-3.5 w-3.5" />{open ? "Hide students" : "Who is getting it"}<ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} /></button>
       </div>

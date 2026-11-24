@@ -6,6 +6,7 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Field, Select, Note } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, Submit } from "@/components/client";
 import { Tick } from "@/components/tick";
+import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
 
 // The Meta and Google Ads connection cards, shown on their pages under Integrations.
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
@@ -44,7 +45,7 @@ export function MetaCard({ cfg, act, slug, tz, error, fbReady, choices, choiceEr
   const sp = { meta_error: error }, fbLink = `/${slug}/ads/facebook`;
   const daysLeft = cfg.meta?.via === "facebook" && cfg.meta.expires ? Math.floor((new Date(cfg.meta.expires).getTime() - Date.now()) / 86_400_000) : null;
   return (
-        <Card title="Meta Ads (Facebook & Instagram)" icon={<FacebookMark />}
+        <Card title="Meta Ads (Facebook & Instagram)" icon={<MetaLogo />}
           actions={cfg.meta ? (cfg.meta.lastError ? <Badge tone="red">needs attention</Badge> : <Badge tone="green">connected</Badge>) : <Badge tone="gray">not connected</Badge>}>
           {sp.meta_error && <p className="mb-3 flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-[12.5px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{sp.meta_error.slice(0, 200)}</p>}
           {cfg.meta ? (
@@ -135,7 +136,7 @@ export function GoogleCard({ cfg, act, tz, hook, slug, ready, accounts, error, p
     </div>
   );
   return (
-    <Card title="Google Ads" icon={<Target />} actions={badge}>
+    <Card title="Google Ads" icon={<GoogleAdsLogo />} actions={badge}>
       <div className="space-y-3 text-[12.5px]">
         {(error || pickError) && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{(error || pickError)!.slice(0, 240)}</p>}
         {api ? (

@@ -6,6 +6,7 @@ import { getSetting, q } from "@/lib/db";
 import { readAds } from "@/lib/ads";
 import { gEmpty, gSum, gTotal, type GReport, type GRow, type GSum } from "@/lib/google-report";
 import { AdControls } from "@/components/ad-controls";
+import { GoogleAdsLogo } from "@/components/brand-icons";
 import { adsManage, adsAction } from "@/app/actions/growth";
 import { ActionButton } from "@/components/client";
 import { AD_PERIODS, fmtDate, periodRange, todayIn, vsLabel, type AdPeriod } from "@/lib/pure";
@@ -51,7 +52,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <PageHeader title="Google Ads" icon={<Target />} tone="green" desc={rep ? `${rep.account ? `Account ${rep.account} · ` : ""}${range}${rep.at ? ` · received ${fmtDate(rep.at, tz, true)}` : ""}` : "Search, YouTube, Display and app campaigns"}
+      <PageHeader title="Google Ads" icon={<GoogleAdsLogo />} tone="gads" desc={rep ? `${rep.account ? `Account ${rep.account} · ` : ""}${range}${rep.at ? ` · received ${fmtDate(rep.at, tz, true)}` : ""}` : "Search, YouTube, Display and app campaigns"}
         info={<><p>Your Google Ads Script sends this report (read-only; nothing here changes your ads). Schedule the script <b>Hourly</b> so Today stays fresh.</p><ul><li><b>Change %</b> compares with the period just before, of the same length.</li><li><b>Conversions</b> are what Google counts: installs, signups, purchases, calls and leads, per your conversion actions.</li></ul></>}>
         <PeriodTabs period={period} qs={qs} />
         {api && <ActionButton action={adsAction.bind(null, slug)} fields={{ intent: "google_sync" }} className="btn !flex-none">Refresh now</ActionButton>}
