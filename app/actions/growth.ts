@@ -90,6 +90,7 @@ export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "ads.connect", { premium: true });
   const { readAds, saveAds, metaAccountId, metaTest, metaSync, newGoogleToken, encrypt } = await import("@/lib/ads");
   const cfg = readAds(ctx.ws.ads), intent = s(fd, "intent");
+  if ((intent === "meta_connect" || intent === "meta_pick") && cfg.meta) throw new Fail(`Meta is already connected with ${cfg.meta.via === "facebook" ? "Facebook login" : "a System User token"}. Only one connection works at a time: disconnect it first to use another way.`);
   if (intent === "meta_connect") {
     const account = metaAccountId(s(fd, "account")), token = s(fd, "token");
     if (!account) throw new Fail("Enter your ad account ID (the number after act_ in Ads Manager).");
@@ -154,6 +155,7 @@ export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
   }
   if (intent === "meta_cancel") { delete cfg.metaPending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Cancelled." }; }
   if (intent === "meta_disconnect") { delete cfg.meta; delete cfg.metaPending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Meta disconnected. Imported spend is kept." }; }
+  if ((intent === "google_pick" || intent === "google_link") && cfg.google) throw new Fail(`Google Ads is already connected with ${cfg.google.via === "api" ? "Google login" : "a script"}. Only one connection works at a time: disconnect it first to use another way.`);
   if (intent === "google_pick") {
     // Second half of "Continue with Google": the business chose an ad account from the list.
     if (!cfg.googlePending) throw new Fail("The Google login expired. Press Continue with Google again.");

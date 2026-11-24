@@ -316,31 +316,31 @@ const SUB_ICON: Record<string, LucideIcon> = {
 const navOn = (i: NavItem, path: string) => [i.href, ...(i.also ?? [])].some((h) => (i.exact && !i.also ? path === h : path === h || path.startsWith(h + "/")));
 /** Sidebar link with a coloured icon tile. The label hides when the rail is collapsed. */
 /** Sub-pages under a menu item. A child is active when its path and its ?tab match the current page. */
-function SubLinks({ items }: { items: { href: string; label: string; group?: string }[] }) {
+function SubLinks({ items, user }: { items: { href: string; label: string; group?: string }[]; user?: boolean }) {
   const path = usePathname(), sp = useSearchParams();
   return (
-    <div className="sub-links nav-label relative ml-[26px] mt-0.5 space-y-px border-l border-line pl-2.5">
+    <div className="sub-wrap" data-user={user || undefined}><div className="sub-links nav-label relative ml-[26px] mt-0.5 space-y-px border-l border-line pl-2.5">
       {items.map((c, i) => {
         const u = new URL(c.href, "http://x"), tab = u.searchParams.get("tab");
         const on = u.pathname === path && (tab ? sp.get("tab") === tab : !sp.get("tab") || i === 0 && !items.some((x) => new URL(x.href, "http://x").searchParams.get("tab") === sp.get("tab")));
         return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10.5px] font-semibold text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink")} strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link></Fragment>;
       })}
-    </div>
+    </div></div>
   );
 }
 
 export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: boolean; onMove?: (dir: -1 | 1) => void }) {
   const path = usePathname();
   const on = navOn(item, path);
-  const [open, setOpen] = useState(on);
+  const [open, setOpen] = useState(on), [touched, setTouched] = useState(false);
   useEffect(() => { if (on) setOpen(true); }, [on]);
   if (item.children?.length) return (
     <div>
       <div className="relative">
         <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} />
-        {!editing && <button type="button" aria-label={open ? `Hide ${item.label} pages` : `Show ${item.label} pages`} aria-expanded={open} onClick={() => setOpen(!open)} className="nav-label absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink hover:bg-gray-100"><ChevronDown className={cx("h-4 w-4 transition-transform", open && "rotate-180")} /></button>}
+        {!editing && <button type="button" aria-label={open ? `Hide ${item.label} pages` : `Show ${item.label} pages`} aria-expanded={open} onClick={() => { setOpen(!open); setTouched(true); }} className="nav-label absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink hover:bg-gray-100"><ChevronDown className={cx("h-4 w-4 transition-transform", open && "rotate-180")} /></button>}
       </div>
-      {open && !editing && <SubLinks items={item.children} />}
+      {open && !editing && <SubLinks items={item.children} user={touched} />}
     </div>
   );
   return <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} />;
@@ -489,17 +489,17 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
     const el = content.current;
     if (!el || innerWidth < 1024 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     // Web Animations leave nothing on the element when they end, so the page can never stay shifted sideways.
-    const a = el.animate([{ transform: `translateX(${wide ? -172 : 172}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.22,.8,.24,1)" });
+    const a = el.animate([{ transform: `translateX(${pinned ? -172 : 172}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.22,.8,.24,1)" });
     return () => a.cancel();
-  }, [wide]);
+  }, [pinned]);
   // Hover intent: opens after a short rest, closes shortly after the pointer leaves. The page shrinks beside it, sliding in step.
-  const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 90); };
-  const leave = () => { clearTimeout(timer.current); if (!editing) timer.current = setTimeout(() => setHover(false), 200); };
+  const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 110); };
+  const leave = () => { clearTimeout(timer.current); if (!editing) timer.current = setTimeout(() => setHover(false), 280); };
 
   return (
-    <div className={cx("min-h-screen pb-[76px] lg:pb-0", wide ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
+    <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
       <Toaster />
-      <aside data-wide={wide || undefined} onMouseEnter={enter} onMouseLeave={leave}
+      <aside data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setHover(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !editing) setHover(false); }}
         className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-[#f6f7fc] lg:flex")}>
         <div className="relative flex h-14 shrink-0 items-center px-[22px]">

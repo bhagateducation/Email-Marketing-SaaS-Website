@@ -7,6 +7,7 @@ import { Badge, Card, Check, Field, Select, Note } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, Submit } from "@/components/client";
 import { Tick } from "@/components/tick";
 import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
+import { MethodPicker } from "@/components/method-picker";
 
 // The Meta and Google Ads connection cards, shown on their pages under Integrations.
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
@@ -56,7 +57,8 @@ export function MetaCard({ cfg, act, slug, tz, error, fbReady, choices, choiceEr
                 {cfg.meta.currency && cfg.meta.currency !== "INR" && <div className="mt-1 text-amber-800">This account spends in {cfg.meta.currency}; amounts are stored as they are, not converted to rupees.</div>}
               </div>
               {cfg.meta.lastError && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{cfg.meta.lastError}</p>}
-              {cfg.meta.via === "facebook" && !cfg.meta.expires && <p className="text-mute">Connected with Facebook. This connection does not expire.</p>}
+              <p className="text-mute">Connected with <b className="text-ink">{cfg.meta.via === "facebook" ? "Facebook login" : "a System User token"}</b>. Only one connection works at a time: to use the other way, disconnect first.</p>
+              {cfg.meta.via === "facebook" && !cfg.meta.expires && <p className="text-mute">This connection does not expire.</p>}
               {daysLeft != null && (daysLeft <= 10
                 ? <p className="flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{daysLeft < 0 ? "Your Facebook login has expired." : `Your Facebook login expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"}.`} Press Reconnect with Facebook to keep spend syncing.</p>
                 : <p className="text-mute">Connected with Facebook login, valid until {fmtDate(cfg.meta.expires!, tz)}. Facebook asks you to log in again every 60 days; we remind you here.</p>)}
@@ -87,21 +89,27 @@ export function MetaCard({ cfg, act, slug, tz, error, fbReady, choices, choiceEr
                 <ActionButton action={act} fields={{ intent: "meta_cancel" }} className="btn btn-sm">Cancel</ActionButton>
               </div>
             </div>
-          ) : fbReady ? (
-            <div className="space-y-3 text-[12.5px]">
-              <p>Log in with the Facebook profile that runs your ads and press <b>Continue</b>. Then pick your ad account and Pixel from a list. That&apos;s all.</p>
-              <a href={fbLink} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1877F2] px-4 text-[14px] font-semibold text-white shadow-sm transition hover:bg-[#166FE5] sm:w-auto"><FacebookMark className="h-5 w-5" />Continue with Facebook</a>
-              <ul className="space-y-1 text-mute">
-                <li className="flex gap-1.5"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />Spend for the last 30 days comes in straight away, then every hour.</li>
-                <li className="flex gap-1.5"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />We read your ads and send purchases to your Pixel. We never change your campaigns or budgets.</li>
-              </ul>
-              <details className="rounded-xl border border-line p-3">
-                <summary className="cursor-pointer font-semibold text-ink">Advanced: connect with a System User token instead</summary>
-                <p className="mb-2 mt-2 text-mute">A token never expires, so you don&apos;t need to log in again every 60 days. It takes about 5 minutes in Business settings.</p>
-                <TokenSetup act={act} />
-              </details>
-            </div>
-          ) : <TokenSetup act={act} />}
+          ) : (
+            <MethodPicker initial={fbReady ? "facebook" : "token"} methods={[
+              { key: "facebook", title: "Continue with Facebook", tag: "Easiest", desc: "Log in with the Facebook profile that runs your ads, then pick your ad account and Pixel from a list.",
+                pros: ["About 1 minute, nothing to copy", "Pixel and ad account chosen from a list"], cons: ["Facebook asks you to log in again about every 60 days"],
+                off: fbReady ? undefined : "Not switched on for this platform yet. Use the token way, or ask the platform owner.",
+                content: (
+                  <div className="space-y-3 text-[12.5px]">
+                    <ol className="space-y-2">
+                      <Step i={1}>Make sure your Facebook profile has access to your ad account in <a href="https://business.facebook.com/settings" target="_blank" rel="noreferrer" className="text-brand underline">Meta Business Settings</a>. For pause and budget control it needs <b>Manage campaigns</b>.</Step>
+                      <Step i={2}>Press the button below and approve the permissions.</Step>
+                      <Step i={3}>Choose your <b>ad account</b> and your <b>Pixel</b> (if you have one) and press <b>Connect</b>.</Step>
+                    </ol>
+                    <a href={fbLink} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1877F2] px-4 text-[14px] font-semibold text-white shadow-sm transition hover:bg-[#166FE5] sm:w-auto"><FacebookMark className="h-5 w-5" />Continue with Facebook</a>
+                    <p className="text-mute">Spend for the last 30 days comes in at once, then every hour. The panel only reads, unless you press Pause, Start or Budget yourself.</p>
+                  </div>
+                ) },
+              { key: "token", title: "System User token", tag: "Never expires", desc: "Create a token once in Meta Business Settings and paste it with your ad account number.",
+                pros: ["Never expires, no repeat logins", "Best for agencies and long-term use"], cons: ["About 5 minutes in Business Settings"],
+                content: <TokenSetup act={act} /> },
+            ]} />
+          )}
         </Card>
   );
 }
@@ -117,7 +125,7 @@ export function GoogleCard({ cfg, act, tz, hook, slug, ready, accounts, error, p
     : g?.lastSync ? <Badge tone="green">receiving</Badge> : g ? <Badge tone="orange">waiting for first run</Badge> : <Badge tone="gray">not connected</Badge>;
   const ScriptSetup = () => (
     <div className="space-y-3">
-      <p>No login needed: you add a small read-only script to your Google Ads account and it sends your full report every hour.</p>
+      <p>Connected with a <b className="text-ink">Google Ads script</b> (read-only, hourly). Only one connection works at a time: to use Google login instead, disconnect first.</p>
       {!g || api ? <ActionButton action={act} fields={{ intent: "google_link" }} className="btn btn-sm">Create my Google Ads script</ActionButton> : (
         <>
               <ol className="space-y-2">
@@ -146,7 +154,7 @@ export function GoogleCard({ cfg, act, tz, hook, slug, ready, accounts, error, p
               <div className="mt-0.5 text-mute">Last sync: {g?.lastSync ? fmtDate(g.lastSync, tz, true) : "never"}{g?.rows != null ? ` · ${n(g.rows)} campaign-days` : ""}. Refreshes by itself every 30 minutes, or press Refresh now.</div>
             </div>
             {g?.lastError && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{g.lastError}</p>}
-            <p className="text-mute">Connected with the Google Ads API. You can pause, start and change daily budgets from the Google Ads report.</p>
+            <p className="text-mute">Connected with <b className="text-ink">Google login</b> (Google Ads API). You can pause, start and change daily budgets from the Google Ads report. Only one connection works at a time: to use the script instead, disconnect first.</p>
             <div className="flex flex-wrap gap-2">
               <Link href={`/${slug}/google-ads`} className="btn-primary btn-sm"><Rocket className="h-3.5 w-3.5" />Google Ads report</Link>
               <ActionButton action={act} fields={{ intent: "google_sync" }} className="btn btn-sm"><RefreshCw className="h-3.5 w-3.5" />Refresh now</ActionButton>
@@ -168,18 +176,35 @@ export function GoogleCard({ cfg, act, tz, hook, slug, ready, accounts, error, p
             )}
             <div className="flex flex-wrap gap-2"><a href={`/${slug}/ads/google`} className="btn btn-sm">Log in again</a><ActionButton action={act} fields={{ intent: "google_cancel" }} className="btn btn-sm">Cancel</ActionButton></div>
           </>
-        ) : g ? <ScriptSetup /> : ready ? (
-          <>
-            <p>Log in with the Google profile that has access to your ads and press <b>Continue</b>. Then pick your ad account. That is all.</p>
-            <a href={`/${slug}/ads/google`} className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-ink shadow-sm transition hover:bg-gray-50 sm:w-auto"><GoogleMark />Continue with Google</a>
-            <ul className="space-y-1 text-mute">
-              <li className="flex gap-1.5"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />Full live report: campaigns, ad groups, ads, keywords, search terms, assets, locations, devices, conversions.</li>
-              <li className="flex gap-1.5"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />Refreshes every 30 minutes, and instantly when you press Refresh now.</li>
-              <li className="flex gap-1.5"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />Pause, start and budget changes from the panel. Free: the Google Ads API costs nothing.</li>
-            </ul>
-            <details className="rounded-xl border border-line p-3"><summary className="cursor-pointer font-semibold text-ink">Or connect with a script instead (read-only)</summary><div className="mt-2"><ScriptSetup /></div></details>
-          </>
-        ) : <ScriptSetup />}
+        ) : g ? <ScriptSetup /> : (
+          <MethodPicker initial={ready ? "login" : "script"} methods={[
+            { key: "login", title: "Continue with Google", tag: "Recommended", desc: "Log in with Google and choose your ad account. Live report, plus pause, start and budget control.",
+              pros: ["Refreshes every 30 minutes, or instantly", "Pause, start and change budgets from the panel", "Accounts under a manager (MCC) are listed"], cons: ["Needs a Google profile with access to the ad account"],
+              off: ready ? undefined : "Not switched on for this platform yet. Use the script way, or ask the platform owner.",
+              content: (
+                <div className="space-y-3 text-[12.5px]">
+                  <ol className="space-y-2">
+                    <Step i={1}>Use the Google profile that can open your account in <a href="https://ads.google.com" target="_blank" rel="noreferrer" className="text-brand underline">Google Ads</a>. For pause and budget control it needs <b>Standard</b> or <b>Admin</b> access.</Step>
+                    <Step i={2}>Press the button below and allow access to Google Ads.</Step>
+                    <Step i={3}>Choose your <b>ad account</b> from the list and press <b>Connect</b>.</Step>
+                  </ol>
+                  <a href={`/${slug}/ads/google`} className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-ink shadow-sm transition hover:bg-gray-50 sm:w-auto"><GoogleMark />Continue with Google</a>
+                </div>
+              ) },
+            { key: "script", title: "Google Ads script", tag: "No login", desc: "Paste a small read-only script into Google Ads. It sends your full report every hour.",
+              pros: ["No Google login or approval needed", "Read-only: it can never change your ads"], cons: ["Report updates hourly, not live", "No pause, start or budget control"],
+              content: (
+                <div className="space-y-3 text-[12.5px]">
+                  <ol className="space-y-2">
+                    <Step i={1}>Press <b>Create my Google Ads script</b>. It makes a private link just for your business.</Step>
+                    <Step i={2}>In Google Ads open <b>Tools → Bulk actions → Scripts</b>, press <b>+</b>, paste the script and name it &ldquo;Marketing panel sync&rdquo;.</Step>
+                    <Step i={3}>Press <b>Authorize</b>, then <b>Preview</b> (it should say &ldquo;Panel replied 200&rdquo;), then <b>Save</b> and set the frequency to <b>Hourly</b>.</Step>
+                  </ol>
+                  <ActionButton action={act} fields={{ intent: "google_link" }} className="btn-primary btn-sm">Create my Google Ads script</ActionButton>
+                </div>
+              ) },
+          ]} />
+        )}
       </div>
     </Card>
   );
