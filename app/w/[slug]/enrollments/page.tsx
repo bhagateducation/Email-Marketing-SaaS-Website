@@ -5,12 +5,14 @@ import { BadgeIndianRupee, Plus, Receipt, XCircle } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
-import { fmtDate } from "@/lib/pure";
+import { fmtDate, zoneOffset } from "@/lib/pure";
+import { Chart, RankBars } from "@/components/charts";
+import { TrendingUp, BookOpen } from "lucide-react";
 import { Badge, Card, Empty, Field, PageHeader, Select, Stat, Table } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { recordEnrollment } from "@/app/actions/leads";
 import { DateRange } from "@/components/date-range";
-import { spanOf, spanParams } from "@/lib/range";
+import { daysOf, spanOf, spanParams } from "@/lib/range";
 import { readScope } from "@/lib/scope";
 import { kindSql } from "@/lib/pure";
 
@@ -38,6 +40,15 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
   const batches = await opt("SELECT id, name FROM batches WHERE workspace_id=? ORDER BY start_date DESC");
   const offers = await opt("SELECT id, name FROM offers WHERE workspace_id=? AND status='active' ORDER BY name");
   const total = Number(sum.collected);
+  // Charts: revenue and orders per day for the picked period (last 30 days when showing all time), and sales by course for everything in the table.
+  const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), cDays = daysOf(cFrom, cTo, tz);
+  const sc = scope ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = e.workspace_id AND ${kindSql("kc")} = '${scope}')` : "";
+  const [daily, byCourse] = await Promise.all([
+    q(`SELECT DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ?), '%Y-%m-%d') d, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)),0) rev, COALESCE(SUM(e.status<>'refunded'),0) orders, COALESCE(SUM(e.status='refunded'),0) refunds
+       FROM enrollments e WHERE e.workspace_id=? AND e.created_at >= ? AND e.created_at < ?${sc} GROUP BY d`, [zoneOffset(tz), id, cFrom, cTo]),
+    q(`SELECT c.name label, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)),0) rev, COALESCE(SUM(e.status<>'refunded'),0) orders FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE ${where} GROUP BY c.id, c.name ORDER BY rev DESC, orders DESC LIMIT 8`, wp),
+  ]);
+  const dm = new Map(daily.map((r) => [String(r.d), r]));
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
 
   return (
@@ -64,6 +75,20 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
         <Stat icon={<Receipt />} tone="blue" label="Average order" value={money(kept ? Math.round(total / kept) : 0)} sub={`${n(kept)} kept orders`} />
         <Stat icon={<XCircle />} tone="red" label="Refunded" value={money(Number(sum.refunded))} sub={`${n(sum.refunds)} ${Number(sum.refunds) === 1 ? "refund" : "refunds"}`} />
       </div>
+      {(daily.length > 0 || byCourse.length > 0) && (
+        <div className="mb-3 grid gap-3 xl:grid-cols-[1.7fr_1fr]">
+          <Card title="Sales per day" icon={<TrendingUp />} sub={span ? span.label : "Last 30 days"} info={<p>Money collected each day (refunded orders left out) as columns on the left axis. The lines count orders and refunds on the right axis.</p>}>
+            <Chart kind="bars" per="day" labels={cDays.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[
+              { name: "Collected", color: "#10b981", values: cDays.map((d) => Number(dm.get(d)?.rev ?? 0)), money: true },
+              { name: "Orders", color: "#4f46e5", type: "line", axis: "right", values: cDays.map((d) => Number(dm.get(d)?.orders ?? 0)) },
+              { name: "Refunds", color: "#ef4444", type: "line", axis: "right", values: cDays.map((d) => Number(dm.get(d)?.refunds ?? 0)) },
+            ]} />
+          </Card>
+          <Card title="Sales by course" icon={<BookOpen />} sub="Everything in the table below">
+            {byCourse.length === 0 ? <Empty title="No sales yet" /> : <RankBars money share color="#10b981" data={byCourse.map((r) => ({ key: String(r.label), label: String(r.label), value: Number(r.rev), sub: `· ${n(r.orders)} orders` }))} />}
+          </Card>
+        </div>
+      )}
       <Card pad={false}>
         {rows.length === 0 ? <Empty title={span ? "No enrollments in this period" : "No enrollments yet"} desc="Purchases in your Appx app appear here automatically once the Successful Purchase webhook is connected. You can also record one by hand." /> : (
           <Table start={(page - 1) * PER} head={["Student", "Course", "Amount", "Recorded by", "Offer", "Campaign", "Date"]}>

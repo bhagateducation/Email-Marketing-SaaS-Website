@@ -7,7 +7,8 @@ import { readScope } from "@/lib/scope";
 import { loadAnalytics } from "@/lib/analytics";
 import { growthInsights } from "@/lib/insights";
 import { Badge, Card, Empty, PageHeader, SectionTitle, Stat, Upgrade } from "@/components/ui";
-import { Ring } from "@/components/charts";
+import { Columns, Funnel, Ring } from "@/components/charts";
+import { fmtDate } from "@/lib/pure";
 import { ActionButton } from "@/components/client";
 import { emailAudience } from "@/app/actions/email";
 import { Tick, TickIcon } from "@/components/tick";
@@ -73,6 +74,16 @@ export default async function Growth({ params, searchParams }: { params: Promise
         </div>
       </div>
 
+      {(s.months.length > 0 || s.funnel.reached > 0) && (
+        <div className="mb-3 grid gap-3 lg:grid-cols-[1.5fr_1fr]">
+          <Card title="Sales by month" icon={<Target />} sub={A.goals.monthly ? `Net of refunds · goal ${money(A.goals.monthly)} a month` : "Net of refunds · set a monthly goal in Analytics to see it here"}>
+            {s.months.length === 0 ? <Empty title="No sales yet" /> : <Columns money color="#10b981" name="Net sales" target={A.goals.monthly || undefined} data={s.months.slice(-12).map((m) => ({ label: fmtDate(new Date(`${m.label}-15T12:00:00Z`), ctx.ws.timezone).replace(/^\d+ /, ""), value: m.net, hint: `${m.purchases} orders` }))} />}
+          </Card>
+          <Card title="Signup to purchase" icon={<Rocket />} sub="Each student counted once" info={<p>Students who reached the app (signup or demo) in this period and how many of them bought. A low last step is the biggest sales opportunity.</p>}>
+            <Funnel steps={[{ label: "Reached the app", value: s.funnel.reached, note: `${s.funnel.demo.toLocaleString("en-IN")} of them attended a demo` }, { label: "Bought", value: s.funnel.bought, color: "#10b981" }]} />
+          </Card>
+        </div>
+      )}
       <Card title="Suggestions for you" icon={<Lightbulb />} sub="Highest impact first. Drafts open in the campaign editor; nothing sends until you press Send." pad={false}>
         {insights.length === 0 ? <Empty title="No suggestions yet" desc="Suggestions appear once your app sends signups, purchases and tests." /> : (
           <ul className="stagger divide-y divide-line/70">

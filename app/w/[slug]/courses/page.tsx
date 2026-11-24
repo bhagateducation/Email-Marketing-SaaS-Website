@@ -5,6 +5,7 @@ import { q, type Row } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { courseKind, KINDS } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
+import { RankBars, Donut } from "@/components/charts";
 import { Area, Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Tile } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { saveCourse } from "@/app/actions/content";
@@ -53,6 +54,16 @@ export default async function Courses({ params, searchParams }: { params: Promis
           );
         })}
       </div>
+      {shown.some((c) => Number(c.leads) || Number(c.enrolled)) && (
+        <div className="mb-3 grid gap-3 lg:grid-cols-2">
+          <Card title="Students by course" icon={<CurrentIcon />} sub="Enrolled, with how many of the interested leads that is" info={<p>Active enrollments per course. The percentage beside it is enrolled students divided by leads that picked this course, so a low number means interest that is not turning into sales.</p>}>
+            <RankBars share color="#10b981" data={[...shown].sort((a, b) => Number(b.enrolled) - Number(a.enrolled)).slice(0, 8).map((c) => ({ key: String(c.id), label: String(c.name), value: Number(c.enrolled), sub: `· of ${Number(c.leads).toLocaleString("en-IN")} leads${Number(c.leads) ? ` (${((Number(c.enrolled) / Number(c.leads)) * 100).toFixed(Number(c.enrolled) / Number(c.leads) < 0.1 ? 1 : 0)}% convert)` : ""}` }))} />
+          </Card>
+          <Card title="Where the interest is" icon={<CurrentIcon />} sub="Leads by course">
+            <Donut sub="leads" data={[...shown].filter((c) => Number(c.leads) > 0).map((c) => ({ label: String(c.name), value: Number(c.leads) }))} />
+          </Card>
+        </div>
+      )}
       <Card title={current} icon={<CurrentIcon />} sub={`${shown.length} ${shown.length === 1 ? "product" : "products"}`} pad={false}>
           {shown.length === 0 ? <Empty title={courses.length ? "Nothing in this group" : "No courses yet"} desc={courses.length ? "Pick another tile above." : "Add the courses your institute offers to track interest and enrollments."} /> : (
             <Table head={["Course", "Fee", "Leads", "Enrolled", ""]}>

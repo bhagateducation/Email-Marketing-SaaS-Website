@@ -6,12 +6,14 @@ import { Download, Layers, Search, Upload, UserPlus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj } from "@/lib/db";
 import { LEAD_STATUSES, leadWhere, SMART_SEGMENTS, type LeadFilter } from "@/lib/domain";
-import { fmtDate } from "@/lib/pure";
+import { fmtDate, zoneOffset } from "@/lib/pure";
+import { AreaChart, Donut, RankBars } from "@/components/charts";
+import { TrendingUp } from "lucide-react";
 import { Badge, Card, Check, Empty, Field, NewBadge, PageHeader, Select, Table } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, MoreMenu, Submit, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
 import { readScope } from "@/lib/scope";
-import { spanOf, spanParams } from "@/lib/range";
+import { daysOf, spanOf, spanParams } from "@/lib/range";
 import { deleteSegment, saveLead, saveSegment, bulkLeads } from "@/app/actions/leads";
 import { SegmentChips, SegmentOptions } from "@/components/segments";
 import { sentence } from "@/lib/fmt";
@@ -39,6 +41,17 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const active = Object.entries(f).filter(([k, v]) => v && k !== "kind") as [string, string][];
   const qs = (extra: Record<string, string | number>) => "?" + new URLSearchParams({ ...(seg ? { segment: String(seg.id) } : Object.fromEntries(active)), ...spanParams(span), ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
   const canEdit = ctx.can("leads.edit");
+  // Charts follow the same filters as the table. Period: the one picked, or the last 30 days when showing all time.
+  const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), len = +cTo - +cFrom, pFrom = new Date(+cFrom - len);
+  const win = (a: Date, b: Date) => leadWhere(id, { ...f, created_from: a.toISOString(), created_to: b.toISOString() });
+  const perDay = async (w: ReturnType<typeof win>) => new Map((await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ?), '%Y-%m-%d') d, COUNT(*) n FROM leads l WHERE ${w.where} GROUP BY d`, [zoneOffset(tz), ...w.params])).map((r) => [String(r.d), Number(r.n)] as const));
+  const [now, before, bySource, byStatus] = await Promise.all([
+    perDay(win(cFrom, cTo)), perDay(win(pFrom, cFrom)),
+    q(`SELECT l.source label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.source ORDER BY n DESC LIMIT 12`, p),
+    q(`SELECT l.status label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.status ORDER BY n DESC`, p),
+  ]);
+  const cDays = daysOf(cFrom, cTo, tz), pDays = daysOf(pFrom, cFrom, tz);
+  const trend = cDays.map((d) => now.get(d) ?? 0), trendPrev = cDays.map((_, i) => before.get(pDays[i]) ?? 0);
 
   return (
     <>
@@ -63,6 +76,17 @@ export default async function Leads({ params, searchParams }: { params: Promise<
       </PageHeader>
       <SegmentChips href={(k) => `${base}?smart=${k}`} active={seg ? undefined : sp.smart} clear={base} />
 
+      {(total > 0 || trend.some(Boolean)) && (
+        <div className="mb-3 grid gap-3 xl:grid-cols-[1.7fr_1fr]">
+          <Card title="New leads per day" icon={<TrendingUp />} sub={`${span ? span.label : "Last 30 days"}${active.length || seg ? " · same filters as the table" : ""}`} info={<p>Leads added each day that match the filters below. The dashed line is the period just before, the same length, so you can see if enquiries are rising or falling.</p>}>
+            <AreaChart per="day" labels={cDays.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[{ name: "New leads", color: "#4f46e5", values: trend }, { name: "Previous period", color: "#94a3b8", values: trendPrev, dashed: true }]} />
+          </Card>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-1">
+            <Card title="Where they came from" sub={`${total.toLocaleString("en-IN")} matching leads`}><Donut sub="leads" data={bySource.map((r) => ({ label: sentence(String(r.label)), value: Number(r.n) }))} /></Card>
+            <Card title="Lead status" sub="Matching leads"><RankBars share color="#4f46e5" data={byStatus.map((r) => ({ key: String(r.label), label: sentence(String(r.label)), value: Number(r.n) }))} /></Card>
+          </div>
+        </div>
+      )}
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line p-2.5">
         <form className="filters min-w-[240px] flex-1" role="search">

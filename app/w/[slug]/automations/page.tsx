@@ -6,6 +6,10 @@ import { pj, q } from "@/lib/db";
 import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
 import { TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { autoMailAllowed, fmtDate, KINDS } from "@/lib/pure";
+import { Chart, RankBars } from "@/components/charts";
+import { daysOf } from "@/lib/range";
+import { Mail as MailIcon } from "lucide-react";
+import { zoneOffset } from "@/lib/pure";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Tile, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit, SwitchToggle } from "@/components/client";
 import { addRevenuePack, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
@@ -33,6 +37,15 @@ export default async function Automations({ params, searchParams }: { params: Pr
   const TILE_TONE: Record<string, string> = { all: "indigo", general: "slate", course: "emerald", test: "violet", digital: "amber", other: "sky" };
   const tiles: [string, string][] = [["all", "All"], ["general", "General (all products)"], ...KINDS];
   const [lim, use] = [await limitsFor(id), await usageFor(id)];
+  // What the automations sent in the last 30 days: per day, and per workflow (test runs left out).
+  const to30 = new Date(), from30 = new Date(+to30 - 30 * 864e5), d30 = daysOf(from30, to30, tz);
+  const [perDay, perFlow] = !tab ? await Promise.all([
+    q(`SELECT DATE_FORMAT(CONVERT_TZ(m.created_at, '+00:00', ?), '%Y-%m-%d') d, COALESCE(SUM(m.status='sent'),0) sent, COALESCE(SUM(m.status IN ('failed','bounced')),0) failed FROM messages m JOIN workflow_runs r ON r.id=m.run_id
+       WHERE m.workspace_id=? AND r.is_test=0 AND m.created_at >= ? AND m.created_at < ? GROUP BY d`, [zoneOffset(tz), id, from30, to30]),
+    q(`SELECT w.name label, COUNT(*) total, COALESCE(SUM(m.status='sent'),0) sent, COALESCE(SUM(m.opened_at IS NOT NULL),0) opened, COALESCE(SUM(m.clicked_at IS NOT NULL),0) clicked FROM messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id
+       WHERE m.workspace_id=? AND r.is_test=0 AND m.created_at >= ? AND m.created_at < ? GROUP BY w.id, w.name ORDER BY sent DESC LIMIT 8`, [id, from30, to30]),
+  ]) : [[], []];
+  const dayMap = new Map(perDay.map((r) => [String(r.d), r]));
 
   return (
     <>
@@ -55,6 +68,16 @@ export default async function Automations({ params, searchParams }: { params: Pr
               <Tile key={k} href={`${base}?kind=${k}`} on={want === k} label={label} icon={TILE_ICON[k] ?? Layers} tone={TILE_TONE[k] ?? "indigo"} count={mine.length} sub={`${on} switched on`} />
             );
           })}
+        </div>
+      )}
+      {!tab && (perDay.length > 0 || perFlow.length > 0) && (
+        <div className="mb-3 grid gap-3 xl:grid-cols-[1.7fr_1fr]">
+          <Card title="Emails sent by automations" icon={<MailIcon />} sub="Last 30 days, test runs left out">
+            <Chart kind="stacked" per="day" labels={d30.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[{ name: "Delivered", color: "#10b981", values: d30.map((d) => Number(dayMap.get(d)?.sent ?? 0)) }, { name: "Failed", color: "#ef4444", values: d30.map((d) => Number(dayMap.get(d)?.failed ?? 0)) }]} />
+          </Card>
+          <Card title="Busiest automations" icon={<WorkflowIcon />} sub="Delivered in 30 days, with opens and clicks">
+            {perFlow.length === 0 ? <Empty title="Nothing sent yet" /> : <RankBars share color="#4f46e5" data={perFlow.map((r) => ({ key: String(r.label), label: String(r.label), value: Number(r.sent), sub: `· ${Number(r.sent) ? Math.round((Number(r.opened) / Number(r.sent)) * 100) : 0}% opened · ${Number(r.sent) ? ((Number(r.clicked) / Number(r.sent)) * 100).toFixed(1) : 0}% clicked` }))} />}
+          </Card>
         </div>
       )}
       <Card pad={false}>

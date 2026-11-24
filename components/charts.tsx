@@ -4,116 +4,92 @@ import type { ReactNode } from "react";
 export const PALETTE = ["#4f46e5", "#10b981", "#f59e0b", "#ec4899", "#06b6d4", "#8b5cf6", "#ef4444", "#84cc16", "#f97316", "#64748b"];
 const fmt = (v: number) => (Math.abs(v) >= 1e7 ? `${(v / 1e7).toFixed(1)}Cr` : Math.abs(v) >= 1e5 ? `${(v / 1e5).toFixed(1)}L` : Math.abs(v) >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : String(Math.round(v)));
 
-type Series = { name: string; color: string; values: number[]; money?: boolean };
-
-/** Smooth area/line chart with a hover crosshair: hovering a day shows every series' value in a card and dots on each line.
- *  Each series is scaled on its own when `independent`, so revenue and counts can share one chart. CSS-only, no client JS. */
-export function AreaChart({ labels, series, height = 210, independent }: { labels: string[]; series: Series[]; height?: number; independent?: boolean }) {
-  const W = 640, H = height, P = { l: independent ? 8 : 38, r: 10, t: 12, b: 22 };
-  const n = Math.max(1, labels.length - 1);
-  const globalMax = Math.max(1, ...series.flatMap((s) => s.values));
-  const x = (i: number) => P.l + (labels.length === 1 ? 0.5 : i / n) * (W - P.l - P.r);
-  const maxOf = (s: Series) => (independent ? Math.max(1, ...s.values) : globalMax);
-  const y = (s: Series, v: number) => H - P.b - (v / maxOf(s)) * (H - P.t - P.b);
-  const path = (s: Series) => {
-    const pts = s.values.map((v, i) => [x(i), y(s, v)] as const);
-    if (pts.length === 1) return { line: `M${P.l},${pts[0][1]} L${W - P.r},${pts[0][1]}`, area: "" };
-    let d = `M${pts[0][0]},${pts[0][1]}`;
-    for (let k = 1; k < pts.length; k++) { const [x0, y0] = pts[k - 1], [x1, y1] = pts[k], cx = (x0 + x1) / 2; d += ` C${cx},${y0} ${cx},${y1} ${x1},${y1}`; }
-    return { line: d, area: `${d} L${pts[pts.length - 1][0]},${H - P.b} L${pts[0][0]},${H - P.b} Z` };
-  };
-  const ticks = [0, 0.25, 0.5, 0.75, 1];
-  const step = Math.max(1, Math.ceil(labels.length / 7));
-  const val = (s: Series, v: number) => `${s.money ? "₹" : ""}${Math.round(v).toLocaleString("en-IN")}`;
-  return (
-    <figure className="chart">
-      <div className="relative">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={series.map((s) => s.name).join(", ")}>
-          <defs>{series.map((s, k) => <linearGradient key={k} id={`g${k}${s.color.slice(1)}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={s.color} stopOpacity=".3" /><stop offset="1" stopColor={s.color} stopOpacity="0" /></linearGradient>)}</defs>
-          {ticks.map((t) => { const yy = H - P.b - t * (H - P.t - P.b); return <g key={t}><line x1={P.l} x2={W - P.r} y1={yy} y2={yy} stroke="#eef0f6" strokeDasharray={t ? "3 4" : undefined} />{!independent && <text x={P.l - 6} y={yy + 3} textAnchor="end" className="fill-gray-400 text-[9px]">{fmt(globalMax * t)}</text>}</g>; })}
-          {labels.map((l, k) => { const last = labels.length - 1; if (!(k === last || (k % step === 0 && last - k >= step / 2 + 0.5))) return null; return <text key={k} x={x(k)} y={H - 6} textAnchor={k === 0 ? "start" : k === last ? "end" : "middle"} className="fill-gray-400 text-[9px]">{l}</text>; })}
-          {series.map((s, k) => { const p = path(s); return <g key={s.name}>{p.area && <path d={p.area} fill={`url(#g${k}${s.color.slice(1)})`} className="chart-fade" />}<path d={p.line} fill="none" stroke={s.color} strokeWidth="2.4" strokeLinecap="round" pathLength={1} className="chart-draw" /></g>; })}
-          {/* latest value marker on each line */}
-          {series.map((s) => s.values.length > 0 && <g key={s.name} className="chart-fade"><circle cx={x(s.values.length - 1)} cy={y(s, s.values[s.values.length - 1])} r="7" fill={s.color} opacity=".18" /><circle cx={x(s.values.length - 1)} cy={y(s, s.values[s.values.length - 1])} r="3.5" fill="#fff" stroke={s.color} strokeWidth="2" /></g>)}
-        </svg>
-        {/* hover columns: crosshair, dots and a value card */}
-        <div className="absolute" style={{ left: `${(P.l / W) * 100}%`, right: `${(P.r / W) * 100}%`, top: `${(P.t / H) * 100}%`, bottom: `${(P.b / H) * 100}%` }}>
-          {labels.map((l, k) => (
-            <div key={k} className="group/col absolute inset-y-0" style={labels.length === 1 ? { left: 0, right: 0 } : { left: `${Math.max(0, (k / n) * 100 - 50 / n)}%`, width: `${(k === 0 || k === n ? 50 : 100) / n}%` }}>
-              <span className="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-gray-300 opacity-0 transition group-hover/col:opacity-100" style={{ left: labels.length === 1 ? "50%" : k === 0 ? "0%" : k === n ? "100%" : "50%" }} />
-              {series.map((s) => <span key={s.name} className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white opacity-0 shadow transition group-hover/col:opacity-100" style={{ left: labels.length === 1 ? "50%" : k === 0 ? "0%" : k === n ? "100%" : "50%", background: s.color, top: `${(1 - (s.values[k] ?? 0) / maxOf(s)) * 100}%` }} />)}
-              <div className={`pointer-events-none absolute top-0 z-20 hidden min-w-[150px] rounded-xl border border-line bg-white/95 px-2.5 py-2 text-[11.5px] shadow-xl backdrop-blur group-hover/col:block ${k > labels.length / 2 ? "right-1/2 mr-2" : "left-1/2 ml-2"}`}>
-                <div className="mb-1 font-semibold text-ink">{l}</div>
-                {series.map((s) => <div key={s.name} className="flex items-center justify-between gap-3"><span className="inline-flex items-center gap-1.5 text-mute"><span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}</span><b className="tabular-nums text-ink">{val(s, s.values[k] ?? 0)}</b></div>)}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-      <figcaption className="mt-1.5 flex flex-wrap gap-1.5 text-[11.5px]">
-        {series.map((s) => <span key={s.name} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2 py-0.5"><span className="h-2 w-2 rounded-full" style={{ background: s.color }} /><span className="text-mute">{s.name}</span><b className="tabular-nums text-ink">{val(s, s.values.reduce((a, v) => a + v, 0))}</b></span>)}
-      </figcaption>
-    </figure>
-  );
-}
+export { Chart, Chart as AreaChart, type Series } from "./chart";
+import { Chart } from "./chart";
 
 export function Legend({ items }: { items: [ReactNode, string][] }) {
   return <figcaption className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-mute">{items.map(([l, c], i) => <span key={i} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: c }} />{l}</span>)}</figcaption>;
 }
 
-/** Donut with a centre total and a legend that shows each slice's share. */
+/** Donut with a centre total and a legend that shows every slice's value and share. Beyond 8 slices the smallest are grouped as "Others". */
 export function Donut({ data, center, sub, money }: { data: { label: string; value: number }[]; center?: ReactNode; sub?: string; money?: boolean }) {
-  const total = data.reduce((a, d) => a + Math.max(0, d.value), 0);
-  const R = 42, C = 2 * Math.PI * R;
+  const sorted = [...data].filter((d) => d.value > 0).sort((a, b) => b.value - a.value);
+  const rows = sorted.length > 8 ? [...sorted.slice(0, 7), { label: "Others", value: sorted.slice(7).reduce((a, d) => a + d.value, 0) }] : sorted;
+  const total = rows.reduce((a, d) => a + d.value, 0), R = 42, C = 2 * Math.PI * R, v = (n: number) => `${money ? "₹" : ""}${n.toLocaleString("en-IN")}`;
+  const share = (n: number) => { const x = total ? (n / total) * 100 : 0; return x < 10 ? x.toFixed(1) : String(Math.round(x)); };
   let off = 0;
   return (
     <div className="flex flex-wrap items-center gap-4">
-      <svg viewBox="0 0 100 100" className="h-[132px] w-[132px] shrink-0" role="img" aria-label="Share chart">
-        <g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r={R} fill="none" stroke="#f1f3f9" strokeWidth="12" />
-        {total > 0 && data.map((d, i) => {
-          const len = (Math.max(0, d.value) / total) * C, el = <circle key={d.label} cx="50" cy="50" r={R} fill="none" stroke={PALETTE[i % PALETTE.length]} strokeWidth="12" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-off} className="chart-fade" style={{ animationDelay: `${i * 60}ms` }}><title>{`${d.label}: ${money ? "₹" : ""}${d.value.toLocaleString("en-IN")} (${Math.round((d.value / total) * 100)}%)`}</title></circle>;
+      <svg viewBox="0 0 100 100" className="h-[140px] w-[140px] shrink-0" role="img" aria-label={`Share chart: ${rows.map((d) => `${d.label} ${share(d.value)}%`).join(", ")}`}>
+        <g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r={R} fill="none" stroke="#f1f3f9" strokeWidth="13" />
+        {total > 0 && rows.map((d, i) => {
+          const len = (d.value / total) * C, gap = rows.length > 1 ? Math.min(1.2, len) : 0;
+          const el = <circle key={d.label} cx="50" cy="50" r={R} fill="none" stroke={PALETTE[i % PALETTE.length]} strokeWidth="13" strokeDasharray={`${Math.max(0, len - gap)} ${C - len + gap}`} strokeDashoffset={-off} className="chart-fade transition hover:opacity-80" style={{ animationDelay: `${i * 60}ms` }}><title>{`${d.label}: ${v(d.value)} (${share(d.value)}%)`}</title></circle>;
           off += len; return el;
         })}</g>
-        <g><text x="50" y="49" textAnchor="middle" className="fill-gray-900 text-[13px] font-bold">{center ?? (money ? `₹${fmt(total)}` : fmt(total))}</text>{sub && <text x="50" y="61" textAnchor="middle" className="fill-gray-400 text-[7px]">{sub}</text>}</g>
+        <g><text x="50" y="49" textAnchor="middle" className="fill-gray-900 text-[13px] font-bold">{center ?? (money ? `₹${fmt(total)}` : fmt(total))}</text>{sub && <text x="50" y="61" textAnchor="middle" className="fill-gray-500 text-[7px]">{sub}</text>}</g>
       </svg>
-      <ul className="min-w-[150px] flex-1 space-y-1 text-[12px]">
-        {data.slice(0, 8).map((d, i) => (
-          <li key={d.label} className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[4px]" style={{ background: PALETTE[i % PALETTE.length] }} /><span className="min-w-0 flex-1 truncate text-ink" title={d.label}>{d.label}</span><span className="tabular-nums text-mute">{total ? Math.round((d.value / total) * 100) : 0}%</span></li>
+      <ul className="min-w-[170px] flex-1 space-y-1.5 text-[12px]">
+        {rows.map((d, i) => (
+          <li key={d.label} className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[4px]" style={{ background: PALETTE[i % PALETTE.length] }} /><span className="min-w-0 flex-1 truncate text-ink" title={d.label}>{d.label}</span><span className="tabular-nums text-mute">{v(d.value)}</span><b className="w-11 text-right tabular-nums text-ink">{share(d.value)}%</b></li>
         ))}
       </ul>
     </div>
   );
 }
 
-/** Vertical columns, e.g. revenue per month, with an optional target line. */
-export function Columns({ data, money, target, color = "#4f46e5", height = 170 }: { data: { label: string; value: number; hint?: string }[]; money?: boolean; target?: number; color?: string; height?: number }) {
-  const max = Math.max(1, target ?? 0, ...data.map((d) => d.value));
-  const avg = data.length ? data.reduce((a, d) => a + d.value, 0) / data.length : 0, top = Math.max(...data.map((d) => d.value));
-  const at = (v: number) => `calc(${(v / max) * 100}% * ${(height - 34) / height} + 18px)`;
+/** Vertical columns, e.g. revenue per month, with round axis, an average line and an optional target line. */
+export function Columns({ data, money, target, color = "#4f46e5", height = 190, name = "Total", unit }: { data: { label: string; value: number; hint?: string }[]; money?: boolean; target?: number; color?: string; height?: number; name?: string; unit?: string }) {
+  return <Chart labels={data.map((d) => d.label)} series={[{ name, color, values: data.map((d) => d.value), money, unit }]} kind="bars" height={height} target={target} hints={data.map((d) => d.hint ?? "")} summary={false} />;
+}
+
+/** Steps of a journey (emailed, opened, clicked, bought): each bar is sized by people, with the share of the first step and of the step before. */
+export function Funnel({ steps, money }: { steps: { label: ReactNode; value: number; color?: string; note?: ReactNode }[]; money?: boolean }) {
+  const first = steps[0]?.value ?? 0, max = Math.max(1, ...steps.map((s) => s.value));
+  const pc = (v: number) => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
   return (
-    <div className="relative flex items-end gap-1.5 pt-4" style={{ height }} role="img" aria-label="Column chart">
-      {[0.25, 0.5, 0.75, 1].map((t) => <div key={t} className="pointer-events-none absolute inset-x-0 border-t border-dashed border-gray-100" style={{ bottom: at(max * t) }} />)}
-      {avg > 0 && data.length > 2 && <div className="pointer-events-none absolute inset-x-0 z-10 border-t border-indigo-300" style={{ bottom: at(avg) }}><span className="absolute -top-4 left-0 rounded bg-indigo-50 px-1 text-[10px] font-semibold text-indigo-700">Avg {money ? "₹" : ""}{fmt(avg)}</span></div>}
-      {target ? <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-amber-500" style={{ bottom: `calc(${(target / max) * 100}% * ${(height - 34) / height} + 18px)` }}><span className="absolute -top-4 right-0 rounded bg-amber-50 px-1 text-[10px] font-semibold text-amber-700">Target {money ? "₹" : ""}{fmt(target)}</span></div> : null}
-      {data.map((d, i) => (
-        <div key={d.label} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${d.label}: ${money ? "₹" : ""}${d.value.toLocaleString("en-IN")}${d.hint ? ` · ${d.hint}` : ""}`}>
-          <span className={`text-[9.5px] font-semibold tabular-nums transition group-hover:opacity-100 ${d.value === top && top > 0 ? "text-ink opacity-100" : "text-mute opacity-0"}`}>{fmt(d.value)}</span>
-          <span className="chart-grow w-full max-w-[38px] rounded-t-md transition group-hover:brightness-110" style={{ height: `${(d.value / max) * (height - 34)}px`, background: `linear-gradient(180deg, ${color}, ${color}b3)`, animationDelay: `${i * 35}ms`, boxShadow: d.value === top && top > 0 ? `0 6px 16px -6px ${color}` : undefined }} />
-          <span className="w-full truncate text-center text-[9.5px] text-mute">{d.label}</span>
-        </div>
-      ))}
+    <ol className="space-y-2.5">
+      {steps.map((s, i) => {
+        const prev = i ? steps[i - 1].value : 0, ofPrev = i && prev ? (s.value / prev) * 100 : null, ofFirst = first ? (s.value / first) * 100 : 0, lost = i && prev > s.value ? prev - s.value : 0;
+        return (
+          <li key={i}>
+            <div className="flex items-baseline justify-between gap-2 text-[12.5px]"><span className="min-w-0 truncate font-semibold text-ink">{s.label}</span><span className="shrink-0 tabular-nums text-copy"><b className="text-ink">{money ? "₹" : ""}{s.value.toLocaleString("en-IN")}</b>{i > 0 && <span className="ml-1.5 text-mute">{pc(ofFirst)}% of start</span>}</span></div>
+            <span className="mt-1 block h-3 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full" style={{ width: `${s.value ? Math.max(1.5, (s.value / max) * 100) : 0}%`, background: s.color ?? PALETTE[i % PALETTE.length], animationDelay: `${i * 70}ms` }} /></span>
+            {(i > 0 || s.note) && <div className="mt-0.5 flex flex-wrap justify-between gap-x-3 text-[11px] text-mute">{i > 0 ? <span>{ofPrev != null ? `${pc(ofPrev)}% of the step before` : ""}{lost ? ` · ${lost.toLocaleString("en-IN")} dropped off` : ""}</span> : <span />}{s.note && <span>{s.note}</span>}</div>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Weekday × hour grid. Darker = higher. Use it to see when something happens (opens, enquiries, sales). Day 0 = Monday. */
+export function Heatmap({ cells, fmt = (v: number) => String(v), unit = "", min = 0 }: { cells: { day: number; hour: number; value: number; hint?: string }[]; fmt?: (v: number) => string; unit?: string; min?: number }) {
+  const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], get = new Map(cells.map((c) => [c.day * 24 + c.hour, c])), max = Math.max(0, ...cells.map((c) => c.value)), best = [...cells].filter((c) => c.value > min).sort((a, b) => b.value - a.value)[0];
+  const hr = (h: number) => `${((h + 11) % 12) + 1}${h < 12 ? "am" : "pm"}`, grid = { gridTemplateColumns: "repeat(24, minmax(0, 1fr))" };
+  return (
+    <div>
+      <div className="overflow-x-auto"><div className="min-w-[480px]">
+        <div className="ml-9 grid text-[9.5px] text-mute" style={grid}>{Array.from({ length: 24 }, (_, h) => <span key={h} className="text-center">{h % 3 === 0 ? hr(h) : ""}</span>)}</div>
+        {DAYS.map((d, di) => (
+          <div key={d} className="mt-[3px] flex items-center gap-1.5"><span className="w-7 text-[10.5px] text-mute">{d}</span>
+            <div className="grid flex-1 gap-[3px]" style={grid}>{Array.from({ length: 24 }, (_, h) => { const c = get.get(di * 24 + h), v = c?.value ?? 0, t = max ? v / max : 0; return <span key={h} className="h-5 rounded-[4px]" style={{ background: v > min ? `rgba(79,70,229,${0.12 + t * 0.88})` : "#f1f3f9" }} title={`${d} ${hr(h)}: ${fmt(v)}${unit}${c?.hint ? ` · ${c.hint}` : ""}`} />; })}</div>
+          </div>
+        ))}
+      </div></div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute"><span>{best ? <>Highest: <b className="text-ink">{DAYS[best.day]} {hr(best.hour)}</b> ({fmt(best.value)}{unit})</> : "Not enough data yet"}</span><span className="inline-flex items-center gap-1">Less<span className="h-2.5 w-16 rounded-full" style={{ background: "linear-gradient(90deg, rgba(79,70,229,.12), rgba(79,70,229,1))" }} />More</span></div>
     </div>
   );
 }
 
 /** Horizontal ranked bars with a value column. */
-export function RankBars({ data, money, color = "#10b981" }: { data: { label: ReactNode; value: number; sub?: ReactNode; key?: string }[]; money?: boolean; color?: string }) {
-  const max = Math.max(1, ...data.map((d) => d.value));
+export function RankBars({ data, money, color = "#10b981", share, unit = "" }: { data: { label: ReactNode; value: number; sub?: ReactNode; key?: string }[]; money?: boolean; color?: string; share?: boolean; unit?: string }) {
+  const max = Math.max(1, ...data.map((d) => d.value)), sum = data.reduce((a, d) => a + d.value, 0);
   return (
     <ul className="space-y-2">
       {data.map((d, i) => (
         <li key={d.key ?? String(i)} className="text-[12px]">
-          <div className="mb-0.5 flex items-baseline justify-between gap-2"><span className="min-w-0 truncate text-ink">{d.label}</span><span className="shrink-0 tabular-nums font-semibold text-ink">{money ? "₹" : ""}{d.value.toLocaleString("en-IN")}{d.sub && <span className="ml-1 font-normal text-mute">{d.sub}</span>}</span></div>
+          <div className="mb-0.5 flex items-baseline justify-between gap-2"><span className="min-w-0 truncate text-ink">{d.label}</span><span className="shrink-0 tabular-nums font-semibold text-ink">{money ? "₹" : ""}{d.value.toLocaleString("en-IN")}{unit}{share && sum > 0 && <span className="ml-1 font-normal text-mute">{((d.value / sum) * 100).toFixed(d.value / sum < 0.1 ? 1 : 0)}%</span>}{d.sub && <span className="ml-1 font-normal text-mute">{d.sub}</span>}</span></div>
           <span className="block h-2 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full" style={{ width: `${d.value ? Math.max(2, (d.value / max) * 100) : 0}%`, background: color, animationDelay: `${i * 40}ms` }} /></span>
         </li>
       ))}

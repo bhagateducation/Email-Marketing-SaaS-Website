@@ -64,7 +64,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
         {/* Two columns that stack: the tall table sits under the chart, the two short cards share the right side. */}
         <div className="grid items-start gap-3 lg:grid-cols-[1.6fr_1fr]">
           <Card title="Last 14 days" icon={<Mail />} sub="Hover a day for numbers">
-            {days.length === 0 ? <Empty title="No emails sent yet" /> : <AreaChart labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: series.map((d) => Number(d.sent)) }, { name: "Opened", color: "#10b981", values: series.map((d) => Number(d.opened)) }, { name: "Clicked", color: "#f59e0b", values: series.map((d) => Number(d.clicked)) }, { name: "Failed", color: "#ef4444", values: series.map((d) => Number(d.failed)) }]} />}
+            {days.length === 0 ? <Empty title="No emails sent yet" /> : <AreaChart per="day" labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: series.map((d) => Number(d.sent)) }, { name: "Opened", color: "#10b981", values: series.map((d) => Number(d.opened)) }, { name: "Clicked", color: "#f59e0b", values: series.map((d) => Number(d.clicked)) }, { name: "Failed", color: "#ef4444", values: series.map((d) => Number(d.failed)) }]} />}
           </Card>
           <Card title="Monthly sending limit" icon={<Gauge />} info={<p>Every delivered email uses one send. When few sends are left, campaigns stop at your reserve so automatic emails like payment recovery still go out. Change the reserve in Delivery settings.</p>}>
             <Meter label="Sends used" used={use.sends} limit={lim.sends} sub={`Resets ${fmtDate(resetDate(), tz)}`} />

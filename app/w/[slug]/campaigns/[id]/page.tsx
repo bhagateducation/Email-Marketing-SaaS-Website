@@ -10,6 +10,7 @@ import { one, q } from "@/lib/db";
 import { isUnlimited, limitsFor, usageFor } from "@/lib/billing";
 import { campaignAudience, mergeVars } from "@/lib/domain";
 import { fmtDate, personalize, toLocalInput } from "@/lib/pure";
+import { Chart, Funnel } from "@/components/charts";
 import { Area, Badge, Card, Field, PageHeader, Select, Stat, Table } from "@/components/ui";
 import { ActionForm, EmailFrame } from "@/components/client";
 import { saveCampaign } from "@/app/actions/email";
@@ -41,6 +42,11 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
   const sent = Number(st.sent ?? 0), rate = (v: unknown) => (sent ? Math.round((Number(v ?? 0) / sent) * 1000) / 10 : 0);
   const problems = draft ? [] : await q("SELECT to_email, status, error FROM messages WHERE campaign_id=? AND workspace_id=? AND status IN ('bounced','failed','skipped') ORDER BY id DESC LIMIT 25", [c.id, ws.id]);
   const canSend = ctx.can("campaigns.send");
+  // Results over time: opens and clicks in each hour after the first email went out (first 48 hours), and students credited as enrolled by this campaign.
+  const t0 = !draft && sent > 0 ? (await one("SELECT MIN(sent_at) t FROM messages WHERE campaign_id=? AND workspace_id=? AND status='sent'", [c.id, ws.id]))?.t as Date | null : null;
+  const hourly = t0 ? await Promise.all((["opened_at", "clicked_at"] as const).map(async (col) => new Map((await q(`SELECT FLOOR(TIMESTAMPDIFF(MINUTE, ?, ${col}) / 60) h, COUNT(*) n FROM messages WHERE campaign_id=? AND workspace_id=? AND ${col} IS NOT NULL AND ${col} >= ? GROUP BY h HAVING h < 48`, [t0, c.id, ws.id, t0])).map((r) => [Number(r.h), Number(r.n)] as const)))) : null;
+  const enrolled = t0 ? Number((await one("SELECT COUNT(DISTINCT lead_id) n FROM enrollments WHERE campaign_id=? AND workspace_id=? AND status='active'", [c.id, ws.id]))?.n ?? 0) : 0;
+  const lastHour = hourly ? Math.max(5, ...[...hourly[0].keys(), ...hourly[1].keys()]) : 0, hours = Array.from({ length: Math.min(47, lastHour) + 1 }, (_, h) => h);
 
   return (
     <>
@@ -54,6 +60,16 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
           <Stat icon={<MousePointerClick />} tone="orange" label="Clicked" value={Number(st.clicked ?? 0).toLocaleString("en-IN")} sub={`${rate(st.clicked)}% of delivered`} />
           <Stat icon={<UserMinus />} tone="gray" label="Unsubscribed" value={unsub.toLocaleString("en-IN")} sub={`${rate(unsub)}% of delivered`} />
           <Stat icon={<CircleX />} tone="red" label="Not delivered" value={(Number(st.bounced ?? 0) + Number(st.failed ?? 0) + Number(st.skipped ?? 0)).toLocaleString("en-IN")} sub={`${Number(st.bounced ?? 0)} bounced · ${Number(st.failed ?? 0)} failed · ${Number(st.skipped ?? 0)} skipped`} />
+        </div>
+      )}
+      {hourly && (
+        <div className="mb-3 grid gap-3 xl:grid-cols-[1.6fr_1fr]">
+          <Card title="Opens and clicks after sending" icon={<Clock />} sub="Each hour after the first email went out" info={<p>How quickly students reacted. Most opens come in the first hours; a long tail means students read it later. Opens are approximate because some email apps block tracking images.</p>}>
+            <Chart per="hour" labels={hours.map((h) => (h === 0 ? "0h" : `${h}h`))} series={[{ name: "Opened", color: "#10b981", values: hours.map((h) => hourly[0].get(h) ?? 0) }, { name: "Clicked", color: "#f59e0b", values: hours.map((h) => hourly[1].get(h) ?? 0) }]} />
+          </Card>
+          <Card title="Result of this campaign" icon={<MailCheck />} sub="Distinct emails, not repeat opens">
+            <Funnel steps={[{ label: "Delivered", value: sent }, { label: "Opened", value: Number(st.opened ?? 0) }, { label: "Clicked", value: Number(st.clicked ?? 0) }, { label: "Enrolled after this campaign", value: enrolled, color: "#10b981", note: "credited to it" }]} />
+          </Card>
         </div>
       )}
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">

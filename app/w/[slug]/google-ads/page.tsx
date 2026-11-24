@@ -93,8 +93,8 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
                 <div className="grid items-start gap-3 lg:grid-cols-3">
                   <Card title="Day by day" icon={<Activity />} className="lg:col-span-2" sub={range}>
                     {days.length < 2 ? <Empty title="Pick a longer period for a trend" desc="Today and Yesterday are single days." /> :
-                      <AreaChart independent labels={days.map((d) => d.slice(5))} series={[
-                        { name: "Cost", color: "#ec4899", values: days.map((d) => byDay.get(d)?.cost ?? 0), money: true },
+                      <AreaChart independent per="day" labels={days.map((d) => d.slice(5))} series={[
+                        { name: "Cost", color: "#ec4899", values: days.map((d) => byDay.get(d)?.cost ?? 0), money: true, type: "bar" },
                         { name: "Clicks", color: "#f59e0b", values: days.map((d) => byDay.get(d)?.clk ?? 0) },
                         { name: "Conversions", color: "#10b981", values: days.map((d) => byDay.get(d)?.conv ?? 0) },
                       ]} />}
@@ -363,8 +363,8 @@ function GCampaign({ rep, id, basic, pr, m, vs, range, before, qs }: { rep: GRep
       <div className="grid items-start gap-3 lg:grid-cols-3">
         <Card title="Day by day" icon={<Activity />} className="lg:col-span-2" sub={range}>
           {days.length < 2 ? <Empty title="Pick a longer period for a trend" /> :
-            <AreaChart independent labels={days.map((d) => d.slice(5))} series={[
-              { name: "Cost", color: "#ec4899", values: days.map((d) => byDay.get(d)?.cost ?? 0), money: true },
+            <AreaChart independent per="day" labels={days.map((d) => d.slice(5))} series={[
+              { name: "Cost", color: "#ec4899", values: days.map((d) => byDay.get(d)?.cost ?? 0), money: true, type: "bar" },
               { name: "Clicks", color: "#f59e0b", values: days.map((d) => byDay.get(d)?.clk ?? 0) },
               { name: "Conversions", color: "#10b981", values: days.map((d) => byDay.get(d)?.conv ?? 0) },
             ]} />}

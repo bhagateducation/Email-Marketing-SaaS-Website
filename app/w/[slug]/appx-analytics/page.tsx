@@ -117,8 +117,8 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Stat href={`${base}/meta-ads`} icon={<Megaphone />} tone="gray" label="Ad return (ROAS)" value={A.spendTotal ? `${roas.toFixed(1)}×` : "—"} sub={A.spendTotal ? `${money(A.spendTotal)} spent` : "Add ad spend on Ads & ROI"} />
           </div>
           <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
-            <Card title="Sales and signups" icon={<TrendingUp />} sub="Each line has its own scale; hover a day for numbers">
-              {series.length === 0 ? <Empty title="No sales or signups yet" /> : <AreaChart independent labels={series.map((d) => short(d.label))} series={[{ name: "Sales (₹)", color: "#10b981", values: series.map((d) => d.revenue), money: true }, { name: "Signups", color: "#6366f1", values: series.map((d) => d.signups) }, { name: "Cancelled", color: "#f59e0b", values: series.map((d) => d.cancelled) }]} />}
+            <Card title="Sales and signups" icon={<TrendingUp />} sub="Sales on the left axis, people on the right; hover a day for numbers">
+              {series.length === 0 ? <Empty title="No sales or signups yet" /> : <AreaChart per="day" labels={series.map((d) => short(d.label))} series={[{ name: "Sales (₹)", color: "#10b981", values: series.map((d) => d.revenue), money: true }, { name: "Signups", color: "#6366f1", values: series.map((d) => d.signups), axis: "right" }, { name: "Cancelled", color: "#f59e0b", values: series.map((d) => d.cancelled), axis: "right" }]} />}
             </Card>
             <Card title="Sales by category" icon={<Layers />} actions={<Link href={qs({ tab: "products" })} className="btn btn-sm">Details</Link>}>
               {s.byCategory.length === 0 ? <Empty title="No sales yet" /> : <Donut money data={s.byCategory.map((r) => ({ label: r.label, value: r.revenue }))} />}

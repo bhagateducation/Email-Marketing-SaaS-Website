@@ -10,7 +10,7 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Meter, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
 import { SCORE_SQL } from "@/lib/domain";
 import { Phone } from "lucide-react";
-import { AreaChart } from "@/components/charts";
+import { AreaChart, Donut, Funnel } from "@/components/charts";
 import { appxStats, type EventRow } from "@/lib/appx-map";
 import { money } from "@/lib/billing";
 import { ChartPie, Contact, Megaphone, Rocket as RocketI, ShoppingCart, BadgeIndianRupee, TriangleAlert, XCircle } from "lucide-react";
@@ -56,6 +56,13 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   ctx.can("reports.view") ? (memo(`dashp|${id}|${+pFrom}|${+from}`, 60_000, () => q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 50000", [id, pFrom, from])) as Promise<EventRow[]>).catch(() => [] as EventRow[]) : [] as EventRow[],
   ]);
   const k = kRow!;
+  // The leads added in this period and how far they have got, so "per 100 new leads" has a picture: emailed, clicked, enrolled (so far).
+  const cohort = canLeads ? await one(
+    `SELECT COUNT(*) leads, COALESCE(SUM(EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id AND m.status='sent')),0) emailed,
+            COALESCE(SUM(EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id AND m.clicked_at IS NOT NULL)),0) clicked,
+            COALESCE(SUM(EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.status='active')),0) enrolled
+     FROM leads l WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ?`, [id, from, to]).catch(() => null) : null;
+  const bySource = canLeads ? await q("SELECT source, COUNT(*) n FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ? GROUP BY source ORDER BY n DESC LIMIT 12", [id, from, to]).catch(() => []) : [];
   // Things that need a person today: failed emails (last 24 h), cancelled payments with no recovery draft, hot leads waiting for a call.
   const failed24 = ctx.can("campaigns.manage") ? Number((await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)", [id]).catch(() => null))?.n ?? 0) : 0;
   const attention: [string, string, string][] = [];
@@ -96,13 +103,23 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
       {ctx.can("reports.view") && (
         <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
           <Card title="Your app activity" sub={`${chartDays[0].slice(8)}/${chartDays[0].slice(5, 7)} – ${chartDays[chartDays.length - 1].slice(8)}/${chartDays[chartDays.length - 1].slice(5, 7)}`} icon={<ChartPie />} actions={<Link href={`${base}/appx-analytics`} className="btn btn-sm">Analytics</Link>}>
-            {ev.length === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart independent height={160} labels={chartDays.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: chartDays.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#6366f1", values: chartDays.map((d) => byDay.get(d)?.signups ?? 0) }]} />}
+            {ev.length === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart height={220} per="day" labels={chartDays.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: chartDays.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#6366f1", values: chartDays.map((d) => byDay.get(d)?.signups ?? 0), axis: "right" }]} />}
           </Card>
           <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-1">
             <Stat href={`${base}/enrollments?${per}`} label="Sales" change={chg(sum("revenue"), pSum("revenue"))} value={money(sum("revenue"))} sub={`${sum("purchases")} orders · ${span.label}`} icon={<BadgeIndianRupee />} tone="green" />
             <Stat href={`${base}/leads?source=appx_signup&${per}`} label="App signups" change={chg(sum("signups"), pSum("signups"))} value={String(sum("signups"))} sub={span.label} icon={<ShoppingCart />} tone="blue" />
             <Stat href={`${base}/leads?smart=cancelled_not_bought`} label="Cancelled payments" invert change={chg(sum("cancelled"), pSum("cancelled"))} value={String(sum("cancelled"))} sub={`Payment recovery follows up · ${span.label}`} icon={<XCircle />} tone="orange" />
           </div>
+        </div>
+      )}
+      {canLeads && cohort && Number(cohort.leads) > 0 && (
+        <div className="mt-3 grid gap-3 lg:grid-cols-2">
+          <Card title="From new lead to student" icon={<Users />} sub={`The ${Number(cohort.leads).toLocaleString("en-IN")} leads added ${span.label.toLowerCase()}`} info={<p>Follows only the leads added in this period: how many were emailed, how many clicked a link, and how many have enrolled so far (including after the period ended).</p>}>
+            <Funnel steps={[{ label: "Leads added", value: Number(cohort.leads) }, { label: "Emailed at least once", value: Number(cohort.emailed) }, { label: "Clicked a link", value: Number(cohort.clicked) }, { label: "Enrolled", value: Number(cohort.enrolled), color: "#10b981" }]} />
+          </Card>
+          <Card title="Where the leads came from" icon={<ChartPie />} sub={span.label}>
+            <Donut data={bySource.map((r) => ({ label: sentence(r.source), value: Number(r.n) }))} sub="leads" />
+          </Card>
         </div>
       )}
       <div className="stagger mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">

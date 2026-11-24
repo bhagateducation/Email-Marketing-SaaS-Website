@@ -5,7 +5,7 @@ import { money } from "@/lib/billing";
 import { zoneOffset, KINDS, kindSql, leadKindSql, fmtDate } from "@/lib/pure";
 import { daysOf, type Span } from "@/lib/range";
 import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
-import { AreaChart, Columns, RankBars } from "@/components/charts";
+import { AreaChart, Funnel, Heatmap, RankBars } from "@/components/charts";
 
 const n = (v: unknown) => Math.round(Number(v) || 0).toLocaleString("en-IN");
 const pc = (a: unknown, b: unknown) => (Number(b) ? Math.round((Number(a) / Number(b)) * 1000) / 10 : 0);
@@ -28,7 +28,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
     COUNT(DISTINCT IF(m.clicked_at IS NOT NULL, m.lead_id, NULL)) clickers`;
   const oneDay = span.fromDay === span.toDay;
 
-  const [now, prev, series, camps, autos, byHour, byDay, domains, subjects, kinds, health, unsubs, bought] = await Promise.all([
+  const [now, prev, series, camps, autos, byHour, byDay, heat, domains, subjects, kinds, health, unsubs, bought] = await Promise.all([
     safe("totals", q(`SELECT ${NUM} FROM messages m WHERE ${W}`, P), bad),
     safe("previous", q(`SELECT ${NUM} FROM messages m WHERE m.workspace_id=? AND m.lead_id IS NOT NULL AND m.created_at >= ? AND m.created_at < ?${sc}`, [id, prevFrom, span.from]), bad),
     safe("trend", q(`SELECT ${oneDay ? "HOUR" : "DATE"}(CONVERT_TZ(m.created_at, '+00:00', ?)) b, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status IN ('failed','bounced')) failed
@@ -41,6 +41,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
       FROM messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id WHERE ${W} AND r.is_test=0 GROUP BY w.id, w.name ORDER BY sent DESC LIMIT 15`, P), bad),
     safe("hours", q(`SELECT HOUR(CONVERT_TZ(m.sent_at, '+00:00', ?)) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, [off, ...P]), bad),
     safe("weekdays", q(`SELECT WEEKDAY(CONVERT_TZ(m.sent_at, '+00:00', ?)) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, [off, ...P]), bad),
+    safe("heat", q(`SELECT WEEKDAY(CONVERT_TZ(m.sent_at, '+00:00', ?)) d, HOUR(CONVERT_TZ(m.sent_at, '+00:00', ?)) h, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY d, h`, [off, off, ...P]), bad),
     safe("domains", q(`SELECT SUBSTRING_INDEX(m.to_email, '@', -1) d, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} GROUP BY d ORDER BY total DESC LIMIT 8`, P), bad),
     safe("subjects", q(`SELECT m.subject, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.campaign_id IS NOT NULL GROUP BY m.subject HAVING COUNT(*) >= 30 ORDER BY SUM(m.opened_at IS NOT NULL) / COUNT(*) DESC LIMIT 8`, P), bad),
     safe("types", q(`SELECT ${kindSql("c")} k, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m JOIN leads l ON l.id=m.lead_id LEFT JOIN courses c ON c.id=l.course_id WHERE ${W} AND m.status='sent' GROUP BY k`, P), bad),
@@ -93,20 +94,11 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
       <div className="grid gap-3 xl:grid-cols-[1.6fr_1fr]">
         <Card title={oneDay ? "By hour" : "By day"} icon={<CalendarClock />} sub="Delivered, opened and clicked. Hover for numbers">
           {series.length === 0 ? <Empty title="No emails in this period" desc="Pick a longer period." /> : (
-            <AreaChart labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: val("sent") }, { name: "Opened", color: "#10b981", values: val("opened") }, { name: "Clicked", color: "#f59e0b", values: val("clicked") }, { name: "Failed", color: "#ef4444", values: val("failed") }]} />
+            <AreaChart per={oneDay ? "hour" : "day"} labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: val("sent") }, { name: "Opened", color: "#10b981", values: val("opened") }, { name: "Clicked", color: "#f59e0b", values: val("clicked") }, { name: "Failed", color: "#ef4444", values: val("failed") }]} />
           )}
         </Card>
         <Card title="From sent to sale" icon={<Users />} sub="Distinct people">
-          {Number(t.people) === 0 ? <Empty title="Nothing sent" /> : (
-            <ul className="space-y-2.5">
-              {funnel.map(([label, v, color], i) => (
-                <li key={label}>
-                  <div className="flex justify-between text-[12.5px]"><span className="font-semibold text-ink">{label}</span><span className="tabular-nums text-copy">{n(v)} <span className="text-mute">{i ? (i === 3 ? `· ${pc(v, funnel[0][1])}% of emailed` : `· ${pc(v, funnel[i - 1][1])}% of previous`) : ""}</span></span></div>
-                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full" style={{ width: `${Math.max(2, pc(v, funnel[0][1]))}%`, backgroundColor: color }} /></div>
-                </li>
-              ))}
-            </ul>
-          )}
+          {Number(t.people) === 0 ? <Empty title="Nothing sent" /> : <Funnel steps={funnel.map(([label, v, color]) => ({ label, value: v, color }))} />}
         </Card>
       </div>
 
@@ -119,9 +111,8 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
 
       <div className="grid gap-3 xl:grid-cols-2">
         <Card title="Best time to send" icon={<Clock />} sub={bestHour ? `Opens are highest around ${hr(bestHour.b)}${bestDay ? ` on ${DAYS[Number(bestDay.b)]}` : ""}` : "Needs at least 20 emails in an hour"}>
-          {byHour.length === 0 ? <Empty title="Not enough data" /> : <Columns height={150} color="#06b6d4" data={byHour.map((r) => ({ label: hr(r.b), value: pc(r.opened, r.sent), hint: `${n(r.sent)} sent · ${pc(r.opened, r.sent)}% opened` }))} />}
-          {byDay.length > 0 && <div className="mt-3"><Columns height={110} color="#4f46e5" data={DAYS.map((label, i) => { const r = byDay.find((x) => Number(x.b) === i); return { label, value: r ? pc(r.opened, r.sent) : 0, hint: r ? `${n(r.sent)} sent` : "none" }; })} /></div>}
-          <p className="hint mt-2">Bars show the open rate (%).</p>
+          {heat.length === 0 ? <Empty title="Not enough data" /> : <Heatmap unit="%" min={0} fmt={(v) => String(v)} cells={heat.map((r) => ({ day: Number(r.d), hour: Number(r.h), value: Number(r.sent) >= 5 ? pc(r.opened, r.sent) : 0, hint: `${n(r.sent)} sent` }))} />}
+          <p className="hint mt-2">Each square is the open rate of emails sent at that weekday and hour. Squares with fewer than 5 emails are left empty.</p>
         </Card>
         <Card title="Inbox providers" icon={<AtSign />} pad={false} sub="Where your emails land">
           {domains.length === 0 ? <Empty title="No data" /> : (
@@ -133,9 +124,9 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
       </div>
 
       <div className="grid gap-3 xl:grid-cols-2">
-        <Card title="Best subject lines" pad={false} sub="Campaigns, at least 30 sent">
+        <Card title="Best subject lines" pad={false} sub="Open rate, campaigns with at least 30 sent">
           {subjects.length === 0 ? <Empty title="Not enough data" /> : (
-            <RankBars data={subjects.map((r) => ({ label: String(r.subject), value: pc(r.opened, r.sent), sub: `${n(r.sent)} sent · ${rate(r.clicked, r.sent)} clicked` }))} />
+            <RankBars unit="%" data={subjects.map((r) => ({ label: String(r.subject), value: pc(r.opened, r.sent), sub: `${n(r.sent)} sent · ${rate(r.clicked, r.sent)} clicked` }))} />
           )}
         </Card>
         <Card title="By product type" pad={false} sub="Students by the type of course they follow">

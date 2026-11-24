@@ -76,7 +76,7 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[1.6fr_1fr]">
         <Card title={oneDay ? "By hour" : "By day"} icon={<CalendarClock />} sub="Hover for numbers">
-          {Number(t.total) === 0 ? <Empty title="No emails in this period" desc="Pick a longer period or another filter." /> : <AreaChart labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: val("sent") }, { name: "Failed", color: "#ef4444", values: val("failed") }]} />}
+          {Number(t.total) === 0 ? <Empty title="No emails in this period" desc="Pick a longer period or another filter." /> : <AreaChart per={oneDay ? "hour" : "day"} labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: val("sent") }, { name: "Failed", color: "#ef4444", values: val("failed") }]} />}
         </Card>
         <Card title="Why emails failed" icon={<CircleX />} pad={false} actions={Number(t.failed) + Number(t.bounced) > 0 && <Link href={lg("failed")} className="btn btn-sm">Open failed</Link>}>
           {reasons.length === 0 ? <Empty title="No failed emails" desc="Nothing failed in this period." /> : (

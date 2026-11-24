@@ -229,8 +229,8 @@ function Overview({ r, m, vs, range, before, app }: { r: NonNullable<Awaited<Ret
       <div className="grid items-start gap-3 lg:grid-cols-3">
         <Card title="Day by day" icon={<Activity />} className="lg:col-span-2" sub={range}>
           {r.daily.length < 2 ? <Empty title="Pick a longer period for a trend" desc="Today and Yesterday are single days." /> :
-            <AreaChart independent labels={r.daily.map((d) => d.date.slice(5))} series={[
-              { name: "Spend", color: "#ec4899", values: r.daily.map((d) => d.spend), money: true },
+            <AreaChart independent per="day" labels={r.daily.map((d) => d.date.slice(5))} series={[
+              { name: "Spend", color: "#ec4899", values: r.daily.map((d) => d.spend), money: true, type: "bar" },
               { name: "Clicks", color: "#f59e0b", values: r.daily.map((d) => d.clicks) },
               { name: "Results", color: "#10b981", values: r.daily.map((d) => metaResults(d)) },
             ]} />}
@@ -390,8 +390,8 @@ function CampaignView({ c, d, r, app, m, vs, range, before, qs }: { c: CampaignL
           <div className="grid items-start gap-3 lg:grid-cols-3">
             <Card title="Day by day" icon={<Activity />} className="lg:col-span-2" sub={range}>
               {d.daily.length < 2 ? <Empty title="Pick a longer period for a trend" desc="Today and Yesterday are single days." /> :
-                <AreaChart independent labels={d.daily.map((x) => x.date.slice(5))} series={[
-                  { name: "Spend", color: "#ec4899", values: d.daily.map((x) => x.spend), money: true },
+                <AreaChart independent per="day" labels={d.daily.map((x) => x.date.slice(5))} series={[
+                  { name: "Spend", color: "#ec4899", values: d.daily.map((x) => x.spend), money: true, type: "bar" },
                   { name: "Clicks", color: "#f59e0b", values: d.daily.map((x) => x.clicks) },
                   { name: "Results", color: "#10b981", values: d.daily.map((x) => metaResults(x)) },
                 ]} />}
