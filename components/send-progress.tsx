@@ -8,8 +8,8 @@ import { sendControl } from "@/app/actions/sendcontrol";
 import { ActionButton } from "@/components/client";
 
 const n = (v: number) => v.toLocaleString("en-IN");
-/** Sending right now: emails are waiting and something went out in the last half hour. Pause and Stop only make sense then. */
-const isRunning = (b: Batch) => b.pending > 0 && Date.now() - Date.parse(b.lastAt) < 30 * 60_000;
+/** Sending right now: emails are waiting AND they are really going out (something was delivered in the last 5 minutes, or the batch was only just queued). A batch that stopped moving is not "sending": no progress strip, no Pause or Stop. */
+const isRunning = (b: Batch) => b.pending > 0 && (b.perMin > 0 || Date.now() - Date.parse(b.lastAt) < 3 * 60_000);
 const dur = (min: number) => (min < 1 ? "under a minute" : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${Math.round(min / 1440)} days`);
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
@@ -46,11 +46,11 @@ export function SendProgress({ slug, compact = false }: { slug: string; compact?
   if (!p) return compact ? null : <div className="card flex items-center gap-2 p-4 text-[13px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading live report…</div>;
   const live = p.batches.filter((b) => b.active);
   if (compact) {
-    // A batch with nothing sent for half an hour is stuck or waiting for a retry, not "sending": no strip for it (see Live sending).
-    const fresh = live.filter((b) => Date.now() - Date.parse(b.lastAt) < 30 * 60_000);
+    // A batch that stopped moving is stuck or waiting for a retry, not "sending": no strip for it (the Live sending page still shows it).
+    const fresh = live.filter(isRunning);
     if (!fresh.length) return null;
     const t = fresh.reduce((a, b) => ({ done: a.done + b.sent + b.failed + b.skipped, total: a.total + b.total, failed: a.failed + b.failed, eta: Math.max(a.eta, b.etaMin ?? 0), held: a.held + b.paused }), { done: 0, total: 0, failed: 0, eta: 0, held: 0 });
-    const pct = t.total ? Math.round((t.done / t.total) * 100) : 0;
+    const pct = t.total ? Math.min(99, Math.floor((t.done / t.total) * 100)) : 0; // never 100% while something is still waiting
     return (
       <Link href={`/${slug}/emails?tab=live`} className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-sky-50 px-3 py-1.5 text-[12.5px] text-sky-950" role="status">
         {t.held && !t.eta ? <Pause className="h-3.5 w-3.5 shrink-0" /> : <Radio className="h-3.5 w-3.5 shrink-0 animate-pulse" />}
