@@ -15,7 +15,7 @@ export default async function Signup({ searchParams }: { searchParams: Promise<{
     <AuthCard title="Create your workspace" desc="One account per person. You can invite your team after setup." footer={<>Already have an account? <Link href="/login" className="font-semibold text-brand">Sign in</Link></>}>
       <ActionForm action={signup} className="space-y-3">
         <Field label="Your name" name="name" required autoComplete="name" maxLength={120} />
-        <Field label="Institute name" name="institute" required maxLength={120} />
+        <Field label="Business name" name="institute" required maxLength={120} />
         <Field label="Work email" name="email" type="email" required autoComplete="email" />
         <Field label="Password" name="password" type="password" required autoComplete="new-password" minLength={10} hint="At least 10 characters with letters and numbers." />
         {plans.length > 0 && (

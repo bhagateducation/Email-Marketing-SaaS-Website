@@ -46,6 +46,45 @@ export const saveGoal = act(async (slug: string, _p: Result, fd: FormData) => {
   return { ok: monthly ? "Monthly goal saved" : "Goal cleared" };
 });
 
+/**
+ * Pause, start or change the daily budget of a Meta or Google Ads campaign, ad set, ad group or ad, from the panel.
+ * Every change is checked against the connected account, written to the audit log, and shows at once.
+ */
+export const adsManage = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "ads.manage", { premium: true });
+  const intent = s(fd, "intent"), id = s(fd, "id"), label = s(fd, "name").slice(0, 120);
+  const amount = Number(s(fd, "amount"));
+  const done = async (what: string) => {
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `ads.${intent}`, target: `${label || id}: ${what}` });
+    revalidatePath(`/w/${slug}`, "layout");
+    return { ok: what };
+  };
+  if (intent === "meta_status" || intent === "meta_budget") {
+    const { metaManage } = await import("@/lib/ads");
+    const { clearMetaCache } = await import("@/lib/meta-live");
+    const status = s(fd, "status") === "ACTIVE" ? "ACTIVE" : "PAUSED";
+    try { await metaManage(ctx.ws.id, intent === "meta_status" ? { id, status } : { id, dailyBudget: amount }); } catch (e) { throw new Fail(`Meta said: ${(e as Error).message}`); }
+    clearMetaCache(ctx.ws.id);
+    return done(intent === "meta_status" ? (status === "ACTIVE" ? "Started on Meta." : "Paused on Meta.") : `Daily budget is now ${amount.toLocaleString("en-IN")}.`);
+  }
+  if (intent === "google_status" || intent === "google_budget") {
+    const { readAds, googleApiSync } = await import("@/lib/ads");
+    const { decrypt } = await import("@/lib/mail");
+    const { googleApp, setGoogleStatus, setGoogleBudget } = await import("@/lib/google-api");
+    const g = readAds(ctx.ws.ads).google, app = await googleApp();
+    if (!g || g.via !== "api" || !g.refresh || !g.customer || !app) throw new Fail("Connect Google Ads with “Continue with Google” to manage it from here.");
+    const c = { app, refresh: decrypt(g.refresh), customer: g.customer, login: g.login || app.loginCustomerId };
+    const kind = (["campaign", "adGroup", "ad"] as const).find((k) => k === s(fd, "kind")) ?? "campaign", status = s(fd, "status") === "ENABLED" ? "ENABLED" : "PAUSED";
+    try {
+      if (intent === "google_status") await setGoogleStatus(c, kind, id, status, s(fd, "group"));
+      else await setGoogleBudget(c, id, amount);
+    } catch (e) { throw new Fail(`Google Ads said: ${(e as Error).message}`); }
+    googleApiSync(ctx.ws.id).catch(() => {}); // refresh the report in the background so the new status shows
+    return done(intent === "google_status" ? (status === "ENABLED" ? "Started on Google Ads." : "Paused on Google Ads.") : `Daily budget is now ${amount.toLocaleString("en-IN")}.`);
+  }
+  throw new Fail("Unknown action.");
+});
+
 /** Connect, test, sync or disconnect Meta Ads and Google Ads. */
 export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "ads.connect", { premium: true });
@@ -95,7 +134,7 @@ export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
     return { ok: `Audiences copied to Meta: ${Object.values(aud).map((a) => a.count ?? 0).reduce((x, y) => x + y, 0)} people.` };
   }
   if (intent === "meta_pick") {
-    // Second half of "Continue with Facebook": the institute chose an ad account (and maybe a Pixel) from the list.
+    // Second half of "Continue with Facebook": your business chose an ad account (and maybe a Pixel) from the list.
     if (!cfg.metaPending) throw new Fail("The Facebook login expired. Press Continue with Facebook again.");
     const { decrypt } = await import("@/lib/mail");
     const account = metaAccountId(s(fd, "account")), pixel = s(fd, "pixel").replace(/\D/g, "");
@@ -115,7 +154,38 @@ export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
   }
   if (intent === "meta_cancel") { delete cfg.metaPending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Cancelled." }; }
   if (intent === "meta_disconnect") { delete cfg.meta; delete cfg.metaPending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Meta disconnected. Imported spend is kept." }; }
+  if (intent === "google_pick") {
+    // Second half of "Continue with Google": the business chose an ad account from the list.
+    if (!cfg.googlePending) throw new Fail("The Google login expired. Press Continue with Google again.");
+    const { decrypt } = await import("@/lib/mail");
+    const { googleApp, listAccounts } = await import("@/lib/google-api");
+    const { googleApiSync } = await import("@/lib/ads");
+    const app = await googleApp();
+    if (!app) throw new Fail("Google login is not set up on this platform yet.");
+    const [customer, login] = s(fd, "account").split("|");
+    if (!/^\d{6,12}$/.test(customer)) throw new Fail("Choose an ad account.");
+    const refresh = decrypt(cfg.googlePending.refresh);
+    const found = (await listAccounts(app, refresh).catch(() => [])).find((a) => a.id === customer);
+    if (!found) throw new Fail("Google did not allow this account for your login.");
+    cfg.google = { via: "api", refresh: cfg.googlePending.refresh, customer, login: login || found.login, name: found.name, currency: found.currency, account: customer };
+    delete cfg.googlePending;
+    await saveAds(ctx.ws.id, cfg);
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "ads.google_connected", target: customer });
+    let rows = 0;
+    try { rows = await googleApiSync(ctx.ws.id); } catch (e) { throw new Fail(`Connected to ${found.name}, but the first sync failed: ${(e as Error).message}`); }
+    revalidatePath(`/w/${slug}`, "layout");
+    return { ok: `Connected to ${found.name}. Imported ${rows} campaign-days.` };
+  }
+  if (intent === "google_sync") {
+    const { googleApiSync } = await import("@/lib/ads");
+    if (cfg.google?.via !== "api") throw new Fail("Connect Google Ads with “Continue with Google” first.");
+    let rows = 0;
+    try { rows = await googleApiSync(ctx.ws.id); } catch (e) { throw new Fail(`Sync failed: ${(e as Error).message}`); }
+    revalidatePath(`/w/${slug}`, "layout");
+    return { ok: `Google Ads report refreshed (${rows} campaign-days).` };
+  }
+  if (intent === "google_cancel") { delete cfg.googlePending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Cancelled." }; }
   if (intent === "google_link") { cfg.google = { token: newGoogleToken() }; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Your Google Ads script is ready to copy." }; }
-  if (intent === "google_disconnect") { delete cfg.google; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Google Ads link removed. The old script will stop working." }; }
+  if (intent === "google_disconnect") { delete cfg.google; delete cfg.googlePending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Google Ads link removed. The old script will stop working." }; }
   throw new Fail("Unknown action.");
 });

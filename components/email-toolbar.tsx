@@ -17,7 +17,7 @@ function insert(from: HTMLElement, html: string) {
   ta.setSelectionRange(start + html.length, start + html.length);
 }
 
-/** Ready-made email blocks in the institute's colour (used by the HTML toolbar and the visual editor). */
+/** Ready-made email blocks in your business's colour (used by the HTML toolbar and the visual editor). */
 export function emailBlocks(color: string): [string, typeof Heading, string][] {
   return [
     ["Heading", Heading, `<h2 style="color:${color};font-size:22px;line-height:1.3;margin:0 0 10px">Your heading here</h2>\n`],
@@ -29,7 +29,7 @@ export function emailBlocks(color: string): [string, typeof Heading, string][] {
   ];
 }
 
-/** Toolbar above an email's HTML: images, buttons, coloured boxes and personal fields, in the institute's colour. */
+/** Toolbar above an email's HTML: images, buttons, coloured boxes and personal fields, in your business's colour. */
 export function EmailToolbar({ upload, color = "#4f46e5" }: { upload?: Upload; color?: string }) {
   const bar = useRef<HTMLDivElement>(null), file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);

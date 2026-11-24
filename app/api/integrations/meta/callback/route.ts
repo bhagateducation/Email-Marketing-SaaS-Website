@@ -4,7 +4,7 @@ import { one } from "@/lib/db";
 import { encrypt, readAds, saveAds } from "@/lib/ads";
 import { exchangeCode, metaApp, readState } from "@/lib/meta-oauth";
 
-// Facebook sends the institute back here after login. The token is kept until they pick an ad account on the Ads page.
+// Facebook sends your business back here after login. The token is kept until they pick an ad account on the Ads page.
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const app = await metaApp();

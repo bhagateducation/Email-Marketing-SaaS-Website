@@ -10,7 +10,7 @@ const dayKey = (d: Date, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZ
 const isDay = (s?: string) => !!s && /^\d{4}-\d\d-\d\d$/.test(s);
 
 /**
- * The period picked in the URL, in the institute's time zone: range=today|yesterday|7|30|90|365, or from and to as YYYY-MM-DD.
+ * The period picked in the URL, in your business's time zone: range=today|yesterday|7|30|90|365, or from and to as YYYY-MM-DD.
  * `from` is included, `to` is not (a custom "to" day is included whole). With nothing picked: the `def` preset, or null for "all time".
  */
 export function spanOf(sp: Record<string, string | undefined>, tz: string, def: string | null = null, now = new Date()): Span | null {

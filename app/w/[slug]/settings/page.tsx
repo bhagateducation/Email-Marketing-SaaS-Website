@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { wsPage } from "@/lib/auth";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
@@ -11,7 +12,7 @@ import { saveEmailDesign, saveEmailFooter, uploadEmailImage } from "@/app/action
 import { FooterEditor } from "@/components/footer-editor";
 import { EmailToolbar } from "@/components/email-toolbar";
 import { previewHtml } from "@/lib/mail";
-import { Globe, Link2, Palette } from "lucide-react";
+import { Globe, Link2, Palette, Rocket } from "lucide-react";
 
 export const metadata = { title: "Settings" };
 
@@ -24,29 +25,31 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
   const apex = own && own.split(".").length === 2;
   return (
     <>
-      <PageHeader info={HELP.settings} icon={<SettingsIcon />} tone="gray" title="Settings" desc="Branding, timezone, your own domain and how your emails look. Connections are under Integrations." />
+      <PageHeader info={HELP.settings} icon={<SettingsIcon />} tone="gray" title="Settings" desc="Branding, timezone, your own domain and how your emails look. Connections are under Integrations.">
+        <Link href={`/${slug}/onboarding`} className="btn"><Rocket className="h-3.5 w-3.5" />Setup guide</Link>
+      </PageHeader>
       <div className="grid gap-3 lg:grid-cols-2">
-        <Card title="Institute and branding" className="lg:col-span-2">
+        <Card title="Business and branding" className="lg:col-span-2">
           <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
-            <Field label="Institute name" name="name" required defaultValue={ws.name} maxLength={120} wrap="sm:col-span-2" />
+            <Field label="Business name" name="name" required defaultValue={ws.name} maxLength={120} wrap="sm:col-span-2" />
             <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES.includes(ws.timezone) ? TIMEZONES : [ws.timezone, ...TIMEZONES]} hint="Used for schedules, reminders and dates." />
             <label className="block"><span className="label"><LabelIcon text="Brand colour" />Brand colour</span><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line bg-white p-0.5" /></label>
             <Field label="Tagline" name="tagline" defaultValue={brand.tagline ?? ""} maxLength={120} wrap="sm:col-span-2" hint="Shown under your name on landing pages." />
             <ImagePick label="Logo" name="logo" value={brand.logo} hint="Square PNG, JPG or WebP, up to 500 KB. Shown in the sidebar and on landing pages." />
             <ImagePick label="Browser tab icon" name="icon" value={brand.icon} hint="Small square image (64 × 64 works well). Shown in the browser tab." />
-            <div className="sm:col-span-2 mt-1 border-t border-line pt-3 text-[12.5px] font-semibold text-ink"><LabelIcon text="Institute" />Institute details</div>
+            <div className="sm:col-span-2 mt-1 border-t border-line pt-3 text-[12.5px] font-semibold text-ink"><LabelIcon text="Institute" />Business details</div>
             <Field label="Phone" name="phone" defaultValue={brand.phone ?? ""} maxLength={30} />
             <Field label="Support email" name="email" type="email" defaultValue={brand.email ?? ""} />
             <Field label="Website" name="website" type="url" defaultValue={brand.website ?? ""} placeholder="https://" wrap="sm:col-span-2" />
             <Area label="Address" name="address" defaultValue={brand.address ?? ""} rows={2} maxLength={300} wrap="sm:col-span-2" hint="Added to the footer of marketing emails, which helps them reach the inbox." />
-            <Area label="About the institute" name="about" defaultValue={brand.about ?? ""} rows={3} maxLength={600} wrap="sm:col-span-2" />
+            <Area label="About your business" name="about" defaultValue={brand.about ?? ""} rows={3} maxLength={600} wrap="sm:col-span-2" />
             <div className="sm:col-span-2"><Submit>Save</Submit></div>
           </ActionForm>
         </Card>
         <div id="domain" className="-mt-3 scroll-mt-20 lg:col-span-2" />
         <Card title="Your own domain" icon={<Globe />} className="lg:col-span-2"
           actions={own ? <Badge tone={live ? "green" : verified ? "blue" : "orange"}>{live ? "live" : verified ? "DNS ok · SSL pending" : "waiting for DNS"}</Badge> : undefined}
-          info={<><p>Open this panel on your institute&apos;s own address, for example <b>panel.yourinstitute.com</b>, instead of {mainHost()}.</p><ul><li>Save the domain, then add the DNS record shown at your domain provider (GoDaddy, Hostinger, Cloudflare…).</li><li>Press <b>Check now</b>. When DNS is right, the secure connection (SSL) is set up for you, usually within an hour.</li><li>Logins, emails and links keep working on the main address too.</li><li>On Cloudflare, set the record to <b>DNS only</b> (grey cloud).</li></ul></>}>
+          info={<><p>Open this panel on your business&apos;s own address, for example <b>panel.yourinstitute.com</b>, instead of {mainHost()}.</p><ul><li>Save the domain, then add the DNS record shown at your domain provider (GoDaddy, Hostinger, Cloudflare…).</li><li>Press <b>Check now</b>. When DNS is right, the secure connection (SSL) is set up for you, usually within an hour.</li><li>Logins, emails and links keep working on the main address too.</li><li>On Cloudflare, set the record to <b>DNS only</b> (grey cloud).</li></ul></>}>
           <ActionForm action={customDomain.bind(null, slug)} className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="intent" value="save" />
             <Field label="Domain" name="domain" defaultValue={own} placeholder="panel.yourinstitute.com" autoComplete="off" spellCheck={false} required wrap="min-w-0 flex-1 sm:min-w-[240px]" />
@@ -92,7 +95,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
         <Card title="Email footer" icon={<Link2 />} className="lg:col-span-2" info={<><p>The footer is added to <b>every</b> email your students get, and cannot be switched off.</p><ul><li><b>Links</b> such as Privacy Policy, Refund Policy and Terms show under the contact line.</li><li><b>Social icons</b> show under the email, as colour icons.</li><li>Phone, email and website are your business details, shared with your profile.</li></ul></>}>
           <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
             <ActionForm action={saveEmailFooter.bind(null, slug)} className="space-y-3">
-              <Field label="Tagline" name="tagline" defaultValue={brand.mail?.foot?.tagline ?? brand.tagline ?? ""} maxLength={120} placeholder="For example India's Premier Defence Coaching" />
+              <Field label="Tagline" name="tagline" defaultValue={brand.mail?.foot?.tagline ?? brand.tagline ?? ""} maxLength={120} placeholder="A short line about your business" />
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="Phone" name="phone" defaultValue={brand.phone ?? ""} maxLength={30} />
                 <Field label="Contact email" name="email" type="email" defaultValue={brand.email ?? ""} />

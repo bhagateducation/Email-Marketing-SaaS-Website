@@ -111,7 +111,7 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
   const tags = [eventTag[event], d.district && `district:${slugTag(d.district)}`, d.state && `state:${slugTag(d.state)}`, d.status && `appx:${slugTag(d.status)}`].filter(Boolean).join(",");
   const lead = await upsertLead(wsId, {
     email: d.email, name: d.name, phone: d.phone, source, courseId: course?.id ?? null, tags,
-    consent: integ.consent, consentText: "Collected in the institute's Appx app (institute confirms students agreed to email)",
+    consent: integ.consent, consentText: "Collected in your business's Appx app (institute confirms students agreed to email)",
   });
   const L = lead.id;
   const extra: Record<string, string> = { test_title: d.test, marks: d.marks, total_marks: d.total, amount: d.amount ? String(d.amount) : "", purchase_link: d.link };

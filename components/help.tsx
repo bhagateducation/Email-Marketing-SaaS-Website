@@ -18,5 +18,5 @@ export const HELP: Record<string, ReactNode> = {
   reports: <><p>How your emails perform: sent, opened, clicked, bounced, and enrollments from campaigns.</p></>,
   team: <><p>Invite staff and choose what each person can see and do.</p><ul><li>Use a custom role to give exact permissions, for example reports only.</li></ul></>,
   billing: <><p>Your plan, usage and invoices.</p></>,
-  settings: <><p>Institute name, timezone, brand colour, logo and the email sender.</p><ul><li>Paste an https:// link to your logo to show it in the sidebar.</li></ul></>,
+  settings: <><p>Business name, timezone, brand colour, logo and the email sender.</p><ul><li>Paste an https:// link to your logo to show it in the sidebar.</li></ul></>,
 };

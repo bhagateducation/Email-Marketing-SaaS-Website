@@ -70,7 +70,7 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
   const spendTotal = spend.reduce((a, r) => a + Number(r.amount), 0);
   const prevSpend = Number((await q("SELECT COALESCE(SUM(amount),0) t FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on < ?", [wsId, day(prevFrom), day(range.from)]))[0]?.t ?? 0);
 
-  // This calendar month in the institute's zone, for the revenue goal.
+  // This calendar month in your business's zone, for the revenue goal.
   const now = new Date(), today = day(now), monthStart = `${today.slice(0, 7)}-01`;
   const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate(), dayOfMonth = Number(today.slice(8, 10));
   const monthRows = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY) ORDER BY id", [wsId])) as EventRow[];

@@ -9,8 +9,8 @@ export const MD_PAGES = ["/", "/features", "/pricing", "/faq", "/about", "/conta
 const PAGES: [string, string][] = [["/", "Home"], ["/features", "Features"], ["/pricing", "Pricing"], ["/faq", "FAQs"], ["/about", "About"], ["/contact", "Contact"], ["/demo", "Book a demo"], ["/signup", "Start a free trial"], ["/privacy", "Privacy policy"]];
 
 export const WHAT = [
-  "Captures every signup, enquiry and purchase from the institute's app, website forms and ads in one workspace per institute.",
-  "Sends automated emails and reminders (abandoned checkout, payment failed, follow-ups) from the institute's own email account.",
+  "Captures every signup, enquiry and purchase from your business's app, website forms and ads in one workspace per institute.",
+  "Sends automated emails and reminders (abandoned checkout, payment failed, follow-ups) from your business's own email account.",
   "Shows sales, buyers, courses and categories in analytics, including buyers by Indian state, and links Meta and Google ads to the purchases they bring.",
   "Builds landing pages and call lists of hot leads for the counselling team.",
 ];
@@ -59,7 +59,7 @@ export async function markdownFor(path: string): Promise<string | null> {
     case "/features": return `# Features\n\n${WHAT.map((w) => `- ${w}`).join("\n")}\n\nFull list: ${APP_URL()}/features\n`;
     case "/pricing": return pricing();
     case "/faq": return `# FAQs\n\n${FAQS.map(([q, a]) => `## ${q}\n${a}`).join("\n\n")}\n`;
-    case "/about": return `# About ${PRODUCT}\n\n${PRODUCT} is admissions and email marketing software built for coaching institutes in India. It connects to the institute's app, shows who is about to buy, who stopped at payment and whose course is ending, and follows up automatically with branded emails, call lists and ad audiences. Each institute gets its own private workspace.\n`;
+    case "/about": return `# About ${PRODUCT}\n\n${PRODUCT} is admissions and email marketing software built for coaching institutes in India. It connects to your business's app, shows who is about to buy, who stopped at payment and whose course is ending, and follows up automatically with branded emails, call lists and ad audiences. Each institute gets its own private workspace.\n`;
     case "/contact": return contact();
     case "/demo": return `# Book a demo\n\nBook a walkthrough with the team: ${APP_URL()}/demo\n`;
     default: return null;

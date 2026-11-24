@@ -54,9 +54,9 @@ export function emailDocument(fragment: string) {
 }
 
 /** Workspaces allowed to send through the platform mailbox (the owner's own business). Everyone else must connect their own email. */
-export const platformMailAllowed = (slug: unknown) => (process.env.PLATFORM_MAIL_SLUGS || "army-study").split(",").map((x) => x.trim()).includes(String(slug));
+export const platformMailAllowed = (slug: unknown, sender?: unknown) => [true, "true"].includes(pj<Row>(sender as string, {}).platform_ok) || (process.env.PLATFORM_MAIL_SLUGS || "").split(",").map((x) => x.trim()).filter(Boolean).includes(String(slug));
 /** True when this workspace can send emails right now: its own mailbox, or the owner's workspace on the platform mailbox. */
-export const canSend = (ws: { slug?: unknown; sender?: unknown }) => { const s = pj<Row>(ws.sender, {}); return !!(s.smtp_host && s.smtp_user && s.smtp_pass) || platformMailAllowed(ws.slug); };
+export const canSend = (ws: { slug?: unknown; sender?: unknown }) => { const s = pj<Row>(ws.sender, {}); return !!(s.smtp_host && s.smtp_user && s.smtp_pass) || platformMailAllowed(ws.slug, ws.sender); };
 export const smtpConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 const platformFrom = () => process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@example.test";
 

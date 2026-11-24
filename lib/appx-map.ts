@@ -85,7 +85,7 @@ export function pick(b: Record<string, string>, ...keys: string[]) {
   }
   return "";
 }
-// Appx sends links like "armystudy.classx.co.in/quick-pay/3/86" with no scheme.
+// Appx sends links like "yourinstitute.classx.co.in/quick-pay/3/86" with no scheme.
 export const withScheme = (s: string) => (!s || /^https?:\/\//i.test(s) ? s : /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(s) ? `https://${s}` : "");
 /** Score band used for tags and segments: under 40% low, under 70% mid, else high. */
 export const scoreBand = (marks: string, total: string) => {
@@ -154,7 +154,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /**
  * Everything the Appx analytics page shows, computed from stored webhook bodies (oldest first).
- * `course` keeps only events about that course; `tz` buckets days, weekdays and hours in the institute's zone.
+ * `course` keeps only events about that course; `tz` buckets days, weekdays and hours in your business's zone.
  */
 export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string; category?: string; categoryOf?: Record<string, string>; guess?: (name: string) => string; kind?: string; kindOf?: (name: string) => string } = {}) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: opt.tz || "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23", weekday: "short" });

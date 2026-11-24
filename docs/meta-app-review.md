@@ -2,7 +2,7 @@
 
 Goal: any institute using the panel can press **Continue with Facebook** on its Ads page, pick its own ad account and Pixel, and see what its ads really sold. Until Meta approves the app, only people added to the app as **Testers** can connect.
 
-Panel address used below: `https://marketing.armystudy.in` (change it if the panel moves).
+Panel address used below: `https://YOUR-PANEL-ADDRESS` (change it if the panel moves).
 
 ---
 
@@ -11,11 +11,11 @@ Panel address used below: `https://marketing.armystudy.in` (change it if the pan
 | Where in Meta | What to set |
 |---|---|
 | Business Settings → Security Center | **Start verification** for your company (GST or company registration, business address, phone). Takes a few working days. |
-| App → App settings → Basic | **App domains**: `marketing.armystudy.in` |
-| | **Privacy Policy URL**: `https://marketing.armystudy.in/privacy` |
-| | **Data deletion instructions URL**: `https://marketing.armystudy.in/data-deletion` |
+| App → App settings → Basic | **App domains**: `YOUR-PANEL-ADDRESS` |
+| | **Privacy Policy URL**: `https://YOUR-PANEL-ADDRESS/privacy` |
+| | **Data deletion instructions URL**: `https://YOUR-PANEL-ADDRESS/data-deletion` |
 | | **Category**: Business and pages. **App icon**: 1024×1024 logo. **Contact email**: your support email. |
-| App → Facebook Login for Business → Settings | **Valid OAuth Redirect URIs**: `https://marketing.armystudy.in/api/integrations/meta/callback`. Turn on **Client OAuth login**, **Web OAuth login**, **Enforce HTTPS**. |
+| App → Facebook Login for Business → Settings | **Valid OAuth Redirect URIs**: `https://YOUR-PANEL-ADDRESS/api/integrations/meta/callback`. Turn on **Client OAuth login**, **Web OAuth login**, **Enforce HTTPS**. |
 | App → Facebook Login for Business → Configurations → Create | Name: `Ads connect`. Login variation: **General**. Access token: **System-user access token** (never expires). Token expiry: **Never**. Assets: **Ad accounts**, **Pixels**. Permissions: `ads_read`, `ads_management`, `business_management`. Copy the **Configuration ID**. |
 | App → Products | Add **Marketing API** (and Facebook Login for Business, done above). |
 | Panel → Super Admin → Site settings → Facebook login for Meta Ads | Paste **App ID**, **App secret**, **Login configuration ID**, press Save. |
@@ -52,7 +52,7 @@ If the dashboard shows a minimum number of API calls first, keep your own accoun
 
 Record at 1280×720 or larger. Use a real ad account (your own). Show the browser address bar.
 
-1. **Start on the public site** `marketing.armystudy.in`. Say: "This is a marketing panel for coaching institutes."
+1. **Start on the public site** `YOUR-PANEL-ADDRESS`. Say: "This is a marketing panel for coaching institutes."
 2. **Sign in** as an institute owner and open **Ads: Meta & Google**.
 3. **Press Continue with Facebook.** Show the Facebook login and the permission screen, with your app name and the requested permissions. Press **Continue**.
 4. **Back in the panel**, show the green "Logged in with Facebook" message. Open the **Ad account** list and the **Pixel** list (this is `business_management`). Pick them and press **Connect**.
@@ -67,7 +67,7 @@ Say once in the video: "We never create or change campaigns or budgets."
 
 ## 4. Reviewer notes (paste in "Additional notes / test instructions")
 
-> 1. Go to https://marketing.armystudy.in/login and sign in with the test account below.
+> 1. Go to https://YOUR-PANEL-ADDRESS/login and sign in with the test account below.
 > 2. Open "Ads: Meta & Google" in the left menu and press "Continue with Facebook".
 > 3. Log in with a Facebook test user that has an ad account, approve, then pick the ad account and Pixel and press Connect.
 > 4. Campaign results appear in "What your ads really sold". Conversions API and Custom Audiences are under "Boost Meta results".

@@ -102,9 +102,9 @@ export const MIGRATIONS: Record<number, string[]> = {
     // demo data only: give the fictional institutes' courses a sample purchase link
     "UPDATE courses c JOIN workspaces w ON w.id=c.workspace_id SET c.purchase_url=CONCAT('https://example.test/app/course/', c.id) WHERE c.purchase_url IS NULL AND w.slug IN ('brightpath','summit')",
   ],
-  // Automatic email switches per workspace. NULL means everything is off until the institute turns it on.
+  // Automatic email switches per workspace. NULL means everything is off until your business turns it on.
   3: ["ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS automail LONGTEXT NULL"],
-  // Ad spend for ROI analytics, and the institute's revenue goals.
+  // Ad spend for ROI analytics, and your business's revenue goals.
   4: [
     `CREATE TABLE IF NOT EXISTS ad_spend (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id BIGINT UNSIGNED NOT NULL, spent_on DATE NOT NULL,
       channel VARCHAR(40) NOT NULL, course VARCHAR(160) NOT NULL DEFAULT '', amount INT NOT NULL, leads INT NULL, note VARCHAR(255), created_by BIGINT UNSIGNED NULL,
@@ -137,7 +137,7 @@ export const MIGRATIONS: Record<number, string[]> = {
   ],
   // Purchases the ad platform says it caused, to compare with the purchases the app really recorded.
   8: ["ALTER TABLE ad_spend ADD COLUMN IF NOT EXISTS platform_sales INT NULL, ADD COLUMN IF NOT EXISTS platform_value INT NULL"],
-  // An institute's own domain for its panel, and when its DNS was confirmed.
+  // An business's own domain for its panel, and when its DNS was confirmed.
   // One-time "lifetime" price per plan, and a Lifetime plan: everything unlimited, Rs 25,000 + GST once.
   11: [
     "ALTER TABLE plans ADD COLUMN IF NOT EXISTS price_lifetime INT NOT NULL DEFAULT 0",
@@ -165,6 +165,12 @@ export const MIGRATIONS: Record<number, string[]> = {
   // Owner/staff and client logins become separate accounts. An owner who was also a live member of a client workspace gets a
   // separate client account (same email and name, NO password: the owner password must not open /login without MFA; they
   // set one with client Forgot password or the owner sets it), and the memberships move to it. Safe to run again.
+  // The platform mailbox is switched on per workspace by the platform owner (sender.platform_ok). The first workspace on this install keeps the access it already had,
+  // and every workspace that existed before the guided setup is treated as already set up.
+  16: [
+    "UPDATE workspaces SET sender = JSON_SET(COALESCE(NULLIF(sender, ''), '{}'), '$.platform_ok', JSON_COMPACT('true')) WHERE slug = 'army-study'",
+    "UPDATE workspaces SET onboarding_step = 6 WHERE onboarding_step < 6",
+  ],
   15: [
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS password_notice VARCHAR(255) NULL",
     "ALTER TABLE users DROP INDEX IF EXISTS email",

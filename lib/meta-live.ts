@@ -25,11 +25,14 @@ async function cached<T>(key: string, fresh: boolean, fn: () => Promise<T>): Pro
   return data;
 }
 
+/** Forget what was read for this workspace, so a pause or budget change shows at once. */
+export function clearMetaCache(wsId: number) { for (const k of [...cache.keys()]) if (k.startsWith(`${wsId}|`) || k.startsWith(`c|${wsId}|`)) cache.delete(k); }
+
 export type Period = AdPeriod;
 export type Slice = MetaNumbers & { label: string };
-export type CampaignLine = MetaNumbers & { id: string; name: string; status: string; objective: string; budget: number; before: MetaNumbers };
-export type AdSetLine = MetaNumbers & { id: string; name: string; campaign: string; campaignId: string; status: string; goal: string; budget: number };
-export type AdLine = MetaNumbers & { id: string; name: string; adset: string; adsetId: string; campaign: string; campaignId: string; status: string; thumb: string;
+export type CampaignLine = MetaNumbers & { id: string; name: string; status: string; own: string; daily: boolean; objective: string; budget: number; before: MetaNumbers };
+export type AdSetLine = MetaNumbers & { id: string; name: string; campaign: string; campaignId: string; status: string; own: string; daily: boolean; goal: string; budget: number };
+export type AdLine = MetaNumbers & { id: string; name: string; adset: string; adsetId: string; campaign: string; campaignId: string; status: string; own: string; thumb: string;
   image: string; video: boolean; preview: string; title: string; text: string };
 export type LiveReport = {
   account: string; currency: string; fetchedAt: string; since: string; until: string; prevSince: string; prevUntil: string;
@@ -66,12 +69,12 @@ export async function liveReport(wsId: number, adsRaw: unknown, period: Period, 
     const [now, prev, daily, adRows, adMeta, setRows, setMeta, campRows, campPrev, campMeta, recent, todayRows, accInfo, age, region, placement, device, hours] = await Promise.all([
       insights(acc, token, R), insights(acc, token, P), insights(acc, token, R, "&time_increment=1", `${FIELDS},date_start`),
       insights(acc, token, R, "&level=ad", `${FIELDS},ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name`),
-      list(acc, token, "ads", "name,effective_status,adset_id,campaign_id,preview_shareable_link,creative{thumbnail_url,image_url,object_type,video_id,title,body}"),
+      list(acc, token, "ads", "name,effective_status,status,adset_id,campaign_id,preview_shareable_link,creative{thumbnail_url,image_url,object_type,video_id,title,body}"),
       insights(acc, token, R, "&level=adset", `${FIELDS},adset_id,adset_name,campaign_id,campaign_name`),
-      list(acc, token, "adsets", "name,effective_status,campaign_id,daily_budget,lifetime_budget,optimization_goal"),
+      list(acc, token, "adsets", "name,effective_status,status,campaign_id,daily_budget,lifetime_budget,optimization_goal"),
       insights(acc, token, R, "&level=campaign", `${FIELDS},campaign_id,campaign_name`),
       insights(acc, token, P, "&level=campaign", `${FIELDS},campaign_id`).catch(() => [] as Row[]),
-      list(acc, token, "campaigns", "name,effective_status,objective,daily_budget,lifetime_budget"),
+      list(acc, token, "campaigns", "name,effective_status,status,objective,daily_budget,lifetime_budget"),
       insights(acc, token, "&date_preset=last_3d", "&level=campaign", "spend,campaign_id").catch(() => null),
       insights(acc, token, "&date_preset=today", "&level=campaign", "spend,campaign_id").catch(() => null),
       get(`/${acc}?fields=account_status,disable_reason`, token).catch(() => ({} as Row)),
@@ -90,14 +93,14 @@ export async function liveReport(wsId: number, adsRaw: unknown, period: Period, 
     const campIds = new Set([...campMeta.map((c) => String(c.id)), ...delivered.keys()]);
     const campaigns: CampaignLine[] = [...campIds].map((id) => {
       const c = cm.get(id), r = delivered.get(id);
-      return { ...metaNumbers(r ?? {}), id, name: String(r?.campaign_name ?? c?.name ?? ""), status: String(c?.effective_status ?? ""), objective: pretty(String(c?.objective ?? "")), budget: budget(c), before: prevBy.get(id) ?? metaNumbers({}) };
+      return { ...metaNumbers(r ?? {}), id, name: String(r?.campaign_name ?? c?.name ?? ""), status: String(c?.effective_status ?? ""), own: String(c?.status ?? ""), daily: Number(c?.daily_budget) > 0, objective: pretty(String(c?.objective ?? "")), budget: budget(c), before: prevBy.get(id) ?? metaNumbers({}) };
     }).sort((x, y) => y.spend - x.spend || (x.status === "ACTIVE" ? -1 : 1));
 
     const sm = new Map(setMeta.map((a) => [String(a.id), a]));
     const setDel = new Map(setRows.map((r) => [String(r.adset_id), r]));
     const adsets: AdSetLine[] = [...new Set([...setMeta.map((a) => String(a.id)), ...setDel.keys()])].map((id) => {
       const a = sm.get(id), r = setDel.get(id), campaignId = String(r?.campaign_id ?? a?.campaign_id ?? "");
-      return { ...metaNumbers(r ?? {}), id, name: String(r?.adset_name ?? a?.name ?? ""), campaignId, campaign: String(r?.campaign_name ?? cname(campaignId)), status: String(a?.effective_status ?? ""), goal: pretty(String(a?.optimization_goal ?? "")), budget: budget(a) };
+      return { ...metaNumbers(r ?? {}), id, name: String(r?.adset_name ?? a?.name ?? ""), campaignId, campaign: String(r?.campaign_name ?? cname(campaignId)), status: String(a?.effective_status ?? ""), own: String(a?.status ?? ""), daily: Number(a?.daily_budget) > 0, goal: pretty(String(a?.optimization_goal ?? "")), budget: budget(a) };
     }).sort((x, y) => y.spend - x.spend);
 
     const am = new Map(adMeta.map((a) => [String(a.id), a]));
@@ -106,7 +109,7 @@ export async function liveReport(wsId: number, adsRaw: unknown, period: Period, 
       const a = am.get(id), r = adDel.get(id), cr = (a?.creative ?? {}) as Row;
       const adsetId = String(r?.adset_id ?? a?.adset_id ?? ""), campaignId = String(r?.campaign_id ?? a?.campaign_id ?? "");
       return { ...metaNumbers(r ?? {}), id, name: String(r?.ad_name ?? a?.name ?? ""), adsetId, adset: String(r?.adset_name ?? sm.get(adsetId)?.name ?? ""), campaignId, campaign: String(r?.campaign_name ?? cname(campaignId)),
-        status: String(a?.effective_status ?? ""), thumb: String(cr.thumbnail_url ?? ""), image: String(cr.image_url ?? cr.thumbnail_url ?? ""),
+        status: String(a?.effective_status ?? ""), own: String(a?.status ?? ""), thumb: String(cr.thumbnail_url ?? ""), image: String(cr.image_url ?? cr.thumbnail_url ?? ""),
         video: Boolean(cr.video_id) || String(cr.object_type ?? "") === "VIDEO", preview: String(a?.preview_shareable_link ?? ""), title: String(cr.title ?? ""), text: String(cr.body ?? "") };
     }).sort((x, y) => y.spend - x.spend);
 

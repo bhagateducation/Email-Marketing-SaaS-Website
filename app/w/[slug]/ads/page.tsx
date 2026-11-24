@@ -132,7 +132,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
 
       <Card title="Track every sale exactly" icon={<TickIcon />} className="mt-3">
         <ol className="space-y-2 text-[12.5px]">
-          <Step i={1}>Name each campaign with its course, for example <b>Navy MR Foundation Batch - Nov</b>. Spend and sales then match to that course on their own.</Step>
+          <Step i={1}>Name each campaign with its course, for example <b>Foundation Batch - Nov</b>. Spend and sales then match to that course on their own.</Step>
           <Step i={2}>In Ads Manager, open each ad → <b>Tracking</b> → <b>URL parameters</b> and paste:
             <div className="mt-1 flex items-center gap-2 rounded-lg bg-gray-50 px-2 py-1.5"><code className="min-w-0 flex-1 truncate text-[11.5px]">{"utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}"}</code><CopyButton text="utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}" label="Copy" /></div>
             Students who open the ad then carry the campaign name, and the &ldquo;Tracked exactly&rdquo; column counts who bought. This works when the ad opens one of your panel&apos;s landing pages.</Step>

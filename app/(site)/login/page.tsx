@@ -20,7 +20,7 @@ const POINTS: [typeof ChartPie, string, string, string][] = [
 export default async function Login({ searchParams }: { searchParams: Promise<{ reset?: string }> }) {
   if (await currentUser()) redirect("/app");
   const sp = await searchParams;
-  // On an institute's own domain the page carries the institute's name and logo.
+  // On an business's own domain the page carries your business's name and logo.
   const [ws, brand] = await Promise.all([hostWorkspace(), platformBrand()]);
   const name = ws ? String(ws.name) : brand.name;
   const logo = ws ? pj<{ logo?: string }>(ws.brand, {}).logo : brand.logo;

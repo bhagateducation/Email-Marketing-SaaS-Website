@@ -3,13 +3,13 @@ import { platformBrand } from "@/lib/db";
 import { hostWorkspace } from "@/lib/host";
 
 // Makes the panel installable ("Install app" in Chrome / "Add to Home screen" on phones).
-// On an institute's own domain it installs under the institute's name and opens its workspace.
+// On an business's own domain it installs under your business's name and opens its workspace.
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const ws = await hostWorkspace();
   const name = ws ? String(ws.name) : (await platformBrand()).name;
   return {
     name, short_name: name.slice(0, 12), id: ws ? `/${ws.slug}` : "/app",
-    description: "Admissions, analytics and marketing for your institute",
+    description: "Admissions, analytics and marketing for your business",
     start_url: ws ? `/${ws.slug}` : "/app", scope: "/", display: "standalone", orientation: "any",
     background_color: "#f7f8fc", theme_color: "#4f46e5",
     icons: [

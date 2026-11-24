@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { RESERVED_SLUGS } from "@/lib/pure";
 
-// Short workspace addresses: /army-study/leads is served by /w/army-study/leads, and old /w/... links move to the short form.
+// Short workspace addresses: /my-institute/leads is served by /w/my-institute/leads, and old /w/... links move to the short form.
 const MD_PATHS = new Set(["/", "/features", "/pricing", "/faq", "/about", "/contact", "/demo"]);
 
 export function proxy(req: NextRequest) {

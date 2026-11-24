@@ -105,32 +105,82 @@ export function MetaCard({ cfg, act, slug, tz, error, fbReady, choices, choiceEr
   );
 }
 
-export function GoogleCard({ cfg, act, tz, hook }: { cfg: AdsConfig; act: Act; tz: string; hook: string }) {
-  return (
-        <Card title="Google Ads" icon={<Target />}
-          actions={cfg.google?.lastSync ? <Badge tone="green">receiving</Badge> : cfg.google ? <Badge tone="orange">waiting for first run</Badge> : <Badge tone="gray">not connected</Badge>}>
-          {!cfg.google ? (
-            <div className="space-y-3 text-[12.5px]">
-              <p>Google needs no token here: you add a small script to your Google Ads account and it sends cost per campaign every day. Press the button to create your private script.</p>
-              <ActionButton action={act} fields={{ intent: "google_link" }} className="btn-primary btn-sm">Create my Google Ads script</ActionButton>
-            </div>
-          ) : (
-            <div className="space-y-3 text-[12.5px]">
-              {cfg.google.lastSync && <div className="rounded-xl bg-gray-50 p-3"><div className="flex items-center gap-1.5 font-semibold text-ink"><Tick className="h-4 w-4" />Last received {fmtDate(cfg.google.lastSync, tz, true)}</div><div className="text-mute">{n(cfg.google.rows)} rows{cfg.google.account ? ` · account ${cfg.google.account}` : ""}{cfg.google.currency ? ` · ${cfg.google.currency}` : ""}</div></div>}
+/** Google's own "G" mark for the login button. */
+const GoogleMark = () => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z" /><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3a7.2 7.2 0 0 1-10.7-3.8H1.3v3.1A12 12 0 0 0 12 24z" /><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.3a12 12 0 0 0 0 10.8l4-3.1z" /><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.7 1.8l3.5-3.5A12 12 0 0 0 1.3 6.6l4 3.1C6.2 6.9 8.9 4.8 12 4.8z" /></svg>
+);
+
+export function GoogleCard({ cfg, act, tz, hook, slug, ready, accounts, error, pickError }: { cfg: AdsConfig; act: Act; tz: string; hook: string; slug: string; ready: boolean; accounts: { id: string; name: string; currency: string; login?: string }[] | null; error?: string; pickError?: string }) {
+  const g = cfg.google, api = g?.via === "api";
+  const badge = api ? (g?.lastError ? <Badge tone="red">needs attention</Badge> : g?.lastSync ? <Badge tone="green">connected</Badge> : <Badge tone="orange">waiting for first sync</Badge>)
+    : g?.lastSync ? <Badge tone="green">receiving</Badge> : g ? <Badge tone="orange">waiting for first run</Badge> : <Badge tone="gray">not connected</Badge>;
+  const ScriptSetup = () => (
+    <div className="space-y-3">
+      <p>No login needed: you add a small read-only script to your Google Ads account and it sends your full report every hour.</p>
+      {!g || api ? <ActionButton action={act} fields={{ intent: "google_link" }} className="btn btn-sm">Create my Google Ads script</ActionButton> : (
+        <>
               <ol className="space-y-2">
-                <Step i={1}>In <a href="https://ads.google.com" target="_blank" rel="noreferrer" className="text-brand underline">Google Ads</a>, open <b>Tools → Bulk actions → Scripts</b> and press <b>+</b> (New script).</Step>
-                <Step i={2}>Delete what is there, paste the script below, and name it “Marketing panel sync”.</Step>
-                <Step i={3}>Press <b>Authorize</b>, then <b>Preview</b>. The log should say “Panel replied 200”.</Step>
-                <Step i={4}>Press <b>Save</b>, then set <b>Frequency: Daily</b>. Done: cost arrives every morning.</Step>
-              </ol>
-              <div className="relative">
-                <pre className="max-h-64 overflow-auto rounded-xl bg-gray-900 p-3 pt-11 text-[11px] leading-relaxed text-gray-100">{googleScript(hook)}</pre>
-                <div className="absolute right-2 top-2 flex items-center gap-1.5"><Note title="Keep it private">The link inside the script is private to your institute. If it leaks, disconnect and create a new one.</Note><CopyButton text={googleScript(hook)} label="Copy script" /></div>
-              </div>
-              <ActionButton action={act} fields={{ intent: "google_disconnect" }} className="btn btn-sm" confirm="Remove the Google Ads link? The current script will stop working."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>
+            <Step i={1}>In <a href="https://ads.google.com" target="_blank" rel="noreferrer" className="text-brand underline">Google Ads</a>, open <b>Tools → Bulk actions → Scripts</b> and press <b>+</b> (New script).</Step>
+            <Step i={2}>Delete what is there, paste the script below, and name it “Marketing panel sync”.</Step>
+            <Step i={3}>Press <b>Authorize</b>, then <b>Preview</b>. The log should say “Panel replied 200”.</Step>
+            <Step i={4}>Press <b>Save</b>, then set <b>Frequency: Daily</b>. Done: cost arrives every morning.</Step>
+          </ol>
+          <div className="relative">
+            <pre className="max-h-64 overflow-auto rounded-xl bg-gray-900 p-3 pt-11 text-[11px] leading-relaxed text-gray-100">{googleScript(hook)}</pre>
+            <div className="absolute right-2 top-2 flex items-center gap-1.5"><Note title="Keep it private">The link inside the script is private to your business. If it leaks, disconnect and create a new one.</Note><CopyButton text={googleScript(hook)} label="Copy script" /></div>
+          </div>
+          <ActionButton action={act} fields={{ intent: "google_disconnect" }} className="btn btn-sm" confirm="Remove the Google Ads link? The current script will stop working."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>
+        </>
+      )}
+    </div>
+  );
+  return (
+    <Card title="Google Ads" icon={<Target />} actions={badge}>
+      <div className="space-y-3 text-[12.5px]">
+        {(error || pickError) && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{(error || pickError)!.slice(0, 240)}</p>}
+        {api ? (
+          <>
+            <div className="rounded-xl bg-gray-50 p-3">
+              <div className="font-semibold text-ink">{g?.name} <span className="font-normal text-mute">(account {g?.customer}{g?.currency ? ` · ${g.currency}` : ""})</span></div>
+              <div className="mt-0.5 text-mute">Last sync: {g?.lastSync ? fmtDate(g.lastSync, tz, true) : "never"}{g?.rows != null ? ` · ${n(g.rows)} campaign-days` : ""}. Refreshes by itself every 30 minutes, or press Refresh now.</div>
             </div>
-          )}
-        </Card>
+            {g?.lastError && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{g.lastError}</p>}
+            <p className="text-mute">Connected with the Google Ads API. You can pause, start and change daily budgets from the Google Ads report.</p>
+            <div className="flex flex-wrap gap-2">
+              <Link href={`/${slug}/google-ads`} className="btn-primary btn-sm"><Rocket className="h-3.5 w-3.5" />Google Ads report</Link>
+              <ActionButton action={act} fields={{ intent: "google_sync" }} className="btn btn-sm"><RefreshCw className="h-3.5 w-3.5" />Refresh now</ActionButton>
+              <a href={`/${slug}/ads/google`} className="btn btn-sm">Log in again</a>
+              <ActionButton action={act} fields={{ intent: "google_disconnect" }} className="btn btn-sm" confirm="Disconnect Google Ads? Imported spend is kept."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>
+            </div>
+          </>
+        ) : cfg.googlePending ? (
+          <>
+            <p className="flex items-center gap-1.5 font-semibold text-emerald-700"><Tick className="h-4 w-4" />Logged in with Google. Now choose the ad account.</p>
+            {!accounts?.length ? (
+              <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />This Google login cannot see any Google Ads account. Log in with the Google profile that has access to your ads, or ask the account owner to invite you in Google Ads → Admin → Access and security.</p>
+            ) : (
+              <ActionForm action={act} className="space-y-2.5">
+                <input type="hidden" name="intent" value="google_pick" />
+                <Select label="Ad account" name="account" required options={accounts.map((x) => [`${x.id}|${x.login ?? ""}`, `${x.name} (${x.id}${x.currency ? ` · ${x.currency}` : ""})`] as [string, string])} />
+                <Submit>Connect</Submit>
+              </ActionForm>
+            )}
+            <div className="flex flex-wrap gap-2"><a href={`/${slug}/ads/google`} className="btn btn-sm">Log in again</a><ActionButton action={act} fields={{ intent: "google_cancel" }} className="btn btn-sm">Cancel</ActionButton></div>
+          </>
+        ) : g ? <ScriptSetup /> : ready ? (
+          <>
+            <p>Log in with the Google profile that has access to your ads and press <b>Continue</b>. Then pick your ad account. That is all.</p>
+            <a href={`/${slug}/ads/google`} className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-ink shadow-sm transition hover:bg-gray-50 sm:w-auto"><GoogleMark />Continue with Google</a>
+            <ul className="space-y-1 text-mute">
+              <li className="flex gap-1.5"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />Full live report: campaigns, ad groups, ads, keywords, search terms, assets, locations, devices, conversions.</li>
+              <li className="flex gap-1.5"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />Refreshes every 30 minutes, and instantly when you press Refresh now.</li>
+              <li className="flex gap-1.5"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" />Pause, start and budget changes from the panel. Free: the Google Ads API costs nothing.</li>
+            </ul>
+            <details className="rounded-xl border border-line p-3"><summary className="cursor-pointer font-semibold text-ink">Or connect with a script instead (read-only)</summary><div className="mt-2"><ScriptSetup /></div></details>
+          </>
+        ) : <ScriptSetup />}
+      </div>
+    </Card>
   );
 }
 
@@ -166,5 +216,85 @@ export function BoostCard({ cfg, act, tz }: { cfg: AdsConfig; act: Act; tz: stri
           </ActionForm>
           {cfg.meta.sync?.length ? <div className="mt-2"><ActionButton action={act} fields={{ intent: "meta_audiences" }} className="btn btn-sm"><RefreshCw className="h-3.5 w-3.5" />Sync audiences now</ActionButton></div> : null}
         </Card>
+  );
+}
+
+const Fix = ({ q, children }: { q: string; children: React.ReactNode }) => <li><b className="text-ink">{q}</b><span className="block text-mute">{children}</span></li>;
+
+/** Step-by-step guide for a business connecting Meta Ads, with what it can do afterwards and what to do when something fails. */
+export function MetaGuide() {
+  return (
+    <Card title="Setup guide" icon={<Rocket />} sub="About 3 minutes. No technical knowledge needed." className="mt-3">
+      <div className="grid gap-4 text-[12.5px] lg:grid-cols-3 [&>*]:min-w-0">
+        <div>
+          <div className="mb-2 font-semibold text-ink">Connect</div>
+          <ol className="space-y-2">
+            <Step i={1}>Use the Facebook profile that runs your ads. It must have access to your ad account in <b>Meta Business Settings</b>. For pause and budget control it needs <b>Manage campaigns</b>.</Step>
+            <Step i={2}>Press <b>Continue with Facebook</b> and approve the permissions. If you do not see this button, use the System User token option below it.</Step>
+            <Step i={3}>Choose your <b>ad account</b> and, if you have one, your <b>Pixel</b>. Press <b>Connect</b>.</Step>
+            <Step i={4}>The last 30 days of spend come in at once. Open <b>Meta Ads report</b> for the live numbers.</Step>
+          </ol>
+        </div>
+        <div>
+          <div className="mb-2 font-semibold text-ink">What you can do</div>
+          <ul className="list-disc space-y-1.5 pl-4 text-copy">
+            <li><b>Live report</b> by campaign, ad set and ad: spend, reach, clicks, leads, purchases, cost per result, hours and placements.</li>
+            <li><b>Pause and start</b> any campaign, ad set or ad, from its row in the report.</li>
+            <li><b>Change the daily budget</b> of campaigns and ad sets that use a daily budget.</li>
+            <li><b>Send purchases to your Pixel</b> so Meta finds more buyers, and copy audiences of your students to Meta.</li>
+            <li>Every change is written to your audit log with who made it.</li>
+          </ul>
+        </div>
+        <div>
+          <div className="mb-2 font-semibold text-ink">If something goes wrong</div>
+          <ul className="space-y-2">
+            <Fix q="“No ad accounts”">You logged in with a profile that cannot see your ads. Log in again with the right profile, or ask the account owner to add you.</Fix>
+            <Fix q="“Needs attention” or login expired">Facebook asks for a new login about every 60 days. Press Reconnect with Facebook. A System User token never expires.</Fix>
+            <Fix q="Pause or budget says no permission">Your profile only has view access. In Business Settings give it <b>Manage campaigns</b> for this ad account.</Fix>
+            <Fix q="No Budget button on a row">That item uses a lifetime budget, or the budget is set on the campaign. Edit the item that holds the daily budget.</Fix>
+          </ul>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/** Step-by-step guide for a business connecting Google Ads with the free API login. */
+export function GoogleGuide({ ready }: { ready: boolean }) {
+  return (
+    <Card title="Setup guide" icon={<Rocket />} sub="About 3 minutes. The Google Ads API is free." className="mt-3">
+      <div className="grid gap-4 text-[12.5px] lg:grid-cols-3 [&>*]:min-w-0">
+        <div>
+          <div className="mb-2 font-semibold text-ink">Connect</div>
+          {ready ? (
+            <ol className="space-y-2">
+              <Step i={1}>Use the Google profile that can open your account in <a href="https://ads.google.com" target="_blank" rel="noreferrer" className="text-brand underline">Google Ads</a>. For pause and budget control it needs <b>Standard</b> or <b>Admin</b> access.</Step>
+              <Step i={2}>Press <b>Continue with Google</b> and allow access to Google Ads.</Step>
+              <Step i={3}>Choose your <b>ad account</b> from the list and press <b>Connect</b>. Accounts under a manager (MCC) account are listed too.</Step>
+              <Step i={4}>The report fills in within a minute. After that it refreshes every 30 minutes, or press <b>Refresh now</b>.</Step>
+            </ol>
+          ) : <p className="text-copy">The one-button Google login is not switched on for this platform yet, so use the <b>script</b> option in the card above: it is also free and read-only, and sends the report every hour. Ask the platform owner to enable &ldquo;Continue with Google&rdquo; for live refresh and pause, start and budget control.</p>}
+        </div>
+        <div>
+          <div className="mb-2 font-semibold text-ink">What you can do</div>
+          <ul className="list-disc space-y-1.5 pl-4 text-copy">
+            <li><b>Full report</b>: campaigns, ad groups, ads, keywords with quality score, search terms, images and videos, locations, devices, networks and conversions.</li>
+            <li><b>Refresh now</b> for the latest numbers whenever you open the report.</li>
+            <li><b>Pause and start</b> campaigns, ad groups and ads (login connection only).</li>
+            <li><b>Change a campaign&apos;s daily budget</b> (login connection only).</li>
+            <li>Spend and conversions also feed Ads ROI and Analytics, so you see what each rupee of ads returned in sales.</li>
+          </ul>
+        </div>
+        <div>
+          <div className="mb-2 font-semibold text-ink">If something goes wrong</div>
+          <ul className="space-y-2">
+            <Fix q="“No Google Ads account”">The Google profile you chose has no access. Log in again with the right one, or ask the owner to invite you under Admin → Access and security.</Fix>
+            <Fix q="Needs attention, or login expired">Press Log in again. If the platform is still in Google&apos;s Testing mode, logins last 7 days: ask the platform owner to publish the Google app.</Fix>
+            <Fix q="“Developer token” or “version” error">This is a platform setting. Tell the platform owner; it does not need anything from you.</Fix>
+            <Fix q="Some tabs are empty">Google only returns data for things that ran. Locations, assets and keywords need activity in the last 30 days.</Fix>
+          </ul>
+        </div>
+      </div>
+    </Card>
   );
 }

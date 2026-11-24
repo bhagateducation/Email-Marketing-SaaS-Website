@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { HELP } from "@/components/help";
 import { LayoutDashboard as LayoutDashboardIcon } from "lucide-react";
 import { GraduationCap, Mail, MousePointerClick, Rocket, UserPlus, Users } from "lucide-react";
@@ -74,7 +75,9 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const pk = pRow;
   const byDay = new Map(st.series.map((d) => [d.label, d]));
   const sum = (k: "revenue" | "purchases" | "signups" | "cancelled") => st.series.filter((d) => inPeriod.has(d.label)).reduce((a, d) => a + (d[k] ?? 0), 0);
-  const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full";
+  const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full" && !ctx.support;
+  // First visit after choosing a plan: the guided setup comes first. "Skip setup" ends it for good; Settings keeps a link to it.
+  if (setupLeft) redirect(`${base}/onboarding`);
 
   return (
     <>

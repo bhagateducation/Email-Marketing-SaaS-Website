@@ -7,7 +7,7 @@ export const metadata = { title: "Contact", description: "Contact the AdmitFlow 
 export default async function Contact() {
   const b = await platformBrand();
   return (
-    <Section eyebrow="Contact" title="Talk to us" desc="Questions about plans, setup or your institute's needs? We reply quickly.">
+    <Section eyebrow="Contact" title="Talk to us" desc="Questions about plans, setup or your business's needs? We reply quickly.">
       <div className="card mx-auto max-w-md space-y-2 p-5 text-center text-[14px]">
         {b.company && <div className="font-semibold text-ink">{b.company}</div>}
         {b.address && <p>{b.address}</p>}

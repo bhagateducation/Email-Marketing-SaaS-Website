@@ -34,7 +34,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
       <Field label="Fee (₹)" name="fee" type="number" min={0} defaultValue={c?.fee ?? 0} hint="Shown on landing pages and used for offer pricing." />
       <Field label="Purchase link in your app" name="purchase_url" type="url" defaultValue={c?.purchase_url ?? ""} placeholder="https://" hint="Where students buy this course (your Appx course link). Used by landing pages and the {{purchase_link}} email field." />
       <Select label="Product type" name="kind" defaultValue={c?.kind ?? ""} blank="Automatic (from the name)" options={KINDS} hint="Decides which tile and which automations this belongs to." />
-      <Field label="Category" name="category" defaultValue={String(c?.description ?? "").match(/^Category:\s*(.+)$/m)?.[1] ?? ""} maxLength={80} placeholder="For example Army, Navy, Police" hint="Groups this course in Analytics. Leave empty to group it automatically from its name." />
+      <Field label="Category" name="category" defaultValue={String(c?.description ?? "").match(/^Category:\s*(.+)$/m)?.[1] ?? ""} maxLength={80} placeholder="For example Science, Commerce, Foundation" hint="Groups this course in Analytics. Leave empty to group it automatically from its name." />
       <Area label="Description" name="description" defaultValue={String(c?.description ?? "").replace(/^Category:.*\n?/m, "")} rows={3} />
       {c && <Check toggle name="active" defaultChecked={!!c.active} label="Active (shown in forms and filters)" />}
       <Submit>{c ? "Save course" : "Add course"}</Submit>
@@ -65,7 +65,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
         </div>
       )}
       <Card title={current} icon={<CurrentIcon />} sub={`${shown.length} ${shown.length === 1 ? "product" : "products"}`} pad={false}>
-          {shown.length === 0 ? <Empty title={courses.length ? "Nothing in this group" : "No courses yet"} desc={courses.length ? "Pick another tile above." : "Add the courses your institute offers to track interest and enrollments."} /> : (
+          {shown.length === 0 ? <Empty title={courses.length ? "Nothing in this group" : "No courses yet"} desc={courses.length ? "Pick another tile above." : "Add the courses your business offers to track interest and enrollments."} /> : (
             <Table head={["Course", "Fee", "Leads", "Enrolled", ""]}>
               {shown.map((c) => (
                 <tr key={c.id}>

@@ -3,9 +3,10 @@ import { Settings as SettingsIcon } from "lucide-react";
 import { getSetting } from "@/lib/db";
 import { Area, Badge, Card, Field, ImagePick, PageHeader } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/client";
-import { saveBrand, saveMetaApp, saveSite } from "@/app/actions/admin";
+import { saveBrand, saveGoogleApp, saveMetaApp, saveSite } from "@/app/actions/admin";
 import { CopyButton } from "@/components/client";
 import { metaRedirect } from "@/lib/meta-oauth";
+import { googleRedirect } from "@/lib/google-api";
 import { APP_URL } from "@/lib/billing";
 import { PRODUCT } from "@/components/ui";
 
@@ -16,6 +17,7 @@ export default async function SiteSettings() {
   const seo = await getSetting("seo", { title: "", description: "", ogImage: "" });
   const grace = await getSetting("grace_days", 5);
   const metaApp = await getSetting<{ id?: string; secret?: string; config?: string }>("meta_app", {});
+  const gApp = await getSetting<{ clientId?: string; clientSecret?: string; developerToken?: string; loginCustomerId?: string; version?: string }>("google_ads_app", {});
   const brand = await getSetting("brand", { name: "", logo: "", icon: "", company: "", email: "", phone: "", address: "", website: "", profiles: "" });
   return (
     <>
@@ -61,6 +63,26 @@ export default async function SiteSettings() {
             <Field label="Login configuration ID" name="config" defaultValue={metaApp.config ?? ""} inputMode="numeric" placeholder="Needed for Business-type apps"
               hint="Facebook Login for Business → Configurations → Create. Pick System-user access token (never expires), assets Ad accounts and Pixels, permissions ads_read, ads_management, business_management." />
             <div className="flex flex-wrap gap-2"><Submit>Save</Submit>{metaApp.id && <button name="clear" value="1" className="btn">Remove</button>}</div>
+          </ActionForm>
+        </div>
+      </Card>
+      <Card title="Google login for Google Ads (free API)" actions={gApp.clientId ? <Badge tone="green">on</Badge> : <Badge tone="gray">off</Badge>} className="lg:col-span-2"
+        info={<p>Set this up once. Every business then connects Google Ads with &ldquo;Continue with Google&rdquo;, and gets a live report plus pause, start and budget control. The Google Ads API is free; you only need a Google Cloud OAuth client and a developer token.</p>}>
+        <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+          <ol className="list-decimal space-y-1.5 pl-5 text-[12.5px]">
+            <li>Open <a className="text-brand underline" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Google Cloud → New project</a>, then <b>APIs &amp; Services → Library</b> and enable <b>Google Ads API</b>.</li>
+            <li><b>OAuth consent screen</b>: user type <b>External</b>, app name and logo of your product, Privacy Policy <code className="break-all">{APP_URL()}/privacy</code>, add the scope <code>https://www.googleapis.com/auth/adwords</code>. In <b>Testing</b> mode only 100 listed test users can connect and their login lasts 7 days, so press <b>Publish app</b> and complete Google&apos;s (free) verification for other businesses.</li>
+            <li><b>Credentials → Create credentials → OAuth client ID → Web application</b>. Add this <b>Authorized redirect URI</b>, then copy the Client ID and secret into the form:
+              <div className="mt-1 flex items-center gap-2 rounded-lg bg-gray-50 px-2 py-1.5"><code className="min-w-0 flex-1 truncate text-[11.5px]">{googleRedirect()}</code><CopyButton text={googleRedirect()} label="Copy" /></div></li>
+            <li>In a <b>Google Ads manager account</b> (create one free at ads.google.com/home/tools/manager-accounts), open <b>Admin → API Center</b>, accept the terms and apply for a <b>developer token</b> with <b>Basic access</b> (free, usually approved in a few days). A test-level token only works on test accounts.</li>
+            <li>Paste the three values. Leave <b>Manager ID</b> empty unless businesses link their accounts under your manager account. The API version changes about twice a year; if Google Ads says a version is retired, enter the newest one (for example v23).</li>
+          </ol>
+          <ActionForm action={saveGoogleApp} className="space-y-3">
+            <Field label="Client ID" name="clientId" defaultValue={gApp.clientId ?? ""} placeholder="123456-abc.apps.googleusercontent.com" autoComplete="off" />
+            <Field label="Client secret" name="clientSecret" type="password" placeholder={gApp.clientSecret ? "Saved. Leave empty to keep it." : "GOCSPX-..."} autoComplete="off" />
+            <Field label="Developer token" name="developerToken" type="password" placeholder={gApp.developerToken ? "Saved. Leave empty to keep it." : "22 characters"} autoComplete="off" />
+            <div className="grid gap-3 sm:grid-cols-2"><Field label="Manager ID (optional)" name="loginCustomerId" defaultValue={gApp.loginCustomerId ?? ""} inputMode="numeric" placeholder="1234567890" /><Field label="API version" name="version" defaultValue={gApp.version ?? ""} placeholder="v22" /></div>
+            <div className="flex flex-wrap gap-2"><Submit>Save</Submit>{gApp.clientId && <button name="clear" value="1" className="btn">Remove</button>}</div>
           </ActionForm>
         </div>
       </Card>

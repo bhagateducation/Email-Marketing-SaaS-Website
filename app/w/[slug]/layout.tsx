@@ -47,7 +47,7 @@ const EMAIL_SUB: [string, string, Perm, string][] = [
 ];
 const EMAIL_PAGES = ["/campaigns", "/automations", "/email-automation", "/reports", "/appx-marketing"];
 
-/** The institute's own icon in the browser tab, when it uploaded one. */
+/** Your business's own icon in the browser tab, when it uploaded one. */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const w = await one("SELECT brand FROM workspaces WHERE slug=?", [(await params).slug]).catch(() => null);
   const icon = pj<{ icon?: string }>(w?.brand, {}).icon;

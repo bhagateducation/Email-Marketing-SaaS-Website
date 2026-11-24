@@ -125,10 +125,10 @@ const SPECS: Spec[] = [
   { key: "exam", name: "Choose your exam (tags the student's course)", icon: "🎯", label: "अपना EXAM चुनिए",
     v: [
       { subject: "{{first_name|दोस्त}}, आप किस Exam की तैयारी कर रहे हैं?", title: "कौन सा Exam देना है?", sub: "बस 1 Tap, ताकि हम सही चीज़ें भेजें", lead: "अपना Exam बताइए, हम आपको सही Batch, Test Series और Study Plan दिखाएँगे। सिर्फ 5 सेकंड लगेंगे।" },
-      { subject: "Army, Navy, Airforce या Police? अपना Exam चुनिए", title: "अपना Target चुनिए", sub: "सिर्फ़ काम की Updates पाइए", lead: "हर Student का Exam अलग होता है, इसलिए हम सबको एक जैसी Emails नहीं भेजना चाहते।" },
+      { subject: "{{first_name|दोस्त}}, आपका Target कौन सा Exam है? एक Tap में चुनिए", title: "अपना Target चुनिए", sub: "सिर्फ़ काम की Updates पाइए", lead: "हर Student का Exam अलग होता है, इसलिए हम सबको एक जैसी Emails नहीं भेजना चाहते।" },
       { subject: "5 सेकंड का काम: अपना Exam बताइए", title: "5 सेकंड का काम", sub: "फिर सिर्फ आपके Exam की बातें", lead: "नीचे Button दबाकर अपना Exam चुनिए, और बाकी Emails आपके Exam के हिसाब से आएँगी।" },
     ],
-    points: [["🪖", "Army, Navy, Airforce, Police", "अपना Exam और Batch चुनिए।"], ["📚", "सिर्फ़ ज़रूरी Messages", "जिस Exam की तैयारी नहीं, उसकी Emails नहीं।"], ["🎁", "सीधे अपने Batch तक", "चुनते ही आपके Batch का Page खुलेगा।"]],
+    points: [["🎯", "अपना Exam और Batch चुनिए", "आपकी तैयारी के हिसाब से सही Course दिखेगा।"], ["📚", "सिर्फ़ ज़रूरी Messages", "जिस Exam की तैयारी नहीं, उसकी Emails नहीं।"], ["🎁", "सीधे अपने Batch तक", "चुनते ही आपके Batch का Page खुलेगा।"]],
     cta: ["अपना Exam चुनें", "{{exam_link}}"], small: "अभी तैयारी नहीं कर रहे? इस Email को ignore कर दीजिए।" },
   { key: "lastday", name: "Last day: seats closing", icon: "⏳", label: "आज आख़िरी दिन",
     v: [

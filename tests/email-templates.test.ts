@@ -52,15 +52,15 @@ test("every template has three variants, Hindi text in Devanagari and the Englis
 
 test("the footer is on every email: contact, links, icons, unsubscribe; unsafe links are dropped", async () => {
   const { footerHtml } = await import("../lib/email-footer.ts");
-  const ws = { name: "Army Study", brand: JSON.stringify({ phone: "9588070365", email: "support@armystudy.in", website: "https://www.armystudy.in", mail: { foot: { tagline: "Defence Coaching", links: [{ label: "Privacy Policy", url: "https://armystudy.in/privacy" }, { label: "Bad", url: "javascript:alert(1)" }], socials: [{ k: "instagram", url: "https://instagram.com/x" }, { k: "nope", url: "https://x.test" }] } } }) };
-  const b = JSON.parse(ws.brand); const f = footerHtml(ws, b, b.mail, "#4f46e5", "Army Study", true, "tok", "https://app.test"); const html = f.inside + f.outside;
+  const ws = { name: "Demo Institute", brand: JSON.stringify({ phone: "9000000000", email: "support@demo-institute.test", website: "https://www.demo-institute.test", mail: { foot: { tagline: "Defence Coaching", links: [{ label: "Privacy Policy", url: "https://demo-institute.test/privacy" }, { label: "Bad", url: "javascript:alert(1)" }], socials: [{ k: "instagram", url: "https://instagram.com/x" }, { k: "nope", url: "https://x.test" }] } } }) };
+  const b = JSON.parse(ws.brand); const f = footerHtml(ws, b, b.mail, "#4f46e5", "Demo Institute", true, "tok", "https://app.test"); const html = f.inside + f.outside;
   assert.match(html, /Defence Coaching/);
-  assert.match(html, /9588070365/);
+  assert.match(html, /9000000000/);
   assert.match(html, />Privacy Policy</);
   assert.ok(!/javascript:/.test(html));
   assert.match(html, /email-icons\/instagram\.png/);
   assert.match(html, /email-icons\/website\.png/); // unknown platform falls back to a plain link icon
-  assert.match(html, /© \d{4} Army Study/);
+  assert.match(html, /© \d{4} Demo Institute/);
 });
 
 test("webhook field map: custom keys and nested paths reach the names the panel reads", async () => {

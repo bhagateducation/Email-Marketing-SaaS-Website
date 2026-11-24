@@ -90,7 +90,7 @@ test("appx stats: revenue, refunds, recovery, funnel, tests", () => {
 test("appx helpers: links, dates, score bands, range", async () => {
   const { withScheme, parseWhen, scoreBand } = await import("../lib/appx-map.ts");
   const { appxRange } = await import("../lib/appx-range.ts");
-  assert.equal(withScheme("armystudy.classx.co.in/quick-pay/3/86"), "https://armystudy.classx.co.in/quick-pay/3/86");
+  assert.equal(withScheme("demo.classx.co.in/quick-pay/3/86"), "https://demo.classx.co.in/quick-pay/3/86");
   assert.equal(withScheme("https://x.in/a"), "https://x.in/a");
   assert.equal(withScheme("javascript:alert(1)"), "");
   assert.equal(parseWhen("2026-12-01")?.toISOString(), "2026-11-30T18:30:00.000Z");

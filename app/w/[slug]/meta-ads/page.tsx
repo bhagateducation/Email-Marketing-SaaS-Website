@@ -9,6 +9,8 @@ import { AutoRefresh } from "@/components/client";
 import { SalesFromAds } from "./sales";
 import { readScope } from "@/lib/scope";
 import { AreaChart, Columns, Donut, RankBars } from "@/components/charts";
+import { AdControls } from "@/components/ad-controls";
+import { adsManage } from "@/app/actions/growth";
 import { Compare, Delta, Toolbar, pct, PeriodTabs, StatusBadge, StatusFilter, Tabs, Thumb, qsFor, statusGroup } from "@/components/ads-report";
 
 export const metadata = { title: "Meta Ads" };
@@ -46,7 +48,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
   if (camp) try { cd = await campaignDetail(ctx.ws.id, ctx.ws.ads, period, camp.id, sp.fresh === "1", tz); } catch { cd = null; }
   const scope = await readScope();
   const app = r && (tab === "overview" || tab === "campaigns" || tab === "ads" || tab === "sales") ? await appPurchases(ctx.ws.id, tz, period, scope) : null;
-  const base = `/${slug}/meta-ads`, qs = qsFor(base, sp);
+  const base = `/${slug}/meta-ads`, qs = qsFor(base, sp), act = adsManage.bind(null, slug);
   const cur = r?.currency ?? "INR";
   const m = (v: number) => money(Math.round(v), cur);
   const day = (d: string) => fmtDate(`${d}T12:00:00Z`, "UTC");
@@ -98,7 +100,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
             <Card title="Campaigns" icon={<Target />} pad={false} sub={`${range} · change ${vs} · click a campaign for its full report`} >
               <Toolbar><StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
               {list.length === 0 ? <Empty title="No campaigns here" /> : (
-                <Table head={["Campaign", "Status", "Objective", "Budget", "Spend", "Change", "Impressions", "Reach", "Clicks", "CTR", "CPC", "Installs", "Signups", "Leads", "Purchases", "Revenue (Meta)", "Calls", "Messages", "Video views", "App sales (est.)", "Return"]}>
+                <Table head={["Campaign", "Status", "Objective", "Budget", "Spend", "Change", "Impressions", "Reach", "Clicks", "CTR", "CPC", "Installs", "Signups", "Leads", "Purchases", "Revenue (Meta)", "Calls", "Messages", "Video views", "App sales (est.)", "Return", ""]}>
                   {list.map((c) => { const est = app?.byCampaign.get(c.name.toLowerCase()); return (
                     <tr key={c.id}>
                       <td className="max-w-[260px]"><Link href={qs({ tab: "campaigns", c: c.id, st: "" })} className="block truncate font-semibold text-brand hover:underline" title={c.name}>{c.name}</Link></td>
@@ -111,6 +113,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
                       <td className="tabular-nums">{c.value ? m(c.value) : "—"}</td><td className="tabular-nums">{n(c.calls)}</td><td className="tabular-nums">{n(c.messages)}</td><td className="tabular-nums">{n(c.videoViews)}</td>
                       <td className="tabular-nums font-semibold text-emerald-700">{est && est.appSales >= 0.05 ? `${est.appSales.toFixed(1)} · ${m(est.appRevenue)}` : "—"}</td>
                       <td className="tabular-nums">{est?.appRevenue && c.spend ? `${(est.appRevenue / c.spend).toFixed(1)}×` : "—"}</td>
+                    <td className="text-right"><AdControls action={act} platform="meta" kind="campaign" id={c.id} name={c.name} on={c.own === "ACTIVE"} off={c.own === "PAUSED"} budget={c.daily ? c.budget : undefined} currency={cur} /></td>
                     </tr>); })}
                 </Table>
               )}
@@ -121,7 +124,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
               >
                 <Toolbar>{sp.c && <Link href={qs({ c: "" })} className="btn btn-sm">All ad sets</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
               {list.length === 0 ? <Empty title="No ad sets here" /> : (
-                <Table head={["Ad set", "Status", "Optimised for", "Budget", "Spend", "Impressions", "Reach", "Freq.", "Clicks", "CTR", "CPC", "Installs", "Signups", "Leads", "Cost per lead", "Purchases", "Calls", "Messages"]}>
+                <Table head={["Ad set", "Status", "Optimised for", "Budget", "Spend", "Impressions", "Reach", "Freq.", "Clicks", "CTR", "CPC", "Installs", "Signups", "Leads", "Cost per lead", "Purchases", "Calls", "Messages", ""]}>
                   {list.map((a) => (
                     <tr key={a.id}>
                       <td className="max-w-[280px]"><Link href={qs({ tab: "ads", as: a.id, c: "" })} className="block truncate font-semibold text-brand hover:underline" title={a.name}>{a.name}</Link><div className="truncate text-[11.5px] text-mute" title={a.campaign}>{a.campaign}</div></td>
@@ -130,6 +133,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
                       <td className={`tabular-nums ${a.frequency >= 3.5 ? "font-semibold text-amber-700" : ""}`}>{a.frequency.toFixed(1)}</td><td className="tabular-nums">{n(a.clicks)}</td>
                       <td className="tabular-nums">{pc(a.ctr)}</td><td className="tabular-nums">{m(a.cpc)}</td><td className="tabular-nums">{n(a.installs)}</td><td className="tabular-nums">{n(a.signups)}</td>
                       <td className="tabular-nums">{n(a.leads)}</td><td className="tabular-nums">{a.leads ? m(a.cpl) : "—"}</td><td className="tabular-nums">{n(a.purchases)}</td><td className="tabular-nums">{n(a.calls)}</td><td className="tabular-nums">{n(a.messages)}</td>
+                    <td className="text-right"><AdControls action={act} platform="meta" kind="adset" id={a.id} name={a.name} on={a.own === "ACTIVE"} off={a.own === "PAUSED"} budget={a.daily ? a.budget : undefined} currency={cur} /></td>
                     </tr>
                   ))}
                 </Table>
@@ -145,7 +149,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
                 >
                 <Toolbar>{sp.as && <Link href={qs({ as: "" })} className="btn btn-sm">All ads</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
                 {list.length === 0 ? <Empty title="No ads here" /> : (
-                  <Table head={["Ad", "Status", "Spend", "Impressions", "Reach", "Freq.", "Clicks", "CTR", "CPC", "Installs", "Signups", "Leads", "Cost per lead", "Purchases", "Calls", "Messages", "Video views", "App sales (est.)", "What to do"]}>
+                  <Table head={["Ad", "Status", "Spend", "Impressions", "Reach", "Freq.", "Clicks", "CTR", "CPC", "Installs", "Signups", "Leads", "Cost per lead", "Purchases", "Calls", "Messages", "Video views", "App sales (est.)", "What to do", ""]}>
                     {list.map((a) => (
                       <tr key={a.id}>
                         <td className="max-w-[300px]"><div className="flex items-center gap-2.5"><Thumb src={a.thumb} video={a.video} />
@@ -158,7 +162,8 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
                         <td className="tabular-nums">{a.leads ? m(a.cpl) : "—"}</td><td className="tabular-nums">{n(a.purchases)}</td><td className="tabular-nums">{n(a.calls)}</td><td className="tabular-nums">{n(a.messages)}</td><td className="tabular-nums">{n(a.videoViews)}</td>
                         <td className="tabular-nums font-semibold text-emerald-700">{(() => { const s = adSales(a); return s && s.n >= 0.05 ? `${s.n.toFixed(1)} · ${m(s.amount)}` : "—"; })()}</td>
                         <td><div className="flex max-w-[260px] flex-wrap gap-1">{flags(a, avgCpl, avgCtr, avgCpi).map(([t, l]) => <Badge key={l} tone={t}>{l}</Badge>)}</div></td>
-                      </tr>
+                      <td className="text-right"><AdControls action={act} platform="meta" kind="ad" id={a.id} name={a.name} on={a.own === "ACTIVE"} off={a.own === "PAUSED"} currency={cur} /></td>
+                    </tr>
                     ))}
                   </Table>
                 )}

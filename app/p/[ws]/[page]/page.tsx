@@ -92,7 +92,7 @@ export default async function PublicPage({ params, searchParams }: P) {
       await run("UPDATE leads SET status='demo' WHERE id=? AND status IN ('new','contacted','qualified')", [lead.id]);
       await trigger(wsId, "demo.booked", lead.id, { ...ctx, key: `pg${p.id}` });
     }
-    // Courses are sold in the institute's Appx app: after capturing the lead, send the student there to pay.
+    // Courses are sold in your business's Appx app: after capturing the lead, send the student there to pay.
     if (now.content.checkout && p.purchase_url && p.type !== "scholarship") redirect(p.purchase_url);
     return { ok: `Thank you, ${name.split(" ")[0]}. We have your details and will be in touch.${offerNote}` };
     })();

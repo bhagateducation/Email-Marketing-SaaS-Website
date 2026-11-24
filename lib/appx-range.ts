@@ -2,7 +2,7 @@ import { zonedToUtc } from "./pure.ts";
 
 export const RANGES: [string, string][] = [["7", "7 days"], ["30", "1 month"], ["90", "90 days"], ["365", "12 months"]];
 
-/** Date range for Appx analytics and its export: preset days, or custom from/to dates (YYYY-MM-DD, in the institute's zone). */
+/** Date range for Appx analytics and its export: preset days, or custom from/to dates (YYYY-MM-DD, in your business's zone). */
 export function appxRange(sp: Record<string, string | undefined>, tz: string, now = new Date()) {
   const isDay = (s?: string) => !!s && /^\d{4}-\d\d-\d\d$/.test(s);
   if (isDay(sp.from) || isDay(sp.to)) {

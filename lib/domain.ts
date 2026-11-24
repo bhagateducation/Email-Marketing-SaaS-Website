@@ -436,7 +436,7 @@ async function kindOfCourse(wsId: number, courseId?: number | null) {
   return c ? courseKind(String(c.name), c.kind) : null;
 }
 export async function trigger(wsId: number, type: string, leadId: number, ctx: TriggerCtx = {}) {
-  // Nothing automatic starts until the institute switches this email type on (Email automation page).
+  // Nothing automatic starts until your business switches this email type on (Email automation page).
   if (!autoMailAllowed((await one("SELECT automail FROM workspaces WHERE id=?", [wsId]))?.automail, type)) return;
   const flows = await q("SELECT id, trigger_config FROM workflows WHERE workspace_id=? AND trigger_type=? AND status='active'", [wsId, type]);
   for (const f of flows) {

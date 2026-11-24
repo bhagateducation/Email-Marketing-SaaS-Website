@@ -7,8 +7,8 @@ export const INTEGRATIONS: Record<IntKey, { label: string; path: string; icon: t
   appx: { label: "Appx app", path: "appx", icon: Plug, tone: "teal", desc: "Signups, demo leads, purchases, cancelled payments and tests from your Appx app." },
   webhooks: { label: "Webhooks", path: "webhooks", icon: Webhook, tone: "indigo", desc: "Any other tool: forms, payment gateways, CRMs or Zapier send events to your panel." },
   email: { label: "Email sending", path: "email", icon: Mail, tone: "rose", desc: "The mailbox your emails go out from, your From name and domain checks." },
-  meta: { label: "Meta Ads", path: "meta", icon: MetaIcon, tone: "sky", desc: "Facebook and Instagram ad spend, sales sent back to your Pixel, and audiences." },
-  google: { label: "Google Ads", path: "google", icon: Target, tone: "emerald", desc: "Daily cost per campaign from a small script in your Google Ads account." },
+  meta: { label: "Meta Ads", path: "meta", icon: MetaIcon, tone: "sky", desc: "Facebook and Instagram ads: live report, pause, start and budget control, sales sent to your Pixel." },
+  google: { label: "Google Ads", path: "google", icon: Target, tone: "emerald", desc: "Live Google Ads report with the free API, plus pause, start and budget control." },
 };
 export const STATE: Record<IntStatus["state"], [string, string]> = { connected: ["Connected", "green"], attention: ["Needs attention", "red"], off: ["Not connected", "gray"] };
 

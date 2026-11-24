@@ -27,7 +27,7 @@ export default async function DataDeletion() {
       </ol>
 
       <h2>3. Ask us</h2>
-      <p>Email {b.email ? <a href={`mailto:${b.email}`}>{b.email}</a> : "our support email"} with the subject &ldquo;Delete my Meta data&rdquo; and your institute name. We delete the token and all imported Meta campaign data within 30 days and reply to confirm.</p>
+      <p>Email {b.email ? <a href={`mailto:${b.email}`}>{b.email}</a> : "our support email"} with the subject &ldquo;Delete my Meta data&rdquo; and your business name. We delete the token and all imported Meta campaign data within 30 days and reply to confirm.</p>
 
       <p>Custom Audiences you created in your own Meta ad account stay in your account; you can delete them in Meta Ads Manager → Audiences. Read our <Link href="/privacy">privacy policy</Link> for everything else.</p>
     </article>

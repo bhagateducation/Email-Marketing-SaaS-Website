@@ -291,7 +291,7 @@ export const saveEmailDesign = act(async (slug: string, _p: Result, fd: FormData
   return { ok: "Email design saved. Every email from now on uses it." };
 });
 
-/** The footer under every email: tagline, contact line, links, social icons, copyright. Phone, email and website are the institute's own details (same as the business profile). */
+/** The footer under every email: tagline, contact line, links, social icons, copyright. Phone, email and website are your business's own details (same as the business profile). */
 export const saveEmailFooter = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "email.footer");
   const url = (v: string) => { const t = v.trim(); if (!t) return ""; const u = /^(https?:\/\/|mailto:|tel:)/i.test(t) ? t : /^[\w.-]+\.[a-z]{2,}/i.test(t) ? `https://${t}` : ""; return u.slice(0, 300); };
@@ -309,7 +309,7 @@ export const saveEmailFooter = act(async (slug: string, _p: Result, fd: FormData
   return { ok: "Email footer saved. Every email from now on carries it." };
 });
 
-/** Adds the ready-made email designs (payment failed, test taken, demo, launch, offer, renewal...) to this institute's templates, in its colour (once each). */
+/** Adds the ready-made email designs (payment failed, test taken, demo, launch, offer, renewal...) to this business's templates, in its colour (once each). */
 export const addStarterTemplates = act(async (slug: string, _p: Result) => {
   const ctx = await wsAction(slug, "campaigns.manage", "template.starters");
   let added = 0;

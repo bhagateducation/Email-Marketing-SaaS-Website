@@ -26,7 +26,7 @@ export async function hostWorkspace(): Promise<Row | null> {
 }
 export const forgetHost = (domain: string) => cache.delete(domain);
 
-/** Server addresses the institute should point its domain at. */
+/** Server addresses your business should point its domain at. */
 export async function targetIps() {
   return resolve4(mainHost()).catch(() => [] as string[]);
 }

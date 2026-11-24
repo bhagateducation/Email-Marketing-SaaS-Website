@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { wsCtx } from "@/lib/auth";
 import { loginUrl, metaApp, signState } from "@/lib/meta-oauth";
 
-// "Continue with Facebook": sends the institute to Facebook's own login and permission screen.
+// "Continue with Facebook": sends your business to Facebook's own login and permission screen.
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ctx = await wsCtx(slug);

@@ -29,7 +29,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
         {can("clients.manage") && (
           <Modal label={<><Plus className="h-3.5 w-3.5" />Onboard client</>} title="Onboard a client" className="btn-primary">
             <ActionForm action={onboardClient} className="space-y-3">
-              <Field label="Institute name" name="name" required maxLength={120} />
+              <Field label="Business name" name="name" required maxLength={120} />
               <Field label="Owner email" name="email" type="email" required hint="They receive an invitation to set a password and sign in." />
               <div className="grid grid-cols-2 gap-2"><Select label="Plan" name="plan_id" options={plans} /><Field label="Trial days" name="trial_days" type="number" min={0} max={90} defaultValue={14} hint="0 = must pay first" /></div>
               <Field label="Note for the audit log" name="reason" maxLength={250} placeholder="Signed after demo call" />

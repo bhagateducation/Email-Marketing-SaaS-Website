@@ -29,7 +29,7 @@ export default async function Pages({ params }: { params: Promise<{ slug: string
           <ActionForm action={createPage.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
             <Select label="Page type" name="type" required options={Object.entries(PAGE_TYPES)} />
             <Select label="Course" name="course_id" blank="None" options={courses} />
-            <Field label="Title" name="title" required maxLength={180} wrap="sm:col-span-2" placeholder="NDA Foundation: January batch" />
+            <Field label="Title" name="title" required maxLength={180} wrap="sm:col-span-2" placeholder="Foundation Course: January batch" />
             <Select label="Batch" name="batch_id" blank="None" options={batches} hint="Sets the date for reminders." />
             <Select label="Offer" name="offer_id" blank="None" options={offers} hint="Required for offer and scholarship pages." />
             <div className="sm:col-span-2"><Submit>Create draft</Submit></div>

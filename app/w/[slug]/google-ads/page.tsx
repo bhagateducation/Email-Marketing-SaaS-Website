@@ -5,6 +5,9 @@ import { money } from "@/lib/billing";
 import { getSetting, q } from "@/lib/db";
 import { readAds } from "@/lib/ads";
 import { gEmpty, gSum, gTotal, type GReport, type GRow, type GSum } from "@/lib/google-report";
+import { AdControls } from "@/components/ad-controls";
+import { adsManage, adsAction } from "@/app/actions/growth";
+import { ActionButton } from "@/components/client";
 import { AD_PERIODS, fmtDate, periodRange, todayIn, vsLabel, type AdPeriod } from "@/lib/pure";
 import { Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
 import { AreaChart, Donut, RankBars } from "@/components/charts";
@@ -27,6 +30,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
   const tab = TABS.find(([k]) => k === sp.tab)?.[0] ?? "overview";
   const st = ["active", "paused", "other"].includes(sp.st ?? "") ? sp.st! : "";
   const tz = ctx.ws.timezone, cfg = readAds(ctx.ws.ads).google;
+  const api = cfg?.via === "api", act = adsManage.bind(null, slug);
   const base = `/${slug}/google-ads`, qs = qsFor(base, sp);
   const pr = periodRange(period, todayIn(tz));
   let rep = cfg ? await getSetting<GReport | null>(`gads:${ctx.ws.id}`, null) : null;
@@ -50,6 +54,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
       <PageHeader title="Google Ads" icon={<Target />} tone="green" desc={rep ? `${rep.account ? `Account ${rep.account} · ` : ""}${range}${rep.at ? ` · received ${fmtDate(rep.at, tz, true)}` : ""}` : "Search, YouTube, Display and app campaigns"}
         info={<><p>Your Google Ads Script sends this report (read-only; nothing here changes your ads). Schedule the script <b>Hourly</b> so Today stays fresh.</p><ul><li><b>Change %</b> compares with the period just before, of the same length.</li><li><b>Conversions</b> are what Google counts: installs, signups, purchases, calls and leads, per your conversion actions.</li></ul></>}>
         <PeriodTabs period={period} qs={qs} />
+        {api && <ActionButton action={adsAction.bind(null, slug)} fields={{ intent: "google_sync" }} className="btn !flex-none">Refresh now</ActionButton>}
       </PageHeader>
 
       {!cfg ? (
@@ -134,7 +139,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
               <Card title="Campaigns" icon={<Target />} pad={false} sub={`${range} · change ${vs} · click a campaign for its full report`} >
                 {!basic && <Toolbar><StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>}
                 {list.length === 0 ? <Empty title="No campaigns here" /> : (
-                  <Table head={["Campaign", "Status", "Type", "Daily budget", "Cost", "Change", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value", "Return", "Calls", "Video views"]}>
+                  <Table head={["Campaign", "Status", "Type", "Daily budget", "Cost", "Change", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value", "Return", "Calls", "Video views", ...(api ? [""] : [])]}>
                     {list.map((c) => (
                       <tr key={c.id}>
                         <td className="max-w-[260px]"><Link href={qs({ tab: "campaigns", c: c.id, st: "" })} className="block truncate font-semibold text-brand hover:underline" title={c.name}>{c.name}</Link>{c.serving && c.serving !== "SERVING" && <div className="text-[11px] text-amber-700">{label(c.serving)}</div>}</td>
@@ -142,7 +147,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
                         <td className="tabular-nums">{c.budget ? m(c.budget) : "—"}</td><td className="tabular-nums font-semibold text-ink">{m(c.s.cost)}</td><td><Delta now={c.s.cost} before={c.p.cost} /></td>
                         <td className="tabular-nums">{n(c.s.imp)}</td><td className="tabular-nums">{n(c.s.clk)}</td><td className="tabular-nums">{pc(c.s.ctr)}</td><td className="tabular-nums">{m(c.s.cpc)}</td>
                         <td className="tabular-nums">{c.s.conv.toFixed(1)}</td><td className="tabular-nums">{c.s.conv ? m(c.s.cpa) : "—"}</td><td className="tabular-nums">{c.s.val ? m(c.s.val) : "—"}</td>
-                        <td className="tabular-nums">{c.s.roas ? `${c.s.roas.toFixed(1)}×` : "—"}</td><td className="tabular-nums">{n(c.s.call)}</td><td className="tabular-nums">{n(c.s.vw)}</td>
+                        <td className="tabular-nums">{c.s.roas ? `${c.s.roas.toFixed(1)}×` : "—"}</td><td className="tabular-nums">{n(c.s.call)}</td><td className="tabular-nums">{n(c.s.vw)}</td>{api && <td className="text-right"><AdControls action={act} platform="google" kind="campaign" id={c.id} name={c.name} on={c.status === "ENABLED"} off={c.status === "PAUSED"} budget={c.budget} currency={rep?.currency} /></td>}
                       </tr>
                     ))}
                   </Table>
@@ -160,12 +165,13 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
                 >
                 <Toolbar>{sp.c && <Link href={qs({ c: "" })} className="btn btn-sm">All ad groups</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
                 {list.length === 0 ? <Empty title={basic ? "Needs the new script" : "No ad groups here"} /> : (
-                  <Table head={["Ad group", "Status", "Cost", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value"]}>
+                  <Table head={["Ad group", "Status", "Cost", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value", ...(api ? [""] : [])]}>
                     {list.map((g) => (
                       <tr key={g.id}>
                         <td className="max-w-[280px]"><Link href={qs({ tab: "ads", g: g.id, c: "" })} className="block truncate font-semibold text-brand hover:underline" title={g.name}>{g.name}</Link><div className="truncate text-[11.5px] text-mute">{cn.get(g.c) ?? ""}</div></td>
                         <td className="whitespace-nowrap"><StatusBadge s={g.status} /></td><td className="tabular-nums font-semibold text-ink">{m(g.s.cost)}</td><td className="tabular-nums">{n(g.s.imp)}</td><td className="tabular-nums">{n(g.s.clk)}</td>
                         <td className="tabular-nums">{pc(g.s.ctr)}</td><td className="tabular-nums">{m(g.s.cpc)}</td><td className="tabular-nums">{g.s.conv.toFixed(1)}</td><td className="tabular-nums">{g.s.conv ? m(g.s.cpa) : "—"}</td><td className="tabular-nums">{g.s.val ? m(g.s.val) : "—"}</td>
+                      {api && <td className="text-right"><AdControls action={act} platform="google" kind="adGroup" id={g.id} name={g.name} on={g.status === "ENABLED"} off={g.status === "PAUSED"} /></td>}
                       </tr>
                     ))}
                   </Table>
@@ -183,7 +189,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
                 >
                 <Toolbar>{sp.g && <Link href={qs({ g: "" })} className="btn btn-sm">All ads</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
                 {list.length === 0 ? <Empty title={basic ? "Needs the new script" : "No ads here"} /> : (
-                  <Table head={["Ad", "Status", "Review", "Type", "Cost", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv."]}>
+                  <Table head={["Ad", "Status", "Review", "Type", "Cost", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", ...(api ? [""] : [])]}>
                     {list.map((a) => (
                       <tr key={a.id}>
                         <td className="max-w-[340px]"><div className="flex items-center gap-2.5">{a.image && <Thumb src={a.image} />}<div className="min-w-0">
@@ -194,6 +200,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
                         <td className="whitespace-nowrap">{a.approval ? <span className={/DISAPPROVED/.test(a.approval) ? "font-semibold text-red-700" : /LIMITED/.test(a.approval) ? "text-amber-700" : "text-emerald-700"}>{label(a.approval)}</span> : "—"}</td>
                         <td className="whitespace-nowrap">{label(a.type)}</td><td className="tabular-nums font-semibold text-ink">{m(a.s.cost)}</td><td className="tabular-nums">{n(a.s.imp)}</td><td className="tabular-nums">{n(a.s.clk)}</td>
                         <td className="tabular-nums">{pc(a.s.ctr)}</td><td className="tabular-nums">{m(a.s.cpc)}</td><td className="tabular-nums">{a.s.conv.toFixed(1)}</td><td className="tabular-nums">{a.s.conv ? m(a.s.cpa) : "—"}</td>
+                      {api && <td className="text-right"><AdControls action={act} platform="google" kind="ad" id={a.id} group={a.g} name={a.headline || a.name || `Ad ${a.id}`} on={a.status === "ENABLED"} off={a.status === "PAUSED"} /></td>}
                       </tr>
                     ))}
                   </Table>

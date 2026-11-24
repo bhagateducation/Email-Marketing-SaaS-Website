@@ -10,7 +10,7 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
   const plans = await getPlans();
   return (
     <>
-      <Section eyebrow="Pricing" title="Choose the plan that fits your institute" desc="Switch plans or cancel whenever you need. Your data stays put.">
+      <Section eyebrow="Pricing" title="Choose the plan that fits your business" desc="Switch plans or cancel whenever you need. Your data stays put.">
         <div className="mb-6 flex justify-center">
           <div className="inline-flex rounded-full border border-line bg-white p-1" role="group" aria-label="Billing period">
             {[["monthly", "Monthly"], ["annual", "Yearly"]].map(([k, l]) => (

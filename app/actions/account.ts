@@ -139,7 +139,7 @@ export const subscriptionAction = act(async (slug: string, _p: Result, fd: FormD
 export const saveSettings = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "settings.save");
   const name = s(fd, "name").slice(0, 120), tz = s(fd, "timezone"), color = s(fd, "color");
-  if (!name) throw new Fail("Enter the institute name.");
+  if (!name) throw new Fail("Enter your business name.");
   try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { throw new Fail("Choose a valid timezone."); }
   if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Fail("Choose a brand colour.");
   const { saveImage, imageRef } = await import("@/lib/assets");
@@ -165,6 +165,7 @@ export const saveSender = act(async (slug: string, _p: Result, fd: FormData) => 
     from_name: s(fd, "from_name").slice(0, 80) || ctx.ws.name, from_email: fromEmail, reply_to: replyTo,
     smtp_host: s(fd, "smtp_host").slice(0, 120), smtp_port: n(fd, "smtp_port") ?? 465, smtp_user: s(fd, "smtp_user").slice(0, 190),
     smtp_pass: pass ? encrypt(pass) : prev.smtp_pass ?? "", // stored encrypted, never shown again
+    ...(prev.platform_ok ? { platform_ok: true } : {}), // set by the platform owner, not editable here
     verified: prev.from_email === fromEmail ? prev.verified : false, checks: prev.from_email === fromEmail ? prev.checks : undefined,
   };
   if (fd.get("clear_smtp") === "on") Object.assign(next, { smtp_host: "", smtp_user: "", smtp_pass: "" });
@@ -257,6 +258,14 @@ export const onboardingStep = act(async (slug: string, _p: Result, fd: FormData)
     await run("UPDATE workspaces SET onboarding_step=6 WHERE id=?", [ctx.ws.id]);
     redirect(`/${slug}`);
   }
+  if (intent === "enquiry") { // turn on the enquiry follow-up from the setup guide, and stay in the guide
+    const ctx = await wsAction(slug, "automations.manage", "onboarding.workflow");
+    const t = WORKFLOW_TEMPLATES.find((x) => x.key === "enquiry")!;
+    if (await one("SELECT id FROM workflows WHERE workspace_id=? AND trigger_type='lead.created'", [ctx.ws.id])) return { ok: "Enquiry follow-up already exists." };
+    await withLimit(ctx.ws.id, "workflows", 1, (c) => run("INSERT INTO workflows (workspace_id, name, category, trigger_type, trigger_config, steps, draft_steps, status) VALUES (?,?,?,?, '{}', ?,?, 'active')", [ctx.ws.id, t.name, t.category, t.trigger_type, JSON.stringify(t.steps), JSON.stringify(t.steps)], c));
+    revalidatePath(`/w/${slug}`, "layout");
+    return { ok: "Enquiry follow-up is on. Remember to switch automatic emails on under Auto emails." };
+  }
   const ctx = await wsAction(slug, "settings.manage", "onboarding.skip");
   const to = Math.min(6, Math.max(0, n(fd, "to") ?? 0));
   await run("UPDATE workspaces SET onboarding_step=GREATEST(onboarding_step, ?) WHERE id=?", [to, ctx.ws.id]);
@@ -309,7 +318,7 @@ export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData
   const integ = hookMode ? await (await import("@/lib/appx")).hookFor(ctx.ws) : await integrationFor(ctx.ws);
   const course = await one("SELECT name FROM courses WHERE workspace_id=? ORDER BY id LIMIT 1", [ctx.ws.id]);
   const sample = {
-    name: "Sample Student", email: `sample.student+${randomToken(3)}@example.test`, phone: "+91 90000 00000", district: "Jaipur",
+    name: "Sample Student", email: `sample.student+${randomToken(3)}@example.test`, phone: "+91 90000 00000", district: "Sample City",
     itemName: course?.name ?? "Sample Course", courseName: course?.name ?? "Sample Course", title: course?.name ?? "Sample Course",
     transactionId: `TEST-${randomToken(4)}`, paymentAmount: "4999", price: "4999", purchaseLink: "https://example.test/course",
     testTitle: "Weekly Mock Test 1", marksObtained: "62", totalMarks: "100", status: "test",

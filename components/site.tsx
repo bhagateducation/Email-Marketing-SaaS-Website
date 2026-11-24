@@ -89,7 +89,7 @@ export const FAQS: [string, string][] = [
   ["How do unsubscribes work?", "Every marketing email carries an unsubscribe link. Opt-outs are applied at send time and kept permanently, even if the contact is imported again later."],
   ["Can I cancel at any time?", "Yes. Cancelling keeps your paid access until the end of the current billing period. After that the workspace becomes read-only and you can reactivate whenever you like."],
   ["How are student payments handled?", "Landing pages can send students to a hosted checkout page run by the payment provider. Card details never touch this application, and an enrollment is recorded only after the provider confirms payment."],
-  ["Is my institute's data separate from others?", "Yes. Every record belongs to one workspace and every request is checked against your membership of that workspace on the server."],
+  ["Is my business's data separate from others?", "Yes. Every record belongs to one workspace and every request is checked against your membership of that workspace on the server."],
 ];
 
 export function Faqs({ items = FAQS }: { items?: [string, string][] }) {

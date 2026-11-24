@@ -7,7 +7,7 @@ import { decrypt } from "@/lib/mail";
 import { integrationStatus } from "@/lib/integration-status";
 import { Badge, PageHeader, Upgrade } from "@/components/ui";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
-import { BoostCard, MetaCard, type Choices } from "@/components/ads-connect";
+import { BoostCard, MetaCard, MetaGuide, type Choices } from "@/components/ads-connect";
 import { adsAction } from "@/app/actions/growth";
 
 export const metadata = { title: "Meta Ads connection" };
@@ -20,12 +20,12 @@ export default async function MetaIntegration({ params, searchParams }: { params
   const tz = ctx.ws.timezone, cfg = readAds(ctx.ws.ads), act = adsAction.bind(null, slug);
   const status = await integrationStatus(ctx.ws), me = status.find((x) => x.key === "meta")!;
   const fbReady = !!(await metaApp());
-  // After "Continue with Facebook": list what the login can reach, so the institute only picks from a list.
+  // After "Continue with Facebook": list what the login can reach, so your business only picks from a list.
   let choices: Choices = null, choiceError = "";
   if (cfg.metaPending) { try { choices = await metaChoices(decrypt(cfg.metaPending.token)); } catch (e) { choiceError = (e as Error).message; } }
   return (
     <>
-      <PageHeader icon={<MetaIcon />} tone="sky" title="Meta Ads" desc="Facebook and Instagram ads: spend comes in by itself, and purchases go back to your Pixel.">
+      <PageHeader icon={<MetaIcon />} tone="sky" title="Meta Ads" desc="Facebook and Instagram ads: live report, pause, start and budget control, and purchases sent back to your Pixel.">
         <Link href={`/${slug}/meta-ads`} className="btn">Meta Ads report</Link>
         <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
       </PageHeader>
@@ -35,6 +35,7 @@ export default async function MetaIntegration({ params, searchParams }: { params
         <MetaCard cfg={cfg} act={act} slug={slug} tz={tz} error={sp.meta_error} fbReady={fbReady} choices={choices} choiceError={choiceError} />
         <BoostCard cfg={cfg} act={act} tz={tz} />
       </div>
+      <MetaGuide />
     </>
   );
 }

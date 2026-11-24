@@ -13,7 +13,7 @@ export const metadata = { title: "Owner sign in", robots: { index: false, follow
 export const dynamic = "force-dynamic";
 
 export default async function OwnerLogin({ searchParams }: { searchParams: Promise<{ reset?: string; forgot?: string }> }) {
-  if (await hostWorkspace()) notFound(); // never on an institute's own domain
+  if (await hostWorkspace()) notFound(); // never on an business's own domain
   const u = await currentOwner();
   if (u) redirect(u.mfa_ok ? "/admin" : "/admin/mfa");
   const sp = await searchParams;

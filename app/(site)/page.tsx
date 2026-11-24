@@ -58,7 +58,7 @@ function Hero() {
           <div className="px-3 pb-3">
             <GrowBars values={[30, 42, 38, 55, 48, 62, 58, 70, 66, 82, 76, 92]} className="flex h-28 items-end gap-1.5 rounded-xl border border-line p-3" />
             <div className="mt-2 grid grid-cols-2 gap-2 text-[11.5px]">
-              {[["Army", "48%"], ["Navy", "21%"], ["Air Force", "17%"], ["Police", "14%"]].map(([c, v]) => <div key={c} className="flex items-center justify-between rounded-lg bg-gray-50 px-2.5 py-1.5"><span className="text-ink">{c}</span><b className="text-ink">{v}</b></div>)}
+              {[["Foundation", "48%"], ["Crash course", "21%"], ["Test series", "17%"], ["Revision", "14%"]].map(([c, v]) => <div key={c} className="flex items-center justify-between rounded-lg bg-gray-50 px-2.5 py-1.5"><span className="text-ink">{c}</span><b className="text-ink">{v}</b></div>)}
             </div>
           </div>
         </div>
@@ -196,7 +196,7 @@ export default async function Home() {
         </Stagger>
       </section>
 
-      <Section eyebrow="Pricing" title="Simple plans that grow with your institute" desc="Start with a free trial. Upgrade when your student list grows.">
+      <Section eyebrow="Pricing" title="Simple plans that grow with your business" desc="Start with a free trial. Upgrade when your student list grows.">
         <Reveal><PlanCards plans={plans} /></Reveal>
         <p className="mt-4 text-center text-[13px]"><Link href="/pricing" className="font-semibold text-brand">Compare all plans</Link></p>
       </Section>

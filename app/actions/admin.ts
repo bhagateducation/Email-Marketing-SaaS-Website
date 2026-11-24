@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getSetting, one, q, run, setSetting, isDup, tx } from "@/lib/db";
+import { getSetting, one, pj, q, run, setSetting, isDup, tx } from "@/lib/db";
 import { act, adminCtx, audit, Fail, n, d, s, type Result } from "@/lib/auth";
 import { APP_URL, LIFETIME_YEARS, logSub, provider, providerName, reconcile, sandboxCharge } from "@/lib/billing";
 import { button, sendSystem } from "@/lib/mail";
@@ -153,7 +153,7 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     msg = `${email} is now the owner. The previous owner became an admin.`;
   } else if (intent === "rename") {
     const name = s(fd, "name").slice(0, 120), slug = slugify(s(fd, "slug"));
-    if (!name) throw new Fail("Enter the institute name.");
+    if (!name) throw new Fail("Enter your business name.");
     if (!slug || slug.length < 3) throw new Fail("The address needs at least 3 letters or numbers.");
     if (RESERVED_SLUGS.has(slug)) throw new Fail("That address is used by the site itself. Pick another.");
     // Business logo: the same upload/link/remove field and storage as the client's own Settings.
@@ -174,6 +174,11 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
       [wsId, `manual_${randomToken(8)}`, amount, plan.currency ?? "INR", `${plan.name} · ${months} month${months > 1 ? "s" : ""} (paid offline)`.slice(0, 190)]);
     await logSub(wsId, "manual.payment", { plan: plan.code, months, amount, by: user.email });
     msg = `${plan.name} active for ${months} more month${months > 1 ? "s" : ""}.`;
+  } else if (intent === "platform_mail") {
+    // Lets this workspace send through the platform mailbox (for the platform owner's own business). Everyone else connects their own mailbox.
+    const on = s(fd, "on") === "1", cur = await one("SELECT sender FROM workspaces WHERE id=?", [wsId]);
+    await run("UPDATE workspaces SET sender=? WHERE id=?", [JSON.stringify({ ...pj<Record<string, unknown>>(cur?.sender, {}), platform_ok: on }), wsId]);
+    msg = on ? "This workspace can now send through the platform mailbox." : "This workspace must use its own mailbox.";
   } else if (intent === "bonus_emails") {
     // Gives back sends for this month by lowering the used count (never below zero).
     const k = Math.min(1_000_000, Math.max(1, n(fd, "emails") ?? 0));
@@ -211,7 +216,7 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
 export const onboardClient = act(async (_p: Result, fd: FormData) => {
   const { user } = await adminCtx("clients.manage");
   const name = s(fd, "name").slice(0, 120), email = s(fd, "email").toLowerCase(), planId = n(fd, "plan_id"), days = Math.min(90, Math.max(0, n(fd, "trial_days") ?? 14));
-  if (!name) throw new Fail("Enter the institute name.");
+  if (!name) throw new Fail("Enter your business name.");
   if (!isEmail(email)) throw new Fail("Enter the owner's email address.");
   if (!(await one("SELECT id FROM plans WHERE id=?", [planId]))) throw new Fail("Choose a plan.");
   let slug = slugify(name) || "institute";
@@ -332,6 +337,23 @@ export const saveStaff = act(async (_p: Result, fd: FormData) => {
   }
   revalidatePath("/admin/staff");
   return { ok: id ? "Saved" : "Staff account created. A set-password link was emailed." };
+});
+
+/** The owner's Google Ads API login (free): one OAuth client and one developer token, so every business connects with "Continue with Google". */
+export const saveGoogleApp = act(async (_p: Result, fd: FormData) => {
+  const { user } = await adminCtx("site.manage");
+  const cur = await getSetting<{ clientId?: string; clientSecret?: string; developerToken?: string }>("google_ads_app", {});
+  if (fd.get("clear")) { await setSetting("google_ads_app", {}); await audit({ actor: user.id, type: "platform", action: "site.google_app_removed" }); revalidatePath("/admin/settings"); return { ok: "Google login removed." }; }
+  const clientId = s(fd, "clientId"), secret = s(fd, "clientSecret"), dev = s(fd, "developerToken"), login = s(fd, "loginCustomerId").replace(/\D/g, ""), version = s(fd, "version").toLowerCase();
+  if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(clientId)) throw new Fail("The Client ID ends with .apps.googleusercontent.com. Copy it from Google Cloud → Credentials.");
+  if (!secret && !cur.clientSecret) throw new Fail("Enter the Client secret.");
+  if (!dev && !cur.developerToken) throw new Fail("Enter the developer token from Google Ads → Admin → API Center.");
+  if (version && !/^v\d{2}$/.test(version)) throw new Fail("The API version looks like v22.");
+  const { encrypt } = await import("@/lib/mail");
+  await setSetting("google_ads_app", { clientId, clientSecret: secret ? encrypt(secret) : cur.clientSecret, developerToken: dev ? encrypt(dev) : cur.developerToken, loginCustomerId: login, version });
+  await audit({ actor: user.id, type: "platform", action: "site.google_app_saved", target: clientId });
+  revalidatePath("/admin/settings");
+  return { ok: "Saved. Businesses now see Continue with Google on their Google Ads page." };
 });
 
 /** The owner's Meta app, so every institute can connect Meta Ads with "Continue with Facebook". */

@@ -215,7 +215,7 @@ export const metaResults = (n: MetaNumbers) => n.purchases + n.installs + n.lead
 export type AdPeriod = "today" | "yesterday" | "last_7d" | "last_14d" | "last_30d" | "this_month" | "last_month";
 export const AD_PERIODS: [AdPeriod, string][] = [["today", "Today"], ["yesterday", "Yesterday"], ["last_7d", "7 days"], ["last_14d", "14 days"], ["last_30d", "30 days"], ["this_month", "This month"], ["last_month", "Last month"]];
 /** Dates (YYYY-MM-DD) a report period covers and the period just before it, of equal length, for "vs before".
- *  `today` is today's date in the institute's zone. N-day periods end yesterday, like Ads Manager. */
+ *  `today` is today's date in your business's zone. N-day periods end yesterday, like Ads Manager. */
 export function periodRange(p: AdPeriod, today: string) {
   const t = Date.parse(`${today}T00:00:00Z`), D = 86_400_000;
   const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -235,7 +235,7 @@ export type PurchaseOrigin = "tracked" | "likely" | "general";
 const AD_SOURCES = /^(facebook|fb|instagram|ig|meta|meta_lead|google|gads|adwords|youtube)/i;
 /** Where one purchase came from. tracked: the student arrived through a tagged ad link or a Meta lead form.
  *  likely: a new app signup on a day ads were running, who bought within 30 days. general: everyone else
- *  (older students, renewals, imports, signups on days without ads). Days are "YYYY-MM-DD" in the institute's zone. */
+ *  (older students, renewals, imports, signups on days without ads). Days are "YYYY-MM-DD" in your business's zone. */
 export function purchaseOrigin(p: { source: string; utmSource?: string; signupDay: string; buyDay: string }, adDays: Set<string>): PurchaseOrigin {
   if (AD_SOURCES.test(p.utmSource ?? "") || AD_SOURCES.test(p.source)) return "tracked";
   if (p.source !== "appx_signup") return "general";

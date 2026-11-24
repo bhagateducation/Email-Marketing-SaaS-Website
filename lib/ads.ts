@@ -10,9 +10,12 @@ export type AdsConfig = {
     pixel?: string; capi?: boolean; capiSent?: number; capiLast?: string; capiError?: string | null;
     sync?: string[]; aud?: Record<string, { id?: string; count?: number; at?: string; error?: string }>; audSync?: string;
     via?: "facebook" | "token"; expires?: string };
-  /** Token from "Continue with Facebook", waiting for the institute to pick an ad account. */
+  /** Token from "Continue with Facebook", waiting for your business to pick an ad account. */
   metaPending?: { token: string; expires?: string };
-  google?: { token: string; account?: string; currency?: string; lastSync?: string; rows?: number };
+  /** Google Ads: via "script" (a Google Ads Script posts to the panel, token) or via "api" (Continue with Google, refresh token). */
+  google?: { token?: string; via?: "script" | "api"; refresh?: string; customer?: string; login?: string; name?: string; account?: string; currency?: string; lastSync?: string; rows?: number; lastError?: string };
+  /** Login with Google done; waiting for the business to pick an ad account. */
+  googlePending?: { refresh: string };
 };
 export const readAds = (raw: unknown): AdsConfig => pj<AdsConfig>(raw as string, {});
 const GRAPH = () => `https://graph.facebook.com/${process.env.META_GRAPH_VERSION || "v23.0"}`;
@@ -136,6 +139,10 @@ export async function metaSync(wsId: number) {
 
 /** Runs from the job loop: each connected Meta account is refreshed every hour. */
 export async function adsSync() {
+  for (const ws of await q("SELECT id, ads FROM workspaces WHERE ads LIKE '%\"refresh\"%' AND status <> 'suspended'")) {
+    const g = readAds(ws.ads).google;
+    if (g?.via === "api" && (!g.lastSync || Date.now() - Date.parse(g.lastSync) >= 30 * 60_000)) { try { await googleApiSync(ws.id); } catch { /* the reason is stored on the connection and shown in the panel */ } }
+  }
   for (const ws of await q("SELECT id, ads FROM workspaces WHERE ads LIKE '%\"meta\"%' AND status <> 'suspended'")) {
     const m = readAds(ws.ads).meta;
     if (!m) continue;
@@ -151,11 +158,18 @@ export async function googleIngest(token: string, body: Row) {
   const ws = await one("SELECT id, ads FROM workspaces WHERE ads LIKE ?", [`%${token}%`]);
   const cfg = readAds(ws?.ads);
   if (!ws || cfg.google?.token !== token) return null;
+  const rows = await googleApply(ws.id, cfg, body);
+  return rows;
+}
+
+/** Stores one Google Ads report, however it arrived (script post or API pull): daily spend rows for ROI, the full report for the Google Ads pages. */
+async function googleApply(wsId: number, cfg: AdsConfig, body: Row) {
+  const ws = { id: wsId };
   const list = Array.isArray(body.rows) ? body.rows.slice(0, 20000) : [];
   const rows: AdRow[] = list.map((r: Row) => ({ date: String(r.date ?? ""), campaignId: String(r.campaignId ?? r.campaign ?? "").slice(0, 60), campaign: String(r.campaign ?? "").slice(0, 190),
     amount: Number(r.cost) || 0, clicks: Number(r.clicks) || 0, impressions: Number(r.impressions) || 0, leads: Math.round(Number(r.conversions) || 0) }));
   await upsert(ws.id, "google", rows);
-  cfg.google = { ...cfg.google!, lastSync: new Date().toISOString(), rows: rows.length, account: String(body.account ?? "").slice(0, 40), currency: String(body.currency ?? "").slice(0, 8) };
+  cfg.google = { ...cfg.google!, lastSync: new Date().toISOString(), lastError: undefined, rows: rows.length, account: String(body.account ?? "").slice(0, 40), currency: String(body.currency ?? "").slice(0, 8) };
   // The full report from the new script; an older script sends only rows and keeps the previous report.
   if (body.report && typeof body.report === "object") {
     const { cleanReport } = await import("./google-report");
@@ -165,10 +179,46 @@ export async function googleIngest(token: string, body: Row) {
   return rows.length;
 }
 
+/** Pulls the full report with the Google Ads API (account connected with "Continue with Google"). Called hourly and by Refresh now. */
+export async function googleApiSync(wsId: number) {
+  const { googleApp, fetchReport } = await import("./google-api");
+  const w = await one("SELECT ads FROM workspaces WHERE id=?", [wsId]), cfg = readAds(w?.ads), g = cfg.google;
+  if (!g || g.via !== "api" || !g.refresh || !g.customer) throw new Error("Google Ads is not connected.");
+  const app = await googleApp();
+  if (!app) throw new Error("Google Ads login is not set up on this platform yet.");
+  try {
+    const body = await fetchReport({ app, refresh: decrypt(g.refresh), customer: g.customer, login: g.login || app.loginCustomerId });
+    const rows = await googleApply(wsId, cfg, body);
+    return rows;
+  } catch (e) {
+    cfg.google = { ...g, lastError: (e as Error).message.slice(0, 300) };
+    await saveAds(wsId, cfg);
+    throw e;
+  }
+}
+
 export const newGoogleToken = () => randomToken(20);
+
+const ZERO_DECIMAL = new Set(["JPY", "KRW", "VND", "CLP", "ISK", "UGX", "XAF", "XOF", "PYG", "RWF"]);
+/** Pause or start a Meta campaign, ad set or ad, or change a daily budget. The item must belong to the connected ad account. */
+export async function metaManage(wsId: number, op: { id: string; status?: "ACTIVE" | "PAUSED"; dailyBudget?: number }) {
+  const w = await one("SELECT ads FROM workspaces WHERE id=?", [wsId]), m = readAds(w?.ads).meta;
+  if (!m) throw new Error("Connect Meta first.");
+  const token = decrypt(m.token), id = op.id.replace(/\D/g, "");
+  if (!id) throw new Error("Choose a campaign, ad set or ad.");
+  const info = (await graph(`/${id}?fields=account_id`, token)) as Row;
+  if (String(info.account_id) !== m.account.replace(/^act_/, "")) throw new Error("This item is not in the connected ad account.");
+  const body: Row = {};
+  if (op.status) body.status = op.status;
+  if (op.dailyBudget != null) {
+    if (!(op.dailyBudget > 0)) throw new Error("Enter a daily budget above zero.");
+    body.daily_budget = String(Math.round(op.dailyBudget * (ZERO_DECIMAL.has(m.currency ?? "") ? 1 : 100)));
+  }
+  await graphPost(`/${id}`, token, body);
+}
 export { encrypt };
 
-/** The script the institute pastes into Google Ads → Tools → Scripts: the full report (campaigns, ad groups, ads, assets, networks, devices, conversions). */
+/** The script your business pastes into Google Ads → Tools → Scripts: the full report (campaigns, ad groups, ads, assets, networks, devices, conversions). */
 export { googleScriptV2 as googleScript } from "./google-report";
 
 // ---------------------------------------------------------------- Meta Conversions API and audiences
@@ -185,7 +235,7 @@ async function graphPost(path: string, token: string, body: unknown) {
 /** Which Appx events become which Meta standard events. Purchases teach Meta who buys; leads and checkouts help it find more people like them. */
 const CAPI_EVENTS: Record<string, string> = { purchase: "Purchase", signup: "CompleteRegistration", "demo-lead": "Lead", contact: "Lead", "payment-cancelled": "InitiateCheckout" };
 
-/** Queues one Conversions API event for an Appx webhook, when the institute switched it on. Never blocks or fails the webhook. */
+/** Queues one Conversions API event for an Appx webhook, when your business switched it on. Never blocks or fails the webhook. */
 export async function queueMetaEvent(ws: Row, event: string, d: { email: string; phone: string; name: string; amount: number; course: string; txn: string }, raw: string) {
   const name = CAPI_EVENTS[event], m = readAds(ws.ads).meta;
   if (!name || !m?.capi || !m.pixel || (!d.email && !d.phone)) return;
