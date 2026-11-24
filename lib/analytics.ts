@@ -50,7 +50,7 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
     const m = String(r.description ?? "").match(/^Category:\s*(.+)$/m);
     if (m) categoryOf[String(r.name).toLowerCase()] = m[1].trim();
   }
-  for (const r of await q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND event='course-published' ORDER BY id DESC LIMIT 2000", [wsId])) {
+  for (const r of await q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND event='course-published' ORDER BY id DESC LIMIT 2000", [wsId])) {
     const d = normalize(parseBody(r.payload || ""));
     if (d.course && d.category) categoryOf[d.course.toLowerCase()] ??= d.category;
   }
@@ -61,7 +61,7 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
   for (const c of allCourses) { const g = guessCategory(c); if (g) categoryOf[c.toLowerCase()] ??= g; }
   const opt = { course: sp.course || "", category: sp.category || "", kind: sp.kind || "", kindOf, tz, categoryOf, guess: guessCategory };
   // shortcut: aggregates in memory over at most 100k events (this range plus the previous one); move to SQL rollups if an institute outgrows that.
-  const all = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 100000", [wsId, prevFrom, range.to])) as EventRow[];
+  const all = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 100000", [wsId, prevFrom, range.to])) as EventRow[];
   const cur = all.filter((r) => new Date(r.created_at) >= range.from), prev = all.filter((r) => new Date(r.created_at) < range.from);
   const s = appxStats(cur, opt), p = appxStats(prev, opt);
 
@@ -73,14 +73,14 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
   // This calendar month in the institute's zone, for the revenue goal.
   const now = new Date(), today = day(now), monthStart = `${today.slice(0, 7)}-01`;
   const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate(), dayOfMonth = Number(today.slice(8, 10));
-  const monthRows = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY) ORDER BY id", [wsId])) as EventRow[];
+  const monthRows = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY) ORDER BY id", [wsId])) as EventRow[];
   const month = appxStats(monthRows, { tz, categoryOf, guess: guessCategory }).months.find((x) => x.label === today.slice(0, 7));
   const goals = pj<{ monthly?: number }>(ctx.ws.goals, {});
   const courses = (await q("SELECT name FROM courses WHERE workspace_id=? ORDER BY name", [wsId])).map((r) => r.name as string);
   const categories = [...new Set(Object.values(categoryOf))].sort();
   // Renewals due: the latest access expiry per student and course (a renewal replaces the older one), ending in the next 30 days.
   const latest = new Map<string, { email: string; name: string; phone: string; course: string; amount: number; expires: Date }>();
-  for (const r of await q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND event='purchase' AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 800 DAY) ORDER BY id LIMIT 60000", [wsId])) {
+  for (const r of await q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND event='purchase' AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 800 DAY) ORDER BY id LIMIT 60000", [wsId])) {
     const d = normalize(parseBody(r.payload || "")), exp = parseWhen(d.expiry);
     if (d.email && exp) latest.set(`${d.email}|${d.course}`, { email: d.email, name: d.name, phone: d.phone, course: d.course, amount: d.amount, expires: exp });
   }

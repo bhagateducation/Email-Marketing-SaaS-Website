@@ -39,12 +39,25 @@ export const APPX_KEYS: Record<AppxEvent, [string, string][]> = {
 };
 
 /** Accepts a JSON body or a key=value form body. */
+/** What a webhook from any other tool can be mapped to: [field the panel reads, label]. */
+export const MAP_FIELDS: [string, string][] = [["name", "Name"], ["email", "Email"], ["phone", "Phone"], ["courseName", "Course or product name"], ["courseId", "Course or product ID"], ["transactionId", "Payment or order ID"], ["paymentAmount", "Amount paid"], ["status", "Status"], ["purchaseLink", "Purchase link"], ["scheduledAt", "Date and time"], ["testTitle", "Test name"], ["marksObtained", "Marks obtained"], ["totalMarks", "Total marks"], ["category", "Category"], ["message", "Note"]];
+/** Copies the sender's own keys (map: panel field → sender key or path like data.customer.email) onto the names the panel reads. Unmapped keys still work when they have the usual names. */
+export function applyMap(b: Record<string, string>, map: Record<string, string> = {}): Record<string, string> {
+  const out = { ...b }, sq = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const byName = new Map(Object.keys(b).map((k) => [sq(k), k]));
+  for (const [to, from] of Object.entries(map)) {
+    const key = from && (from in b ? from : byName.get(sq(from)));
+    if (key && b[key] !== undefined && b[key] !== "") out[to] = b[key];
+  }
+  return out;
+}
+
 export function parseBody(raw: string, contentType = ""): Record<string, string> {
-  const flat = (o: unknown): Record<string, string> => {
+  const flat = (o: unknown, path = ""): Record<string, string> => {
     const out: Record<string, string> = {};
     if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
-      if (v && typeof v === "object" && !Array.isArray(v)) Object.assign(out, flat(v)); // nested { data: {...} }
-      else out[k] = v == null ? "" : String(v);
+      if (v && typeof v === "object" && !Array.isArray(v)) { const inner = flat(v, `${path}${k}.`); Object.assign(out, inner); } // nested { data: {...} }
+      else { out[k] = v == null ? "" : String(v); if (path) out[`${path}${k}`] = out[k]; } // also reachable by its full path, for example data.customer.email
     }
     return out;
   };

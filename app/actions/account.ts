@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { resolveTxt } from "node:dns/promises";
-import { one, run, type Row } from "@/lib/db";
+import { one, pj, run, type Row } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { APP_URL, logSub, provider, reconcile, startLifetimeCheckout, startSubscriptionCheckout, startTrial, withLimit } from "@/lib/billing";
 import { button, encrypt, sendSystem } from "@/lib/mail";
@@ -186,7 +186,7 @@ export const verifyDomain = act(async (slug: string) => {
   const spfOk = !!spf && (!host.includes("hostinger") || spf.includes("hostinger"));
   const checks = { spf: spfOk, dmarc: !!dmarc, checkedAt: new Date().toISOString(), domain };
   await run("UPDATE workspaces SET sender=? WHERE id=?", [JSON.stringify({ ...ctx.sender, verified: spfOk && !!dmarc, checks }), ctx.ws.id]);
-  revalidatePath(`/w/${slug}/settings`);
+  revalidatePath(`/w/${slug}`, "layout");
   if (!spfOk) throw new Fail(spf ? `SPF for ${domain} does not include your mail service yet.` : `No SPF record found for ${domain}. Add the TXT record shown below.`);
   if (!dmarc) throw new Fail(`SPF is fine, but ${domain} has no DMARC record. Add the _dmarc TXT record shown below.`);
   return { ok: `${domain} is verified: SPF and DMARC are in place.` };
@@ -269,7 +269,7 @@ export const saveIntegration = act(async (slug: string, _p: Result, fd: FormData
   const { integrationFor } = await import("@/lib/appx");
   const cur = await integrationFor(ctx.ws);
   const intent = s(fd, "intent");
-  const next = { ...cur };
+  const next = { ...pj<Record<string, unknown>>(ctx.ws.integration, {}), ...cur } as typeof cur; // keeps the webhook settings stored beside it
   if (intent === "rotate_url") next.token = randomToken(16);
   else if (intent === "rotate_secret") next.secret = randomToken(16);
   else if (intent === "no_secret") next.secret = "";
@@ -280,6 +280,24 @@ export const saveIntegration = act(async (slug: string, _p: Result, fd: FormData
   return { ok: intent === "rotate_url" ? "New URLs created. Update every webhook in Appx: the old URLs stop working now." : intent === "rotate_secret" ? "New secret created. Update the header in every Appx webhook." : "Saved" };
 });
 
+/** Settings of the generic webhook: URL, secret, consent and the map from the sender's keys to ours. */
+export const saveHook = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "integration.hook", { allowReadonly: true });
+  const { hookFor } = await import("@/lib/appx");
+  const { MAP_FIELDS } = await import("@/lib/appx-map");
+  const cur = await hookFor(ctx.ws), intent = s(fd, "intent");
+  const next = { ...cur };
+  if (intent === "rotate_url") next.token = randomToken(16);
+  else if (intent === "rotate_secret") next.secret = randomToken(16);
+  else if (intent === "no_secret") next.secret = "";
+  else if (intent === "map") next.map = Object.fromEntries(MAP_FIELDS.map(([k]) => [k, s(fd, `map_${k}`).slice(0, 80)]).filter(([, v]) => v));
+  else next.consent = fd.get("consent") === "on";
+  await run("UPDATE workspaces SET integration=JSON_SET(COALESCE(integration, '{}'), '$.hook', JSON_COMPACT(?)) WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.hook_${intent || "settings"}` });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: intent === "rotate_url" ? "New webhook URLs created. Update them in the tool that sends events: the old ones stop working now." : intent === "rotate_secret" ? "New secret created. Update the header in the sending tool." : intent === "no_secret" ? "Secret check is off." : intent === "map" ? "Field map saved." : "Saved." };
+});
+
 /** Sends a realistic sample through the real receiver, so institutes can see the whole path work before going live. */
 export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "integration.test");
@@ -287,7 +305,8 @@ export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData
   const { APPX_EVENTS } = await import("@/lib/appx-map");
   const event = s(fd, "event");
   if (!(event in APPX_EVENTS)) throw new Fail("Choose an event.");
-  const integ = await integrationFor(ctx.ws);
+  const hookMode = s(fd, "source") === "webhook";
+  const integ = hookMode ? await (await import("@/lib/appx")).hookFor(ctx.ws) : await integrationFor(ctx.ws);
   const course = await one("SELECT name FROM courses WHERE workspace_id=? ORDER BY id LIMIT 1", [ctx.ws.id]);
   const sample = {
     name: "Sample Student", email: `sample.student+${randomToken(3)}@example.test`, phone: "+91 90000 00000", district: "Jaipur",
@@ -295,7 +314,7 @@ export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData
     transactionId: `TEST-${randomToken(4)}`, paymentAmount: "4999", price: "4999", purchaseLink: "https://example.test/course",
     testTitle: "Weekly Mock Test 1", marksObtained: "62", totalMarks: "100", status: "test",
   };
-  const r = await handleAppx(integ.token, event, JSON.stringify(sample), "application/json", integ.secret || null);
+  const r = await handleAppx(integ.token, event, JSON.stringify(sample), "application/json", integ.secret || null, hookMode ? "webhook" : "appx");
   revalidatePath(`/w/${slug}`, "layout");
   if (r.status === "rejected") throw new Fail(`Sample rejected: ${r.note}`);
   return { ok: `Sample ${APPX_EVENTS[event as keyof typeof APPX_EVENTS].label}: ${r.note}` };

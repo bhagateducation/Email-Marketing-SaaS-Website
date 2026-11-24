@@ -62,3 +62,14 @@ test("the footer is on every email: contact, links, icons, unsubscribe; unsafe l
   assert.match(html, /email-icons\/website\.png/); // unknown platform falls back to a plain link icon
   assert.match(html, /© \d{4} Army Study/);
 });
+
+test("webhook field map: custom keys and nested paths reach the names the panel reads", async () => {
+  const { applyMap, normalize, parseBody } = await import("../lib/appx-map.ts");
+  const body = parseBody(JSON.stringify({ data: { customer: { mail: "A@B.in", full_name: "Asha" } }, order: { total: "1,499" }, phone: "9000000000" }), "application/json");
+  assert.equal(body["data.customer.mail"], "A@B.in");
+  const n = normalize(applyMap(body, { email: "data.customer.mail", name: "Full-Name", paymentAmount: "order.total", missing: "nope" }));
+  assert.equal(n.email, "a@b.in");
+  assert.equal(n.name, "Asha"); // key names match without caring about case or punctuation
+  assert.equal(n.amount, 1499);
+  assert.equal(n.phone, "9000000000"); // an unmapped key with the usual name still works
+});

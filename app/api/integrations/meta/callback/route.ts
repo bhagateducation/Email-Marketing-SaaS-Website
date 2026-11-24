@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   if (!app || !st) redirect("/app");
   const ws = await one("SELECT slug FROM workspaces WHERE id=?", [st.wsId]);
   if (!ws) redirect("/app");
-  const back = (msg?: string) => redirect(`/${ws.slug}/ads${msg ? `?meta_error=${encodeURIComponent(msg)}` : "?meta=pick"}`);
+  const back = (msg?: string) => redirect(`/${ws.slug}/integrations/meta${msg ? `?meta_error=${encodeURIComponent(msg)}` : "?meta=pick"}`);
   // The person who started the login (a member, or staff in a support view) must be the one finishing it.
   const ctx = await wsCtx(ws.slug), user = ctx.user;
   if (user.id !== st.userId) redirect("/app");

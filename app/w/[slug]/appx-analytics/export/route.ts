@@ -10,7 +10,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   if (!ctx.can("leads.export")) return new Response("You do not have permission to export student data.", { status: 403 });
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const range = appxRange(sp, ctx.ws.timezone);
-  const rows = await q("SELECT event, status, note, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 100000", [ctx.ws.id, range.from, range.to]);
+  const rows = await q("SELECT event, status, note, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 100000", [ctx.ws.id, range.from, range.to]);
   const out = rows.map((r) => ({ r, d: normalize(parseBody(r.payload || "")) })).filter(({ d }) => !sp.course || d.course === sp.course);
   await audit({ actor: ctx.user.id, type: ctx.support ? "platform" : "user", ws: ctx.ws.id, action: ctx.support ? "support.appx.export" : "appx.exported", reason: ctx.support?.reason, meta: { rows: out.length } });
   const csv = toCsv([

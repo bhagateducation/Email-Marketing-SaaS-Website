@@ -1,11 +1,21 @@
 import { one, run, pj, isDup, type Row } from "./db";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
-import { APPX_EVENTS, normalize, parseBody, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
+import { APPX_EVENTS, applyMap, normalize, parseBody, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
 import { escapeHtml, isEmail, randomToken, safeEqual, sha256 } from "./pure";
 import { cleanHtml } from "./mail";
 
 export type Integration = { token: string; secret: string; consent: boolean };
+/** A second receiver for any other tool (forms, payment gateways, CRMs...): its own URL and secret, plus a map from that tool's keys to ours. */
+export type Hook = Integration & { map: Record<string, string> };
+export async function hookFor(ws: Row): Promise<Hook> {
+  const cur = pj<{ hook?: Partial<Hook> }>(ws.integration, {}).hook;
+  if (cur?.token) return { token: cur.token, secret: cur.secret ?? "", consent: cur.consent ?? true, map: cur.map ?? {} };
+  const hook = { token: randomToken(16), secret: randomToken(16), consent: true, map: {} };
+  await run("UPDATE workspaces SET integration=JSON_SET(COALESCE(integration, '{}'), '$.hook', JSON_COMPACT(?)) WHERE id=? AND JSON_VALUE(COALESCE(integration, '{}'), '$.hook.token') IS NULL", [JSON.stringify(hook), ws.id]);
+  const now = pj<{ hook?: Hook }>((await one("SELECT integration FROM workspaces WHERE id=?", [ws.id]))?.integration, {}).hook;
+  return now ? { ...now, map: now.map ?? {} } : hook;
+}
 export async function integrationFor(ws: Row): Promise<Integration> {
   const cur = pj<Partial<Integration>>(ws.integration, {});
   if (cur.token) return { token: cur.token, secret: cur.secret ?? "", consent: cur.consent ?? true };
@@ -17,14 +27,14 @@ export async function integrationFor(ws: Row): Promise<Integration> {
 type Out = { code: number; status: "processed" | "duplicate" | "rejected" | "logged" | "ignored"; note: string; leadId?: number | null };
 
 /** Receives one Appx webhook. The URL token identifies the workspace; the optional header secret proves it is Appx. */
-export async function handleAppx(token: string, event: string, raw: string, contentType: string, secretHeader: string | null): Promise<Out> {
+export async function handleAppx(token: string, event: string, raw: string, contentType: string, secretHeader: string | null, source: "appx" | "webhook" = "appx"): Promise<Out> {
   if (!(event in APPX_EVENTS)) return { code: 404, status: "rejected", note: "unknown event" };
   if (!/^[a-f0-9]{32}$/.test(token)) return { code: 404, status: "rejected", note: "unknown endpoint" };
-  const ws = await one("SELECT * FROM workspaces WHERE JSON_VALUE(integration, '$.token')=?", [token]);
+  const ws = await one(`SELECT * FROM workspaces WHERE JSON_VALUE(integration, '${source === "webhook" ? "$.hook.token" : "$.token"}')=?`, [token]);
   if (!ws) return { code: 404, status: "rejected", note: "unknown endpoint" };
-  const integ = pj<Integration>(ws.integration, { token, secret: "", consent: true });
+  const integ = source === "webhook" ? await hookFor(ws) : pj<Integration>(ws.integration, { token, secret: "", consent: true });
   const log = async (o: Out, payload = raw) => {
-    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?, 'appx', ?,?,?,?,?,?)", [ws.id, event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload.slice(0, 20000)]);
+    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, source, event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload.slice(0, 20000)]);
     return o;
   };
   if (integ.secret && !safeEqual(integ.secret, secretHeader)) return log({ code: 401, status: "rejected", note: "missing or wrong X-Webhook-Secret header" }, "");
@@ -35,7 +45,9 @@ export async function handleAppx(token: string, event: string, raw: string, cont
     return { code: 200, status: "duplicate", note: "already processed" };
   }
   try {
-    return await log(await apply(ws, integ, event as AppxEvent, normalize(parseBody(raw, contentType))));
+    const body = source === "webhook" ? applyMap(parseBody(raw, contentType), (integ as Hook).map) : parseBody(raw, contentType);
+    // Analytics reads the stored payload, so a webhook's payload is kept under the panel's own field names.
+    return await log(await apply(ws, integ, event as AppxEvent, normalize(body)), source === "webhook" ? JSON.stringify(body) : raw);
   } catch (e) {
     // Expected refusals (plan limit, bad email) are answered 200 so Appx does not retry forever; they show in the log.
     if (e instanceof Fail) return log({ code: 200, status: "rejected", note: e.message });

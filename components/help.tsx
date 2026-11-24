@@ -14,7 +14,7 @@ export const HELP: Record<string, ReactNode> = {
   enrollments: <><p>Every purchase: from the app automatically, or recorded by hand.</p><ul><li>Refunds from Appx mark the enrollment as refunded.</li></ul></>,
   offers: <><p>Discounts, early-bird prices and scholarships.</p><ul><li>Set dates and a redemption limit; the offer closes itself when either is reached.</li><li>Scholarship applications wait for review here.</li></ul></>,
   pages: <><p>Landing pages that collect enquiries straight into Leads.</p><ul><li>Publish a page, share its link in ads or WhatsApp, and track who signs up.</li></ul></>,
-  integrations: <><p>Connects your Appx app. Each event has its own webhook link and secret.</p><ul><li>Copy each link into Appx&apos;s webhook settings with the X-Webhook-Secret header.</li><li>Use &ldquo;Send test&rdquo; to check each event arrives.</li></ul></>,
+  integrations: <><p>Everything your panel connects to. Each card shows if it is connected; open one for its full setup.</p><ul><li><b>Appx app</b> and <b>Webhooks</b>: each event has its own webhook link and secret. Webhooks work with any tool and have a field map.</li><li><b>Email sending</b>: the mailbox your emails go out from.</li><li><b>Meta Ads</b> and <b>Google Ads</b>: spend and sales sync.</li></ul></>,
   reports: <><p>How your emails perform: sent, opened, clicked, bounced, and enrollments from campaigns.</p></>,
   team: <><p>Invite staff and choose what each person can see and do.</p><ul><li>Use a custom role to give exact permissions, for example reports only.</li></ul></>,
   billing: <><p>Your plan, usage and invoices.</p></>,

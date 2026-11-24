@@ -12,7 +12,7 @@ export async function dayNumbers(ws: { id: number; timezone: string }, since: Da
             SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked, SUM(campaign_id IS NOT NULL AND status='sent') campaign, SUM(run_id IS NOT NULL AND status='sent') auto
      FROM messages WHERE workspace_id=? AND created_at >= ?${kind && leadKindSql(kind) ? ` AND EXISTS (SELECT 1 FROM leads l WHERE l.id=messages.lead_id AND l.workspace_id=messages.workspace_id AND ${leadKindSql(kind)})` : ""}`, [ws.id, since]))!;
   const leads = Number((await one("SELECT COUNT(*) n FROM leads WHERE workspace_id=? AND created_at >= ?", [ws.id, since]))?.n ?? 0);
-  const ev = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND created_at >= ? AND event IN ('purchase','refund','signup','payment-cancelled','demo-lead') ORDER BY id LIMIT 20000", [ws.id, since])) as EventRow[];
+  const ev = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND status IN ('processed','logged') AND created_at >= ? AND event IN ('purchase','refund','signup','payment-cancelled','demo-lead') ORDER BY id LIMIT 20000", [ws.id, since])) as EventRow[];
   const st = appxStats(ev, { tz: ws.timezone });
   const num = (k: string) => Number(m[k] ?? 0);
   return { sent: num("sent"), failed: num("failed"), skipped: num("skipped"), waiting: num("waiting"), opened: num("opened"), clicked: num("clicked"), campaign: num("campaign"), auto: num("auto"), leads,
