@@ -1,10 +1,10 @@
 "use client";
-import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { Children, Fragment, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { headIcon, iconFor, toneOf } from "./icons";
-import { ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
+import { Activity, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Tick } from "@/components/tick";
 
@@ -240,7 +240,7 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
   useEffect(() => setMore(false), [path]);
   useBackClose(more, () => setMore(false));
   const main = nav.slice(0, 4);
-  const isOn = (i: NavItem) => (i.exact ? path === i.href : path === i.href || path.startsWith(i.href + "/"));
+  const isOn = (i: NavItem) => navOn(i, path);
   const groups = [...new Set(nav.map((n) => n.group ?? ""))];
   return (
     <>
@@ -289,7 +289,7 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
   );
 }
 
-export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; locked?: boolean; exact?: boolean; count?: number; children?: { href: string; label: string }[] };
+export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; locked?: boolean; exact?: boolean; count?: number; also?: string[]; children?: { href: string; label: string; group?: string }[] };
 
 // Menu icon tiles: solid colour with a white icon everywhere (rail, phone tabs, "More" sheet). The open page gets a ring.
 const TILE: Record<string, string> = {
@@ -305,20 +305,22 @@ const setCookie = (k: string, v: string) => { document.cookie = `${k}=${encodeUR
 const SUB_ICON: Record<string, LucideIcon> = {
   Overview: LayoutDashboard, "All metrics": ListChecks, Revenue: BadgeIndianRupee, "Products & categories": Package, "Students & funnel": Users, Tests: ClipboardCheck, "Ads & ROI": Megaphone,
   "All students": Users, "Paid customers": Crown, "Email database": MailOpen, "Who to email": Crosshair, "Every email": Inbox, "Automatic emails": Bot, "Campaign emails": Megaphone,
-  "Delivery settings": Settings2, "All campaigns": Megaphone, Templates: LayoutTemplate, "Connect & results": Plug, "Live report": Radio,
+  "Delivery settings": Settings2, "Live sending": Radio, "Delivery report": Activity, "All campaigns": Megaphone, Templates: LayoutTemplate, "Connect & results": Plug, "Live report": Radio,
   Campaigns: Megaphone, "Ad sets": Layers, "Ad groups": Layers, Ads: Flame, Creatives: ImageIcon, "Images, videos & text": ImageIcon, "Audience & placements": Users, "Networks, devices & places": Radio,
   "Sales from ads": BadgeIndianRupee, Conversions: ListChecks,
 };
+/** A menu item is open on its own page and on the other pages it groups (Email Marketing covers campaigns, automations and reports). */
+const navOn = (i: NavItem, path: string) => [i.href, ...(i.also ?? [])].some((h) => (i.exact && !i.also ? path === h : path === h || path.startsWith(h + "/")));
 /** Sidebar link with a coloured icon tile. The label hides when the rail is collapsed. */
 /** Sub-pages under a menu item. A child is active when its path and its ?tab match the current page. */
-function SubLinks({ items }: { items: { href: string; label: string }[] }) {
+function SubLinks({ items }: { items: { href: string; label: string; group?: string }[] }) {
   const path = usePathname(), sp = useSearchParams();
   return (
     <div className="sub-links nav-label relative ml-[26px] mt-0.5 space-y-px border-l border-line pl-2.5">
       {items.map((c, i) => {
         const u = new URL(c.href, "http://x"), tab = u.searchParams.get("tab");
         const on = u.pathname === path && (tab ? sp.get("tab") === tab : !sp.get("tab") || i === 0 && !items.some((x) => new URL(x.href, "http://x").searchParams.get("tab") === sp.get("tab")));
-        return <Link key={c.href} href={c.href} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink")} strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link>;
+        return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10.5px] font-semibold text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink")} strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link></Fragment>;
       })}
     </div>
   );
@@ -326,7 +328,7 @@ function SubLinks({ items }: { items: { href: string; label: string }[] }) {
 
 export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: boolean; onMove?: (dir: -1 | 1) => void }) {
   const path = usePathname();
-  const on = item.exact ? path === item.href : path === item.href || path.startsWith(item.href + "/");
+  const on = navOn(item, path);
   const [open, setOpen] = useState(on);
   useEffect(() => { if (on) setOpen(true); }, [on]);
   if (item.children?.length) return (

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { readScope } from "@/lib/scope";
 import { leadKindSql } from "@/lib/pure";
 import { LabelIcon } from "@/components/icons";
-import { Activity, Crosshair } from "lucide-react";
+import { Activity, Crosshair, Radio } from "lucide-react";
+import { SendProgress } from "@/components/send-progress";
 import { DeliveryReport } from "./delivery";
 import { leadWhere, MAILABLE, SMART_SEGMENTS } from "@/lib/domain";
 import { emailAudience } from "@/app/actions/email";
@@ -25,7 +26,7 @@ export const metadata = { title: "Email hub" };
 const PER = 50;
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
-const TABS = [["overview", "Overview", Gauge], ["report", "Delivery report", Activity], ["target", "Who to email", Crosshair], ["log", "Every email", Inbox], ["auto", "Automatic emails", Bot], ["campaign", "Campaign emails", Megaphone], ["settings", "Delivery settings", Settings2]] as const;
+const TABS = [["overview", "Overview", Gauge], ["live", "Live sending", Radio], ["report", "Delivery report", Activity], ["target", "Who to email", Crosshair], ["log", "Every email", Inbox], ["auto", "Automatic emails", Bot], ["campaign", "Campaign emails", Megaphone], ["settings", "Delivery settings", Settings2]] as const;
 const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
 // Same badge colours as the delivery report: campaign blue, automatic purple, anything else gray.
 const KIND: Record<string, [string, string]> = { campaign: ["Campaign", "blue"], auto: ["Automatic", "purple"], other: ["Single", "gray"] };
@@ -103,6 +104,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
         </div>
       </>
     );
+  } else if (tab === "live") {
+    body = <SendProgress slug={slug} />;
   } else if (tab === "report") {
     body = <DeliveryReport slug={slug} id={id} tz={tz} sp={sp} />;
   } else if (tab === "target") {

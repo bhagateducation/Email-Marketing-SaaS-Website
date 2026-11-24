@@ -12,6 +12,7 @@ import { readScope } from "@/lib/scope";
 import { JumpSelect, Shell, type NavItem } from "@/components/client";
 import { logout, ownerLogout } from "@/app/actions/auth";
 import { endSupport } from "@/app/actions/admin";
+import { SendProgress } from "@/components/send-progress";
 
 // [href, label, icon, permission, colour, section, sub-pages]
 type Sub = [string, string][];
@@ -23,11 +24,7 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/leads", "Leads", Users, "leads.view", "sky", "Students"],
   ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage", "teal", "Students"],
   ["/courses", "Courses", BookOpen, "courses.manage", "amber", "Students"],
-  ["/emails", "Email hub", Mail, "campaigns.manage", "rose", "Email", [["", "Overview"], ["?tab=report", "Delivery report"], ["?tab=target", "Who to email"], ["?tab=log", "Every email"], ["?tab=auto", "Automatic emails"], ["?tab=campaign", "Campaign emails"], ["?tab=settings", "Delivery settings"]]],
-  ["/campaigns", "Campaigns", Megaphone, "campaigns.manage", "orange", "Email", [["", "All campaigns"], ["?tab=templates", "Templates"]]],
-  ["/automations", "Automations", Workflow, "automations.manage", "sky", "Email", [["", "Workflows"], ["?tab=runs", "Run history"], ["?tab=failed", "Failed jobs"]]],
-  ["/email-automation", "Auto emails on/off", ToggleRight, "automations.manage", "emerald", "Email"],
-  ["/reports", "Email reports", BarChart3, "reports.view", "teal", "Email", [["", "Email performance"], ["?tab=conversion", "Enquiry to enrollment"]]],
+  ["/emails", "Email Marketing", Mail, null, "rose", "Email"],
   ["/appx-marketing", "App marketing", Smartphone, "campaigns.manage", "sky", "Marketing"],
   ["/offers", "Offers", Tag, "offers.manage", "pink", "Marketing", [["", "Offers"], ["?tab=scholarships", "Scholarship review"]]],
   ["/pages", "Landing pages", LayoutTemplate, "pages.manage", "indigo", "Marketing"],
@@ -40,6 +37,16 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/storage", "Storage", HardDrive, "settings.manage", "slate", "Workspace"],
   ["/settings", "Settings", Settings, "settings.manage", "slate", "Workspace"],
 ];
+
+// Everything about email lives under one menu. [path, label, permission, group]
+const EMAIL_SUB: [string, string, Perm, string][] = [
+  ["/emails", "Overview", "campaigns.manage", "Overview"], ["/emails?tab=live", "Live sending", "campaigns.manage", "Overview"],
+  ["/campaigns", "All campaigns", "campaigns.manage", "Send"], ["/campaigns?tab=templates", "Templates", "campaigns.manage", "Send"], ["/emails?tab=target", "Who to email", "campaigns.manage", "Send"], ["/emails?tab=campaign", "Campaign emails", "campaigns.manage", "Send"],
+  ["/automations", "Workflows", "automations.manage", "Automation"], ["/automations?tab=runs", "Run history", "automations.manage", "Automation"], ["/automations?tab=failed", "Failed jobs", "automations.manage", "Automation"], ["/email-automation", "Auto emails on/off", "automations.manage", "Automation"], ["/emails?tab=auto", "Automatic emails", "campaigns.manage", "Automation"],
+  ["/emails?tab=report", "Delivery report", "campaigns.manage", "Analytics"], ["/reports", "Email performance", "reports.view", "Analytics"], ["/reports?tab=conversion", "Enquiry to enrollment", "reports.view", "Analytics"], ["/emails?tab=log", "Every email", "campaigns.manage", "Analytics"],
+  ["/emails?tab=settings", "Delivery settings", "campaigns.manage", "Settings"],
+];
+const EMAIL_PAGES = ["/campaigns", "/automations", "/email-automation", "/reports"];
 
 /** The institute's own icon in the browser tab, when it uploaded one. */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -59,8 +66,8 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   if (pwNotice) await run("UPDATE users SET password_notice=NULL WHERE id=?", [user.id]);
   const tz = ws.timezone;
   // Scholarship reviewers without offers.manage still need the Offers page.
-  const visible = NAV.filter(([href, , , perm]) => !perm || ctx.can(perm) || (href === "/offers" && ctx.can("scholarships.review")));
-  const nav: NavItem[] = visible.map(([href, label, Icon, , tone, group, sub]) => ({ href: base + href, label, icon: <Icon />, tone, group, exact: !href, locked: ctx.access === "free" && href in PREMIUM_PAGES, children: ctx.access === "free" && href in PREMIUM_PAGES ? undefined : sub?.map(([h, l]) => ({ href: base + href + h, label: l })) }));
+  const visible = NAV.filter(([href, , , perm]) => (href === "/emails" ? EMAIL_SUB.some(([, , p]) => ctx.can(p)) : !perm || ctx.can(perm)) || (href === "/offers" && ctx.can("scholarships.review")));
+  const nav: NavItem[] = visible.map(([href, label, Icon, , tone, group, sub]) => ({ href: base + href, label, icon: <Icon />, tone, group, exact: !href, locked: ctx.access === "free" && href in PREMIUM_PAGES, also: href === "/emails" ? EMAIL_PAGES.map((h) => base + h) : undefined, children: href === "/emails" ? EMAIL_SUB.filter(([, , p]) => ctx.can(p)).map(([h, l, , g]) => ({ href: base + h, label: l, group: g })) : ctx.access === "free" && href in PREMIUM_PAGES ? undefined : sub?.map(([h, l]) => ({ href: base + href + h, label: l })) }));
   const jar = await cookies();
   const order = (jar.get("nav_order_ws")?.value ?? "").split(",").filter(Boolean).map((h) => h.replace(/^\/(?:w\/)?[^/]+/, base));
 
@@ -120,6 +127,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
             </div>
           )}
           {scopeLabel && <ScopeBanner label={scopeLabel} />}
+          {ctx.can("campaigns.manage") && <SendProgress slug={slug} compact />}
           {failedNow >= 10 && (
             <div className="flex flex-wrap items-center gap-2 bg-red-50 px-3 py-1.5 text-[12.5px] text-red-800" role="alert">
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" /><span><b>{failedNow} emails failed in the last hour.</b> Your email account may be blocked or out of limit. Check the reason, then retarget the students who missed out.</span>
