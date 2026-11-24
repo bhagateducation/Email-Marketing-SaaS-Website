@@ -8,7 +8,7 @@ import { HELP } from "@/components/help";
 
 export const metadata = { title: "Integrations" };
 
-const TONE: Record<string, string> = { teal: "from-teal-500 to-cyan-600", indigo: "from-indigo-500 to-indigo-700", rose: "from-pink-500 to-rose-600", sky: "from-sky-500 to-blue-600", emerald: "from-emerald-500 to-teal-600" };
+const TONE: Record<string, string> = { teal: "bg-teal-600", indigo: "bg-slate-700", rose: "bg-rose-600", sky: "bg-sky-600", emerald: "bg-emerald-600" };
 
 export default async function Integrations({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -29,7 +29,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
           return (
             <Link key={s.key} href={`/${slug}/integrations/${i.path}`} className="card group flex flex-col gap-3 p-4 transition hover:shadow-md">
               <div className="flex items-center gap-3">
-                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft [&>svg]:h-[22px] [&>svg]:w-[22px] ${TONE[i.tone]}`}><I /></span>
+                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-soft [&>svg]:h-[22px] [&>svg]:w-[22px] ${TONE[i.tone]}`}><I /></span>
                 <div className="min-w-0 flex-1"><div className="truncate text-[15px] font-semibold text-ink">{i.label}</div><Badge tone={tone}>{label}</Badge></div>
               </div>
               <p className="text-[12.5px] leading-relaxed text-copy">{i.desc}</p>
