@@ -7,7 +7,7 @@ import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { zoneOffset } from "@/lib/pure";
 import { Bars, Card, Empty, PageHeader, Stat } from "@/components/ui";
-import { LinkSpinner } from "@/components/client";
+import { LinkSpinner, FilterMenu } from "@/components/client";
 import { EmailReport } from "./email-report";
 import { readScope } from "@/lib/scope";
 import { DateRange } from "@/components/date-range";
@@ -34,7 +34,8 @@ export default async function Reports({ params, searchParams }: { params: Promis
       <>
         <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Email reports" desc={`Everything about the emails you sent · ${span.label}`}>
           <DateRange href={base} span={span} presets={LONG_PRESETS} />
-        </PageHeader>
+                <FilterMenu bare />
+      </PageHeader>
         {tabs}
         <EmailReport ws={ctx.ws} span={span} scope={await readScope()} slug={slug} />
       </>
@@ -62,6 +63,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
     <>
       <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Reports" desc="Enquiry-to-enrollment conversion">
         <DateRange href={`/${slug}/reports`} span={span} presets={LONG_PRESETS} keep={{ tab: "conversion" }} />
+              <FilterMenu bare />
       </PageHeader>
       {tabs}
       <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">

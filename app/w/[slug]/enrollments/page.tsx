@@ -9,7 +9,7 @@ import { fmtDate, zoneOffset } from "@/lib/pure";
 import { Chart, RankBars } from "@/components/charts";
 import { TrendingUp, BookOpen } from "lucide-react";
 import { Badge, Card, Empty, Field, PageHeader, Select, Stat, Table } from "@/components/ui";
-import { ActionForm, Modal, Submit } from "@/components/client";
+import { ActionForm, Modal, Submit, FilterMenu } from "@/components/client";
 import { recordEnrollment } from "@/app/actions/leads";
 import { DateRange } from "@/components/date-range";
 import { daysOf, spanOf, spanParams } from "@/lib/range";
@@ -68,6 +68,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
             </ActionForm>
           )}
         </Modal>
+              <FilterMenu bare />
       </PageHeader>
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat icon={<GraduationCapIcon />} tone="teal" label="Enrollments" value={n(sum.n)} sub={`${n(sum.students)} paying students`} />

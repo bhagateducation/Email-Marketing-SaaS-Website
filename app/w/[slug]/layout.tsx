@@ -7,7 +7,7 @@ import { canSend } from "@/lib/mail";
 import { ROLES, type Perm } from "@/lib/perm";
 import { fmtDate, KINDS, PREMIUM_PAGES } from "@/lib/pure";
 import { Logo, LogoMark } from "@/components/ui";
-import { ScopeBanner, ScopePicker } from "@/components/scope-picker";
+import { ScopeBanner } from "@/components/scope-picker";
 import { readScope } from "@/lib/scope";
 import { JumpSelect, Shell, type NavItem } from "@/components/client";
 import { logout, ownerLogout } from "@/app/actions/auth";
@@ -108,7 +108,6 @@ export default async function WorkspaceLayout({ children, params }: { children: 
             </form>
           )}
           <div className="ml-auto flex items-center gap-2">
-            <ScopePicker value={scope} />
             {others.length > 1 && <JumpSelect label="Switch workspace" value={base} options={others.map((o) => [`/${o.slug}`, o.name] as [string, string])} />}
           </div>
         </>

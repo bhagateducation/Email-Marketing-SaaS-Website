@@ -6,6 +6,7 @@ import Link, { useLinkStatus } from "next/link";
 import { headIcon, iconFor, toneOf } from "./icons";
 import { Activity, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { ScopeField, useScope } from "@/components/scope-picker";
 import { Tick } from "@/components/tick";
 
 export type Result = { ok?: string; error?: string } | undefined;
@@ -914,8 +915,10 @@ export function InstallApp() {
 
 /** One "Filters" button that opens every filter option in a small panel, so the page shows data instead of a row of
  *  dropdowns. Place it inside the filter <form>: the fields stay in the form while the panel is closed. */
-export function FilterMenu({ count = 0, clearHref, children }: { count?: number; clearHref?: string; children: ReactNode }) {
+/** The Filters button of a page. It always holds the product-type choice; `bare` is for pages with no other filters (no Apply button needed). */
+export function FilterMenu({ count = 0, clearHref, children, bare }: { count?: number; clearHref?: string; children?: ReactNode; bare?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [scope] = useScope();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -925,16 +928,17 @@ export function FilterMenu({ count = 0, clearHref, children }: { count?: number;
   }, [open]);
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cx("btn", (open || count > 0) && "border-brand text-brand")}>
-        <SlidersHorizontal className="h-3.5 w-3.5" />Filters{count > 0 && <span className="chip bg-brand px-1.5 py-0 text-[10.5px] text-white">{count}</span>}
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cx("btn", (open || count > 0 || !!scope) && "border-brand text-brand")}>
+        <SlidersHorizontal className="h-3.5 w-3.5" />Filters{count + (scope ? 1 : 0) > 0 && <span className="chip bg-brand px-1.5 py-0 text-[10.5px] text-white">{count + (scope ? 1 : 0)}</span>}
       </button>
       {/* Phones: a bottom sheet, since a panel hung off a button on the left half of the screen would run off its edge. */}
       <div hidden={!open} className="pop-in absolute right-0 top-10 z-40 w-[min(300px,calc(100vw-24px))] space-y-2.5 rounded-2xl border border-line bg-white p-3 text-left shadow-2xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:z-[60] max-sm:max-h-[80vh] max-sm:w-full max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:pb-[calc(12px+env(safe-area-inset-bottom))] [&_.input]:w-full [&_select]:max-w-none">
+        <ScopeField />
         {children}
-        <div className="flex gap-2 border-t border-line pt-2.5">
+        {!bare && <div className="flex gap-2 border-t border-line pt-2.5">
           <button className="btn-primary btn-sm flex-1">Apply filters</button>
           {clearHref && count > 0 && <a href={clearHref} className="btn btn-sm">Clear all</a>}
-        </div>
+        </div>}
       </div>
     </div>
   );

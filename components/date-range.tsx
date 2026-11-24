@@ -3,7 +3,7 @@ import { CustomDates } from "@/components/client";
 import { RangeMemory } from "@/components/range-memory";
 import { PRESETS, type Span } from "@/lib/range";
 
-/** Date filter bar: Today · Yesterday · 7 days · 1 month · Custom. `all` adds "All time" for pages that list everything by default. */
+/** Date filter bar: Today · Yesterday · Weekly · Monthly · Custom. `all` adds "All time" for pages that list everything by default. */
 export function DateRange({ href, span, keep = {}, all = false, presets = PRESETS }: { href: string; span: Span | null; keep?: Record<string, string | undefined>; all?: boolean; presets?: [string, string][] }) {
   const kept = Object.entries(keep).filter(([, v]) => v) as [string, string][];
   const link = (extra: Record<string, string>) => `${href}?${new URLSearchParams([...kept, ...Object.entries(extra)])}`;

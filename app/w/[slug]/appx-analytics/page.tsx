@@ -79,12 +79,16 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         <div className="filters">
           <div className="inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-gray-50 p-0.5 [scrollbar-width:none] [&>a]:shrink-0 [&>a]:whitespace-nowrap" role="group" aria-label="Date range">
             {([["Today", 0], ["Yesterday", 1]] as const).map(([l, back]) => { const d = toInput(new Date(Date.now() - back * 864e5)), on = range.custom && sp.from === d && sp.to === d; return <Link key={l} href={qs({ days: "", from: d, to: d })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
-            {RANGES.map(([d, l]) => { const on = !range.custom && Number(d) === range.days; return <Link key={d} href={qs({ days: d, from: "", to: "" })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
+            {RANGES.filter(([d]) => d === "7" || d === "30").map(([d, l]) => { const on = !range.custom && Number(d) === range.days; return <Link key={d} href={qs({ days: d, from: "", to: "" })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
           </div>
+          <form className="filters" role="group" aria-label="Custom dates">
+            <input type="hidden" name="tab" value={tab} />{A.opt.course && <input type="hidden" name="course" value={A.opt.course} />}{A.opt.category && <input type="hidden" name="category" value={A.opt.category} />}
+            <CustomDates from={toInput(range.from)} to={toInput(new Date(+range.to - 1))} on={range.custom} days={range.custom ? undefined : String(range.days)} apply />
+          </form>
           <form className="filters" role="search">
             <input type="hidden" name="tab" value={tab} />
-            <FilterMenu count={[range.custom, A.opt.course, A.opt.category].filter(Boolean).length} clearHref={`${base}/appx-analytics?tab=${tab}`}>
-              <div><span className="label"><LabelIcon text="Date" />Dates</span><div className="flex flex-wrap items-center gap-1.5"><CustomDates from={toInput(range.from)} to={toInput(new Date(+range.to - 1))} on={range.custom} days={range.custom ? undefined : String(range.days)} /></div></div>
+            {range.custom ? <><input type="hidden" name="from" value={toInput(range.from)} /><input type="hidden" name="to" value={toInput(new Date(+range.to - 1))} /></> : <input type="hidden" name="days" value={String(range.days)} />}
+            <FilterMenu count={[A.opt.course, A.opt.category].filter(Boolean).length} clearHref={`${base}/appx-analytics?tab=${tab}`}>
               {A.categories.length > 0 && <label className="block"><span className="label"><LabelIcon text="Category" />Category</span><select name="category" defaultValue={A.opt.category} className="input"><option value="">All categories</option>{A.categories.map((x) => <option key={x}>{x}</option>)}</select></label>}
               <label className="block"><span className="label"><LabelIcon text="Course" />Course</span><select name="course" defaultValue={A.opt.course} className="input"><option value="">All courses</option>{A.courses.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
             </FilterMenu>

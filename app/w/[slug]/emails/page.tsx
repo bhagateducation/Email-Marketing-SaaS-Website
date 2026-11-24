@@ -203,6 +203,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
         {tab === "log" && <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status, kind }} />}
         {tab === "report" && <DateRange href={base} span={spanOf(sp, tz, "today")!} keep={{ tab: "report", kind, campaign: sp.campaign }} />}
         <Link href={`/${slug}/campaigns`} className="btn-primary"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
+              {tab !== "log" && <FilterMenu bare />}
       </PageHeader>
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat href={`${base}?tab=log&status=sent&range=today`} icon={<MailCheck />} tone="green" label="Delivered today" value={n(today.sent)} sub={`${n(today.auto)} automatic · ${n(today.campaign)} campaign`} />

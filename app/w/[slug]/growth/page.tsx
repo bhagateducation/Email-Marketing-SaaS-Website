@@ -9,7 +9,7 @@ import { growthInsights } from "@/lib/insights";
 import { Badge, Card, Empty, PageHeader, SectionTitle, Stat, Upgrade } from "@/components/ui";
 import { Columns, Funnel, Ring } from "@/components/charts";
 import { fmtDate } from "@/lib/pure";
-import { ActionButton } from "@/components/client";
+import { ActionButton, FilterMenu } from "@/components/client";
 import { emailAudience } from "@/app/actions/email";
 import { Tick, TickIcon } from "@/components/tick";
 
@@ -59,6 +59,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
   return (
     <>
       <PageHeader info={HELP.growth} title="Growth plan" icon={<Rocket />} tone="pink" desc="What to do next, ranked by likely impact, from your own Appx data for the selected period.">
+              <FilterMenu bare />
       </PageHeader>
       <div className="stagger mb-3 grid gap-3 md:grid-cols-[260px_1fr]">
         <Card title="Growth health" icon={<Gauge />}>

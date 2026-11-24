@@ -7,7 +7,7 @@ import { courseKind, KINDS } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
 import { RankBars, Donut } from "@/components/charts";
 import { Area, Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Tile } from "@/components/ui";
-import { ActionForm, Modal, Submit } from "@/components/client";
+import { ActionForm, Modal, Submit, FilterMenu } from "@/components/client";
 import { saveCourse } from "@/app/actions/content";
 
 export const metadata = { title: "Courses" };
@@ -44,6 +44,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
     <>
       <PageHeader info={HELP.courses} icon={<BookOpen />} tone="orange" title="Courses" desc="The courses, test series and digital products you sell, with the leads and students of each.">
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm /></Modal>
+              <FilterMenu bare />
       </PageHeader>
       <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6" role="tablist" aria-label="Product type">
         {TYPES.map(([k, label, Icon, tone]) => {

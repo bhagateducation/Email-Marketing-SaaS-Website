@@ -1,9 +1,32 @@
 "use client";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Layers } from "lucide-react";
 import { KINDS } from "@/lib/kinds";
 
-/** Top-bar menu: show everything combined, or only one product type (courses, test series, digital products, other) across the lists. */
+/** The product type chosen for every list and report ("" = everything combined), kept in a cookie. */
+export function useScope() {
+  const router = useRouter();
+  const [v, setV] = useState("");
+  useEffect(() => { setV(document.cookie.match(/(?:^|; )scope_kind=([^;]*)/)?.[1] ?? ""); }, []);
+  const set = (x: string) => { document.cookie = `scope_kind=${x}; path=/; max-age=31536000; samesite=lax`; setV(x); router.refresh(); };
+  return [v, set] as const;
+}
+
+/** The product-type choice as a field inside a Filters menu: courses, test series, digital products, other, or everything combined. It applies at once. */
+export function ScopeField() {
+  const [v, set] = useScope();
+  return (
+    <label className="block"><span className="label"><Layers className="h-3.5 w-3.5" strokeWidth={2.3} aria-hidden />Product type</span>
+      <select value={v} onChange={(e) => set(e.target.value)} className="input" aria-label="Product type to show">
+        <option value="">All (combined)</option>
+        {KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** Menu that showed everything combined, or only one product type (courses, test series, digital products, other) across the lists. */
 export function ScopePicker({ value }: { value: string }) {
   const router = useRouter();
   const set = (v: string) => {

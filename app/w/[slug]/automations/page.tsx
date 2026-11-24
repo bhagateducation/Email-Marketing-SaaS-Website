@@ -11,7 +11,7 @@ import { daysOf } from "@/lib/range";
 import { Mail as MailIcon } from "lucide-react";
 import { zoneOffset } from "@/lib/pure";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Tile, Upgrade } from "@/components/ui";
-import { ActionButton, ActionForm, Modal, Submit, SwitchToggle } from "@/components/client";
+import { ActionButton, ActionForm, Modal, Submit, SwitchToggle, FilterMenu } from "@/components/client";
 import { addRevenuePack, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
 import { readScope } from "@/lib/scope";
 
@@ -58,6 +58,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
             <Submit>Create draft</Submit>
           </ActionForm>
         </Modal>
+              <FilterMenu bare />
       </PageHeader>
       <Tabs current={tab ? `${base}?tab=${tab}` : base} items={[[base, "Workflows"], [`${base}?tab=runs`, "Run history"], [`${base}?tab=failed`, `Failed jobs (${failed.length}${failed.length === 50 ? "+" : ""})`]]} />
       {!tab && (

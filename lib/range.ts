@@ -1,7 +1,7 @@
 import { zonedToUtc } from "./pure.ts";
 
 /** Quick periods for the date filter. More (90, 365) work in the URL; a page lists them by passing its own presets. */
-export const PRESETS: [string, string][] = [["today", "Today"], ["yesterday", "Yesterday"], ["7", "7 days"], ["30", "1 month"]];
+export const PRESETS: [string, string][] = [["today", "Today"], ["yesterday", "Yesterday"], ["7", "Weekly"], ["30", "Monthly"]];
 export const LONG_PRESETS: [string, string][] = [...PRESETS, ["90", "3 months"], ["365", "12 months"]];
 
 export type Span = { from: Date; to: Date; key: string; custom: boolean; label: string; fromDay: string; toDay: string };
