@@ -73,7 +73,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
           <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
             <ActionForm action={saveEmailDesign.bind(null, slug)} className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-3">
-                <Select label="Header" name="header" defaultValue={brand.mail?.header ?? "name"} options={[["logo", "Logo"], ["band", "Colour band"], ["name", "Institute name"], ["none", "No header"]]} />
+                <Select label="Header" name="header" defaultValue={brand.mail?.header ?? "name"} options={[["name", "Icon and name"], ["logo", "Icon, name and large logo"], ["band", "Colour band"], ["none", "Icon only"]]} />
                 <label className="block"><span className="label"><LabelIcon text="Accent colour" />Accent colour</span><input type="color" name="accent" defaultValue={brand.mail?.accent ?? brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
                 <label className="block"><span className="label"><LabelIcon text="Background colour" />Background</span><input type="color" name="bg" defaultValue={brand.mail?.bg ?? "#f5f6fb"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
               </div>

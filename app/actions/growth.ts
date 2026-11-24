@@ -12,7 +12,7 @@ export const saveAdSpend = act(async (slug: string, _p: Result, fd: FormData) =>
   if (intent === "delete") {
     await run("DELETE FROM ad_spend WHERE id=? AND workspace_id=?", [n(fd, "id"), ctx.ws.id]);
     clearAnalyticsCache(ctx.ws.id);
-    revalidatePath(`/w/${slug}/appx-analytics`);
+    revalidatePath(`/w/${slug}`, "layout");
     return { ok: "Entry deleted" };
   }
   const day = s(fd, "spent_on"), channel = s(fd, "channel"), amount = n(fd, "amount") ?? 0, leads = n(fd, "leads");
@@ -20,11 +20,20 @@ export const saveAdSpend = act(async (slug: string, _p: Result, fd: FormData) =>
   if (!AD_CHANNELS.includes(channel)) throw new Fail("Choose a channel.");
   if (!(amount > 0) || amount > 1e9) throw new Fail("Enter the amount spent in rupees.");
   if (leads != null && (leads < 0 || leads > 1e7)) throw new Fail("Leads must be a positive number.");
+  const editId = n(fd, "id");
+  if (editId) { // only hand-entered rows can be edited; synced Meta and Google rows are rewritten by the next sync
+    const r = await run("UPDATE ad_spend SET spent_on=?, channel=?, course=?, amount=?, leads=?, note=? WHERE id=? AND workspace_id=? AND source='manual'", [day, channel, s(fd, "course").slice(0, 160), Math.round(amount), leads, s(fd, "note").slice(0, 255) || null, editId, ctx.ws.id]);
+    if (!r.affectedRows) throw new Fail("This entry cannot be edited. Spend synced from Meta or Google is changed there.");
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "ads.spend_edited", target: channel });
+    clearAnalyticsCache(ctx.ws.id);
+    revalidatePath(`/w/${slug}`, "layout");
+    return { ok: "Entry saved" };
+  }
   await run("INSERT INTO ad_spend (workspace_id, spent_on, channel, course, amount, leads, note, created_by) VALUES (?,?,?,?,?,?,?,?)",
     [ctx.ws.id, day, channel, s(fd, "course").slice(0, 160), Math.round(amount), leads, s(fd, "note").slice(0, 255) || null, ctx.user.id]);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "ads.spend_added", target: channel });
   clearAnalyticsCache(ctx.ws.id);
-  revalidatePath(`/w/${slug}/appx-analytics`);
+  revalidatePath(`/w/${slug}`, "layout");
   return { ok: "Spend added" };
 });
 

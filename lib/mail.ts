@@ -91,10 +91,11 @@ function shell(body: string, ws: Row | null, track: string, marketing: boolean) 
   const accent = hex(d.accent ?? brand.color, "#4f46e5"), bg = hex(d.bg, "#f5f6fb");
   const name = escapeHtml(ws?.name ?? process.env.NEXT_PUBLIC_PRODUCT_NAME ?? "AdmitFlow");
   const tracked = marketing ? body.replace(/href="(https?:\/\/[^"]+)"/g, (_, u: string) => `href="${clickUrl(track, u.replace(/&amp;/g, "&"))}"`) : body;
-  const header = d.header === "none" ? ""
-    : d.header === "band" ? `<div style="background-color:${accent};color:#ffffff;padding:18px 28px;font-weight:700;font-size:18px;border-radius:14px 14px 0 0">${brand.logo ? `<img src="${abs(brand.logo)}" alt="" height="32" style="height:32px;vertical-align:middle;margin-right:10px;border-radius:6px;background:#fff">` : ""}${name}</div>`
-    : d.header === "logo" && brand.logo ? `<div style="padding:24px 28px 0"><img src="${abs(brand.logo)}" alt="${name}" height="44" style="height:44px;max-width:220px"></div>`
-    : `<div style="padding:24px 28px 0;font-weight:700;font-size:17px;color:${accent}">${name}</div>`;
+  // The business icon always comes first, top left, then the name, so the student sees who it is from before anything else.
+  const icon = brand.icon || brand.logo, initial = escapeHtml(String(ws?.name ?? name).trim().slice(0, 1).toUpperCase() || "A");
+  const mark = icon ? `<img src="${abs(icon)}" alt="${name}" width="40" height="40" style="display:block;width:40px;height:40px;border-radius:10px;border:0">` : `<div style="width:40px;height:40px;line-height:40px;border-radius:10px;background-color:${accent};color:#ffffff;font-weight:700;font-size:18px;text-align:center">${initial}</div>`;
+  const header = d.header === "band" ? `<div style="background-color:${accent};color:#ffffff;padding:16px 28px;font-weight:700;font-size:18px;border-radius:14px 14px 0 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding-right:12px">${mark}</td><td style="color:#ffffff;font-weight:700;font-size:18px">${name}</td></tr></table></div>`
+    : `<div style="padding:22px 28px 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td valign="middle">${mark}</td>${d.header === "none" ? "" : `<td valign="middle" style="padding-left:12px;font-weight:700;font-size:17px;color:${accent}">${name}</td>`}</tr></table>${d.header === "logo" && brand.logo ? `<div style="margin-top:16px"><img src="${abs(brand.logo)}" alt="${name}" height="44" style="height:44px;max-width:220px"></div>` : ""}</div>`;
   const { inside, outside } = footerHtml(ws, brand, d, accent, name, marketing, track, APP_URL());
   const sign = d.signature && !body.includes("{{no_signature}}") ? `<div style="margin-top:22px">${d.signature}</div>` : "";
   return `<div style="background-color:${bg};padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6e9f2;border-radius:14px;color:#111827;font-size:15px;line-height:1.6">

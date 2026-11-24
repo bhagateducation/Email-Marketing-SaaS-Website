@@ -5,11 +5,13 @@ import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { campaignResults } from "@/lib/ads";
+import { AD_CHANNELS } from "@/lib/insights";
+import { saveAdSpend } from "@/app/actions/growth";
 import { integrationStatus } from "@/lib/integration-status";
 import { STATE } from "@/components/integrations-nav";
-import { todayIn } from "@/lib/pure";
-import { Badge, Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
-import { CopyButton } from "@/components/client";
+import { fmtDate, todayIn } from "@/lib/pure";
+import { Badge, Card, Empty, Field, PageHeader, Select, Stat, Table, Upgrade } from "@/components/ui";
+import { ActionButton, ActionForm, CopyButton, Modal, Submit } from "@/components/client";
 import { Tick, TickIcon } from "@/components/tick";
 
 export const metadata = { title: "Ads: Meta & Google" };
@@ -30,6 +32,25 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
   const by = (src: string) => sum.find((r) => r.source === src) ?? { spend: 0, clicks: 0, leads: 0, campaigns: 0 };
   const results = await campaignResults(ctx.ws.id, tz, 30);
   const conn = await integrationStatus(ctx.ws);
+  // Spend typed in by hand: listed here so it can be added, corrected or removed.
+  const manual = await q("SELECT id, DATE_FORMAT(spent_on, '%Y-%m-%d') d, spent_on, channel, course, amount, leads, note FROM ad_spend WHERE workspace_id=? AND source='manual' ORDER BY spent_on DESC, id DESC LIMIT 200", [ctx.ws.id]);
+  const courseNames = (await q("SELECT name FROM courses WHERE workspace_id=? ORDER BY name", [ctx.ws.id])).map((r) => String(r.name));
+  const SpendForm = ({ r }: { r?: Record<string, unknown> }) => (
+    <ActionForm action={saveAdSpend.bind(null, slug)} reset={!r} className="space-y-2.5">
+      {r && <input type="hidden" name="id" value={String(r.id)} />}
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Date" type="date" name="spent_on" required defaultValue={r ? String(r.d) : todayIn(tz)} />
+        <Field label="Amount (₹)" type="number" name="amount" required min={1} defaultValue={r ? Number(r.amount) : undefined} />
+      </div>
+      <Select label="Channel" name="channel" required defaultValue={r ? String(r.channel) : undefined} options={[...AD_CHANNELS]} />
+      <Select label="Course (optional)" name="course" blank="Whole brand" defaultValue={r ? String(r.course ?? "") : ""} options={courseNames.map((x) => [x, x] as [string, string])} />
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Leads (optional)" type="number" name="leads" min={0} defaultValue={r?.leads != null ? Number(r.leads) : undefined} />
+        <Field label="Note" name="note" maxLength={255} placeholder="Campaign name" defaultValue={r ? String(r.note ?? "") : ""} />
+      </div>
+      <Submit>{r ? "Save entry" : "Add spend"}</Submit>
+    </ActionForm>
+  );
   return (
     <>
       <PageHeader title="Ads: Meta & Google" icon={<BadgeIndianRupee />} tone="orange" desc="Bring in your ad spend automatically, so Analytics shows what each rupee of ads returns in course sales."
@@ -40,7 +61,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat icon={<BadgeIndianRupee />} tone="blue" label="Meta spend (30 days)" value={money(Number(by("meta").spend))} sub={`${n(by("meta").clicks)} clicks · ${n(by("meta").leads)} leads`} />
         <Stat icon={<BadgeIndianRupee />} tone="green" label="Google spend (30 days)" value={money(Number(by("google").spend))} sub={`${n(by("google").clicks)} clicks · ${n(by("google").leads)} conversions`} />
-        <Stat icon={<BadgeIndianRupee />} tone="orange" label="Entered by hand (30 days)" value={money(Number(by("manual").spend))} />
+        <Stat href="#manual" icon={<BadgeIndianRupee />} tone="orange" label="Entered by hand (30 days)" value={money(Number(by("manual").spend))} />
         <Stat icon={<Target />} tone="purple" label="Campaigns tracked" value={n(Number(by("meta").campaigns) + Number(by("google").campaigns))} />
       </div>
 
@@ -49,6 +70,25 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
         {([["meta", "Meta Ads"], ["google", "Google Ads"]] as const).map(([k, l]) => { const st = conn.find((x) => x.key === k)!; return <Link key={k} href={`/${slug}/integrations/${k}`} className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 hover:bg-gray-50">{l}<Badge tone={STATE[st.state][1]}>{STATE[st.state][0]}</Badge></Link>; })}
         <Link href={`/${slug}/integrations`} className="ml-auto font-semibold text-brand">Manage in Integrations</Link>
       </div>
+
+      <div id="manual" className="scroll-mt-20" />
+      <Card title="Spend entered by hand" icon={<BadgeIndianRupee />} pad={false} className="mb-3" sub={`${manual.length} ${manual.length === 1 ? "entry" : "entries"}`}
+        actions={<Modal label="Add spend" title="Add ad spend" className="btn-primary btn-sm"><SpendForm /></Modal>}
+        info={<p>Ad spend you typed in yourself, for channels the panel does not sync (WhatsApp, offline, influencers...). Edit a mistake or delete an entry here. Spend that comes from Meta or Google is not listed: it updates by itself.</p>}>
+        {manual.length === 0 ? <Empty title="Nothing entered by hand" desc="Press Add spend to record money spent outside Meta and Google." /> : (
+          <Table head={["Date", "Channel", "Course", "Amount", "Leads", "Note", ""]}>
+            {manual.map((r) => (
+              <tr key={String(r.id)}>
+                <td className="whitespace-nowrap">{fmtDate(r.spent_on as Date, "UTC")}</td><td>{String(r.channel)}</td>
+                <td className="max-w-[180px] truncate">{String(r.course || "") || "Whole brand"}</td>
+                <td className="tabular-nums font-semibold text-ink">{money(Number(r.amount))}</td><td className="tabular-nums">{r.leads ?? "—"}</td>
+                <td className="max-w-[220px] truncate" title={String(r.note ?? "")}>{String(r.note ?? "") || "—"}</td>
+                <td className="text-right"><div className="flex justify-end gap-1.5"><Modal label="Edit" title="Edit ad spend"><SpendForm r={r} /></Modal><ActionButton action={saveAdSpend.bind(null, slug)} fields={{ intent: "delete", id: Number(r.id) }} className="btn btn-sm btn-danger" confirm="Delete this spend entry?">Delete</ActionButton></div></td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
 
       {(() => {
         const t = results.reduce((a, r) => ({ spend: a.spend + r.spend, app: a.app + r.appSales, rev: a.rev + r.appRevenue }), { spend: 0, app: 0, rev: 0 });
