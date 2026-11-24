@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BadgeIndianRupee, CalendarClock, GraduationCap, Link2, ListChecks, Package, Percent, Receipt, Target, Timer, TrendingUp, Trophy, Users } from "lucide-react";
 import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
-import { Toolbar } from "@/components/ads-report";
+import { PillNav } from "@/components/ads-report";
 import { AreaChart, Columns, RankBars } from "@/components/charts";
 import { fmtDate, KINDS } from "@/lib/pure";
 import type { appPurchases } from "@/lib/meta-live";
@@ -91,10 +91,7 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
         </Card>
       </div>
 
-      <Card title="Recent purchases" icon={<Receipt />} pad={false} sub="Latest 50 for this period">
-        <Toolbar><nav className="seg-tabs" aria-label="Came from">
-          {([["", "All", ListChecks], ["tracked", "Tracked", Link2], ["likely", "Likely", Target], ["general", "General", Users]] as const).map(([k, l, Icon]) => <Link key={k} href={href(k)} aria-current={origin === k ? "page" : undefined} className="seg-tab"><Icon />{l}</Link>)}
-        </nav></Toolbar>
+      <Card title="Recent purchases" icon={<Receipt />} pad={false} sub="Latest 50 for this period" actions={<PillNav label="Came from" items={([["", "All", ListChecks], ["tracked", "Tracked", Link2], ["likely", "Likely", Target], ["general", "General", Users]] as const).map(([k, l, Icon]) => ({ key: k, label: l, href: href(k), on: origin === k, icon: Icon }))} />}>
         {rows.length === 0 ? <Empty title="No purchases here" /> : (
           <Table head={["When", "Student", "Course", "Type", "Amount", "Came from", "Signed up"]}>
             {rows.slice(0, 50).map((x, i) => (

@@ -40,13 +40,25 @@ export function PeriodTabs({ period, qs }: { period: AdPeriod; qs: (c: Record<st
 
 /** Status groups for the filter: Meta says ACTIVE/PAUSED/CAMPAIGN_PAUSED..., Google says ENABLED/PAUSED. */
 export const statusGroup = (s: string) => /^(ACTIVE|ENABLED)$/.test(s) ? "active" : /PAUSED/.test(s) ? "paused" : "other";
-export function StatusFilter({ st, qs, counts }: { st: string; qs: (c: Record<string, string>) => string; counts: Record<string, number> }) {
+/** A few choices as small pills for a card's header (right side), so they take no row of their own. */
+export function PillNav({ items, label }: { items: { key: string; label: ReactNode; href: string; on: boolean; icon?: React.ComponentType<{ className?: string }>; count?: number }[]; label: string }) {
   return (
-    <nav className="seg-tabs mb-0" aria-label="Status">
-      {([["", "All", ListChecks], ["active", "Running", Play], ["paused", "Paused", Pause], ["other", "Stopped / other", CircleStop]] as const).map(([k, l, Icon]) =>
-        <Link key={k} href={qs({ st: k })} aria-current={st === k ? "page" : undefined} className="seg-tab"><Icon />{l}<span className="rounded-full bg-current/10 px-1.5 text-[11px] font-semibold tabular-nums">{k ? counts[k] ?? 0 : Object.values(counts).reduce((a, b) => a + b, 0)}</span></Link>)}
+    <nav aria-label={label} className="inline-flex max-w-full flex-wrap items-center rounded-full border border-line bg-gray-50 p-0.5">
+      {items.map(({ key, label: l, href, on, icon: Icon, count }) => (
+        <Link key={key} href={href} aria-current={on ? "page" : undefined} className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>
+          {Icon && <Icon className="h-3.5 w-3.5" />}{l}{count != null && <span className={`rounded-full px-1.5 text-[10.5px] tabular-nums ${on ? "bg-white/20" : "bg-gray-200/70"}`}>{count}</span>}
+        </Link>
+      ))}
     </nav>
   );
+}
+
+/** Running / Paused / Stopped. Only the groups that have something are offered, and nothing at all when there is only one group (a filter that cannot change the list is just clutter). */
+export function StatusFilter({ st, qs, counts }: { st: string; qs: (c: Record<string, string>) => string; counts: Record<string, number> }) {
+  const groups = ([["active", "Running", Play], ["paused", "Paused", Pause], ["other", "Stopped / other", CircleStop]] as const).filter(([k]) => (counts[k] ?? 0) > 0 || st === k);
+  if (groups.length < 2 && !st) return null;
+  const all = Object.values(counts).reduce((a, b) => a + b, 0);
+  return <PillNav label="Status" items={[{ key: "", label: "All", href: qs({ st: "" }), on: st === "", icon: ListChecks, count: all }, ...groups.map(([k, l, Icon]) => ({ key: k, label: l, href: qs({ st: k }), on: st === k, icon: Icon, count: counts[k] ?? 0 }))]} />;
 }
 /** Filter row at the top of a list card, full width so the card title never gets squeezed on phones. */
 export const Toolbar = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 [&_.seg-tabs]:mb-0 [&_.seg-tabs]:border-0 [&_.seg-tabs]:bg-gray-50 [&_.seg-tabs]:shadow-none [&_.seg-tabs]:p-1">{children}</div>;

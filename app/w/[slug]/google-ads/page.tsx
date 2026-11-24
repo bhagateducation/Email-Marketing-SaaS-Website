@@ -137,8 +137,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
             const all = rep.campaigns.map((c) => ({ ...c, s: now.get(c.id) ?? gEmpty(), p: prev.get(c.id) ?? gEmpty() })).sort((x, y) => y.s.cost - x.s.cost);
             const { list, counts } = filt(all);
             return (
-              <Card title="Campaigns" icon={<Target />} pad={false} sub={`${range} · change ${vs} · click a campaign for its full report`} >
-                {!basic && <Toolbar><StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>}
+              <Card title="Campaigns" icon={<Target />} pad={false} sub={`${range} · change ${vs} · click a campaign for its full report`}  actions={basic ? undefined : <><StatusFilter st={st} qs={qs} counts={counts} /></>}>
                 {list.length === 0 ? <Empty title="No campaigns here" /> : (
                   <Table head={["Campaign", "Status", "Type", "Daily budget", "Cost", "Change", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value", "Return", "Calls", "Video views", ...(api ? [""] : [])]}>
                     {list.map((c) => (
@@ -163,8 +162,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
             const { list, counts } = filt(all);
             return (
               <Card title={sp.c ? `Ad groups in ${cn.get(sp.c) ?? "this campaign"}` : "Ad groups"} icon={<Layers />} pad={false} sub={`${range} · click an ad group for its ads`}
-                >
-                <Toolbar>{sp.c && <Link href={qs({ c: "" })} className="btn btn-sm">All ad groups</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
+                actions={<>{sp.c && <Link href={qs({ c: "" })} className="btn btn-sm">All ad groups</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></>}>
                 {list.length === 0 ? <Empty title={basic ? "Needs the new script" : "No ad groups here"} /> : (
                   <Table head={["Ad group", "Status", "Cost", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value", ...(api ? [""] : [])]}>
                     {list.map((g) => (
@@ -187,8 +185,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
             const { list, counts } = filt(all);
             return (
               <Card title={sp.g ? `Ads in ${gn.get(sp.g) ?? "this ad group"}` : "Every ad"} icon={<Type />} pad={false} sub={`${range} · sorted by cost`}
-                >
-                <Toolbar>{sp.g && <Link href={qs({ g: "" })} className="btn btn-sm">All ads</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
+                actions={<>{sp.g && <Link href={qs({ g: "" })} className="btn btn-sm">All ads</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></>}>
                 {list.length === 0 ? <Empty title={basic ? "Needs the new script" : "No ads here"} /> : (
                   <Table head={["Ad", "Status", "Review", "Type", "Cost", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", ...(api ? [""] : [])]}>
                     {list.map((a) => (

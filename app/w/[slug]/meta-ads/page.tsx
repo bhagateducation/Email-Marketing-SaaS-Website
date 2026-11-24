@@ -98,8 +98,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
           {tab === "campaigns" && camp && <CampaignView c={camp} d={cd} r={r} app={app} m={m} vs={vs} range={range} before={before} qs={qs} />}
 
           {tab === "campaigns" && !camp && (() => { const { list, counts } = byStatus(r.campaigns); return (
-            <Card title="Campaigns" icon={<Target />} pad={false} sub={`${range} · change ${vs} · click a campaign for its full report`} >
-              <Toolbar><StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
+            <Card title="Campaigns" icon={<Target />} pad={false} sub={`${range} · change ${vs} · click a campaign for its full report`}  actions={<><StatusFilter st={st} qs={qs} counts={counts} /></>}>
               {list.length === 0 ? <Empty title="No campaigns here" /> : (
                 <Table head={["Campaign", "Status", "Objective", "Budget", "Spend", "Change", "Impressions", "Reach", "Clicks", "CTR", "CPC", "Installs", "Signups", "Leads", "Purchases", "Revenue (Meta)", "Calls", "Messages", "Video views", "App sales (est.)", "Return", ""]}>
                   {list.map((c) => { const est = app?.byCampaign.get(c.name.toLowerCase()); return (
@@ -122,8 +121,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
 
           {tab === "adsets" && (() => { const { list, counts } = byStatus(sp.c ? r.adsets.filter((a) => a.campaignId === sp.c) : r.adsets); const cn = r.campaigns.find((c) => c.id === sp.c)?.name; return (
             <Card title={cn ? `Ad sets in ${cn}` : "Ad sets"} icon={<Layers />} pad={false} sub={`${range} · click an ad set for its ads`}
-              >
-                <Toolbar>{sp.c && <Link href={qs({ c: "" })} className="btn btn-sm">All ad sets</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
+              actions={<>{sp.c && <Link href={qs({ c: "" })} className="btn btn-sm">All ad sets</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></>}>
               {list.length === 0 ? <Empty title="No ad sets here" /> : (
                 <Table head={["Ad set", "Status", "Optimised for", "Budget", "Spend", "Impressions", "Reach", "Freq.", "Clicks", "CTR", "CPC", "Installs", "Signups", "Leads", "Cost per lead", "Purchases", "Calls", "Messages", ""]}>
                   {list.map((a) => (
@@ -147,8 +145,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
             const avgCpl = r.now.cpl, avgCtr = r.now.ctr, avgCpi = r.now.installs ? r.now.spend / r.now.installs : 0;
             return (
               <Card title={asName ? `Ads in ${asName}` : "Every ad"} icon={<Flame />} pad={false} sub={`${range} · sorted by spend · warnings help decide what to pause or scale`}
-                >
-                <Toolbar>{sp.as && <Link href={qs({ as: "" })} className="btn btn-sm">All ads</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></Toolbar>
+                actions={<>{sp.as && <Link href={qs({ as: "" })} className="btn btn-sm">All ads</Link>}<StatusFilter st={st} qs={qs} counts={counts} /></>}>
                 {list.length === 0 ? <Empty title="No ads here" /> : (
                   <Table head={["Ad", "Status", "Spend", "Impressions", "Reach", "Freq.", "Clicks", "CTR", "CPC", "Installs", "Signups", "Leads", "Cost per lead", "Purchases", "Calls", "Messages", "Video views", "App sales (est.)", "What to do", ""]}>
                     {list.map((a) => (
