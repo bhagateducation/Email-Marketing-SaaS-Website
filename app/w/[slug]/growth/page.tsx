@@ -59,7 +59,6 @@ export default async function Growth({ params, searchParams }: { params: Promise
   return (
     <>
       <PageHeader info={HELP.growth} title="Growth plan" icon={<Rocket />} tone="pink" desc="What to do next, ranked by likely impact, from your own Appx data for the selected period.">
-        <Link href={`${base}/appx-analytics`} className="btn"><ChartPie className="h-3.5 w-3.5" />Analytics</Link>
       </PageHeader>
       <div className="stagger mb-3 grid gap-3 md:grid-cols-[260px_1fr]">
         <Card title="Growth health" icon={<Gauge />}>

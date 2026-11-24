@@ -75,12 +75,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <PageHeader info={HELP.analytics} title="Analytics" icon={<ChartPie />} tone="purple" desc="Live from your Appx webhooks: sales, products, students, tests and ad returns.">
-        <Link href={`${base}/growth${qs({ tab: "" })}`} className="btn"><Lightbulb className="h-3.5 w-3.5" />Growth plan</Link>
-        {ctx.can("leads.export") && <a href={`${base}/appx-analytics/export${qs({ tab: "" })}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
-      </PageHeader>
-
-      <Card className="mb-3">
+      <PageHeader info={HELP.analytics} title="Analytics" icon={<ChartPie />} tone="purple" desc={`${fmtDate(range.from, tz)} to ${fmtDate(new Date(+range.to - 1), tz)}${A.opt.category ? ` · category “${A.opt.category}”` : ""}${A.opt.course ? ` · course “${A.opt.course}”` : ""}`}>
         <div className="filters">
           <div className="inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-gray-50 p-0.5 [scrollbar-width:none] [&>a]:shrink-0 [&>a]:whitespace-nowrap" role="group" aria-label="Date range">
             {([["Today", 0], ["Yesterday", 1]] as const).map(([l, back]) => { const d = toInput(new Date(Date.now() - back * 864e5)), on = range.custom && sp.from === d && sp.to === d; return <Link key={l} href={qs({ days: "", from: d, to: d })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
@@ -95,8 +90,9 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             </FilterMenu>
           </form>
         </div>
-        <p className="hint mt-1.5">{fmtDate(range.from, tz)} to {fmtDate(new Date(+range.to - 1), tz)}{A.opt.category ? ` · category “${A.opt.category}”` : ""}{A.opt.course ? ` · course “${A.opt.course}”` : ""}</p>
-      </Card>
+        {ctx.can("leads.export") && <a href={`${base}/appx-analytics/export${qs({ tab: "" })}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
+      </PageHeader>
+
 
       <nav className="seg-tabs" aria-label="Analytics sections">
         {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
