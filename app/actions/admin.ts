@@ -7,6 +7,7 @@ import { APP_URL, LIFETIME_YEARS, logSub, provider, providerName, reconcile, san
 import { button, sendSystem } from "@/lib/mail";
 import { issueToken, savePassword } from "@/lib/tokens";
 import { ALL_PLATFORM } from "@/lib/perm";
+import { passwordProblem, resetLinkPath, tokenKinds } from "@/lib/auth-rules";
 import { escapeHtml, fmtDate, hashPassword, isEmail, randomToken, slugify, verifyPassword, RESERVED_SLUGS } from "@/lib/pure";
 
 const reasonOf = (fd: FormData) => {
@@ -123,12 +124,13 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
       if (to && to !== u.email) meta = { from: u.email, to };
       msg = `Profile of ${to || u.email} updated.`;
     } else if (intent === "reset_link") {
-      const token = await issueToken("reset", u.email, {}, 24);
-      await sendSystem(u.email, "Reset your password", `<p>Our team sent you a link to choose a new password for your panel.</p>${button(`${APP_URL()}/reset/${token}`, "Choose a new password")}<p>The link works once and expires in 24 hours.</p>`);
+      const token = await issueToken(tokenKinds(false).link, u.email, {}, 24);
+      await sendSystem(u.email, "Reset your password", `<p>Our team sent you a link to choose a new password for your panel.</p>${button(`${APP_URL()}${resetLinkPath(false)}${token}`, "Choose a new password")}<p>The link works once and expires in 24 hours.</p>`);
       msg = `Reset link emailed to ${u.email}.`;
     } else if (intent === "set_password") {
       const pw = s(fd, "password");
-      if (pw.length < 10 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) throw new Fail("Use at least 10 characters with letters and numbers.");
+      const e = passwordProblem(pw);
+      if (e) throw new Fail(e);
       if (verifyPassword(pw, u.password_hash)) throw new Fail("This is already their password. Choose a different one.");
       // Signs out all their client sessions, emails them an alert and shows a one-time notice in their panel at next sign-in.
       await savePassword({ id: u.id, email: String(u.email) }, pw, false, "", `Your password was reset by the platform owner on ${fmtDate(new Date(), "Asia/Kolkata", true)}. If you did not ask for this, contact support.`);
@@ -324,8 +326,8 @@ export const saveStaff = act(async (_p: Result, fd: FormData) => {
     if (await one("SELECT id FROM users WHERE email=? AND is_platform=1", [email])) throw new Fail("A staff account with that email already exists.");
     // No usable password is set: the new staff member chooses one through the reset link, then enrols MFA on first sign-in.
     await run("INSERT INTO users (email, name, password_hash, email_verified_at, is_platform, platform_perms) VALUES (?,?,?, UTC_TIMESTAMP(), 1, ?)", [email, name, hashPassword(randomToken(24)), JSON.stringify(perms)]);
-    const token = await issueToken("owner_reset", email, { invite: true }, 48);
-    await sendSystem(email, "Your staff account", `<p>${escapeHtml(user.name)} created a platform staff account for you.</p>${button(`${APP_URL()}/cmsone/reset/${token}`, "Set your password")}<p>Staff sign in at ${APP_URL()}/cmsone (not the client login page). After your password you confirm with a code from your email or an authenticator app.</p>`);
+    const token = await issueToken(tokenKinds(true).link, email, { invite: true }, 48);
+    await sendSystem(email, "Your staff account", `<p>${escapeHtml(user.name)} created a platform staff account for you.</p>${button(`${APP_URL()}${resetLinkPath(true)}${token}`, "Set your password")}<p>Staff sign in at ${APP_URL()}/cmsone (not the client login page). After your password you confirm with a code from your email or an authenticator app.</p>`);
     await audit({ actor: user.id, type: "platform", action: "staff.created", target: email, meta: { perms } });
   }
   revalidatePath("/admin/staff");

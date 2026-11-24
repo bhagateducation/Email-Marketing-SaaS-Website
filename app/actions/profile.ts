@@ -5,11 +5,13 @@ import { one, run } from "@/lib/db";
 import { act, audit, Fail, rateLimit, requireUser, s, type Result } from "@/lib/auth";
 import { escapeHtml, hashPassword, isEmail, sha256, verifyPassword } from "@/lib/pure";
 import { sendSystem } from "@/lib/mail";
+import { passwordProblem } from "@/lib/auth-rules";
 
 // A session that passed the password but not the two-step code may not change the account.
 const me = requireUser;
 const checkPassword = (pw: string) => {
-  if (pw.length < 10 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) throw new Fail("Use at least 10 characters with letters and numbers.");
+  const e = passwordProblem(pw);
+  if (e) throw new Fail(e);
 };
 /** Indian or international mobile: digits with an optional +, 8 to 15 digits. Empty clears it. */
 async function cleanPhone(v: string) {

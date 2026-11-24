@@ -69,7 +69,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
           <Stat href={`/${slug}/appx-analytics?tab=revenue`} icon={<Target />} tone="green" label="This month so far" value={money(A.month.net)} sub={A.goals.monthly ? `Goal ${money(A.goals.monthly)}` : "No goal set"} />
           <Stat href={`/${slug}/appx-analytics?tab=revenue`} icon={<CalendarClock />} tone="blue" label="Projected this month" value={money(projected)} sub={A.goals.monthly ? `${pct(projected, A.goals.monthly)}% of goal` : undefined} />
           <Stat icon={<Lightbulb />} tone="orange" label="Open suggestions" value={String(insights.length)} />
-          <Stat href={`/${slug}/leads?smart=cancelled_not_bought`} icon={<TickIcon />} tone="purple" label="Win-back chances" value={String(s.recovery.cancelled - s.recovery.recovered + (s.funnel.reached - s.funnel.bought))} sub="Not recovered + not bought" />
+          <Stat href={`/${slug}/leads?smart=cancelled_not_bought`} icon={<TickIcon />} tone="purple" label="Students to win back" value={String(s.winBack)} sub="Cancelled or signed up, not bought yet" />
         </div>
       </div>
 

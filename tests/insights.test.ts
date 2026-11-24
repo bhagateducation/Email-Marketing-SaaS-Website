@@ -39,3 +39,15 @@ test("course names are grouped into exam categories", () => {
   assert.equal(guessCategory("Agniveer Air Force X Group"), "Agniveer");
   assert.equal(guessCategory("Spoken English"), "");
 });
+
+test("win-back counts each student once and drops students who bought", () => {
+  const s = appxStats([
+    ev("signup", "2026-11-01", { email: "a@x.in" }),
+    ev("payment-cancelled", "2026-11-02", { email: "A@x.in", itemName: "NDA" }),
+    ev("payment-cancelled", "2026-11-03", { email: "a@x.in", itemName: "NDA" }),
+    ev("signup", "2026-11-01", { email: "b@x.in" }),
+    ev("payment-cancelled", "2026-11-02", { email: "b@x.in", itemName: "NDA" }),
+    ev("purchase", "2026-11-04", { email: "b@x.in", itemName: "NDA", paymentAmount: "999", transactionId: "t9" }),
+  ], { tz: "Asia/Kolkata" });
+  assert.equal(s.winBack, 1);
+});

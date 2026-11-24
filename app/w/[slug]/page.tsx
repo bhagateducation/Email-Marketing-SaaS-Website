@@ -92,7 +92,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
       )}
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat href={`${base}/leads?${per}`} label="New leads" change={pk ? chg(k.newLeads, pk.newLeads) : null} value={Number(k.newLeads).toLocaleString("en-IN")} sub={`${Number(k.leads).toLocaleString("en-IN")} leads in total`} icon={<Users />} tone="blue" />
-        <Stat href={`${base}/enrollments?${per}`} label="Enrollments" change={pk ? chg(k.enr, pk.enr) : null} value={k.enr} sub={k.newLeads ? `${Math.round((k.enr / k.newLeads) * 100)}% of new leads` : "No new leads in this period"} icon={<GraduationCap />} tone="green" />
+        <Stat href={`${base}/enrollments?${per}`} label="Enrollments" change={pk ? chg(k.enr, pk.enr) : null} value={k.enr} sub={k.newLeads ? `${Math.round((k.enr / k.newLeads) * 100)} per 100 new leads` : "No new leads in this period"} icon={<GraduationCap />} tone="green" />
         <Stat href={`${base}/emails?tab=log&status=sent&${per}`} label="Emails sent" change={pk ? chg(k.sent, pk.sent) : null} value={Number(k.sent).toLocaleString("en-IN")} icon={<Mail />} tone="purple" />
         <Stat href={`${base}/emails?tab=log&status=clicked&${per}`} label="Email clicks" change={pk ? chg(k.clicks, pk.clicks) : null} value={k.clicks} sub={k.sent ? `${((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((k.clicks / k.sent) * 100)}% click rate` : undefined} icon={<MousePointerClick />} tone="orange" />
       </div>

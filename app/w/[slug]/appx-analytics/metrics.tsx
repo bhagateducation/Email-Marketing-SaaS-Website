@@ -5,7 +5,7 @@ import { money } from "@/lib/billing";
 import { hour12 } from "@/lib/pure";
 import { SCORE_SQL } from "@/lib/domain";
 import type { loadAnalytics } from "@/lib/analytics";
-import { SectionTitle, Stat } from "@/components/ui";
+import { SectionTitle, Stat, change } from "@/components/ui";
 import { iconFor } from "@/components/icons";
 
 type A = Awaited<ReturnType<typeof loadAnalytics>>;
@@ -136,7 +136,7 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
           <SectionTitle icon={<Icon />}>{title} <span className="text-[12px] font-normal text-mute">· {list.length}</span></SectionTitle>
           <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
             {list.map((m, i) => {
-              const d = m.before ? Math.round(((Number(m.now) - m.before) / Math.abs(m.before)) * 100) : null;
+              const d = m.before == null ? null : change(Number(m.now), m.before);
               const I = iconFor(m.label);
               return <Stat key={m.label} href={m.href} label={m.label} value={m.value} sub={m.hint} icon={<I />} tone={TONES[(gi + i) % TONES.length]} change={d} invert={m.invert} />;
             })}

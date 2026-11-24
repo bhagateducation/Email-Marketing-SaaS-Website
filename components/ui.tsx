@@ -132,8 +132,8 @@ export function Note({ children, title = "How it works", className }: { children
 }
 
 export const NewBadge = ({ children = "NEW" }: { children?: ReactNode }) => <span className="chip bg-gradient-to-r from-pink-500 to-orange-400 px-1.5 py-0 text-[9.5px] text-white">{children}</span>;
-/** Percentage change, or null when there is nothing to compare with. */
-export const change = (now: number, before: number) => (before ? Math.round(((now - before) / Math.abs(before)) * 100) : null);
+/** Percentage change; Infinity (shown as "New") when the period before was empty, null when both are empty. */
+export const change = (now: number, before: number) => (before ? Math.round(((now - before) / Math.abs(before)) * 100) : now > 0 ? Infinity : null);
 
 export function Empty({ title, desc, children }: { title: string; desc?: string; children?: ReactNode }) {
   return (

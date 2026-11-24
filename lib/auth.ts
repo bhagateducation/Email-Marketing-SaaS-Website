@@ -4,8 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { one, q, run, pj, type Row } from "./db";
 import { accessFor, randomToken, sha256, type Access } from "./pure";
 import { ROLES, supportPerms, type Perm, type PlatformPerm } from "./perm";
+import { platformFlag, sessionCookie } from "./auth-rules";
 
-const COOKIE = "sid", OWNER_COOKIE = "osid";
 export class Fail extends Error {}
 export type Result = { ok?: string; error?: string } | undefined;
 
@@ -45,7 +45,7 @@ export async function audit(a: { actor?: number | null; type?: "user" | "platfor
 }
 
 // Client and owner accounts are separate rows with separate cookies: signing in or out of one never touches the other.
-const cookieOf = (platform: boolean) => (platform ? OWNER_COOKIE : COOKIE);
+const cookieOf = sessionCookie;
 
 export async function createSession(userId: number, platform: boolean) {
   const token = randomToken(32);
@@ -69,7 +69,7 @@ async function readSession(platform: boolean): Promise<User | null> {
   const r = await one(
     `SELECT u.id, u.email, u.name, u.is_platform, u.platform_perms, u.totp_enabled, s.mfa_ok, s.id sid
      FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id=? AND s.expires_at > UTC_TIMESTAMP() AND u.disabled = 0 AND u.is_platform = ?`,
-    [sha256(t), platform ? 1 : 0],
+    [sha256(t), platformFlag(platform)],
   );
   return r ? ({ ...r, platform_perms: pj<string[]>(r.platform_perms, []) } as User) : null;
 }

@@ -252,11 +252,13 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
   const reach = new Set([...emails.signup, ...emails["demo-lead"], ...emails.contact]);
   const demoed = new Set(emails["demo-lead"]);
   const buyers = emails.purchase, testTakers = emails["test-submitted"];
+  // Each student once: an open cancelled payment, or reached the funnel and never bought.
+  const winBack = new Set([...open.map((c) => c.email).filter(Boolean), ...[...reach].filter((e) => !buyers.has(e))]).size;
   const days = [...firstBuy].filter(([e, t]) => firstTouch.has(e) && firstTouch.get(e)! <= t).map(([e, t]) => (+t - +firstTouch.get(e)!) / 864e5);
   return {
     count, gross, refundAmt, net: gross - refundAmt,
     funnel: { reached: reach.size, demo: [...reach].filter((e) => demoed.has(e)).length, bought: [...reach].filter((e) => buyers.has(e)).length, buyers: buyers.size },
-    recovery: { cancelled: cancels.length, recovered: recovered.length, open: open.slice(0, 100) },
+    recovery: { cancelled: cancels.length, recovered: recovered.length, open: open.slice(0, 100) }, winBack,
     buyers: {
       count: buyers.size, repeat: [...buyCount.values()].filter((n) => n > 1).length, perBuyer: buyers.size ? Math.round((gross - refundAmt) / buyers.size) : 0,
       daysToBuy: median(days), testTakers: testTakers.size, testTakersBought: [...testTakers].filter((e) => buyers.has(e)).length,

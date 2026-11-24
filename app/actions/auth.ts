@@ -8,9 +8,11 @@ import { hashPassword, isEmail, randomToken, sha256, slugify, verifyPassword, ve
 import { button, sendSystem } from "@/lib/mail";
 import { burnToken, consumeToken, issueToken, peekToken, savePassword } from "@/lib/tokens";
 import { APP_URL } from "@/lib/billing";
+import { afterResetUrl, passwordProblem, platformFlag, resetKey, resetLinkPath, tokenKinds } from "@/lib/auth-rules";
 
 const checkPassword = (pw: string) => {
-  if (pw.length < 10 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) throw new Fail("Use at least 10 characters with letters and numbers.");
+  const e = passwordProblem(pw);
+  if (e) throw new Fail(e);
 };
 const SAME_PW = "This is already your password. Choose a different one.";
 // Unknown emails still pay for one scrypt check, so a failed sign-in takes as long whether or not the account exists.
@@ -61,7 +63,7 @@ export const login = act(async (_p: Result, fd: FormData) => {
   await rateLimit(`login:${await clientIp()}`, 20, 900);
   await rateLimit(`login:${email}`, 8, 900);
   // Only client accounts are looked up here; an owner account with the same email is a different row and never matches.
-  const u = await one("SELECT * FROM users WHERE email=? AND is_platform=0", [email]);
+  const u = await one("SELECT * FROM users WHERE email=? AND is_platform=?", [email, platformFlag(false)]);
   if (!checkLogin(pw, u?.password_hash) || !u || u.disabled) throw new Fail("Email or password is incorrect.");
   if (!u.email_verified_at) {
     await rememberEmail(email);
@@ -76,7 +78,7 @@ export const ownerLogin = act(async (_p: Result, fd: FormData) => {
   const ip = await clientIp(), email = s(fd, "email").toLowerCase(), pw = s(fd, "password");
   await rateLimit(`owner-login:${ip}`, 6, 1800);
   await rateLimit(`owner-login:${email}`, 5, 1800);
-  const u = await one("SELECT * FROM users WHERE email=? AND is_platform=1", [email]);
+  const u = await one("SELECT * FROM users WHERE email=? AND is_platform=?", [email, platformFlag(true)]);
   if (!checkLogin(pw, u?.password_hash) || !u || u.disabled) {
     await audit({ type: "system", action: "auth.owner_login_failed", target: email.slice(0, 190) }).catch(() => {});
     throw new Fail("Email or password is incorrect.");
@@ -100,9 +102,7 @@ export async function ownerLogout() {
 
 // ---- password reset. Client and owner resets are separate flows with separate token kinds, so a code or link
 // issued for one account can never reset the other account that shares its email.
-const KIND = { client: { link: "reset", code: "reset_code" }, owner: { link: "owner_reset", code: "owner_reset_code" } };
-const kindOf = (owner: boolean) => KIND[owner ? "owner" : "client"];
-const resetKey = (owner: boolean, email: string, code: string) => sha256(`${owner ? "owner-" : ""}reset-code:${email}:${code.replace(/\s/g, "")}`);
+const kindOf = tokenKinds;
 const BAD_CODE = "That code is not correct or has expired. Request a new one.";
 const BAD_LINK = "This reset link has expired or was already used. Request a new one.";
 
@@ -112,14 +112,14 @@ async function sendReset(fd: FormData, owner: boolean) {
   await rateLimit(`${p}:${await clientIp()}`, 6, 900);
   if (!isEmail(email)) throw new Fail("Enter a valid email address.");
   await rateLimit(`${p}:${email}`, 4, 900);
-  const u = await one("SELECT id FROM users WHERE email=? AND is_platform=? AND disabled=0", [email, owner ? 1 : 0]);
+  const u = await one("SELECT id FROM users WHERE email=? AND is_platform=? AND disabled=0", [email, platformFlag(owner)]);
   if (u) {
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
     await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind=? AND email=? AND used_at IS NULL", [k.code, email]); // one live code at a time
     await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES (?, ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE))", [k.code, resetKey(owner, email, code), email]);
     const token = await issueToken(k.link, email, {}, 1);
     // Not awaited: the SMTP round trip would otherwise show by response time that the account exists.
-    void sendSystem(email, `Your password reset code: ${code}`, `<p>Enter this code on the reset page to choose a new password:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It works once and expires in 15 minutes. Or use the button (valid 1 hour):</p>${button(`${APP_URL()}${owner ? "/cmsone/reset/" : "/reset/"}${token}`, "Choose a new password")}<p>If you did not ask for this, you can ignore this email.</p>`).catch(() => {});
+    void sendSystem(email, `Your password reset code: ${code}`, `<p>Enter this code on the reset page to choose a new password:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It works once and expires in 15 minutes. Or use the button (valid 1 hour):</p>${button(`${APP_URL()}${resetLinkPath(owner)}${token}`, "Choose a new password")}<p>If you did not ask for this, you can ignore this email.</p>`).catch(() => {});
   }
   if (owner) await audit({ type: "system", action: "auth.owner_reset_requested", target: email.slice(0, 190) });
   await rememberEmail(email, owner);
@@ -138,7 +138,7 @@ async function finishReset(t: Row | null, pw: string, owner: boolean, bad: strin
     if (owner) await audit({ type: "system", action: "auth.owner_reset_failed" });
     throw new Fail(bad);
   }
-  const u = await one("SELECT id, email, password_hash FROM users WHERE email=? AND is_platform=?", [t.email, owner ? 1 : 0]);
+  const u = await one("SELECT id, email, password_hash FROM users WHERE email=? AND is_platform=?", [t.email, platformFlag(owner)]);
   if (!u) throw new Fail(bad);
   if (verifyPassword(pw, u.password_hash)) throw new Fail(SAME_PW);
   if (!(await burnToken(t.id))) throw new Fail(bad);
@@ -147,7 +147,7 @@ async function finishReset(t: Row | null, pw: string, owner: boolean, bad: strin
   const k = kindOf(owner);
   await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind IN (?,?) AND email=? AND used_at IS NULL", [k.link, k.code, u.email]); // other live codes and links die too
   await audit({ actor: u.id, type: owner ? "platform" : "user", action: owner ? "auth.owner_password_reset" : "auth.password_reset" });
-  redirect(owner ? "/cmsone?reset=1" : "/login?reset=1");
+  redirect(afterResetUrl(owner));
 }
 
 /** Step 2 with the emailed code. */
@@ -222,8 +222,8 @@ export const mfaSendEmail = act(async () => {
   if (!me) throw new Fail("Not allowed.");
   await rateLimit(`mfa-mail:${me.id}`, 3, 600);
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='owner_mfa' AND email=? AND used_at IS NULL", [me.email]); // one live code at a time
-  await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES ('owner_mfa', ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))", [mfaKey(me.sid, code), me.email]);
+  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind=? AND email=? AND used_at IS NULL", [tokenKinds(true).mfa, me.email]); // one live code at a time
+  await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES (?, ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))", [tokenKinds(true).mfa, mfaKey(me.sid, code), me.email]);
   await sendSystem(me.email, `Your sign-in code: ${code}`,
     `<p>Your code to finish signing in to the admin panel:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It works once and expires in 10 minutes. If you did not just sign in, change your password now: someone knows it.</p>`);
   await audit({ actor: me.id, type: "platform", action: "auth.mfa_email_sent" });
@@ -239,7 +239,7 @@ export const mfaVerify = act(async (_p: Result, fd: FormData) => {
   const byApp = !!u?.totp_secret && verifyTotp(u.totp_secret, code);
   let byEmail = false;
   if (!byApp && /^\d{6}$/.test(code.replace(/\s/g, ""))) {
-    const r = await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='owner_mfa' AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [mfaKey(me.sid, code), me.email]);
+    const r = await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind=? AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [tokenKinds(true).mfa, mfaKey(me.sid, code), me.email]);
     byEmail = r.affectedRows === 1;
   }
   if (!byApp && !byEmail) throw new Fail("That code is not correct. Use the newest code from your authenticator app or your email.");
@@ -278,8 +278,8 @@ export const twoFactorSendEmail = act(async () => {
   if (!me || me.is_platform || !me.totp_enabled) throw new Fail("Not allowed.");
   await rateLimit(`mfa-mail:${me.id}`, 3, 600);
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='mfa_email' AND email=? AND used_at IS NULL", [me.email]);
-  await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES ('mfa_email', ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))", [mfaKey(me.sid, code), me.email]);
+  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind=? AND email=? AND used_at IS NULL", [tokenKinds(false).mfa, me.email]);
+  await run("INSERT INTO tokens (kind, token_hash, email, data, expires_at) VALUES (?, ?, ?, '{}', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))", [tokenKinds(false).mfa, mfaKey(me.sid, code), me.email]);
   await sendSystem(me.email, `Your sign-in code: ${code}`,
     `<p>Your code to finish signing in:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It works once and expires in 10 minutes. If you did not just sign in, change your password now: someone knows it.</p>`);
   await audit({ actor: me.id, action: "auth.2fa_email_sent" });
@@ -293,7 +293,7 @@ export const twoFactorLogin = act(async (_p: Result, fd: FormData) => {
   await rateLimit(`mfa:${me.id}`, 8, 600);
   const code = s(fd, "code"), u = await one("SELECT totp_secret FROM users WHERE id=?", [me.id]);
   let ok = !!u?.totp_secret && verifyTotp(u.totp_secret, code);
-  if (!ok && /^\d{6}$/.test(code.replace(/\s/g, ""))) ok = (await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind='mfa_email' AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [mfaKey(me.sid, code), me.email])).affectedRows === 1;
+  if (!ok && /^\d{6}$/.test(code.replace(/\s/g, ""))) ok = (await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind=? AND token_hash=? AND email=? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [tokenKinds(false).mfa, mfaKey(me.sid, code), me.email])).affectedRows === 1;
   if (!ok) throw new Fail("That code is not correct. Use the newest code from your authenticator app or your email.");
   await run("UPDATE sessions SET mfa_ok=1 WHERE id=?", [me.sid]);
   await audit({ actor: me.id, action: "auth.2fa_passed" });
