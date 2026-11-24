@@ -3,6 +3,8 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import sanitizeHtml from "sanitize-html";
 import { one, run, pj, isDup, type Row } from "./db";
 import { APP_URL, takeSend } from "./billing";
+import type { Foot } from "./kinds";
+import { footerHtml } from "./email-footer";
 import { accessFor, escapeHtml, fmtDate, hmac, randomToken, readMailPrefs, cleanCss } from "./pure";
 
 // Never encrypt or sign with a guessable key in production: stop instead of falling back.
@@ -74,9 +76,10 @@ const sign = (s: string) => hmac(appSecret(), s).slice(0, 20);
 export const clickUrl = (track: string, url: string) => `${APP_URL()}/t/c/${track}?u=${Buffer.from(url).toString("base64url")}&s=${sign(track + url)}`;
 export const validClick = (track: string, url: string, s: string | null) => s === sign(track + url);
 
-export type MailDesign = { header?: "logo" | "band" | "name" | "none"; accent?: string; bg?: string; signature?: string; footer?: string };
+export type MailDesign = { header?: "logo" | "band" | "name" | "none"; accent?: string; bg?: string; signature?: string; footer?: string; foot?: Foot };
 const hex = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
 const abs = (u: string) => (u.startsWith("/") ? `${APP_URL()}${u}` : u);
+
 
 /**
  * The frame around every institute email: header (logo, colour band or name), body, signature, contact line, custom footer,
@@ -92,12 +95,11 @@ function shell(body: string, ws: Row | null, track: string, marketing: boolean) 
     : d.header === "band" ? `<div style="background-color:${accent};color:#ffffff;padding:18px 28px;font-weight:700;font-size:18px;border-radius:14px 14px 0 0">${brand.logo ? `<img src="${abs(brand.logo)}" alt="" height="32" style="height:32px;vertical-align:middle;margin-right:10px;border-radius:6px;background:#fff">` : ""}${name}</div>`
     : d.header === "logo" && brand.logo ? `<div style="padding:24px 28px 0"><img src="${abs(brand.logo)}" alt="${name}" height="44" style="height:44px;max-width:220px"></div>`
     : `<div style="padding:24px 28px 0;font-weight:700;font-size:17px;color:${accent}">${name}</div>`;
-  const contact = [brand.address, brand.phone, brand.email].filter(Boolean).length ? `<p style="font-size:12px;color:#6b7280;margin:6px 0 0">${escapeHtml([ws?.name, brand.address, brand.phone, brand.email].filter(Boolean).join(" · "))}</p>` : "";
-  const unsub = marketing ? `<p style="font-size:12px;color:#6b7280;margin:8px 0 0">You are receiving this because you asked ${name} for information. <a href="${APP_URL()}/u/${track}" style="color:#6b7280">Unsubscribe</a></p><img src="${APP_URL()}/t/o/${track}" width="1" height="1" alt="">` : "";
+  const { inside, outside } = footerHtml(ws, brand, d, accent, name, marketing, track, APP_URL());
   const sign = d.signature && !body.includes("{{no_signature}}") ? `<div style="margin-top:22px">${d.signature}</div>` : "";
   return `<div style="background-color:${bg};padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6e9f2;border-radius:14px;color:#111827;font-size:15px;line-height:1.6">
     ${header}<div style="padding:20px 28px 28px">${tracked.replace("{{no_signature}}", "")}${sign}
-    <div style="border-top:1px solid #eef0f6;margin-top:24px;padding-top:4px">${d.footer ? `<div style="font-size:12.5px;color:#4b5563;margin-top:10px">${d.footer}</div>` : ""}${contact}${unsub}</div></div></div></div>`;
+    ${inside}</div></div>${outside}</div>`;
 }
 /** What a student will see, for previews in the panel (no tracking). */
 export const previewHtml = (body: string, ws: Row) => shell(body, ws, "preview", false);

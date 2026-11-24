@@ -9,6 +9,7 @@ import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
 import { templateLibrary } from "@/lib/email-templates";
 import { REVENUE_PACK_KEYS } from "@/lib/revenue-automations";
+import { SOCIALS } from "@/lib/kinds";
 import { KINDS, autoMailAllowed, escapeHtml, isEmail, personalize, randomToken, readAutoMail, readMailPrefs, zonedToUtc } from "@/lib/pure";
 
 // ---------------------------------------------------------------- templates & campaigns
@@ -288,6 +289,24 @@ export const saveEmailDesign = act(async (slug: string, _p: Result, fd: FormData
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "email.design_saved" });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: "Email design saved. Every email from now on uses it." };
+});
+
+/** The footer under every email: tagline, contact line, links, social icons, copyright. Phone, email and website are the institute's own details (same as the business profile). */
+export const saveEmailFooter = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "email.footer");
+  const url = (v: string) => { const t = v.trim(); if (!t) return ""; const u = /^(https?:\/\/|mailto:|tel:)/i.test(t) ? t : /^[\w.-]+\.[a-z]{2,}/i.test(t) ? `https://${t}` : ""; return u.slice(0, 300); };
+  const labels = fd.getAll("link_label").map((x) => String(x).trim().slice(0, 40)), urls = fd.getAll("link_url").map((x) => url(String(x)));
+  const links = labels.map((label, i) => ({ label, url: urls[i] ?? "" })).filter((l) => l.label && l.url).slice(0, 8);
+  const kinds = fd.getAll("social_k").map(String), surls = fd.getAll("social_url").map((x) => url(String(x)));
+  const socials = kinds.map((k, i) => ({ k, url: surls[i] ?? "" })).filter((x) => x.url && SOCIALS.some(([k]) => k === x.k)).slice(0, 8);
+  const email = s(fd, "email");
+  if (email && !isEmail(email)) throw new Fail("Enter a valid contact email.");
+  const foot = { tagline: s(fd, "tagline").slice(0, 120), copy: s(fd, "copy").slice(0, 160), note: s(fd, "note").slice(0, 500), contact: fd.get("contact") === "1", links, socials };
+  const brand = { ...ctx.brand, phone: s(fd, "phone").slice(0, 30), email, website: url(s(fd, "website")), mail: { ...(ctx.brand.mail ?? {}), foot } };
+  await run("UPDATE workspaces SET brand=? WHERE id=?", [JSON.stringify(brand), ctx.ws.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "email.footer_saved" });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: "Email footer saved. Every email from now on carries it." };
 });
 
 /** Adds the ready-made email designs (payment failed, test taken, demo, launch, offer, renewal...) to this institute's templates, in its colour (once each). */

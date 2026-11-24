@@ -8,10 +8,11 @@ import { Area, Badge, Card, Check, Field, ImagePick, PageHeader, Select, Note } 
 import { ActionButton, ActionForm, Submit } from "@/components/client";
 import { customDomain, saveSender, saveSettings, verifyDomain } from "@/app/actions/account";
 import { domainLive, mainHost, targetIps } from "@/lib/host";
-import { saveEmailDesign, uploadEmailImage } from "@/app/actions/email";
+import { saveEmailDesign, saveEmailFooter, uploadEmailImage } from "@/app/actions/email";
+import { FooterEditor } from "@/components/footer-editor";
 import { EmailToolbar } from "@/components/email-toolbar";
 import { previewHtml } from "@/lib/mail";
-import { Globe, Palette } from "lucide-react";
+import { Globe, Link2, Palette } from "lucide-react";
 
 export const metadata = { title: "Settings" };
 
@@ -121,6 +122,27 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             <div>
               <span className="label"><LabelIcon text="Preview (saved design)" />Preview (saved design)</span>
               <div className="overflow-hidden rounded-xl border border-line" dangerouslySetInnerHTML={{ __html: previewHtml(`<h2 style="color:${brand.mail?.accent ?? brand.color ?? "#4f46e5"};font-size:22px;margin:0 0 8px">A new batch starts Monday</h2><p>Hi there,</p><p>This is how your emails look to students, with your header, signature and footer.</p>`, ws) }} />
+            </div>
+          </div>
+        </Card>
+        <Card title="Email footer" icon={<Link2 />} className="lg:col-span-2" info={<><p>The footer is added to <b>every</b> email your students get, and cannot be switched off.</p><ul><li><b>Links</b> such as Privacy Policy, Refund Policy and Terms show under the contact line.</li><li><b>Social icons</b> show under the email, as colour icons.</li><li>Phone, email and website are your business details, shared with your profile.</li></ul></>}>
+          <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+            <ActionForm action={saveEmailFooter.bind(null, slug)} className="space-y-3">
+              <Field label="Tagline" name="tagline" defaultValue={brand.mail?.foot?.tagline ?? brand.tagline ?? ""} maxLength={120} placeholder="For example India's Premier Defence Coaching" />
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Phone" name="phone" defaultValue={brand.phone ?? ""} maxLength={30} />
+                <Field label="Contact email" name="email" type="email" defaultValue={brand.email ?? ""} />
+                <Field label="Website" name="website" defaultValue={brand.website ?? ""} placeholder="www.example.in" />
+              </div>
+              <Check toggle name="contact" value="1" defaultChecked={brand.mail?.foot?.contact !== false} label="Show phone, email and website in the footer" />
+              <FooterEditor foot={brand.mail?.foot ?? {}} />
+              <Area label="Extra text" name="note" defaultValue={brand.mail?.foot?.note ?? ""} rows={2} maxLength={500} hint="Optional lines under the links, for example a notice or office timing." />
+              <Field label="Copyright line" name="copy" defaultValue={brand.mail?.foot?.copy ?? ""} maxLength={160} placeholder="© {year} {name}. All rights reserved." hint="{year} and {name} fill in by themselves." />
+              <Submit>Save email footer</Submit>
+            </ActionForm>
+            <div>
+              <span className="label"><LabelIcon text="Preview (saved footer)" />Preview (saved footer)</span>
+              <div className="overflow-hidden rounded-xl border border-line" dangerouslySetInnerHTML={{ __html: previewHtml(`<p>Hi there,</p><p>This is how the bottom of every email looks.</p>`, ws) }} />
             </div>
           </div>
         </Card>
