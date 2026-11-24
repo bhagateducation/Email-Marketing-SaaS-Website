@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Mail, Unplug } from "lucide-react";
 import { wsPage } from "@/lib/auth";
-import { smtpConfigured } from "@/lib/mail";
+import { platformMailAllowed, smtpConfigured } from "@/lib/mail";
 import { integrationStatus } from "@/lib/integration-status";
 import { Badge, Card, Check, Field, PageHeader, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
@@ -15,7 +15,7 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
   const ctx = await wsPage(slug, "settings.manage");
   const { ws, sender } = ctx;
   const domain = String(sender.from_email ?? "").split("@")[1];
-  const ownSmtp = !!sender.smtp_host;
+  const ownSmtp = !!sender.smtp_host, platformOk = platformMailAllowed(ws.slug, ws.sender);
   const status = await integrationStatus(ws), me = status.find((x) => x.key === "email")!;
   return (
     <>
@@ -24,6 +24,19 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
       </PageHeader>
       <IntegrationsNav slug={slug} current="email" status={status} />
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{ownSmtp && <ActionButton action={disconnectMailbox.bind(null, slug)} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect your mailbox? Emails stop going out until another mailbox is connected."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
+      <Card title="Connection" icon={<Mail />} className="mb-3" sub="Where your emails go out from. One mailbox is used at a time.">
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className={`rounded-xl border p-3 ${ownSmtp ? "border-emerald-300 bg-emerald-50/60" : "border-line bg-white"}`}>
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-ink"><span className="min-w-0 flex-1">Your own mailbox (SMTP)</span><Badge tone={ownSmtp ? "green" : "gray"}>{ownSmtp ? "Connected" : "Not connected"}</Badge></div>
+            <p className="mt-1 text-[12px] text-copy">{ownSmtp ? `Emails go out through ${sender.smtp_user} (${sender.smtp_host}).` : "Emails come from your own address and reach the inbox. Connect it with the form below."}</p>
+            {ownSmtp && <ActionButton action={disconnectMailbox.bind(null, slug)} className="btn btn-sm btn-danger mt-2" confirm="Disconnect your mailbox? Emails stop going out until a mailbox is connected."><Unplug className="h-3.5 w-3.5" />Disconnect mailbox</ActionButton>}
+          </div>
+          <div className={`rounded-xl border p-3 ${!ownSmtp && platformOk ? "border-emerald-300 bg-emerald-50/60" : "border-line bg-white opacity-80"}`}>
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-ink"><span className="min-w-0 flex-1">Platform mailbox</span><Badge tone={!ownSmtp && platformOk ? "green" : "gray"}>{!ownSmtp && platformOk ? "In use" : platformOk ? "Available" : "Not available"}</Badge></div>
+            <p className="mt-1 text-[12px] text-copy">{platformOk ? (ownSmtp ? "Available as a fallback. It is used again if you disconnect your own mailbox." : "Emails go out through the platform's mailbox with your From name.") : "Your plan sends only through your own mailbox. Connect it with the form below."}</p>
+          </div>
+        </div>
+      </Card>
       <div className="grid items-start gap-3 lg:grid-cols-2">
           <Card title="Email sender" actions={sender.verified ? <Badge tone="green">domain verified</Badge> : <Badge tone="orange">not verified</Badge>}>
       <ActionForm action={saveSender.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LabelIcon } from "@/components/icons";
-import { ListChecks, Webhook } from "lucide-react";
+import { ListChecks, Unplug, Webhook } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { APP_URL } from "@/lib/billing";
@@ -29,7 +29,7 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
         <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
       </PageHeader>
       <IntegrationsNav slug={slug} current="webhooks" status={status} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span></div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{me.state !== "off" && <ActionButton action={save} fields={{ intent: "rotate_url" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect this webhook? New URLs are created and the current ones stop working at once. Events already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
 
       <Card title="How to connect" icon={<ListChecks />} className="mb-3">
         <ol className="list-decimal space-y-1 pl-5 text-[12.5px]">

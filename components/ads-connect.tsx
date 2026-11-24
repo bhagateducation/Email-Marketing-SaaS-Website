@@ -7,7 +7,10 @@ import { Badge, Card, Check, Field, Select, Note } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, Submit } from "@/components/client";
 import { Tick } from "@/components/tick";
 import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
-import { MethodPicker } from "@/components/method-picker";
+import { ConnectionWays, MethodPicker } from "@/components/method-picker";
+
+const META_WAYS = [{ key: "facebook", title: "Continue with Facebook", desc: "Log in with Facebook and pick your ad account and Pixel from a list. Login renews about every 60 days." }, { key: "token", title: "System User token", desc: "A token from Meta Business Settings that never expires. Best for long-term use." }];
+const GOOGLE_WAYS = [{ key: "login", title: "Continue with Google", desc: "Google login with the free Google Ads API: live report, pause, start and budget control." }, { key: "script", title: "Google Ads script", desc: "A read-only script inside Google Ads that sends your report every hour. No login." }];
 
 // The Meta and Google Ads connection cards, shown on their pages under Integrations.
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
@@ -51,6 +54,7 @@ export function MetaCard({ cfg, act, slug, tz, error, fbReady, choices, choiceEr
           {sp.meta_error && <p className="mb-3 flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-[12.5px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{sp.meta_error.slice(0, 200)}</p>}
           {cfg.meta ? (
             <div className="space-y-3 text-[12.5px]">
+              <ConnectionWays ways={META_WAYS} current={cfg.meta.via === "facebook" ? "facebook" : "token"} />
               <div className="rounded-xl bg-gray-50 p-3">
                 <div className="font-semibold text-ink">{cfg.meta.name} <span className="font-normal text-mute">({cfg.meta.account}{cfg.meta.currency ? ` · ${cfg.meta.currency}` : ""})</span></div>
                 <div className="mt-0.5 text-mute">Last sync: {cfg.meta.lastSync ? fmtDate(cfg.meta.lastSync, tz, true) : "never"}{cfg.meta.rows != null ? ` · ${n(cfg.meta.rows)} rows` : ""}. Refreshes every hour.</div>
@@ -149,6 +153,7 @@ export function GoogleCard({ cfg, act, tz, hook, slug, ready, accounts, error, p
         {(error || pickError) && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{(error || pickError)!.slice(0, 240)}</p>}
         {api ? (
           <>
+            <ConnectionWays ways={GOOGLE_WAYS} current="login" />
             <div className="rounded-xl bg-gray-50 p-3">
               <div className="font-semibold text-ink">{g?.name} <span className="font-normal text-mute">(account {g?.customer}{g?.currency ? ` · ${g.currency}` : ""})</span></div>
               <div className="mt-0.5 text-mute">Last sync: {g?.lastSync ? fmtDate(g.lastSync, tz, true) : "never"}{g?.rows != null ? ` · ${n(g.rows)} campaign-days` : ""}. Refreshes by itself every 30 minutes, or press Refresh now.</div>
@@ -176,7 +181,7 @@ export function GoogleCard({ cfg, act, tz, hook, slug, ready, accounts, error, p
             )}
             <div className="flex flex-wrap gap-2"><a href={`/${slug}/ads/google`} className="btn btn-sm">Log in again</a><ActionButton action={act} fields={{ intent: "google_cancel" }} className="btn btn-sm">Cancel</ActionButton></div>
           </>
-        ) : g ? <ScriptSetup /> : (
+        ) : g ? <><ConnectionWays ways={GOOGLE_WAYS} current="script" /><ScriptSetup /></> : (
           <MethodPicker initial={ready ? "login" : "script"} methods={[
             { key: "login", title: "Continue with Google", tag: "Recommended", desc: "Log in with Google and choose your ad account. Live report, plus pause, start and budget control.",
               pros: ["Refreshes every 30 minutes, or instantly", "Pause, start and change budgets from the panel", "Accounts under a manager (MCC) are listed"], cons: ["Needs a Google profile with access to the ad account"],

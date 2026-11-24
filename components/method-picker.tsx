@@ -52,3 +52,24 @@ export function MethodPicker({ methods, initial, locked }: { methods: Method[]; 
     </div>
   );
 }
+
+/** The ways to connect, shown while one of them is connected: the connected one is marked, the others wait (only one connection works at a time). */
+export function ConnectionWays({ ways, current }: { ways: { key: string; title: string; desc: string }[]; current: string }) {
+  return (
+    <div>
+      <div className="mb-1.5 text-[12px] font-semibold text-ink">Ways to connect</div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {ways.map((w) => {
+          const on = w.key === current;
+          return (
+            <div key={w.key} className={`rounded-xl border p-2.5 ${on ? "border-emerald-300 bg-emerald-50/60" : "border-line bg-white opacity-70"}`}>
+              <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">{on ? <Check className="h-3.5 w-3.5 text-emerald-700" strokeWidth={3} /> : <Lock className="h-3.5 w-3.5 text-gray-400" />}<span className="min-w-0 flex-1">{w.title}</span>{on && <span className="chip bg-emerald-100 text-emerald-800">Connected</span>}</div>
+              <div className="mt-0.5 text-[11.5px] text-copy">{w.desc}</div>
+              {!on && <div className="mt-1 text-[11.5px] font-medium text-amber-800">Disconnect first to use this way.</div>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

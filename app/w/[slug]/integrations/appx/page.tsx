@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
-import { ClipboardCheck, ListChecks, Plug as PlugIcon, UserPlus } from "lucide-react";
+import { ClipboardCheck, ListChecks, Plug as PlugIcon, Unplug, UserPlus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { APP_URL } from "@/lib/billing";
@@ -33,7 +33,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
         <Link href={`/${slug}/appx-analytics`} className="btn">View analytics</Link>
       </PageHeader>
       <IntegrationsNav slug={slug} current="appx" status={status} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span></div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{me.state !== "off" && <ActionButton action={save} fields={{ intent: "rotate_url" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Appx? New URLs are created and the current Appx webhooks stop working at once. Payments already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
       <Card title="How to connect" icon={<ListChecks />} className="mb-3">
         <ol className="list-decimal space-y-1 pl-5 text-[12.5px]">
           <li>In your Appx admin, open <b className="text-ink">Webhooks → Add Webhook</b>.</li>
