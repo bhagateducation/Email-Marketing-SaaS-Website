@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { ArrowLeftRight, CircleStop, ListChecks, Pause, Play, TrendingDown, TrendingUp } from "lucide-react";
 import { AD_PERIODS, type AdPeriod } from "@/lib/pure";
 import { Badge, Card, Table } from "@/components/ui";
-import { LinkSpinner } from "@/components/client";
+import { CustomDates, LinkSpinner } from "@/components/client";
 
 /** Builds a link that keeps the current query and changes some keys ("" removes one). */
 export const qsFor = (base: string, sp: Record<string, string | undefined>) => (ch: Record<string, string>) => {
@@ -22,8 +22,20 @@ export function Tabs({ tabs, tab, qs, label }: { tabs: readonly (readonly [strin
   );
 }
 
+/** Today · Yesterday · Weekly · Monthly · This month · Last month · Custom: the same pills as the dashboard's date filter, in the page header. */
 export function PeriodTabs({ period, qs }: { period: AdPeriod; qs: (c: Record<string, string>) => string }) {
-  return <nav className="seg-tabs mb-0 min-w-0 max-w-full !flex-1" aria-label="Period">{AD_PERIODS.map(([k, l]) => <Link key={k} href={qs({ p: k })} aria-current={period === k ? "page" : undefined} className="seg-tab">{l}</Link>)}</nav>;
+  const custom = period.startsWith("c:"), [, from = "", to = ""] = custom ? period.split(":") : [];
+  const url = new URL(qs({}), "http://x"), keep = [...url.searchParams].filter(([k]) => !["p", "from", "to"].includes(k));
+  const pill = (on: boolean) => `rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`;
+  return (
+    <form method="get" action={url.pathname} className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Period">
+      {keep.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+      <div className="inline-flex max-w-full flex-wrap rounded-full border border-line bg-white p-0.5">
+        {AD_PERIODS.filter(([k]) => k !== "last_14d").map(([k, l]) => <Link key={k} href={qs({ p: k, from: "", to: "" })} aria-current={period === k ? "true" : undefined} className={pill(period === k)}>{l}</Link>)}
+      </div>
+      <CustomDates from={from} to={to} on={custom} apply />
+    </form>
+  );
 }
 
 /** Status groups for the filter: Meta says ACTIVE/PAUSED/CAMPAIGN_PAUSED..., Google says ENABLED/PAUSED. */

@@ -154,3 +154,12 @@ test("courseKind sorts products into course, digital and test series", async () 
   assert.equal(courseKind("Army Clerk Mini Mock Test Series"), "test");
   assert.equal(courseKind("Handwritten Notes PDF"), "digital");
 });
+
+test("ad report periods: presets and custom dates, with the equal period before", async () => {
+  const { periodRange, adPeriodOf } = await import("../lib/pure.ts");
+  assert.deepEqual(periodRange("c:2026-11-10:2026-11-16", "2026-11-25"), { since: "2026-11-10", until: "2026-11-16", prevSince: "2026-11-03", prevUntil: "2026-11-09", days: 7 });
+  assert.equal(adPeriodOf({ from: "2026-11-10", to: "2026-11-16" }, "today"), "c:2026-11-10:2026-11-16");
+  assert.equal(adPeriodOf({ from: "2026-11-16", to: "2026-11-10" }, "today"), "today", "to before from is ignored");
+  assert.equal(adPeriodOf({ from: "2026-01-01", to: "2026-11-16" }, "last_7d"), "last_7d", "more than 92 days is ignored");
+  assert.equal(adPeriodOf({ p: "last_30d" }, "today"), "last_30d");
+});

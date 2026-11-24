@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Activity, BadgeIndianRupee, CircleAlert, ExternalLink, Eye, Film, Flame, GraduationCap, Image as ImageIcon, Layers, LayoutDashboard, MapPin, MessageCircle, MousePointerClick, Phone, Play, Radio, RefreshCw, ShoppingCart, Smartphone, Target, TrendingUp, Unplug, UserPlus, Users, Wallet } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
-import { AD_PERIODS, fmtDate, hour12, metaResults, vsLabel, type AdPeriod, type MetaNumbers } from "@/lib/pure";
+import { adPeriodOf, fmtDate, hour12, metaResults, vsLabel, type AdPeriod, type MetaNumbers } from "@/lib/pure";
 import { appPurchases, campaignDetail, liveReport, type AdLine, type CampaignDetail, type CampaignLine, type Slice } from "@/lib/meta-live";
 import { Badge, Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
 import { AutoRefresh } from "@/components/client";
@@ -38,7 +38,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
   const sp = await searchParams;
   const ctx = await wsPage(slug, "settings.manage");
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Meta Ads reports" points={["Campaigns, ad sets and ads with status", "Best images and videos", "Change vs yesterday, last week and month"]} />;
-  const period = (AD_PERIODS.find(([k]) => k === sp.p)?.[0] ?? "today") as AdPeriod;
+  const period = adPeriodOf(sp, "today");
   const tab = TABS.find(([k]) => k === sp.tab)?.[0] ?? "overview";
   const st = ["active", "paused", "other"].includes(sp.st ?? "") ? sp.st! : "";
   const tz = ctx.ws.timezone;

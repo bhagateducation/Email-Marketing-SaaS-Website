@@ -212,8 +212,8 @@ export function metaNumbers(r: Record<string, unknown>): MetaNumbers {
 }
 /** Results an ad produced, whatever its goal: purchases, installs, leads (incl. signups), calls and messages. */
 export const metaResults = (n: MetaNumbers) => n.purchases + n.installs + n.leads + n.calls + n.messages;
-export type AdPeriod = "today" | "yesterday" | "last_7d" | "last_14d" | "last_30d" | "this_month" | "last_month";
-export const AD_PERIODS: [AdPeriod, string][] = [["today", "Today"], ["yesterday", "Yesterday"], ["last_7d", "7 days"], ["last_14d", "14 days"], ["last_30d", "30 days"], ["this_month", "This month"], ["last_month", "Last month"]];
+export type AdPeriod = "today" | "yesterday" | "last_7d" | "last_14d" | "last_30d" | "this_month" | "last_month" | `c:${string}:${string}`;
+export const AD_PERIODS: [AdPeriod, string][] = [["today", "Today"], ["yesterday", "Yesterday"], ["last_7d", "Weekly"], ["last_14d", "14 days"], ["last_30d", "Monthly"], ["this_month", "This month"], ["last_month", "Last month"]];
 /** Dates (YYYY-MM-DD) a report period covers and the period just before it, of equal length, for "vs before".
  *  `today` is today's date in your business's zone. N-day periods end yesterday, like Ads Manager. */
 export function periodRange(p: AdPeriod, today: string) {
@@ -221,11 +221,20 @@ export function periodRange(p: AdPeriod, today: string) {
   const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   const monthStart = (ms: number, back = 0) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1); };
   let a: number, b: number, pa: number, pb: number;
-  if (p === "today" || p === "yesterday") { a = b = p === "today" ? t : t - D; pa = pb = a - D; }
+  if (p.startsWith("c:")) { // custom dates: c:YYYY-MM-DD:YYYY-MM-DD, compared with the period just before, of equal length
+    const [, f, u] = p.split(":");
+    a = Date.parse(`${f}T00:00:00Z`); b = Date.parse(`${u}T00:00:00Z`); const len = b - a + D; pa = a - len; pb = a - D;
+  } else if (p === "today" || p === "yesterday") { a = b = p === "today" ? t : t - D; pa = pb = a - D; }
   else if (p === "this_month") { a = monthStart(t); b = t; pa = monthStart(t, 1); pb = Math.min(pa + (b - a), a - D); }
   else if (p === "last_month") { a = monthStart(t, 1); b = monthStart(t) - D; pa = monthStart(t, 2); pb = a - D; }
   else { const n = p === "last_7d" ? 7 : p === "last_14d" ? 14 : 30; a = t - n * D; b = t - D; pa = a - n * D; pb = a - D; }
   return { since: iso(a), until: iso(b), prevSince: iso(pa), prevUntil: iso(pb), days: Math.round((b - a) / D) + 1 };
+}
+/** The period picked in the URL: a preset (p=last_7d) or custom dates (from and to as YYYY-MM-DD, up to 92 days). */
+export function adPeriodOf(sp: Record<string, string | undefined>, def: AdPeriod): AdPeriod {
+  const ok = (d?: string) => !!d && /^\d{4}-\d\d-\d\d$/.test(d) && !isNaN(Date.parse(d));
+  if (ok(sp.from) && ok(sp.to) && sp.from! <= sp.to! && Date.parse(sp.to!) - Date.parse(sp.from!) <= 91 * 86_400_000) return `c:${sp.from}:${sp.to}`;
+  return AD_PERIODS.find(([k]) => k === sp.p)?.[0] ?? def;
 }
 export const vsLabel = (p: AdPeriod) => p === "today" ? "vs yesterday" : p === "yesterday" ? "vs day before" : p === "this_month" ? "vs same days last month" : p === "last_month" ? "vs month before" : "vs previous period";
 /** Today's date (YYYY-MM-DD) in a time zone. */

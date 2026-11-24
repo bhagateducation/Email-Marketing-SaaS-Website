@@ -9,7 +9,7 @@ import { AdControls } from "@/components/ad-controls";
 import { GoogleAdsLogo } from "@/components/brand-icons";
 import { adsManage, adsAction } from "@/app/actions/growth";
 import { ActionButton } from "@/components/client";
-import { AD_PERIODS, fmtDate, periodRange, todayIn, vsLabel, type AdPeriod } from "@/lib/pure";
+import { adPeriodOf, fmtDate, periodRange, todayIn, vsLabel, type AdPeriod } from "@/lib/pure";
 import { Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
 import { AreaChart, Donut, RankBars } from "@/components/charts";
 import { Compare, Delta, Toolbar, pct, PeriodTabs, StatusBadge, StatusFilter, Tabs, Thumb, qsFor, statusGroup } from "@/components/ads-report";
@@ -27,7 +27,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
   const sp = await searchParams;
   const ctx = await wsPage(slug, "settings.manage");
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Google Ads reports" points={["Campaigns, ad groups and ads", "Networks, devices and states", "Conversions: installs, signups, purchases"]} />;
-  const period = (AD_PERIODS.find(([k]) => k === sp.p)?.[0] ?? "last_7d") as AdPeriod;
+  const period = adPeriodOf(sp, "last_7d");
   const tab = TABS.find(([k]) => k === sp.tab)?.[0] ?? "overview";
   const st = ["active", "paused", "other"].includes(sp.st ?? "") ? sp.st! : "";
   const tz = ctx.ws.timezone, cfg = readAds(ctx.ws.ads).google;
