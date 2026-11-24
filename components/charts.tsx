@@ -106,10 +106,10 @@ export function Spark({ values, color = "#4f46e5" }: { values: number[]; color?:
 }
 
 /** Progress ring for goals. */
-export function Ring({ pct, color = "#10b981", label }: { pct: number; color?: string; label?: ReactNode }) {
+export function Ring({ pct, color = "#10b981", label, size = 112 }: { pct: number; color?: string; label?: ReactNode; size?: number }) {
   const R = 40, C = 2 * Math.PI * R, p = Math.max(0, Math.min(100, pct));
   return (
-    <svg viewBox="0 0 100 100" className="h-[112px] w-[112px]" role="img" aria-label={`${Math.round(pct)}%`}>
+    <svg viewBox="0 0 100 100" width={size} height={size} className="shrink-0" role="img" aria-label={`${Math.round(pct)}%`}>
       <g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r={R} fill="none" stroke="#f1f3f9" strokeWidth="10" />
       <circle cx="50" cy="50" r={R} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${(p / 100) * C} ${C}`} className="chart-fade" /></g>
       <g><text x="50" y="54" textAnchor="middle" className="fill-gray-900 text-[17px] font-bold">{label ?? `${Math.round(pct)}%`}</text></g>

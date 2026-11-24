@@ -61,12 +61,12 @@ export default async function Growth({ params, searchParams }: { params: Promise
       <PageHeader info={HELP.growth} title="Growth plan" icon={<Rocket />} tone="pink" desc="What to do next, ranked by likely impact, from your own Appx data for the selected period.">
               <FilterMenu bare />
       </PageHeader>
-      <div className="stagger mb-3 grid gap-3 md:grid-cols-[260px_1fr]">
+      <div className="stagger mb-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
         <Card title="Growth health" icon={<Gauge />}>
-          <div className="flex flex-col items-center"><Ring pct={health} color={health >= 70 ? "#10b981" : health >= 40 ? "#f59e0b" : "#ef4444"} /></div>
-          <ul className="mt-2 space-y-1 text-[12px]">{parts.map(([l, v]) => <li key={l} className="flex justify-between"><span>{l}</span><b className="tabular-nums text-ink">{Math.round(Math.min(100, v))}</b></li>)}</ul>
+          <div className="flex items-center gap-4"><Ring size={88} pct={health} color={health >= 70 ? "#10b981" : health >= 40 ? "#f59e0b" : "#ef4444"} />
+          <ul className="min-w-0 flex-1 space-y-1 text-[12px]">{parts.map(([l, v]) => <li key={l} className="flex justify-between"><span>{l}</span><b className="tabular-nums text-ink">{Math.round(Math.min(100, v))}</b></li>)}</ul></div>
         </Card>
-        <div className="grid auto-rows-fr grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           <Stat href={`/${slug}/appx-analytics?tab=revenue`} icon={<Target />} tone="green" label="This month so far" value={money(A.month.net)} sub={A.goals.monthly ? `Goal ${money(A.goals.monthly)}` : "No goal set"} />
           <Stat href={`/${slug}/appx-analytics?tab=revenue`} icon={<CalendarClock />} tone="blue" label="Projected this month" value={money(projected)} sub={A.goals.monthly ? `${pct(projected, A.goals.monthly)}% of goal` : undefined} />
           <Stat icon={<Lightbulb />} tone="orange" label="Open suggestions" value={String(insights.length)} />
@@ -77,7 +77,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
       {(s.months.length > 0 || s.funnel.reached > 0) && (
         <div className="mb-3 grid gap-3 lg:grid-cols-[1.5fr_1fr]">
           <Card title="Sales by month" icon={<Target />} sub={A.goals.monthly ? `Net of refunds · goal ${money(A.goals.monthly)} a month` : "Net of refunds · set a monthly goal in Analytics to see it here"}>
-            {s.months.length === 0 ? <Empty title="No sales yet" /> : <Columns money color="#10b981" name="Net sales" target={A.goals.monthly || undefined} data={s.months.slice(-12).map((m) => ({ label: fmtDate(new Date(`${m.label}-15T12:00:00Z`), ctx.ws.timezone).replace(/^\d+ /, ""), value: m.net, hint: `${m.purchases} orders` }))} />}
+            {s.months.length === 0 ? <Empty title="No sales yet" /> : <Columns money color="#10b981" name="Net sales" height={150} target={A.goals.monthly || undefined} data={s.months.slice(-12).map((m) => ({ label: fmtDate(new Date(`${m.label}-15T12:00:00Z`), ctx.ws.timezone).replace(/^\d+ /, ""), value: m.net, hint: `${m.purchases} orders` }))} />}
           </Card>
           <Card title="Signup to purchase" icon={<Rocket />} sub="Each student counted once" info={<p>Students who reached the app (signup or demo) in this period and how many of them bought. A low last step is the biggest sales opportunity.</p>}>
             <Funnel steps={[{ label: "Reached the app", value: s.funnel.reached, note: `${s.funnel.demo.toLocaleString("en-IN")} of them attended a demo` }, { label: "Bought", value: s.funnel.bought, color: "#10b981" }]} />
