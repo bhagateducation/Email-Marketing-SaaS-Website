@@ -6,8 +6,8 @@ import { q } from "@/lib/db";
 import { TRIGGERS } from "@/lib/domain";
 import { readAutoMail } from "@/lib/pure";
 import { Badge, Card, Check, PageHeader, Table, Upgrade } from "@/components/ui";
-import { ActionForm, Submit, SwitchToggle } from "@/components/client";
-import { saveAutoMail, toggleWorkflow } from "@/app/actions/email";
+import { ActionForm, Submit } from "@/components/client";
+import { saveAutoMail } from "@/app/actions/email";
 
 export const metadata = { title: "Email automation" };
 
@@ -43,9 +43,7 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
                   <td><div className="font-semibold text-ink">{t.label}</div><div className="text-[11.5px] text-mute">{t.hint}</div></td>
                   <td className="min-w-[160px]">
                     {mine.length === 0 ? <span className="text-mute">None set up</span> : mine.map((f) => (
-                      <div key={f.id} className="flex items-center gap-1.5"><Link href={`/${slug}/automations/${f.id}`} className="truncate text-brand hover:underline">{f.name}</Link>{(() => { const on = f.status === "active" && am.on && am.types[key] === true; return (<>
-                        <SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: f.id }} on={on} label={`${f.name}: ${on ? "on" : "off"}`} confirmOn="Switch this automation on? It will email students for new events from now on." />
-                        <span className={`text-[12px] font-semibold ${on ? "text-emerald-700" : "text-mute"}`}>{on ? "ON" : f.status === "draft" ? "Draft" : "OFF"}</span></>); })()}</div>
+                      <div key={f.id} className="flex items-center gap-1.5"><Link href={`/${slug}/automations/${f.id}`} className="truncate text-brand hover:underline">{f.name}</Link>{(() => { const on = f.status === "active" && am.on && am.types[key] === true; return <span className={`text-[12px] font-semibold ${on ? "text-emerald-700" : "text-mute"}`}>{on ? "ON" : f.status === "draft" ? "Draft" : "OFF"}</span>; })()}</div>
                     ))}
                   </td>
                   <td className="tabular-nums">{(sent.get(key) ?? 0).toLocaleString("en-IN")}</td>
@@ -58,6 +56,7 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
       </ActionForm>
       <Card title="Good to know" icon={<Info />} className="mt-3">
         <ul className="list-disc space-y-1 pl-5 text-[12.5px]">
+          <li>To switch one automation on or off, use its switch in <Link href={`/${slug}/automations`} className="font-semibold text-brand">Workflows</Link>. This page holds the main switch and the email types.</li>
           <li>An email goes out only when the main switch is on, its type is switched on, <b>and</b> its automation is active.</li>
           <li>Events that arrive while a type is off do not start that automation later. Turning a type off also stops runs already waiting and cancels their queued emails.</li>
           <li>Campaigns are never automatic: they send only when you press Send or schedule them. “Send test” always works.</li>

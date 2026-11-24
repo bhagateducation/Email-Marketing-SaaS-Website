@@ -25,7 +25,6 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage", "teal", "Students"],
   ["/courses", "Courses", BookOpen, "courses.manage", "amber", "Students"],
   ["/emails", "Email Marketing", Mail, null, "rose", "Email"],
-  ["/appx-marketing", "App marketing", Smartphone, "campaigns.manage", "sky", "Marketing"],
   ["/offers", "Offers", Tag, "offers.manage", "pink", "Marketing", [["", "Offers"], ["?tab=scholarships", "Scholarship review"]]],
   ["/pages", "Landing pages", LayoutTemplate, "pages.manage", "indigo", "Marketing"],
   ["/meta-ads", "Meta Ads", MetaIcon, "settings.manage", "sky", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adsets", "Ad sets"], ["?tab=ads", "Ads"], ["?tab=creatives", "Creatives"], ["?tab=audience", "Audience & placements"], ["?tab=sales", "Sales from ads"]]],
@@ -41,12 +40,12 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
 // Everything about email lives under one menu. [path, label, permission, group]
 const EMAIL_SUB: [string, string, Perm, string][] = [
   ["/emails", "Overview", "campaigns.manage", "Overview"], ["/emails?tab=live", "Live sending", "campaigns.manage", "Overview"],
-  ["/campaigns", "All campaigns", "campaigns.manage", "Send"], ["/campaigns?tab=templates", "Templates", "campaigns.manage", "Send"], ["/emails?tab=target", "Who to email", "campaigns.manage", "Send"], ["/emails?tab=campaign", "Campaign emails", "campaigns.manage", "Send"],
-  ["/automations", "Workflows", "automations.manage", "Automation"], ["/automations?tab=runs", "Run history", "automations.manage", "Automation"], ["/automations?tab=failed", "Failed jobs", "automations.manage", "Automation"], ["/email-automation", "Auto emails on/off", "automations.manage", "Automation"], ["/emails?tab=auto", "Automatic emails", "campaigns.manage", "Automation"],
+  ["/campaigns", "All campaigns", "campaigns.manage", "Send"], ["/campaigns?tab=templates", "Templates", "campaigns.manage", "Send"], ["/emails?tab=target", "Who to email", "campaigns.manage", "Send"],
+  ["/automations", "Workflows", "automations.manage", "Automation"], ["/automations?tab=runs", "Run history", "automations.manage", "Automation"], ["/automations?tab=failed", "Failed jobs", "automations.manage", "Automation"], ["/email-automation", "Auto emails on/off", "automations.manage", "Automation"], ["/appx-marketing", "App automations", "campaigns.manage", "Automation"],
   ["/emails?tab=report", "Delivery report", "campaigns.manage", "Analytics"], ["/reports", "Email performance", "reports.view", "Analytics"], ["/reports?tab=conversion", "Enquiry to enrollment", "reports.view", "Analytics"], ["/emails?tab=log", "Every email", "campaigns.manage", "Analytics"],
   ["/emails?tab=settings", "Delivery settings", "campaigns.manage", "Settings"],
 ];
-const EMAIL_PAGES = ["/campaigns", "/automations", "/email-automation", "/reports"];
+const EMAIL_PAGES = ["/campaigns", "/automations", "/email-automation", "/reports", "/appx-marketing"];
 
 /** The institute's own icon in the browser tab, when it uploaded one. */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {

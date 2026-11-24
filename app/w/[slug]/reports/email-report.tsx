@@ -28,7 +28,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
     COUNT(DISTINCT IF(m.clicked_at IS NOT NULL, m.lead_id, NULL)) clickers`;
   const oneDay = span.fromDay === span.toDay;
 
-  const [now, prev, series, camps, autos, byHour, byDay, domains, subjects, reasons, kinds, health, unsubs, bought] = await Promise.all([
+  const [now, prev, series, camps, autos, byHour, byDay, domains, subjects, kinds, health, unsubs, bought] = await Promise.all([
     safe("totals", q(`SELECT ${NUM} FROM messages m WHERE ${W}`, P), bad),
     safe("previous", q(`SELECT ${NUM} FROM messages m WHERE m.workspace_id=? AND m.lead_id IS NOT NULL AND m.created_at >= ? AND m.created_at < ?${sc}`, [id, prevFrom, span.from]), bad),
     safe("trend", q(`SELECT ${oneDay ? "HOUR" : "DATE"}(CONVERT_TZ(m.created_at, '+00:00', ?)) b, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status IN ('failed','bounced')) failed
@@ -43,7 +43,6 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
     safe("weekdays", q(`SELECT WEEKDAY(CONVERT_TZ(m.sent_at, '+00:00', ?)) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, [off, ...P]), bad),
     safe("domains", q(`SELECT SUBSTRING_INDEX(m.to_email, '@', -1) d, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} GROUP BY d ORDER BY total DESC LIMIT 8`, P), bad),
     safe("subjects", q(`SELECT m.subject, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.campaign_id IS NOT NULL GROUP BY m.subject HAVING COUNT(*) >= 30 ORDER BY SUM(m.opened_at IS NOT NULL) / COUNT(*) DESC LIMIT 8`, P), bad),
-    safe("failures", q(`SELECT LEFT(m.error, 120) reason, COUNT(*) cnt, COUNT(DISTINCT m.to_email) people FROM messages m WHERE ${W} AND m.status IN ('failed','bounced') GROUP BY reason ORDER BY cnt DESC LIMIT 6`, P), bad),
     safe("types", q(`SELECT ${kindSql("c")} k, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m JOIN leads l ON l.id=m.lead_id LEFT JOIN courses c ON c.id=l.course_id WHERE ${W} AND m.status='sent' GROUP BY k`, P), bad),
     safe("health", q("SELECT COUNT(*) leads, SUM(consent=1 AND unsubscribed_at IS NULL AND bounced_at IS NULL) mailable, SUM(unsubscribed_at IS NOT NULL) unsub, SUM(bounced_at IS NOT NULL) bounced FROM leads WHERE workspace_id=?", [id]), bad),
     safe("unsubscribed", q("SELECT COUNT(*) n FROM leads WHERE workspace_id=? AND unsubscribed_at >= ? AND unsubscribed_at < ?", P), bad),
@@ -88,7 +87,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
         <Stat icon={<Eye />} tone="teal" label="Opened" value={n(t.opened)} change={ch(pc(t.opened, t.sent), pc(p.opened, p.sent))} sub={`${openRate}% of delivered`} />
         <Stat icon={<MousePointerClick />} tone="orange" label="Clicked" value={n(t.clicked)} change={ch(pc(t.clicked, t.sent), pc(p.clicked, p.sent))} sub={`${clickRate}% of delivered`} />
         <Stat icon={<ShoppingCart />} tone="green" label="Sales after emails" value={money(Number(s.rev))} sub={`${n(s.n)} purchases within 7 days`} />
-        <Stat icon={<CircleX />} tone="red" invert label="Failed" value={n(t.failed)} change={ch(t.failed, p.failed)} sub={`${failRate}% · ${n(t.bounced)} bounced · ${n(t.skipped)} not sent`} />
+        <Stat icon={<CircleX />} tone="red" invert label="Failed" value={n(t.failed)} change={ch(t.failed, p.failed)} sub={`${failRate}% · ${n(t.bounced)} bounced · ${n(t.skipped)} not sent`} href={`/${slug}/emails?tab=report`} />
       </div>
 
       <div className="grid gap-3 xl:grid-cols-[1.6fr_1fr]">
@@ -133,7 +132,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
         </Card>
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-3">
+      <div className="grid gap-3 xl:grid-cols-2">
         <Card title="Best subject lines" pad={false} sub="Campaigns, at least 30 sent">
           {subjects.length === 0 ? <Empty title="Not enough data" /> : (
             <RankBars data={subjects.map((r) => ({ label: String(r.subject), value: pc(r.opened, r.sent), sub: `${n(r.sent)} sent · ${rate(r.clicked, r.sent)} clicked` }))} />
@@ -144,11 +143,6 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
             <Table head={["Type", "Delivered", "Opened", "Clicked"]}>
               {kinds.map((r) => <tr key={String(r.k)}><td className="font-semibold text-ink">{KINDS.find(([k]) => k === r.k)?.[1] ?? String(r.k)}</td><td className="tabular-nums">{n(r.sent)}</td><td className="tabular-nums">{rate(r.opened, r.sent)}</td><td className="tabular-nums">{rate(r.clicked, r.sent)}</td></tr>)}
             </Table>
-          )}
-        </Card>
-        <Card title="Why emails failed" icon={<CircleX />} pad={false}>
-          {reasons.length === 0 ? <Empty title="No failures" desc="Nothing failed in this period." /> : (
-            <ul className="divide-y divide-line/70 text-[12.5px]">{reasons.map((r) => <li key={String(r.reason)} className="flex items-start gap-2 px-4 py-2.5"><span className="min-w-0 flex-1 break-words text-ink">{String(r.reason || "No reason given")}</span><span className="shrink-0 tabular-nums text-mute">{n(r.cnt)} · {n(r.people)} people</span></li>)}</ul>
           )}
         </Card>
       </div>
