@@ -3,7 +3,7 @@ import { AtSign, CalendarClock, CircleX, Clock, Eye, Mail, MailCheck, MousePoint
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { zoneOffset, KINDS, kindSql, leadKindSql, fmtDate } from "@/lib/pure";
-import type { Span } from "@/lib/range";
+import { daysOf, type Span } from "@/lib/range";
 import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
 import { AreaChart, Columns, RankBars } from "@/components/charts";
 
@@ -35,7 +35,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
       FROM messages m WHERE ${W} GROUP BY b ORDER BY b`, [off, ...P]), bad),
     safe("campaigns", q(`SELECT c.id, c.name, MAX(m.sent_at) last_at, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked,
         COUNT(DISTINCT IF(m.status='sent' AND ${BOUGHT()}, m.lead_id, NULL)) buyers
-      FROM messages m JOIN campaigns c ON c.id=m.campaign_id WHERE ${W} GROUP BY c.id, c.name ORDER BY sent DESC LIMIT 15`, P), bad),
+      FROM messages m JOIN campaigns c ON c.id=m.campaign_id WHERE ${W} GROUP BY c.id, c.name ORDER BY sent DESC LIMIT 50`, P), bad),
     safe("automations", q(`SELECT w.id, w.name, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked,
         COUNT(DISTINCT IF(m.status='sent' AND ${BOUGHT()}, m.lead_id, NULL)) buyers
       FROM messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id WHERE ${W} AND r.is_test=0 GROUP BY w.id, w.name ORDER BY sent DESC LIMIT 15`, P), bad),
@@ -47,18 +47,23 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
     safe("types", q(`SELECT ${kindSql("c")} k, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m JOIN leads l ON l.id=m.lead_id LEFT JOIN courses c ON c.id=l.course_id WHERE ${W} AND m.status='sent' GROUP BY k`, P), bad),
     safe("health", q("SELECT COUNT(*) leads, SUM(consent=1 AND unsubscribed_at IS NULL AND bounced_at IS NULL) mailable, SUM(unsubscribed_at IS NOT NULL) unsub, SUM(bounced_at IS NOT NULL) bounced FROM leads WHERE workspace_id=?", [id]), bad),
     safe("unsubscribed", q("SELECT COUNT(*) n FROM leads WHERE workspace_id=? AND unsubscribed_at >= ? AND unsubscribed_at < ?", P), bad),
-    safe("sales", q(`SELECT COUNT(DISTINCT e.id) n, COALESCE(SUM(e.amount),0) rev FROM messages m JOIN enrollments e ON e.workspace_id=m.workspace_id AND e.lead_id=m.lead_id AND e.status='active' AND e.amount > 0
-      AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY) WHERE ${W} AND m.status='sent'`, P), bad),
+    // EXISTS, not a join: a purchase after two emails must be counted (and its amount summed) once.
+    safe("sales", q(`SELECT COUNT(*) n, COUNT(DISTINCT e.lead_id) people, COALESCE(SUM(e.amount),0) rev FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.amount > 0
+      AND EXISTS (SELECT 1 FROM messages m WHERE ${W} AND m.status='sent' AND m.lead_id=e.lead_id AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))`, [id, ...P]), bad),
   ]);
 
-  const t = now[0] ?? {}, p = prev[0] ?? {}, h = health[0] ?? {}, s = bought[0] ?? { n: 0, rev: 0 };
+  const t = now[0] ?? {}, p = prev[0] ?? {}, h = health[0] ?? {}, s = bought[0] ?? { n: 0, people: 0, rev: 0 };
   const ch = (a: unknown, b: unknown) => (Number(b) ? Math.round(((Number(a) - Number(b)) / Number(b)) * 100) : Number(a) > 0 ? Infinity : null);
-  const labels = series.map((r) => (oneDay ? `${String(r.b).padStart(2, "0")}:00` : fmtDate(`${r.b instanceof Date ? r.b.toISOString().slice(0, 10) : String(r.b).slice(0, 10)}T12:00:00Z`, "UTC")));
+  // Every hour or day of the period, so quiet days show as zero instead of being skipped.
+  const keys: (number | string)[] = oneDay ? Array.from({ length: 24 }, (_, i) => i) : daysOf(span.from, span.to, tz, 400);
+  const byB = new Map(series.map((r) => [oneDay ? Number(r.b) : r.b instanceof Date ? r.b.toISOString().slice(0, 10) : String(r.b).slice(0, 10), r]));
+  const labels = keys.map((k) => (oneDay ? `${String(k).padStart(2, "0")}:00` : fmtDate(`${k}T12:00:00Z`, "UTC")));
+  const val = (f: string) => keys.map((k) => Number(byB.get(k)?.[f] ?? 0));
   const openRate = pc(t.opened, t.sent), clickRate = pc(t.clicked, t.sent), failRate = pc(t.failed, t.total);
   const bestHour = [...byHour].filter((r) => Number(r.sent) >= 20).sort((a, b) => pc(b.opened, b.sent) - pc(a.opened, a.sent))[0];
   const bestDay = [...byDay].filter((r) => Number(r.sent) >= 20).sort((a, b) => pc(b.opened, b.sent) - pc(a.opened, a.sent))[0];
   const hr = (v: unknown) => { const x = Number(v); return `${((x + 11) % 12) + 1} ${x < 12 ? "AM" : "PM"}`; };
-  const funnel = [["Emailed", Number(t.people), "#4f46e5"], ["Opened", Number(t.openers), "#06b6d4"], ["Clicked", Number(t.clickers), "#f59e0b"], ["Bought within 7 days", Number(s.n), "#10b981"]] as const;
+  const funnel = [["Emailed", Number(t.people), "#4f46e5"], ["Opened", Number(t.openers), "#06b6d4"], ["Clicked", Number(t.clickers), "#f59e0b"], ["Bought within 7 days", Number(s.people), "#10b981"]] as const;
   const rate = (a: unknown, b: unknown) => `${pc(a, b)}%`;
   const perf = (rows: Row[], key: string, href?: (r: Row) => string) => (
     <Table head={["Name", "Sent", "Opened", "Clicked", "Failed", "Bought within 7 days"]}>
@@ -89,7 +94,7 @@ export async function EmailReport({ ws, span, scope, slug }: { ws: { id: number;
       <div className="grid gap-3 xl:grid-cols-[1.6fr_1fr]">
         <Card title={oneDay ? "By hour" : "By day"} icon={<CalendarClock />} sub="Delivered, opened and clicked. Hover for numbers">
           {series.length === 0 ? <Empty title="No emails in this period" desc="Pick a longer period." /> : (
-            <AreaChart labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: series.map((r) => Number(r.sent)) }, { name: "Opened", color: "#10b981", values: series.map((r) => Number(r.opened)) }, { name: "Clicked", color: "#f59e0b", values: series.map((r) => Number(r.clicked)) }, { name: "Failed", color: "#ef4444", values: series.map((r) => Number(r.failed)) }]} />
+            <AreaChart labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: val("sent") }, { name: "Opened", color: "#10b981", values: val("opened") }, { name: "Clicked", color: "#f59e0b", values: val("clicked") }, { name: "Failed", color: "#ef4444", values: val("failed") }]} />
           )}
         </Card>
         <Card title="From sent to sale" icon={<Users />} sub="Distinct people">

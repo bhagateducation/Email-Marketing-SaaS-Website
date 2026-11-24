@@ -9,7 +9,7 @@ import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
 import { spanOf, spanParams } from "@/lib/range";
-import { BadgeIndianRupee, Bot, CalendarClock, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert } from "lucide-react";
+import { BadgeIndianRupee, Bot, CalendarClock, ChevronRight, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert, Workflow } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { isUnlimited, limitsFor, money, resetDate, usageFor } from "@/lib/billing";
@@ -27,8 +27,10 @@ const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
 const TABS = [["overview", "Overview", Gauge], ["report", "Delivery report", Activity], ["target", "Who to email", Crosshair], ["log", "Every email", Inbox], ["auto", "Automatic emails", Bot], ["campaign", "Campaign emails", Megaphone], ["settings", "Delivery settings", Settings2]] as const;
 const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
-// A purchase counts for an email when the same student bought within 7 days after it was sent.
-const BOUGHT_AFTER = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=m.workspace_id AND e.lead_id=m.lead_id AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))";
+// Same badge colours as the delivery report: campaign blue, automatic purple, anything else gray.
+const KIND: Record<string, [string, string]> = { campaign: ["Campaign", "blue"], auto: ["Automatic", "purple"], other: ["Single", "gray"] };
+// A purchase counts for an email when the same student bought (and did not refund) within 7 days after it was sent; matches the Email reports page.
+const BOUGHT_AFTER = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=m.workspace_id AND e.lead_id=m.lead_id AND e.status='active' AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))";
 
 export default async function Emails({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
   const { slug } = await params;
@@ -47,18 +49,19 @@ export default async function Emails({ params, searchParams }: { params: Promise
 
   let body: React.ReactNode = null;
   if (tab === "overview") {
+    const ms = mScope ? ` AND ${mScope}` : ""; // the product-type switch in the top bar applies here too, like the stats above
     const days = (await q(
-      `SELECT DATE(CONVERT_TZ(created_at, '+00:00', ?)) d, SUM(status='sent') sent, SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked, SUM(status IN ('failed','bounced')) failed
-       FROM messages WHERE workspace_id=? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY) GROUP BY d ORDER BY d`, [zoneOffset(tz), id]));
+      `SELECT DATE(CONVERT_TZ(m.created_at, '+00:00', ?)) d, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status IN ('failed','bounced')) failed
+       FROM messages m WHERE m.workspace_id=? AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY)${ms} GROUP BY d ORDER BY d`, [zoneOffset(tz), id]));
     const bySource = await q(
-      `SELECT COALESCE(c.name, w.name, 'Other') name, IF(m.campaign_id IS NULL, 'auto', 'campaign') kind, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened,
+      `SELECT COALESCE(c.name, w.name, 'Single emails') name, IF(m.campaign_id IS NOT NULL, 'campaign', IF(m.run_id IS NOT NULL, 'auto', 'other')) kind, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened,
               SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status='sent' AND ${BOUGHT_AFTER}) bought
        FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
-       WHERE m.workspace_id=? AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY) AND (r.is_test IS NULL OR r.is_test=0)
-       GROUP BY name, kind ORDER BY sent DESC LIMIT 30`, [id]);
+       WHERE m.workspace_id=? AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY) AND (r.is_test IS NULL OR r.is_test=0)${ms}
+       GROUP BY name, kind ORDER BY sent DESC`, [id]);
     const revenue = Number((await one(
-      `SELECT COALESCE(SUM(e.amount),0) t FROM enrollments e WHERE e.workspace_id=? AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
-         AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=e.workspace_id AND m.lead_id=e.lead_id AND m.status='sent' AND m.sent_at <= e.created_at AND m.sent_at > DATE_SUB(e.created_at, INTERVAL 7 DAY))`, [id]))?.t ?? 0);
+      `SELECT COALESCE(SUM(e.amount),0) t FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+         AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=e.workspace_id AND m.lead_id=e.lead_id AND m.status='sent' AND m.sent_at <= e.created_at AND m.sent_at > DATE_SUB(e.created_at, INTERVAL 7 DAY)${ms})`, [id]))?.t ?? 0);
     // Every one of the last 14 days, including days with no email.
     const byDay = new Map(days.map((d) => [new Date(d.d).toISOString().slice(0, 10), d]));
     const keys = Array.from({ length: 14 }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(Date.now() - (13 - i) * 864e5)));
@@ -67,10 +70,21 @@ export default async function Emails({ params, searchParams }: { params: Promise
     const tot = bySource.reduce((a, r) => ({ sent: a.sent + Number(r.sent), bought: a.bought + Number(r.bought) }), { sent: 0, bought: 0 });
     body = (
       <>
-        <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
+        {/* Two columns that stack: the tall table sits under the chart, the two short cards share the right side. */}
+        <div className="grid items-start gap-3 lg:grid-cols-[1.6fr_1fr]">
+          <div className="min-w-0 space-y-3">
           <Card title="Last 14 days" icon={<Mail />} sub="Hover a day for numbers">
             {days.length === 0 ? <Empty title="No emails sent yet" /> : <AreaChart labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: series.map((d) => Number(d.sent)) }, { name: "Opened", color: "#10b981", values: series.map((d) => Number(d.opened)) }, { name: "Clicked", color: "#f59e0b", values: series.map((d) => Number(d.clicked)) }, { name: "Failed", color: "#ef4444", values: series.map((d) => Number(d.failed)) }]} />}
           </Card>
+          <Card title="Each campaign and automation (30 days)" icon={<Megaphone />} pad={false}>
+            {bySource.length === 0 ? <Empty title="No emails in the last 30 days" /> : (
+              <Table head={["Email", "Type", "Delivered", "Opened", "Clicked", "Bought after"]}>
+                {bySource.slice(0, 30).map((r, i) => <tr key={i}><td className="max-w-[220px] truncate font-semibold text-ink" title={String(r.name)}>{String(r.name)}</td><td><Badge tone={KIND[String(r.kind)][1]}>{KIND[String(r.kind)][0]}</Badge></td><td className="tabular-nums">{n(r.sent)}</td><td className="tabular-nums">{n(r.opened)} <span className="text-mute">({pct(Number(r.opened), Number(r.sent))}%)</span></td><td className="tabular-nums">{n(r.clicked)} <span className="text-mute">({pct(Number(r.clicked), Number(r.sent))}%)</span></td><td className="tabular-nums font-semibold text-emerald-700">{n(r.bought)}</td></tr>)}
+              </Table>
+            )}
+          </Card>
+          </div>
+          <div className="min-w-0 space-y-3">
           <Card title="Monthly sending limit" icon={<Gauge />} info={<p>Every delivered email uses one send. When few sends are left, campaigns stop at your reserve so automatic emails like payment recovery still go out. Change the reserve in Delivery settings.</p>}>
             <Meter label="Sends used" used={use.sends} limit={lim.sends} sub={`Resets ${fmtDate(resetDate(), tz)}`} />
             <div className="mt-3 grid grid-cols-2 gap-2 text-[12.5px]">
@@ -80,20 +94,12 @@ export default async function Emails({ params, searchParams }: { params: Promise
             {left <= prefs.reserve && prefs.reserve > 0 && <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">Campaigns are paused: only the reserve is left, and it is used for automatic emails.</p>}
             <ol className="mt-3 space-y-1 text-[12px]"><li><b className="text-ink">1.</b> Account emails (password, invites): always sent</li><li><b className="text-ink">2.</b> Automatic emails: can use the reserve</li><li><b className="text-ink">3.</b> Campaigns: stop at the reserve</li></ol>
           </Card>
-        </div>
-        <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_1.6fr]">
-          <Card title="Sales after emails (30 days)" icon={<BadgeIndianRupee />} info={<p>A sale counts when the same student bought within 7 days after receiving an email.</p>}>
+          <Card title="Sales after emails (30 days)" icon={<BadgeIndianRupee />} info={<p>A sale counts when the same student bought within 7 days after receiving an email. Refunded purchases are left out.</p>}>
             <div className="text-[26px] font-bold tabular-nums text-ink">{money(revenue)}</div>
-            <p className="text-[12.5px] text-mute">{n(tot.bought)} purchases after {n(tot.sent)} delivered emails ({pct(tot.bought, tot.sent)}%).</p>
-            {bySource.length > 0 && <div className="mt-3"><Donut data={[{ label: "Automatic", value: bySource.filter((r) => r.kind === "auto").reduce((a, r) => a + Number(r.sent), 0) }, { label: "Campaigns", value: bySource.filter((r) => r.kind === "campaign").reduce((a, r) => a + Number(r.sent), 0) }]} center={n(tot.sent)} sub="delivered" /></div>}
+            <p className="text-[12.5px] text-mute">{n(tot.bought)} of {n(tot.sent)} delivered emails were followed by a purchase ({pct(tot.bought, tot.sent)}%).</p>
+            {tot.sent > 0 && <div className="mt-3"><Donut data={(["auto", "campaign", "other"] as const).map((k) => ({ label: KIND[k][0], value: bySource.filter((r) => r.kind === k).reduce((a, r) => a + Number(r.sent), 0) })).filter((d) => d.value > 0)} center={n(tot.sent)} sub="delivered" /></div>}
           </Card>
-          <Card title="Each campaign and automation (30 days)" icon={<Megaphone />} pad={false}>
-            {bySource.length === 0 ? <Empty title="No emails in the last 30 days" /> : (
-              <Table head={["Email", "Type", "Delivered", "Opened", "Clicked", "Bought after"]}>
-                {bySource.map((r, i) => <tr key={i}><td className="max-w-[220px] truncate font-semibold text-ink" title={String(r.name)}>{String(r.name)}</td><td><Badge tone={r.kind === "auto" ? "purple" : "blue"}>{r.kind === "auto" ? "Automatic" : "Campaign"}</Badge></td><td className="tabular-nums">{n(r.sent)}</td><td className="tabular-nums">{n(r.opened)} <span className="text-mute">({pct(Number(r.opened), Number(r.sent))}%)</span></td><td className="tabular-nums">{n(r.clicked)} <span className="text-mute">({pct(Number(r.clicked), Number(r.sent))}%)</span></td><td className="tabular-nums font-semibold text-emerald-700">{n(r.bought)}</td></tr>)}
-              </Table>
-            )}
-          </Card>
+          </div>
         </div>
       </>
     );
@@ -150,8 +156,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
         </Card>
         <Card title="Where else to manage email" icon={<Mail />}>
           <ul className="space-y-1.5 text-[12.5px]">
-            {[["/email-automation", "Email automation", "Switch automatic emails on or off by type"], ["/automations", "Automations", "Edit the steps of each automatic sequence"], ["/campaigns", "Campaigns", "Write and send one-off emails"], ["/settings", "Settings", "Sender name, reply-to address and your own mail server"]].map(([h, l, d]) => (
-              <li key={h}><Link href={`/${slug}${h}`} className="flex items-center gap-2 rounded-xl px-2 py-2 hover:bg-gray-50"><span className="min-w-0 flex-1"><b className="text-ink">{l}</b><span className="block text-mute">{d}</span></span></Link></li>
+            {([["/email-automation", "Email automation", "Switch automatic emails on or off by type", Bot, "from-emerald-500 to-teal-600"], ["/automations", "Automations", "Edit the steps of each automatic sequence", Workflow, "from-sky-500 to-blue-600"], ["/campaigns", "Campaigns", "Write and send one-off emails", Megaphone, "from-amber-500 to-orange-600"], ["/settings", "Settings", "Sender name, reply-to address and your own mail server", Settings2, "from-slate-600 to-slate-800"]] as const).map(([h, l, d, Icon, g]) => (
+              <li key={h}><Link href={`/${slug}${h}`} className="flex items-center gap-2.5 rounded-xl px-2 py-2 hover:bg-gray-50"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br text-white shadow-sm ${g}`}><Icon className="h-4 w-4" strokeWidth={2.3} /></span><span className="min-w-0 flex-1"><b className="text-ink">{l}</b><span className="block text-mute">{d}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-ink" /></Link></li>
             ))}
           </ul>
         </Card>
@@ -184,7 +190,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <input type="hidden" name="tab" value={tab} />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search email address or subject" className="input pl-8" /></span></label>
-          <FilterMenu count={sp.status ? 1 : 0} clearHref={`${base}?tab=log`}>
+          <FilterMenu count={sp.status ? 1 : 0} clearHref={`${base}?tab=${tab}`}>
             <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select></label>
           </FilterMenu>
           <span className="ml-auto text-[12px] text-mute">{n(total)} emails{span ? ` · ${span.label}` : ""}</span>
@@ -198,10 +204,10 @@ export default async function Emails({ params, searchParams }: { params: Promise
                 <tr key={String(r.id)}>
                   <td className="max-w-[200px] truncate">{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`} className="font-semibold text-ink hover:text-brand">{String(r.to_email)}</Link> : String(r.to_email)}</td>
                   <td className="max-w-[240px] truncate" title={String(r.subject)}>{String(r.subject)}</td>
-                  <td className="max-w-[160px] truncate">{r.campaign ? <Link href={`/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex items-center gap-1"><Bot className="h-3.5 w-3.5 text-violet-500" />{String(r.workflow)}</span> : "—"}</td>
+                  <td className="max-w-[160px] truncate">{r.campaign ? <Link href={`/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex max-w-full items-center gap-1"><Bot className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} /><span className="truncate" title={String(r.workflow)}>{String(r.workflow)}</span></span> : "—"}</td>
                   <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span></td>
-                  <td>{r.opened_at ? <Eye className="h-4 w-4 text-emerald-600" aria-label="Opened" /> : <span className="text-mute">—</span>}</td>
-                  <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-600" aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>
+                  <td>{r.opened_at ? <Eye className="h-4 w-4 text-emerald-700" strokeWidth={2.4} aria-label="Opened" /> : <span className="text-mute">—</span>}</td>
+                  <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-700" strokeWidth={2.4} aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>
                   <td>{Number(r.bought) ? <Tick className="h-4 w-4" label="Bought within 7 days" /> : <span className="text-mute">—</span>}</td>
                   <td className="whitespace-nowrap">{fmtDate((r.sent_at ?? r.created_at) as Date, tz, true)}</td>
                   <td className="text-right">{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}</MoreMenu> : null}</td>
@@ -224,14 +230,14 @@ export default async function Emails({ params, searchParams }: { params: Promise
     <>
       <PageHeader title="Email hub" icon={<Mail />} tone="pink" desc="Every email you send, automatic or campaign: delivery, opens, clicks and sales after it."
         info={<><p>One place to see and manage all email.</p><ul><li><b>Overview</b>: today&apos;s delivery, 14-day trend, sales after emails, sending limit.</li><li><b>Every email</b>: each email with its status. Filter by delivered, failed, opened, clicked or bought.</li><li><b>Delivery settings</b>: keep sends for automatic emails when the limit is low, and get a daily report by email.</li></ul></>}>
-        <Link href={`/${slug}/campaigns`} className="btn-primary btn-sm"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
+        <Link href={`/${slug}/campaigns`} className="btn-primary"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
       </PageHeader>
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat href={`${base}?tab=log&status=sent`} icon={<MailCheck />} tone="green" label="Delivered today" value={n(today.sent)} sub={`${n(today.auto)} automatic · ${n(today.campaign)} campaign`} />
-        <Stat href={`${base}?tab=log&status=opened`} icon={<Eye />} tone="teal" label="Opened today" value={n(today.opened)} sub={`${pct(today.opened, today.sent)}% of delivered`} />
-        <Stat href={`${base}?tab=log&status=clicked`} icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} />
-        <Stat href={`${base}?tab=log&status=queued`} icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
-        <Stat href={`${base}?tab=log&status=failed`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
+        <Stat href={`${base}?tab=log&status=sent&range=today`} icon={<MailCheck />} tone="green" label="Delivered today" value={n(today.sent)} sub={`${n(today.auto)} automatic · ${n(today.campaign)} campaign`} />
+        <Stat href={`${base}?tab=log&status=opened&range=today`} icon={<Eye />} tone="teal" label="Opened today" value={n(today.opened)} sub={`${pct(today.opened, today.sent)}% of delivered`} />
+        <Stat href={`${base}?tab=log&status=clicked&range=today`} icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} sub={`${pct(today.clicked, today.sent)}% of delivered`} />
+        <Stat href={`${base}?tab=log&status=queued&range=today`} icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
+        <Stat href={`${base}?tab=log&status=failed&range=today`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
         <Stat href={`/${slug}/billing`} icon={<CalendarClock />} tone="purple" label="Sends left" value={nl(left)} sub={unl ? "no monthly limit" : `of ${n(lim.sends)} this month`} />
       </div>
       <nav className="seg-tabs" aria-label="Email sections">

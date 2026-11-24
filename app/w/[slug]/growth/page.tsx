@@ -58,7 +58,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
   return (
     <>
       <PageHeader info={HELP.growth} title="Growth plan" icon={<Rocket />} tone="pink" desc="What to do next, ranked by likely impact, from your own Appx data for the selected period.">
-        <Link href={`${base}/appx-analytics`} className="btn btn-sm"><ChartPie className="h-3.5 w-3.5" />Analytics</Link>
+        <Link href={`${base}/appx-analytics`} className="btn"><ChartPie className="h-3.5 w-3.5" />Analytics</Link>
       </PageHeader>
       <div className="stagger mb-3 grid gap-3 md:grid-cols-[260px_1fr]">
         <Card title="Growth health" icon={<Gauge />}>
@@ -69,7 +69,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
           <Stat href={`/${slug}/appx-analytics?tab=revenue`} icon={<Target />} tone="green" label="This month so far" value={money(A.month.net)} sub={A.goals.monthly ? `Goal ${money(A.goals.monthly)}` : "No goal set"} />
           <Stat href={`/${slug}/appx-analytics?tab=revenue`} icon={<CalendarClock />} tone="blue" label="Projected this month" value={money(projected)} sub={A.goals.monthly ? `${pct(projected, A.goals.monthly)}% of goal` : undefined} />
           <Stat icon={<Lightbulb />} tone="orange" label="Open suggestions" value={String(insights.length)} />
-          <Stat href={`/${slug}/leads?smart=cancelled_not_bought`} icon={<TickIcon />} tone="purple" label="Students to win back" value={String(s.recovery.cancelled - s.recovery.recovered + (s.funnel.reached - s.funnel.bought))} sub="Not recovered + not bought" />
+          <Stat href={`/${slug}/leads?smart=cancelled_not_bought`} icon={<TickIcon />} tone="purple" label="Win-back chances" value={String(s.recovery.cancelled - s.recovery.recovered + (s.funnel.reached - s.funnel.bought))} sub="Not recovered + not bought" />
         </div>
       </div>
 
@@ -78,8 +78,8 @@ export default async function Growth({ params, searchParams }: { params: Promise
           <ul className="stagger divide-y divide-line/70">
             {insights.map((x, i) => (
               <li key={x.title} className="flex flex-wrap items-start gap-3 px-4 py-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[12px] font-bold text-ink">{i + 1}</span>
-                <div className="min-w-[220px] flex-1">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink text-[12px] font-bold text-white">{i + 1}</span>
+                <div className="min-w-0 flex-1 basis-[220px]">
                   <div className="flex flex-wrap items-center gap-1.5"><Badge tone={x.tone}>{x.area}</Badge><span className="text-[13px] font-semibold text-ink">{x.title}</span></div>
                   <p className="mt-0.5 text-[12.5px]">{x.detail}</p>
                 </div>

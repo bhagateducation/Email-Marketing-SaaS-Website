@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { ChevronRight, Inbox, Lock, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
 import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
-import { iconFor, LabelIcon, toneOf } from "./icons";
+import { headIcon, iconFor, LabelIcon, toneOf } from "./icons";
 import { fmtMb, sentence } from "@/lib/fmt";
 import { Tick } from "@/components/tick";
 
@@ -17,7 +17,8 @@ const STATUS_TONE: Record<string, string> = {
   active: "green", published: "green", sent: "green", paid: "green", enrolled: "green", confirmed: "green", approved: "green", completed: "green", done: "green", processed: "green",
   trialing: "blue", scheduled: "blue", sending: "blue", running: "blue", new: "blue", claimed: "blue", invited: "blue", upcoming: "blue", queued: "blue",
   draft: "gray", pending: "orange", paused: "orange", past_due: "orange", contacted: "purple", qualified: "teal", demo: "pink", skipped: "gray", ignored: "gray",
-  expired: "red", suspended: "red", cancelled: "red", failed: "red", bounced: "red", lost: "red", rejected: "red", revoked: "red",
+  expired: "red", suspended: "red", cancelled: "red", failed: "red", bounced: "red", lost: "red", rejected: "red", revoked: "red", refunded: "red", unsubscribed: "red", complained: "red",
+  delivered: "green", opened: "blue", clicked: "blue", waiting: "blue", duplicate: "gray", logged: "gray", archived: "gray", inactive: "gray",
 };
 export function Badge({ children, tone }: { children: ReactNode; tone?: string }) {
   const t = tone ?? STATUS_TONE[String(children)] ?? "gray";
@@ -27,15 +28,17 @@ export function Badge({ children, tone }: { children: ReactNode; tone?: string }
 
 
 const ICON_TONE: Record<string, string> = {
-  blue: "from-blue-500 to-indigo-500", green: "from-emerald-500 to-teal-500", purple: "from-[#7c3a6e] to-[#7c3a6e]", orange: "from-amber-500 to-orange-500",
+  blue: "from-blue-500 to-indigo-500", green: "from-emerald-500 to-teal-500", purple: "from-[#9b4a8a] to-[#6d2f61]", orange: "from-amber-500 to-orange-500",
   pink: "from-pink-500 to-rose-500", teal: "from-teal-500 to-cyan-500", red: "from-red-500 to-rose-500", gray: "from-slate-500 to-slate-600",
 };
+// Stat/PageHeader use blue/green/... and Tile uses indigo/emerald/...; either name works in both, so an icon never loses its tile.
+const grad = (tone: string, first: Record<string, string>, fallback: string) => first[tone] ?? ICON_TONE[tone] ?? TILE_TONE[tone] ?? fallback;
 
 export function PageHeader({ title, desc, children, icon, tone = "blue", info }: { title: string; desc?: string; children?: ReactNode; icon?: ReactNode; tone?: string; info?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex w-full min-w-0 items-center justify-center gap-3 text-center sm:w-auto sm:justify-start sm:text-left">
-        <span className={cx("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft [&>svg]:h-[22px] [&>svg]:w-[22px]", ICON_TONE[tone])}>{icon ?? (() => { const I = iconFor(title); return <I />; })()}</span>
+        <span className={cx("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-soft [&>svg]:h-[22px] [&>svg]:w-[22px]", grad(tone, ICON_TONE, ICON_TONE.blue))}>{icon ?? (() => { const I = headIcon(title); return <I />; })()}</span>
         <div className="min-w-0">
           <h1 className="flex items-center justify-center gap-2 text-[18px] leading-tight tracking-tight sm:justify-start">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
           {desc && <p className="mt-0.5 text-[12.5px] text-mute">{desc}</p>}
@@ -47,7 +50,7 @@ export function PageHeader({ title, desc, children, icon, tone = "blue", info }:
 }
 
 const TILE_TONE: Record<string, string> = {
-  indigo: "from-indigo-500 to-violet-600", emerald: "from-emerald-500 to-teal-600", violet: "from-violet-500 to-purple-600", amber: "from-amber-500 to-orange-600",
+  indigo: "from-indigo-500 to-indigo-700", emerald: "from-emerald-500 to-teal-600", violet: "from-[#9b4a8a] to-[#6d2f61]", amber: "from-amber-500 to-orange-600",
   sky: "from-sky-500 to-blue-600", rose: "from-pink-500 to-rose-600", slate: "from-slate-600 to-slate-800",
 };
 /** One tile of a tile row (product types, filters): solid icon, label, big count and a small line. The same everywhere. */
@@ -55,7 +58,7 @@ export function Tile({ href, label, icon: Icon, tone = "indigo", count, sub, on 
   return (
     <Link href={href} role="tab" aria-selected={on} className={cx("block rounded-2xl border bg-white p-3 transition hover:shadow-md", on ? "border-brand ring-2 ring-brand/25" : "border-line")}>
       <span className="flex items-center gap-2 text-[12.5px] font-semibold text-ink">
-        <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm", TILE_TONE[tone] ?? TILE_TONE.indigo)}><Icon className="h-4 w-4" strokeWidth={2.3} /></span>
+        <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm", grad(tone, TILE_TONE, TILE_TONE.indigo))}><Icon className="h-4 w-4" strokeWidth={2.3} /></span>
         <span className="min-w-0 truncate">{label}</span>
       </span>
       <span className="mt-2 block text-[22px] font-bold leading-none text-ink tabular-nums">{count}</span>
@@ -68,12 +71,12 @@ export function Card({ title, actions, children, className, pad = true, icon, su
   return (
     <section className={cx("card", className)}>
       {(title || actions) && (
-        <div className="flex items-center justify-between gap-2 border-b border-line/80 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-line/80 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
-            <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] [&>svg]:h-[17px] [&>svg]:w-[17px]", toneOf(title))}>{icon ?? (() => { const I = iconFor(title); return <I />; })()}</span>
+            {title && <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] [&>svg]:h-[17px] [&>svg]:w-[17px]", toneOf(title))}>{icon ?? (() => { const I = headIcon(title); return <I />; })()}</span>}
             <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-1.5 text-[14px]"><span className="truncate">{title}</span>{info && <InfoTip title={typeof title === "string" ? title : "About this"}>{info}</InfoTip>}</h2>{sub && <div className="truncate text-[11px] text-mute">{sub}</div>}</div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
+          {actions && <div className="card-actions ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">{actions}</div>}
         </div>
       )}
       <div className={pad ? "p-4" : ""}>{children}</div>
@@ -83,20 +86,22 @@ export function Card({ title, actions, children, className, pad = true, icon, su
 
 /** KPI tile: gradient icon, animated number, optional change vs the previous period and a sparkline. */
 export function Stat({ label, value, sub, icon, tone = "blue", change, spark, isNew, invert, href }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: string; change?: number | null; spark?: ReactNode; isNew?: boolean; invert?: boolean; href?: string }) {
+  // Every KPI tile shows an icon: one picked from the label when the page passes none.
+  if (icon === undefined) { const I = iconFor(label); if (I !== ChevronRight) icon = <I />; }
   const body = (
     <div className={cx("card lift relative flex h-full items-start gap-2 overflow-hidden px-2.5 py-2.5 sm:gap-3 sm:px-3.5 sm:py-3", href && "transition hover:border-brand/50 hover:shadow-md")}>
-      <span className={cx("pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br opacity-[0.08]", ICON_TONE[tone])} />
-      {icon && <span className={cx("flex h-[26px] w-[26px] sm:h-[30px] sm:w-[30px] shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br text-white shadow-sm [&>svg]:h-[15px] [&>svg]:w-[15px]", ICON_TONE[tone])}>{icon}</span>}
+      <span className={cx("pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br opacity-[0.08]", grad(tone, ICON_TONE, ICON_TONE.blue))} />
+      {icon && <span className={cx("flex h-[26px] w-[26px] sm:h-[30px] sm:w-[30px] shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br text-white shadow-sm [&>svg]:h-[15px] [&>svg]:w-[15px]", grad(tone, ICON_TONE, ICON_TONE.blue))}>{icon}</span>}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-mute"><span className="line-clamp-2 leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
         <div className="mt-0.5 flex items-end justify-between gap-2">
-          <div className="whitespace-nowrap text-[16px] font-bold leading-tight tracking-tight text-ink tabular-nums sm:text-[19px]">{typeof value === "string" || typeof value === "number" ? <CountUp value={value} /> : value}</div>
+          <div className="min-w-0 truncate whitespace-nowrap text-[16px] font-bold leading-tight tracking-tight text-ink tabular-nums sm:text-[19px]">{typeof value === "string" || typeof value === "number" ? <CountUp value={value} /> : value}</div>
           {spark}
         </div>
         {(sub || change != null) && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-mute">
             {change != null && (Number.isFinite(change) ? <span className={cx("inline-flex items-center gap-0.5 rounded-full px-1.5 font-semibold", (invert ? change <= 0 : change >= 0) ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span> : <span className={cx("inline-flex items-center gap-0.5 rounded-full px-1.5 font-semibold", invert ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700")} title="Nothing in the period before">New</span>)}
-            {sub && <span className="min-w-0 truncate">{sub}</span>}{href && <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 text-mute transition group-hover/stat:translate-x-0.5 group-hover/stat:text-brand" />}
+            {sub && <span className="min-w-0 truncate">{sub}</span>}{href && <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 text-ink transition group-hover/stat:translate-x-0.5 group-hover/stat:text-brand" />}
           </div>
         )}
       </div>
@@ -110,8 +115,8 @@ export function Upgrade({ slug, feature, points = [] }: { slug: string; feature:
   return (
     <div className="mx-auto mt-6 max-w-xl">
       <section className="card relative overflow-hidden p-6 text-center">
-        <span className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 opacity-10" />
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-soft"><Lock className="h-7 w-7" /></span>
+        <span className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-gradient-to-br from-indigo-500 to-indigo-700 opacity-10" />
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white shadow-soft"><Lock className="h-7 w-7" /></span>
         <h1 className="mt-3 text-[20px] font-bold text-ink">{feature} is a paid feature</h1>
         <p className="mt-1 text-[13px] text-copy">You are on the free plan: 100 students, 50 emails a month and 1 landing page. Choose a plan to unlock {feature.toLowerCase()} and everything else. It opens the moment your payment goes through.</p>
         {points.length > 0 && <ul className="mx-auto mt-3 max-w-sm space-y-1 text-left text-[12.5px] text-ink">{points.map((p) => <li key={p} className="flex gap-2"><Tick className="mt-0.5 h-4 w-4" />{p}</li>)}</ul>}
@@ -133,7 +138,7 @@ export const change = (now: number, before: number) => (before ? Math.round(((no
 export function Empty({ title, desc, children }: { title: string; desc?: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-4 py-9 text-center">
-      <span className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm"><Inbox className="h-4 w-4" /></span>
+      <span className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-indigo-700 text-white shadow-sm"><Inbox className="h-4 w-4" /></span>
       <div className="text-[13px] font-semibold text-ink">{title}</div>
       {desc && <p className="mt-0.5 max-w-sm text-[12.5px] text-mute">{desc}</p>}
       {children && <div className="mt-3 flex gap-2">{children}</div>}
@@ -189,7 +194,7 @@ export function Check({ label, toggle, ...p }: { label: ReactNode; toggle?: bool
   return (
     <label className={cx("flex cursor-pointer gap-2.5 text-[12.5px] text-copy", toggle ? "items-center" : "items-start")}>
       <input type="checkbox" role={toggle ? "switch" : undefined} {...p} className={cx(toggle ? "switch" : "mt-px", p.className)} />
-      <span>{label}</span>
+      <span>{label}{p.required && <span className="text-red-600"> *</span>}</span>
     </label>
   );
 }
@@ -228,10 +233,10 @@ export function Bars({ rows }: { rows: { label: string; a: number; b: number }[]
 
 export function Tabs({ items, current }: { items: [string, string][]; current: string }) {
   return (
-    <nav className="mb-3 flex gap-1 overflow-x-auto" aria-label="Sections">
-      {items.map(([href, label]) => (
-        <Link key={href} href={href} aria-current={href === current ? "page" : undefined} className={cx("chip h-7 px-3 text-[12px]", href === current ? "bg-ink text-white" : "border border-line bg-white text-copy hover:text-ink")}>{label}<LinkSpinner /></Link>
-      ))}
+    <nav className="seg-tabs mb-3" aria-label="Sections">
+      {items.map(([href, label]) => { const I = headIcon(label); return (
+        <Link key={href} href={href} aria-current={href === current ? "page" : undefined} className="seg-tab"><I aria-hidden />{label}<LinkSpinner /></Link>
+      ); })}
     </nav>
   );
 }
@@ -247,7 +252,7 @@ export function Logo({ name = PRODUCT, color = "#4f46e5", logo }: { name?: strin
 export function LogoMark({ name = PRODUCT, color = "#4f46e5", logo }: { name?: string; color?: string; logo?: string }) {
   // eslint-disable-next-line @next/next/no-img-element
   if (logo) return <img src={logo} alt="" className="h-8 w-8 max-w-none shrink-0 object-contain" />;
-  return <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[14px] font-bold text-white shadow-sm" style={{ background: `linear-gradient(135deg, ${color}, ${color}cc 60%, #ec4899)` }}>{name.slice(0, 1).toUpperCase()}</span>;
+  return <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[14px] font-bold text-white shadow-sm" style={{ background: `linear-gradient(135deg, ${color}, ${color}cc)` }}>{name.slice(0, 1).toUpperCase()}</span>;
 }
 
 /** Image field: shows the current image, lets you upload a new one or remove it. Posts `<name>_file`, `<name>` (kept value) and `<name>_clear`. */
@@ -274,5 +279,6 @@ export function ScoreBadge({ score }: { score: number }) {
 
 /** Section heading between cards, always with an icon so it never looks bare. */
 export function SectionTitle({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
-  return <h2 className="mb-2.5 mt-6 flex items-center gap-2.5 text-[16px] font-bold"><span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl [&>svg]:h-5 [&>svg]:w-5", toneOf(typeof children === "string" ? children : String(Array.isArray(children) ? children[0] : "")))}>{icon ?? (() => { const I = iconFor(children); return <I />; })()}</span>{children}</h2>;
+  const text = typeof children === "string" ? children : Array.isArray(children) && typeof children[0] === "string" ? children[0] : "";
+  return <h2 className="mb-2.5 mt-6 flex items-center gap-2.5 text-[16px] font-bold"><span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl [&>svg]:h-5 [&>svg]:w-5", toneOf(text))}>{icon ?? (() => { const I = headIcon(text); return <I />; })()}</span>{children}</h2>;
 }

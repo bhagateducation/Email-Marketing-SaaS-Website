@@ -3,9 +3,8 @@ import { EmailEditor } from "@/components/email-editor";
 import { emailDocument, previewHtml } from "@/lib/mail";
 import { uploadEmailImage } from "@/app/actions/email";
 import { zoneOffset, hour12 } from "@/lib/pure";
-import { Mail as MailIcon } from "lucide-react";
+import { ArrowLeft, CircleX, Clock, Eye, Mail as MailIcon, MailCheck, MousePointerClick, PenLine, UserMinus } from "lucide-react";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { isUnlimited, limitsFor, usageFor } from "@/lib/billing";
@@ -38,7 +37,8 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
   const st = (await one(
     `SELECT COUNT(*) total, SUM(status='sent') sent, SUM(status='queued' OR status='sending') queued, SUM(status='bounced') bounced, SUM(status='failed') failed, SUM(status='skipped') skipped,
             SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked FROM messages WHERE campaign_id=? AND workspace_id=?`, [c.id, ws.id]))!;
-  const unsub = Number((await one("SELECT COUNT(*) n FROM messages m JOIN leads l ON l.id=m.lead_id WHERE m.campaign_id=? AND l.unsubscribed_at >= m.sent_at", [c.id]))!.n);
+  const unsub = Number((await one("SELECT COUNT(DISTINCT l.id) n FROM messages m JOIN leads l ON l.id=m.lead_id AND l.workspace_id=m.workspace_id WHERE m.campaign_id=? AND m.workspace_id=? AND l.unsubscribed_at >= m.sent_at", [c.id, ws.id]))!.n);
+  const sent = Number(st.sent ?? 0), rate = (v: unknown) => (sent ? Math.round((Number(v ?? 0) / sent) * 1000) / 10 : 0);
   const problems = draft ? [] : await q("SELECT to_email, status, error FROM messages WHERE campaign_id=? AND workspace_id=? AND status IN ('bounced','failed','skipped') ORDER BY id DESC LIMIT 25", [c.id, ws.id]);
   const canSend = ctx.can("campaigns.send");
 
@@ -47,30 +47,29 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
       <Link href={`/${slug}/campaigns`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All campaigns</Link>
       <PageHeader icon={<MailIcon />} tone="pink" title={c.name} desc={c.status === "sent" ? `Sent ${fmtDate(c.sent_at, tz, true)}` : c.status === "scheduled" ? `Scheduled for ${fmtDate(c.scheduled_at, tz, true)}` : "Draft"}><Badge>{c.status}</Badge></PageHeader>
       {!draft && (
-        <div className="mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-7">
-          <Stat label="Delivered to server" value={Number(st.sent ?? 0)} />
-          <Stat label="In queue" value={Number(st.queued ?? 0)} />
-          <Stat label="Opened" value={Number(st.opened ?? 0)} />
-          <Stat label="Clicked" value={Number(st.clicked ?? 0)} />
-          <Stat label="Bounced" value={Number(st.bounced ?? 0)} />
-          <Stat label="Unsubscribed" value={unsub} />
-          <Stat label="Failed / skipped" value={Number(st.failed ?? 0) + Number(st.skipped ?? 0)} />
+        <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <Stat icon={<MailCheck />} tone="green" label="Delivered" value={sent.toLocaleString("en-IN")} sub={`of ${Number(st.total ?? 0).toLocaleString("en-IN")} emails`} />
+          <Stat icon={<Clock />} tone="blue" label="In queue" value={Number(st.queued ?? 0).toLocaleString("en-IN")} />
+          <Stat icon={<Eye />} tone="teal" label="Opened" value={Number(st.opened ?? 0).toLocaleString("en-IN")} sub={`${rate(st.opened)}% of delivered`} />
+          <Stat icon={<MousePointerClick />} tone="orange" label="Clicked" value={Number(st.clicked ?? 0).toLocaleString("en-IN")} sub={`${rate(st.clicked)}% of delivered`} />
+          <Stat icon={<UserMinus />} tone="gray" label="Unsubscribed" value={unsub.toLocaleString("en-IN")} sub={`${rate(unsub)}% of delivered`} />
+          <Stat icon={<CircleX />} tone="red" label="Not delivered" value={(Number(st.bounced ?? 0) + Number(st.failed ?? 0) + Number(st.skipped ?? 0)).toLocaleString("en-IN")} sub={`${Number(st.bounced ?? 0)} bounced · ${Number(st.failed ?? 0)} failed · ${Number(st.skipped ?? 0)} skipped`} />
         </div>
       )}
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Card title={draft ? "Compose" : "Content"}>
+        <Card title={draft ? "Compose" : "Content"} icon={<PenLine />}>
           <ActionForm action={saveCampaign.bind(null, slug)} className="space-y-3">
             <input type="hidden" name="id" value={c.id} />
-            <Field label="Campaign name" name="name" defaultValue={c.name} disabled={!draft} maxLength={160} />
+            <Field label="Campaign name" name="name" required defaultValue={c.name} disabled={!draft} maxLength={160} />
             <Select label="Audience" name="segment_id" blank="All leads who can be emailed" defaultValue={c.segment_id ?? ""} disabled={!draft} options={segments.map((s) => [s.id, s.name] as [number, string])}
-              hint={`${audience.toLocaleString("en-IN")} recipients right now. ${excluded} leads in this workspace are excluded for missing consent, unsubscribes or bounces. Save to refresh the count after changing the audience.`} />
-            <Field label="Subject" name="subject" defaultValue={c.subject} disabled={!draft} maxLength={190} />
+              hint={`${audience.toLocaleString("en-IN")} recipients right now. ${excluded.toLocaleString("en-IN")} leads in this workspace are excluded for missing consent, unsubscribes or bounces. Save to refresh the count after changing the audience.`} />
+            <Field label="Subject" name="subject" required defaultValue={c.subject} disabled={!draft} maxLength={190} />
             <EmailEditor name="html" defaultValue={c.html ?? ""} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} disabled={!draft} label="Email content"
               hint="Use Personal field for each student's name, batch and payment link. Scripts are removed; your branding and an unsubscribe link are added automatically." />
             {draft && (
               <>
                 <div className="flex flex-wrap gap-2">
-                  <button name="intent" value="save" className="btn">Save draft</button>
+                  <button name="intent" value="save" className="btn" formNoValidate>Save draft</button>
                   <button name="intent" value="test" className="btn">Send test to me</button>
                   {canSend && <button name="intent" value="send" className="btn-primary">Send now to {audience.toLocaleString("en-IN")}</button>}
                 </div>
@@ -78,7 +77,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
                   <div className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
                     <Field label={`Or schedule (${tz})`} name="scheduled_at" type="datetime-local" min={toLocalInput(new Date(), tz)} wrap="flex-1 min-w-[190px]" />
                     <button name="intent" value="schedule" className="btn">Schedule</button>
-                    {bestTime && <p className="w-full rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[12px] text-indigo-900">Best time to send: <b>{bestTime}</b>, an hour before your students usually buy (last 90 days).</p>}
+                    {bestTime && <p className="w-full rounded-lg bg-sky-50 px-2.5 py-1.5 text-[12px] text-sky-900">Best time to send: <b>{bestTime}</b>, an hour before your students usually buy (last 90 days).</p>}
                   </div>
                 )}
                 <p className="hint">{isUnlimited(lim.sends) ? "Unlimited sends this month." : `${Math.max(0, lim.sends - use.sends).toLocaleString("en-IN")} of ${lim.sends.toLocaleString("en-IN")} sends left this month.`}{!canSend && " Your role can prepare campaigns but not send them."}</p>
@@ -88,7 +87,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
           </ActionForm>
         </Card>
         <div className="space-y-3">
-          <Card title="Preview">
+          <Card title="Preview" icon={<Eye />}>
             <p className="mb-2 text-[11.5px] text-mute">Shown as {sample ? `${sample.name || sample.email} would` : "you would"} see it. Reflects the last saved version.</p>
             <div className="rounded-lg border border-line">
               <div className="border-b border-line bg-gray-50 px-3 py-2 text-[12.5px]"><span className="text-mute">Subject: </span><b className="break-words text-ink">{personalize(c.subject || "(no subject)", vars, false)}</b></div>
@@ -98,9 +97,9 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
             </div>
           </Card>
           {problems.length > 0 && (
-            <Card title="Not delivered" pad={false}>
+            <Card title="Not delivered" icon={<CircleX />} pad={false} sub="Latest 25">
               <Table head={["Recipient", "Result", "Reason"]}>
-                {problems.map((m, i) => <tr key={i}><td className="max-w-[180px] truncate">{m.to_email}</td><td><Badge>{m.status}</Badge></td><td className="max-w-[260px] truncate" title={m.error}>{m.error}</td></tr>)}
+                {problems.map((m, i) => <tr key={i}><td className="max-w-[180px] truncate" title={m.to_email}>{m.to_email}</td><td><Badge>{m.status}</Badge></td><td className="max-w-[260px] truncate" title={m.error}>{m.error}</td></tr>)}
               </Table>
             </Card>
           )}

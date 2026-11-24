@@ -1,15 +1,13 @@
-import Link from "next/link";
 import { BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Package, Plus } from "lucide-react";
 import { HELP } from "@/components/help";
-import { BookOpen as BookOpenIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { money } from "@/lib/billing";
-import { courseKind, fmtDate, KINDS, toLocalInput } from "@/lib/pure";
+import { courseKind, KINDS } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
 import { Area, Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Tile } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
-import { saveBatch, saveCourse } from "@/app/actions/content";
+import { saveCourse } from "@/app/actions/content";
 
 export const metadata = { title: "Courses" };
 
@@ -17,18 +15,16 @@ export default async function Courses({ params, searchParams }: { params: Promis
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "courses.manage");
-  const id = ctx.ws.id, tz = ctx.ws.timezone;
-  const courses = await q("SELECT c.*, (SELECT COUNT(*) FROM leads l WHERE l.course_id=c.id) leads, (SELECT COUNT(*) FROM enrollments e WHERE e.course_id=c.id) enrolled FROM courses c WHERE c.workspace_id=? ORDER BY c.active DESC, c.name", [id]);
-  const batches = await q("SELECT b.*, c.name course, (SELECT COUNT(*) FROM enrollments e WHERE e.batch_id=b.id) enrolled FROM batches b JOIN courses c ON c.id=b.course_id WHERE b.workspace_id=? ORDER BY b.start_date IS NULL, b.start_date", [id]);
+  const id = ctx.ws.id;
+  // Refunded enrolments are not students any more, so only active ones count.
+  const courses = await q("SELECT c.*, (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=c.workspace_id AND l.course_id=c.id) leads, (SELECT COUNT(*) FROM enrollments e WHERE e.workspace_id=c.workspace_id AND e.course_id=c.id AND e.status='active') enrolled FROM courses c WHERE c.workspace_id=? ORDER BY c.active DESC, c.name", [id]);
   // Tiles on top: each product type with its count, students and sales; click one to manage just those.
-  const TYPES: [string, string, typeof BookOpen, string][] = [["all", "All products", Layers, "indigo"], ["course", "Courses", BookOpen, "emerald"], ["test", "Test series", ClipboardCheck, "violet"], ["digital", "Digital products", FileText, "amber"], ["other", "Other", Package, "sky"], ["nolink", "Need purchase link", Link2Off, "rose"]];
+  const TYPES: [string, string, typeof BookOpen, string][] = [["all", "All products", Layers, "indigo"], ["course", "Courses", BookOpen, "emerald"], ["test", "Test series", ClipboardCheck, "sky"], ["digital", "Digital products", FileText, "amber"], ["other", "Other", Package, "slate"], ["nolink", "Need purchase link", Link2Off, "rose"]];
   const inType = (c: Row, t: string) => t === "all" ? true : t === "nolink" ? !c.purchase_url && !!c.active : courseKind(String(c.name), c.kind) === t;
   const scope = await readScope();
   const type = TYPES.some(([k]) => k === sp.type) ? String(sp.type) : scope || "all";
   const shown = courses.filter((c) => inType(c, type));
-  const shownIds = new Set(shown.map((c) => c.id));
-  const shownBatches = batches.filter((b) => shownIds.has(b.course_id));
-  const courseOpts = courses.filter((c) => c.active).map((c) => [c.id, c.name] as [number, string]);
+  const [, current, CurrentIcon] = TYPES.find(([k]) => k === type)!;
 
   const CourseForm = ({ c }: { c?: Row }) => (
     <ActionForm action={saveCourse.bind(null, slug)} reset={!c} className="space-y-3">
@@ -43,25 +39,12 @@ export default async function Courses({ params, searchParams }: { params: Promis
       <Submit>{c ? "Save course" : "Add course"}</Submit>
     </ActionForm>
   );
-  const BatchForm = ({ b }: { b?: Row }) => (
-    <ActionForm action={saveBatch.bind(null, slug)} reset={!b} className="grid gap-3 sm:grid-cols-2">
-      {b && <input type="hidden" name="id" value={b.id} />}
-      <Field label="Batch name" name="name" required defaultValue={b?.name} wrap="sm:col-span-2" maxLength={160} />
-      <Select label="Course" name="course_id" required defaultValue={b?.course_id} options={courseOpts} />
-      <Select label="Mode" name="mode" defaultValue={b?.mode ?? "online"} options={["online", "offline", "hybrid"]} />
-      <Field label={`Starts (${tz})`} name="start_date" type="datetime-local" defaultValue={toLocalInput(b?.start_date, tz)} wrap="sm:col-span-2" hint="Batch launch automations use this date." />
-      <Field label="Seats" name="seats" type="number" min={1} defaultValue={b?.seats ?? ""} />
-      <Field label="Fee (₹)" name="fee" type="number" min={0} defaultValue={b?.fee ?? ""} />
-      <div className="sm:col-span-2"><Submit>{b ? "Save batch" : "Add batch"}</Submit></div>
-    </ActionForm>
-  );
-
   return (
     <>
-      <PageHeader info={HELP.courses} icon={<BookOpenIcon />} tone="orange" title="Courses" desc="What leads are interested in and what students buy: batches, courses and offers.">
+      <PageHeader info={HELP.courses} icon={<BookOpen />} tone="orange" title="Courses" desc="The courses, test series and digital products you sell, with the leads and students of each.">
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm /></Modal>
       </PageHeader>
-      <div className="mb-3 grid grid-cols-2 gap-2.5 lg:grid-cols-6" role="tablist" aria-label="Product type">
+      <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6" role="tablist" aria-label="Product type">
         {TYPES.map(([k, label, Icon, tone]) => {
           const list = courses.filter((c) => inType(c, k)), on = type === k;
           const enrolled = list.reduce((a, c) => a + Number(c.enrolled), 0), leads = list.reduce((a, c) => a + Number(c.leads), 0);
@@ -70,8 +53,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
           );
         })}
       </div>
-      <div className="space-y-3">
-        <Card title={TYPES.find(([k]) => k === type)![1]} pad={false}>
+      <Card title={current} icon={<CurrentIcon />} sub={`${shown.length} ${shown.length === 1 ? "product" : "products"}`} pad={false}>
           {shown.length === 0 ? <Empty title={courses.length ? "Nothing in this group" : "No courses yet"} desc={courses.length ? "Pick another tile above." : "Add the courses your institute offers to track interest and enrollments."} /> : (
             <Table head={["Course", "Fee", "Leads", "Enrolled", ""]}>
               {shown.map((c) => (
@@ -83,8 +65,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
               ))}
             </Table>
           )}
-        </Card>
-      </div>
+      </Card>
     </>
   );
 }

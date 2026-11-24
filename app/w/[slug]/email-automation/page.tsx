@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { HELP } from "@/components/help";
-import { ToggleRight as ToggleRightIcon } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, ToggleRight as ToggleRightIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { TRIGGERS } from "@/lib/domain";
@@ -25,12 +25,13 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
   return (
     <>
       <PageHeader info={HELP.emailAutomation} icon={<ToggleRightIcon />} tone="green" title="Email automation" desc="Choose which emails go out automatically. Nothing is sent automatically until you switch it on here." />
-      <div className={`mb-3 rounded-lg px-3 py-2 text-[12.5px] font-medium ${live ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`} role="status">
-        {live ? "Automatic emails are ON for the types ticked below." : "Automatic emails are OFF. No student receives an automatic email until you turn them on and tick a type."}
-      </div>
       <ActionForm action={saveAutoMail.bind(null, slug)} className="space-y-3">
-        <Card title="Main switch">
-          <Check toggle name="on" value="1" defaultChecked={am.on} label={<><b className="text-ink">Send automatic emails</b> for the types ticked below. Untick to stop every automatic email at once.</>} />
+        <Card title="Main switch" actions={<Badge tone={live ? "green" : "orange"}>{live ? "Emails ON" : "Emails OFF"}</Badge>}>
+          <Check toggle name="on" value="1" defaultChecked={am.on} label={<><b className="text-ink">Send automatic emails</b> for the types switched on below. Switch off to stop every automatic email at once.</>} />
+          <p className={`mt-2 flex items-center gap-1.5 text-[12px] font-medium ${live ? "text-emerald-700" : "text-amber-800"}`} role="status">
+            {live ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertTriangle className="h-4 w-4 shrink-0" />}
+            {live ? "Automatic emails are ON for the types switched on below." : "Automatic emails are OFF. No student receives an automatic email until you turn them on and switch on a type."}
+          </p>
         </Card>
         <Card title="Email types" pad={false}>
           <Table head={["Send", "When it sends", "Automations", "Sent (30 days)"]}>
@@ -55,9 +56,9 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
         </Card>
         <Submit>Save</Submit>
       </ActionForm>
-      <Card title="Good to know" className="mt-3">
+      <Card title="Good to know" icon={<Info />} className="mt-3">
         <ul className="list-disc space-y-1 pl-5 text-[12.5px]">
-          <li>An email goes out only when the main switch is on, its type is ticked, <b>and</b> its automation is active.</li>
+          <li>An email goes out only when the main switch is on, its type is switched on, <b>and</b> its automation is active.</li>
           <li>Events that arrive while a type is off do not start that automation later. Turning a type off also stops runs already waiting and cancels their queued emails.</li>
           <li>Campaigns are never automatic: they send only when you press Send or schedule them. “Send test” always works.</li>
           <li>Account emails (verify email, password reset, team invite, password changed) are always sent, because sign-in needs them.</li>

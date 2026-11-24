@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, BadgeIndianRupee, CircleAlert, ExternalLink, Eye, Film, Flame, GraduationCap, Image as ImageIcon, Layers, LayoutDashboard, MessageCircle, MousePointerClick, Phone, Play, Radio, RefreshCw, ShoppingCart, Smartphone, Target, TrendingUp, UserPlus, Users, Wallet } from "lucide-react";
+import { Activity, BadgeIndianRupee, CircleAlert, ExternalLink, Eye, Film, Flame, GraduationCap, Image as ImageIcon, Layers, LayoutDashboard, MapPin, MessageCircle, MousePointerClick, Phone, Play, Radio, RefreshCw, ShoppingCart, Smartphone, Target, TrendingUp, Unplug, UserPlus, Users, Wallet } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
 import { AD_PERIODS, fmtDate, hour12, metaResults, vsLabel, type AdPeriod, type MetaNumbers } from "@/lib/pure";
@@ -65,14 +65,14 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
       <PageHeader title="Meta Ads" icon={<Activity />} tone="blue" desc={r ? `${r.account} · ${range} · from Meta ${fmtDate(r.fetchedAt, tz, true)}` : "Facebook and Instagram ads, live from your ad account"}
         info={<><p>Read live from Meta (kept for 5 minutes; the page refreshes itself while open). Meta updates its numbers every 15–30 minutes.</p><ul><li><b>Change %</b> compares with the period just before, of the same length.</li><li><b>Leads and purchases</b> are what Meta counts. <b>Sales from ads</b> shows what your app really recorded.</li><li>Read-only: nothing here changes your ads.</li></ul></>}>
         <PeriodTabs period={period} qs={qs} />
-        <Link href={`${qs({})}${qs({}).includes("?") ? "&" : "?"}fresh=1`} className="btn btn-sm !flex-none" aria-label="Refresh" prefetch={false}><RefreshCw className="h-3.5 w-3.5" /><span className="hidden sm:inline">Refresh</span></Link>
+        <Link href={`${qs({})}${qs({}).includes("?") ? "&" : "?"}fresh=1`} className="btn !flex-none" aria-label="Refresh" prefetch={false}><RefreshCw className="h-3.5 w-3.5" /><span className="hidden sm:inline">Refresh</span></Link>
       </PageHeader>
 
       {!r && !error ? (
-        <Card title="Meta is not connected"><Empty title="Connect Meta first" desc="Press Continue with Facebook on the Ads setup page. This report fills in straight after.">
+        <Card title="Meta is not connected" icon={<Unplug />}><Empty title="Connect Meta first" desc="Press Continue with Facebook on the Ads setup page. This report fills in straight after.">
           <Link href={`/${slug}/ads`} className="btn-primary btn-sm">Open Ads setup</Link></Empty></Card>
       ) : error ? (
-        <Card title="Meta did not answer"><p className="flex gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-[12.5px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>
+        <Card title="Meta did not answer" icon={<CircleAlert />}><p className="flex gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-[12.5px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>
           <p className="mt-2 text-[12.5px]">If the login expired or permissions changed, press <b>Reconnect with Facebook</b> on the <Link className="text-brand underline" href={`/${slug}/ads`}>Ads setup page</Link>.</p></Card>
       ) : r && (
         <>
@@ -110,7 +110,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
                       <td className="tabular-nums">{n(c.installs)}</td><td className="tabular-nums">{n(c.signups)}</td><td className="tabular-nums">{n(c.leads)}</td><td className="tabular-nums">{n(c.purchases)}</td>
                       <td className="tabular-nums">{c.value ? m(c.value) : "—"}</td><td className="tabular-nums">{n(c.calls)}</td><td className="tabular-nums">{n(c.messages)}</td><td className="tabular-nums">{n(c.videoViews)}</td>
                       <td className="tabular-nums font-semibold text-emerald-700">{est && est.appSales >= 0.05 ? `${est.appSales.toFixed(1)} · ${m(est.appRevenue)}` : "—"}</td>
-                      <td className="tabular-nums">{est && c.spend ? `${(est.appRevenue / c.spend).toFixed(1)}×` : "—"}</td>
+                      <td className="tabular-nums">{est?.appRevenue && c.spend ? `${(est.appRevenue / c.spend).toFixed(1)}×` : "—"}</td>
                     </tr>); })}
                 </Table>
               )}
@@ -171,9 +171,10 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
           {tab === "audience" && (
             <>
               <div className="grid items-start gap-3 lg:grid-cols-2">
-                <Breakdown title="Facebook, Instagram, Messenger" icon={<Radio />} rows={r.platform} m={m} />
+                {/* Paired by length (long with long, short with short) so neither column leaves a gap. */}
                 <Breakdown title="Placements" icon={<Radio />} rows={r.placement.slice(0, 15)} m={m} />
-                <Breakdown title="States and regions" icon={<Target />} rows={r.region.slice(0, 15)} m={m} />
+                <Breakdown title="States and regions" icon={<MapPin />} rows={r.region.slice(0, 15)} m={m} />
+                <Breakdown title="Facebook, Instagram, Messenger" icon={<Radio />} rows={r.platform} m={m} />
                 <Breakdown title="Devices" icon={<Smartphone />} rows={r.device} m={m} />
                 <Breakdown title="Gender" icon={<Users />} rows={group(r.age, (l) => l.split(" · ")[1] ?? "Unknown")} m={m} />
                 <Breakdown title="Age" icon={<Users />} rows={group(r.age, (l) => l.split(" · ")[0])} m={m} />
@@ -196,16 +197,18 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
 
 type App = Awaited<ReturnType<typeof appPurchases>> | null;
 function Overview({ r, m, vs, range, before, app }: { r: NonNullable<Awaited<ReturnType<typeof liveReport>>>; m: (v: number) => string; vs: string; range: string; before: string; app: App }) {
-  const a = r.now, b = r.before, ch = (x: number, y: number) => (y ? Math.round(((x - y) / Math.abs(y)) * 100) : null);
+  const a = r.now, b = r.before;
   const st = (label: string, icon: React.ReactNode, tone: string, k: keyof MetaNumbers, f: (v: number) => string, sub?: string, invert?: boolean) =>
-    <Stat key={label} icon={icon} tone={tone} label={label} value={f(a[k])} change={ch(a[k], b[k])} invert={invert} sub={sub ?? vs} />;
-  const appRoas = a.spend && app?.amount ? app.amount / a.spend : 0;
+    <Stat key={label} icon={icon} tone={tone} label={label} value={f(a[k])} change={pct(a[k], b[k])} invert={invert} sub={sub ?? vs} />;
+  // Return counts only purchases that came from ads (tracked + likely), not every sale in the app.
+  const fromAds = app ? { n: app.split.tracked.n + app.split.likely.n, amount: app.split.tracked.amount + app.split.likely.amount } : null;
+  const appRoas = a.spend && fromAds?.amount ? fromAds.amount / a.spend : 0;
   return (
     <>
-      <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-6">
+      <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
         {st("Spend", <Wallet />, "pink", "spend", m)}
         {st("Revenue (Meta)", <BadgeIndianRupee />, "green", "value", m, a.spend && a.value ? `${(a.value / a.spend).toFixed(1)}× return` : vs)}
-        <Stat icon={<GraduationCap />} tone="green" label="App sales" value={app ? m(app.amount) : "—"} sub={app?.n ? `${n(app.n)} purchases · ${appRoas ? `${appRoas.toFixed(1)}×` : "—"}` : "None recorded"} />
+        <Stat icon={<GraduationCap />} tone="green" label="App sales from ads" value={fromAds ? m(fromAds.amount) : "—"} sub={fromAds?.n ? `${n(fromAds.n)} of ${n(app!.n)} purchases · ${appRoas ? `${appRoas.toFixed(1)}×` : "—"}` : "None recorded"} />
         {st("Impressions (views)", <Eye />, "purple", "impressions", n, `${m(a.cpm)} per 1,000`)}
         {st("Reach (delivered to)", <Users />, "blue", "reach", n, `Seen ${a.frequency.toFixed(1)}× each`)}
         {st("Clicks", <MousePointerClick />, "orange", "clicks", n, `CTR ${pc(a.ctr)}`)}
@@ -244,9 +247,12 @@ function Overview({ r, m, vs, range, before, app }: { r: NonNullable<Awaited<Ret
           ["Installs", a.installs, b.installs, n], ["Signups", a.signups, b.signups, n], ["Leads", a.leads, b.leads, n], ["Cost per lead", a.cpl, b.cpl, m, true],
           ["Purchases", a.purchases, b.purchases, n], ["Calls", a.calls, b.calls, n], ["Messages", a.messages, b.messages, n], ["Video views", a.videoViews, b.videoViews, n],
         ]} />
-        <Card title="Best ads this period" icon={<Flame />} sub="Most results for the money" pad={false}>
-          <TopAds ads={r.ads} m={m} />
-        </Card>
+        <div className="space-y-3">
+          <Card title="Best ads this period" icon={<Flame />} sub="Most results for the money" pad={false}>
+            <TopAds ads={r.ads} m={m} />
+          </Card>
+          <Breakdown title="Devices" icon={<Smartphone />} rows={r.device} m={m} />
+        </div>
       </div>
     </>
   );
@@ -276,12 +282,9 @@ function Creatives({ ads, m, range }: { ads: AdLine[]; m: (v: number) => string;
   return (
     <>
       <div className="mb-3 grid gap-3 sm:grid-cols-2">
-        {([["Images", ImageIcon, img], ["Videos", Film, vid]] as const).map(([l, I, k]) => (
-          <div key={l} className="card flex items-center gap-3 p-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-500 text-white"><I className="h-5 w-5" /></span>
-            <div className="min-w-0 text-[12px]"><div className="font-bold text-ink">{l}: {n(k.n)} ads</div>
-              <div className="text-mute">{m(k.spend)} · CTR {pc(k.imp ? (k.clk / k.imp) * 100 : 0)} · {n(k.res)} results{k.res ? ` · ${m(k.spend / k.res)} each` : ""}</div></div>
-          </div>
+        {([["Images", ImageIcon, img, "blue"], ["Videos", Film, vid, "red"]] as const).map(([l, I, k, tone]) => (
+          <Stat key={l} icon={<I />} tone={tone} label={`${l}: ${n(k.n)} ads`} value={m(k.spend)}
+            sub={`CTR ${pc(k.imp ? (k.clk / k.imp) * 100 : 0)} · ${n(k.res)} results${k.res ? ` · ${m(k.spend / k.res)} each` : ""}`} />
         ))}
       </div>
       {live.length === 0 ? <Card><Empty title="No ad delivery in this period" /></Card> : (
@@ -361,7 +364,7 @@ function CampaignView({ c, d, r, app, m, vs, range, before, qs }: { c: CampaignL
             {r.stalled.some((x) => x.id === c.id) && <Badge tone="red">not spending</Badge>}</div></div>
       </div>
 
-      <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-6">
+      <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
         {st("Spend", <Wallet />, "pink", "spend", m)}
         {st("Purchases (Meta)", <ShoppingCart />, "blue", "purchases", n, c.purchases ? `${m(c.cpp)} each` : vs)}
         {st("Purchase value (Meta)", <BadgeIndianRupee />, "green", "value", m, c.spend && c.value ? `${(c.value / c.spend).toFixed(1)}× return` : vs)}
@@ -402,7 +405,7 @@ function CampaignView({ c, d, r, app, m, vs, range, before, qs }: { c: CampaignL
             <Card title="Purchases and results from this campaign" icon={<ShoppingCart />} pad={false} sub={`Everything Meta counted · ${range}`}>
               {d.actions.length === 0 ? <Empty title="No results in this period" /> : (
                 <Table head={["Result", "Count", "Cost each", "Value"]}>
-                  {d.actions.map((a) => <tr key={a.type}><td className="font-medium text-ink" title={a.type}>{actLabel(a.type)}</td><td className="tabular-nums font-semibold text-ink">{n(a.n)}</td><td className="tabular-nums">{c.spend ? m(c.spend / a.n) : "—"}</td><td className="tabular-nums">{a.value ? m(a.value) : "—"}</td></tr>)}
+                  {d.actions.map((a) => <tr key={a.type}><td className="font-medium text-ink" title={a.type}>{actLabel(a.type)}</td><td className="tabular-nums font-semibold text-ink">{n(a.n)}</td><td className="tabular-nums">{c.spend && a.n ? m(c.spend / a.n) : "—"}</td><td className="tabular-nums">{a.value ? m(a.value) : "—"}</td></tr>)}
                 </Table>
               )}
             </Card>
@@ -449,7 +452,7 @@ function CampaignView({ c, d, r, app, m, vs, range, before, qs }: { c: CampaignL
 
           <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
             <Breakdown title="Placements" icon={<Radio />} rows={d.placement.slice(0, 15)} m={m} />
-            <Breakdown title="States and regions" icon={<Target />} rows={d.region.slice(0, 15)} m={m} />
+            <Breakdown title="States and regions" icon={<MapPin />} rows={d.region.slice(0, 15)} m={m} />
             <Breakdown title="Devices" icon={<Smartphone />} rows={d.device} m={m} />
             <Breakdown title="Gender" icon={<Users />} rows={group(d.age, (l) => l.split(" · ")[1] ?? "Unknown")} m={m} />
             <Breakdown title="Age" icon={<Users />} rows={group(d.age, (l) => l.split(" · ")[0])} m={m} />

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { readScope } from "@/lib/scope";
 import { leadKindSql } from "@/lib/pure";
-import { Activity, CircleX, Clock, Eye, MailCheck, MousePointerClick, Send } from "lucide-react";
+import { Activity, CalendarClock, CircleX, Clock, Eye, MailCheck, Megaphone, MousePointerClick, Send } from "lucide-react";
 import { q, one } from "@/lib/db";
 import { fmtDate, hour12, zoneOffset } from "@/lib/pure";
 import { daysOf, spanOf, spanParams, spanQuery } from "@/lib/range";
@@ -67,7 +67,7 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
     <>
       <AutoRefresh minutes={0.25} />
       <Card title="Going out right now" icon={<Activity />} sub="Updates every 15 seconds" info={<p>Emails wait in a queue and are sent a few at a time. Waiting = still in the queue. The rates show how many were delivered in the last minute, 5 minutes and hour.</p>}>
-        <div className="grid grid-cols-2 gap-2.5 text-[12.5px] md:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2.5 text-[12.5px] md:grid-cols-4">
           {([["In the queue", n(lv.waiting), eta ? `about ${eta < 60 ? `${eta} min` : `${Math.round(eta / 6) / 10} h`} to finish` : Number(lv.waiting) ? "Waiting for the next send" : "Nothing waiting"], ["Delivered, last minute", n(lv.m1), `${n(lv.m5)} in 5 minutes`], ["Delivered, last hour", n(lv.h1), `${(Number(lv.h1 ?? 0) / 60).toFixed(1)} per minute`], ["Failed, last hour", n(lv.f1), Number(lv.f1) ? "See reasons below" : "No failures"]] as const).map(([l, v, s]) => (
             <div key={l} className="rounded-xl bg-gray-50 p-2.5"><div className="text-mute">{l}</div><div className="text-[19px] font-bold tabular-nums text-ink">{v}</div><div className="text-[11.5px] text-mute">{s}</div></div>
           ))}
@@ -81,7 +81,7 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <select name="kind" defaultValue={kind} className="input" style={{ width: "auto" }} aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaigns only</option><option value="auto">Automatic only</option></select>
           <select name="campaign" defaultValue={campaign || ""} className="input" style={{ width: "auto", maxWidth: 240 }} aria-label="Campaign"><option value="">Any campaign</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-          <button className="btn btn-sm">Filter</button>
+          <button className="btn">Filter</button>
         </form>
         <span className="text-[12px] text-mute">{span.label}</span>
       </div>
@@ -96,7 +96,7 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
       </div>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[1.6fr_1fr]">
-        <Card title={oneDay ? "By hour" : "By day"} icon={<Send />} sub="Hover for numbers">
+        <Card title={oneDay ? "By hour" : "By day"} icon={<CalendarClock />} sub="Hover for numbers">
           {Number(t.total) === 0 ? <Empty title="No emails in this period" desc="Pick a longer period or another filter." /> : <AreaChart labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: val("sent") }, { name: "Opened", color: "#10b981", values: val("opened") }, { name: "Failed", color: "#ef4444", values: val("failed") }]} />}
         </Card>
         <Card title="Why emails failed" icon={<CircleX />} pad={false} actions={Number(t.failed) + Number(t.bounced) > 0 && <Link href={lg("failed")} className="btn btn-sm">Open failed</Link>}>
@@ -108,14 +108,14 @@ export async function DeliveryReport({ slug, id, tz, sp }: { slug: string; id: n
         </Card>
       </div>
 
-      <Card title="By campaign and automatic email" icon={<Send />} className="mt-3" pad={false} sub="Retarget creates a draft you can review. Nothing is sent until you press Send."
+      <Card title="By campaign and automatic email" icon={<Megaphone />} className="mt-3" pad={false} sub="Retarget creates a draft you can review. Nothing is sent until you press Send."
         info={<><p>Each row is one campaign or automatic email in this period.</p><ul><li><b>Didn&apos;t open</b>: got the email, never opened it.</li><li><b>Opened, didn&apos;t click</b>: read it but did not follow the link.</li><li><b>Clicked, didn&apos;t buy</b>: showed interest but has no enrollment.</li><li><b>Failed to deliver</b>: try again with a fresh draft.</li></ul><p>People who unsubscribed or whose address bounced are always left out.</p></>}>
         {rows.length === 0 ? <Empty title="Nothing sent in this period" desc="Campaigns and automatic emails show here once they send." /> : (
           <Table head={["Name", "Type", "Emails", "Delivered", "Failed", "Waiting", "Opened", "Clicked", "Last sent", "Retarget"]}>
             {rows.map((r) => (
               <tr key={`${r.cid}-${r.name}`}>
-                <td className="max-w-[240px] truncate font-semibold text-ink">{r.cid ? <Link href={`/${slug}/campaigns/${r.cid}`} className="hover:text-brand">{String(r.name)}</Link> : String(r.name)}</td>
-                <td><Badge tone={r.kind === "campaign" ? "purple" : r.kind === "auto" ? "blue" : "gray"}>{r.kind === "campaign" ? "Campaign" : r.kind === "auto" ? "Automatic" : "Single"}</Badge></td>
+                <td className="max-w-[240px] truncate font-semibold text-ink" title={String(r.name)}>{r.cid ? <Link href={`/${slug}/campaigns/${r.cid}`} className="hover:text-brand">{String(r.name)}</Link> : String(r.name)}</td>
+                <td><Badge tone={r.kind === "campaign" ? "blue" : r.kind === "auto" ? "purple" : "gray"}>{r.kind === "campaign" ? "Campaign" : r.kind === "auto" ? "Automatic" : "Single"}</Badge></td>
                 <td className="tabular-nums">{n(r.total)}</td>
                 <td className="tabular-nums">{n(r.sent)} <span className="text-mute">({pct(Number(r.sent), Number(r.total))}%)</span></td>
                 <td className={`tabular-nums ${Number(r.failed) ? "font-semibold text-red-700" : ""}`}>{n(r.failed)}</td>

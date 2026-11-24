@@ -37,15 +37,18 @@ export default async function Customers({ params, searchParams }: { params: Prom
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: search, status: sp.status ?? "", sort: sp.sort ?? "", bought: sp.bought ?? "", ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
 
   const scopeKind = await readScope(), scopeSql = scopeKind ? ` AND ${leadKindSql(scopeKind)}` : "";
+  // KPI cards follow the same product-type scope as the tables below.
+  const eScope = scopeKind ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = e.workspace_id AND ${kindSql("kc")} = '${scopeKind}')` : "";
+  const paid = `FROM enrollments e WHERE e.workspace_id=? AND e.status='active'${eScope}`;
   const k = (await one(
-    `SELECT (SELECT COUNT(DISTINCT lead_id) FROM enrollments WHERE workspace_id=? AND status='active') customers,
-            (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND status='active') revenue,
-            (SELECT COUNT(*) FROM (SELECT lead_id FROM enrollments WHERE workspace_id=? AND status='active' GROUP BY lead_id HAVING COUNT(*)>1) x) repeaters,
-            (SELECT COUNT(DISTINCT lead_id) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) new7,
-            (SELECT COUNT(*) FROM leads WHERE workspace_id=?) emails,
-            (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=? AND l.consent=1 AND l.unsubscribed_at IS NULL AND l.bounced_at IS NULL) mailable,
-            (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND unsubscribed_at IS NOT NULL) unsub,
-            (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND bounced_at IS NOT NULL) bounced`,
+    `SELECT (SELECT COUNT(DISTINCT e.lead_id) ${paid}) customers,
+            (SELECT COALESCE(SUM(e.amount),0) ${paid}) revenue,
+            (SELECT COUNT(*) FROM (SELECT e.lead_id ${paid} GROUP BY e.lead_id HAVING COUNT(*)>1) x) repeaters,
+            (SELECT COUNT(*) FROM (SELECT e.lead_id ${paid} GROUP BY e.lead_id HAVING MIN(e.created_at) > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) x) new7,
+            (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=?${scopeSql}) emails,
+            (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=?${scopeSql} AND (${STATUS_SQL})='mailable') mailable,
+            (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=?${scopeSql} AND (${STATUS_SQL})='unsubscribed') unsub,
+            (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=?${scopeSql} AND l.bounced_at IS NOT NULL) bounced`,
     [id, id, id, id, id, id, id, id],
   ))!;
 
@@ -89,7 +92,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
   return (
     <>
       <PageHeader title="Student database" icon={<Contact />} tone="green" desc="Every student in one place: paid or not, what they bought, and whether you can email them." info={<><p>Three views of the same students, kept up to date by your Appx webhooks.</p><ul><li><b>All students</b>: everyone, with courses bought and total paid. Tick rows to change status, tag or delete in bulk.</li><li><b>Paid customers</b>: lifetime value, repeat buyers, first and last purchase.</li><li><b>Email database</b>: who can be emailed, who unsubscribed or bounced, and opens and clicks.</li></ul><p>Click a column name to sort. Use the settings button on a table to hide columns.</p></>}>
-        {ctx.can("leads.export") && <a href={`${base}/leads/export${tab === "emails" ? "" : "?smart=buyers"}`} className="btn btn-sm"><Download className="h-3.5 w-3.5" />Export CSV</a>}
+        {ctx.can("leads.export") && <a href={`${base}/leads/export${tab === "customers" ? "?smart=buyers" : ""}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>
 
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -100,7 +103,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
           <Stat href={`${base}/customers?tab=customers&sort=orders`} icon={<Repeat />} tone="orange" label="Repeat customers" value={n(k.repeaters)} sub={k.customers ? `${Math.round((Number(k.repeaters) / Number(k.customers)) * 100)}% of customers` : undefined} />
         </> : <>
           <Stat href={`${base}/customers?tab=emails`} icon={<Users />} tone="blue" label="Email addresses" value={n(k.emails)} />
-          <Stat href={`${base}/leads?consent=yes`} icon={<MailCheck />} tone="green" label="Can be emailed" value={n(k.mailable)} sub={k.emails ? `${Math.round((Number(k.mailable) / Number(k.emails)) * 100)}% of list` : undefined} />
+          <Stat href={`${base}/customers?tab=emails&status=mailable`} icon={<MailCheck />} tone="green" label="Can be emailed" value={n(k.mailable)} sub={k.emails ? `${Math.round((Number(k.mailable) / Number(k.emails)) * 100)}% of list` : undefined} />
           <Stat href={`${base}/customers?tab=emails&status=unsubscribed`} icon={<MailX />} tone="orange" label="Unsubscribed" value={n(k.unsub)} />
           <Stat href={`${base}/customers?tab=emails&status=bounced`} icon={<Ban />} tone="red" label="Bounced" value={n(k.bounced)} />
         </>}
@@ -130,14 +133,14 @@ export default async function Customers({ params, searchParams }: { params: Prom
           <span className="ml-auto text-[12px] text-mute">{n(total)} {tab === "emails" ? "addresses" : tab === "all" ? "students" : "customers"}{span ? ` · ${span.label}` : ""}</span>
         </form>
         </div>
-        {rows.length === 0 ? <Empty title={tab === "customers" ? "No paying customers yet" : tab === "all" ? "No students found" : "No email addresses yet"} desc={tab === "customers" ? "Purchases from your Appx app appear here automatically." : "Signups, demos and imports add students here."} /> : tab === "all" ? (
+        {rows.length === 0 ? <Empty title={search || sp.status || sp.bought || span ? "Nothing matches these filters" : tab === "customers" ? "No paying customers yet" : tab === "all" ? "No students found" : "No email addresses yet"} desc={search || sp.status || sp.bought || span ? "Try another search, period or filter." : tab === "customers" ? "Purchases from your Appx app appear here automatically." : "Signups, demos and imports add students here."} /> : tab === "all" ? (
           <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined}
             head={["Student", "Score", "Phone", "Courses bought", "Paid", "Status", "Mail", "Source", "Joined", ""]}>
             {rows.map((r) => {
               const [ml, mt] = MAIL_STATUS[String(r.mail)] ?? ["—", "gray"];
               return (
                 <tr key={String(r.id)} data-id={String(r.id)}>
-                  <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 truncate font-semibold text-ink hover:text-brand">{String(r.name || r.email)}</Link><span className="block truncate text-[11px] text-mute">{String(r.email)}</span></td>
+                  <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 truncate font-semibold text-ink hover:text-brand"><span className="truncate">{String(r.name || r.email)}</span>{fresh(r.created_at) && <NewBadge />}</Link><span className="block truncate text-[11px] text-mute">{String(r.email)}</span></td>
                   <td><ScoreBadge score={Number(r.score)} /></td>
                   <td className="whitespace-nowrap">{r.phone ? String(r.phone) : "—"}</td>
                   <td className="max-w-[240px] truncate" title={String(r.courses ?? "")}>{r.courses ? String(r.courses) : <span className="text-mute">Not paid yet</span>}</td>
@@ -155,7 +158,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
               <tr key={String(r.id)}>
                 <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 truncate font-semibold text-ink hover:text-brand">{String(r.name || r.email)}</Link><span className="block truncate text-[11px] text-mute">{String(r.email)}</span></td>
                 <td className="max-w-[280px] truncate" title={String(r.courses ?? "")}>{String(r.courses ?? "—")}</td>
-                <td className="tabular-nums">{n(r.orders)}{Number(r.orders) > 1 && <Badge tone="purple">repeat</Badge>}</td>
+                <td className="tabular-nums"><span className="inline-flex items-center gap-1.5">{n(r.orders)}{Number(r.orders) > 1 && <Badge tone="blue">repeat</Badge>}</span></td>
                 <td className="tabular-nums font-semibold text-ink">{money(Number(r.spent))}</td>
                 <td className="whitespace-nowrap">{fmtDate(r.first_at as Date, tz)}</td><td className="whitespace-nowrap">{fmtDate(r.last_at as Date, tz)}</td>
                 <td className="text-right"><MoreMenu><Link href={`${base}/leads/${r.id}`}>Open profile</Link>{r.phone ? <a href={`tel:${r.phone}`}>Call {String(r.phone)}</a> : null}<a href={`mailto:${r.email}`}>Write an email</a></MoreMenu></td>

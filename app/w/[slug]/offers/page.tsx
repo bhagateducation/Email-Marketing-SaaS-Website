@@ -24,7 +24,8 @@ export default async function Offers({ params, searchParams }: { params: Promise
   const offers = await q("SELECT o.*, c.name course FROM offers o LEFT JOIN courses c ON c.id=o.course_id WHERE o.workspace_id=? ORDER BY o.status='active' DESC, o.id DESC", [id]);
   const apps = await q("SELECT a.*, l.name, l.email, o.name offer, o.max_redemptions, o.claimed_count, u.name reviewer FROM scholarship_applications a JOIN leads l ON l.id=a.lead_id JOIN offers o ON o.id=a.offer_id LEFT JOIN users u ON u.id=a.reviewer_id WHERE a.workspace_id=? ORDER BY a.status='pending' DESC, a.id DESC LIMIT 200", [id]);
   const courses = (await q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id])).map((c) => [c.id, c.name] as [number, string]);
-  const pending = apps.filter((a) => a.status === "pending").length;
+  // Counted separately: the list above stops at 200 rows.
+  const pending = Number((await q("SELECT COUNT(*) n FROM scholarship_applications WHERE workspace_id=? AND status='pending'", [id]))[0]?.n ?? 0);
 
   const OfferForm = ({ o }: { o?: Row }) => (
     <ActionForm action={saveOffer.bind(null, slug)} reset={!o} className="grid gap-3 sm:grid-cols-2">
@@ -48,7 +49,7 @@ export default async function Offers({ params, searchParams }: { params: Promise
         {canManage && <Modal label={<><Plus className="h-3.5 w-3.5" />New offer</>} title="New offer" className="btn-primary" wide><OfferForm /></Modal>}
       </PageHeader>
       {canManage && <Tabs current={tab === "scholarships" ? `${base}?tab=scholarships` : base} items={[[base, "Offers"], [`${base}?tab=scholarships`, `Scholarship review (${pending})`]]} />}
-      <Card pad={false}>
+      <Card title={tab === "offers" ? "All offers" : "Scholarship applications"} sub={tab === "offers" ? `${offers.length} ${offers.length === 1 ? "offer" : "offers"}` : `${pending} waiting for a decision`} pad={false}>
         {tab === "offers" ? (
           offers.length === 0 ? <Empty title="No offers yet" desc="Create an early-bird discount, a coupon or a scholarship, then link it to a landing page." /> : (
             <Table head={["Offer", "Discount", "Window", "Claimed", "Confirmed", "Status", ""]}>
@@ -70,15 +71,15 @@ export default async function Offers({ params, searchParams }: { params: Promise
           <Table head={["Applicant", "Scholarship", "Statement", "Applied", "Decision"]}>
             {apps.map((a) => (
               <tr key={a.id}>
-                <td className="max-w-[200px]"><Link href={`/${slug}/leads/${a.lead_id}`} className="block truncate font-semibold text-ink hover:text-brand">{a.name || a.email}</Link><span className="block truncate text-[11px] text-mute">{a.email}</span></td>
-                <td className="max-w-[170px]"><span className="block truncate">{a.offer}</span><span className="text-[11px] text-mute">{a.claimed_count}{a.max_redemptions ? ` of ${a.max_redemptions}` : ""} places given</span></td>
+                <td className="max-w-[200px]"><Link href={`/${slug}/leads/${a.lead_id}`} className="block truncate font-semibold text-ink hover:text-brand" title={a.name || a.email}>{a.name || a.email}</Link><span className="block truncate text-[11px] text-mute" title={a.email}>{a.email}</span></td>
+                <td className="max-w-[170px]"><span className="block truncate" title={a.offer}>{a.offer}</span><span className="text-[11px] text-mute">{a.claimed_count}{a.max_redemptions ? ` of ${a.max_redemptions}` : ""} places given</span></td>
                 <td className="max-w-[320px]"><p className="line-clamp-3 break-words text-[12px]" title={a.statement}>{a.statement}</p></td>
                 <td className="whitespace-nowrap">{fmtDate(a.created_at, tz)}</td>
                 <td className="whitespace-nowrap">
                   {a.status === "pending" && canReview ? (
                     <div className="flex gap-1.5">
                       <ActionButton action={reviewScholarship.bind(null, slug)} fields={{ id: a.id, decision: "approve" }} className="btn-primary btn-sm">Approve</ActionButton>
-                      <ActionButton action={reviewScholarship.bind(null, slug)} fields={{ id: a.id, decision: "reject" }} confirm="Reject this application?">Reject</ActionButton>
+                      <ActionButton action={reviewScholarship.bind(null, slug)} fields={{ id: a.id, decision: "reject" }} confirm="Reject this application?" className="btn-danger btn-sm">Reject</ActionButton>
                     </div>
                   ) : <><Badge>{a.status}</Badge>{a.reviewer && <span className="ml-1 text-[11px] text-mute">by {a.reviewer}</span>}</>}
                 </td>

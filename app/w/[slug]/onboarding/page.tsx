@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LabelIcon } from "@/components/icons";
-import { Rocket as RocketIcon } from "lucide-react";
+import { LayoutTemplate, PartyPopper, Rocket as RocketIcon } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Tick } from "@/components/tick";
 import { wsPage } from "@/lib/auth";
@@ -39,10 +39,11 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
         <Card title="1. Branding and timezone">
           <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
             <Field label="Institute name" name="name" required defaultValue={ws.name} wrap="sm:col-span-2" />
-            <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES} />
+            <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES.includes(ws.timezone) ? TIMEZONES : [ws.timezone, ...TIMEZONES]} />
             <label className="block"><span className="label"><LabelIcon text="Brand colour" />Brand colour</span><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line bg-white p-0.5" /></label>
             <Field label="Tagline" name="tagline" defaultValue={brand.tagline ?? ""} wrap="sm:col-span-2" maxLength={120} />
-            <input type="hidden" name="logo" value={brand.logo ?? ""} />
+            {/* saveSettings rewrites the whole brand, so the fields this short form does not show are passed through unchanged. */}
+            {(["logo", "icon", "phone", "email", "website", "address", "about"] as const).map((k) => <input key={k} type="hidden" name={k} value={brand[k] ?? ""} />)}
             <div className="sm:col-span-2"><Submit>Save and continue</Submit></div>
           </ActionForm>
         </Card>
@@ -62,14 +63,14 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
           <ActionForm action={saveSender.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
             <Field label="From name" name="from_name" defaultValue={sender.from_name ?? ws.name} />
             <Field label="Reply-to email" name="reply_to" type="email" defaultValue={sender.reply_to ?? ctx.user.email} hint="Student replies land here." />
-            <input type="hidden" name="from_email" value={sender.from_email ?? ""} /><input type="hidden" name="smtp_host" value={sender.smtp_host ?? ""} /><input type="hidden" name="smtp_user" value={sender.smtp_user ?? ""} />
+            <input type="hidden" name="from_email" value={sender.from_email ?? ""} /><input type="hidden" name="smtp_host" value={sender.smtp_host ?? ""} /><input type="hidden" name="smtp_user" value={sender.smtp_user ?? ""} /><input type="hidden" name="smtp_port" value={sender.smtp_port ?? 465} />
             <div className="flex gap-2 sm:col-span-2"><Submit>Save and continue</Submit></div>
           </ActionForm>
           <div className="mt-2"><Skip to={3} /></div>
         </Card>
       )}
       {step === 3 && (
-        <Card title="4. Your first landing page">
+        <Card title="4. Your first landing page" icon={<LayoutTemplate />}>
           <ActionForm action={next} className="grid gap-3 sm:grid-cols-[1fr_160px] sm:items-end">
             <input type="hidden" name="intent" value="page" />
             <Field label="A course you offer" name="course" required maxLength={160} placeholder="NDA Foundation" />
@@ -90,7 +91,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
         </Card>
       )}
       {step === 5 && (
-        <Card title="Setup complete"><p className="text-[13px]">Your workspace is ready.</p><Link href={`/${slug}`} className="btn-primary mt-3">Go to dashboard</Link></Card>
+        <Card title="Setup complete" icon={<PartyPopper />}><p className="text-[13px]">Your workspace is ready.</p><Link href={`/${slug}`} className="btn-primary mt-3">Go to dashboard</Link></Card>
       )}
     </div>
   );

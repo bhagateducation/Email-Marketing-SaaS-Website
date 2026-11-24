@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
-import { Mail as MailIcon } from "lucide-react";
-import { Plus } from "lucide-react";
+import { LayoutTemplate, Mail as MailIcon, Megaphone, Plus, Sparkles } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { SMART_SEGMENTS } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
-import { Area, Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Note } from "@/components/ui";
-import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
+import { Badge, Card, Empty, Field, PageHeader, Select, Table, Note } from "@/components/ui";
+import { ActionButton, ActionForm, LinkSpinner, Modal, Submit } from "@/components/client";
 import { addStarterTemplates, createCampaign, saveTemplate, uploadEmailImage } from "@/app/actions/email";
 import { EmailEditor } from "@/components/email-editor";
 import { SegmentOptions } from "@/components/segments";
@@ -44,7 +43,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
   return (
     <>
       <PageHeader info={HELP.campaigns} icon={<MailIcon />} tone="pink" title="Campaigns" desc="Manual broadcasts: pick a course’s non-paid batch, paid students, an app audience or any saved segment.">
-        {tab === "templates" && <ActionButton action={addStarterTemplates.bind(null, slug)} className="btn btn-sm">Add ready-made templates</ActionButton>}
+        {tab === "templates" && <ActionButton action={addStarterTemplates.bind(null, slug)} className="btn"><Sparkles className="h-3.5 w-3.5" />Add ready-made templates</ActionButton>}
         {tab === "templates"
           ? <Modal label={<><Plus className="h-3.5 w-3.5" />New template</>} title="New template" className="btn-primary" wide><TemplateForm /></Modal>
           : (
@@ -72,12 +71,15 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
             </Modal>
           )}
       </PageHeader>
-      <Tabs current={tab === "templates" ? `${base}?tab=templates` : base} items={[[base, "Campaigns"], [`${base}?tab=templates`, "Templates"]]} />
+      <nav className="seg-tabs mb-3" aria-label="Campaign sections">
+        <Link href={base} aria-current={tab === "campaigns" ? "page" : undefined} className="seg-tab"><Megaphone />Campaigns<LinkSpinner /></Link>
+        <Link href={`${base}?tab=templates`} aria-current={tab === "templates" ? "page" : undefined} className="seg-tab"><LayoutTemplate />Templates<LinkSpinner /></Link>
+      </nav>
       <Card pad={false}>
         {tab === "templates" ? (
           templates.length === 0 ? <Empty title="No templates yet" desc="Save a branded layout once and reuse it for every campaign." /> : (
             <Table head={["Template", "Subject", ""]}>
-              {templates.map((t) => <tr key={t.id}><td className="max-w-[220px] truncate font-semibold text-ink">{t.name}</td><td className="max-w-[320px] truncate">{t.subject}</td><td className="text-right"><Modal label="Edit" title="Edit template" wide><TemplateForm t={t} /></Modal></td></tr>)}
+              {templates.map((t) => <tr key={t.id}><td className="max-w-[220px] truncate font-semibold text-ink" title={t.name}>{t.name}</td><td className="max-w-[320px] truncate" title={t.subject}>{t.subject}</td><td className="text-right"><Modal label="Edit" title="Edit template" wide><TemplateForm t={t} /></Modal></td></tr>)}
             </Table>
           )
         ) : campaigns.length === 0 ? <Empty title="No campaigns yet" desc="Create a campaign, preview it, send yourself a test, then send or schedule." /> : (
@@ -85,8 +87,8 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
             {campaigns.map((c) => (
               <tr key={c.id}>
                 <td className="max-w-[260px]"><Link href={`${base}/${c.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={c.name}>{c.name}</Link><span className="block truncate text-[11px] text-mute">{c.subject || "No subject yet"}</span></td>
-                <td className="max-w-[150px] truncate">{c.segment ?? "All mailable leads"}</td><td><Badge>{c.status}</Badge></td>
-                <td>{c.sent}</td><td>{c.clicks}{c.sent > 0 && <span className="text-mute"> ({Math.round((c.clicks / c.sent) * 100)}%)</span>}</td><td>{c.bad}</td>
+                <td className="max-w-[150px] truncate" title={c.segment ?? undefined}>{c.segment ?? "All mailable leads"}</td><td><Badge>{c.status}</Badge></td>
+                <td className="tabular-nums">{Number(c.sent).toLocaleString("en-IN")}</td><td className="tabular-nums">{Number(c.clicks).toLocaleString("en-IN")}{Number(c.sent) > 0 && <span className="text-mute"> ({((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((Number(c.clicks) / Number(c.sent)) * 100)}%)</span>}</td><td className={`tabular-nums ${Number(c.bad) ? "font-semibold text-red-700" : ""}`}>{Number(c.bad).toLocaleString("en-IN")}</td>
                 <td className="whitespace-nowrap">{fmtDate(c.sent_at ?? c.scheduled_at ?? c.created_at, ctx.ws.timezone, true)}</td>
               </tr>
             ))}

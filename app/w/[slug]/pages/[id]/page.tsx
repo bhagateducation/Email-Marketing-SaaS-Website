@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { LayoutTemplate as LayoutTemplateIcon } from "lucide-react";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Eye } from "lucide-react";
+import { ArrowLeft, Eye, Info, Share2, SlidersHorizontal } from "lucide-react";
+import { money } from "@/lib/billing";
 import { wsPage } from "@/lib/auth";
 import { one, pj } from "@/lib/db";
 import { PAGE_TYPES, pageUrl, type PageContent } from "@/lib/domain";
@@ -55,12 +56,20 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
             </div>
           </ActionForm>
         </Card>
-        <div className="space-y-3">
-          <Card title="Sharing">
-            <p className="text-[12.5px]">{p.status === "published" ? "This page is live. Add UTM parameters to the link to track where leads come from." : "Publish to get a public link. The preview link works for drafts and is private to people you share it with."}</p>
-            {p.status === "published" && <p className="mt-2 break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{live}?utm_source=instagram&amp;utm_campaign=jan</p>}
+        <div className="space-y-3 lg:sticky lg:top-3 lg:self-start">
+          <Card title="Page details" icon={<Info />}>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12.5px]">
+              <dt className="text-mute">Type</dt><dd className="text-ink">{PAGE_TYPES[p.type]}</dd>
+              <dt className="text-mute">Course</dt><dd className="min-w-0 truncate text-ink" title={p.course ?? ""}>{p.course ?? "None"}{p.course && ` · ${money(p.fee)}`}</dd>
+              {p.course && <><dt className="text-mute">Purchase link</dt><dd className="min-w-0 truncate">{p.purchase_url ? <a href={p.purchase_url} target="_blank" rel="noreferrer" className="text-brand" title={p.purchase_url}>{p.purchase_url}</a> : <span className="text-amber-700">Not added</span>}</dd></>}
+              <dt className="text-mute">Offer</dt><dd className="min-w-0 truncate text-ink" title={p.offer ?? ""}>{p.offer ?? "None"}</dd>
+            </dl>
           </Card>
-          <Card title="Page actions">
+          <Card title="Sharing" icon={<Share2 />}>
+            <p className="text-[12.5px]">{p.status === "published" ? "This page is live. Add UTM parameters to the link to track where leads come from." : "Publish to get a public link. The preview link works for drafts and is private to people you share it with."}</p>
+            {p.status === "published" && <><p className="mt-2 break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{live}?utm_source=instagram&amp;utm_campaign=jan</p><div className="mt-2"><CopyButton text={`${live}?utm_source=instagram&utm_campaign=jan`} label="Copy this link" /></div></>}
+          </Card>
+          <Card title="Page actions" icon={<SlidersHorizontal />}>
             <div className="flex flex-wrap gap-2">
               {p.status === "published" && <ActionButton action={setPageStatus.bind(null, slug)} fields={{ id: p.id, to: "draft" }} confirm="Unpublish this page? The public link will stop working.">Unpublish</ActionButton>}
               <ActionButton action={setPageStatus.bind(null, slug)} fields={{ id: p.id, to: "delete" }} confirm="Delete this page permanently?" className="btn-danger btn-sm">Delete page</ActionButton>

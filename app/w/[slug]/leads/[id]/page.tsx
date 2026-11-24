@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { UserRound as UserRoundIcon } from "lucide-react";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { money } from "@/lib/billing";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj, type Row } from "@/lib/db";
 import { LEAD_STATUSES } from "@/lib/domain";
@@ -24,7 +25,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
   const courses = await q("SELECT id, name, fee FROM courses WHERE workspace_id=? ORDER BY name", [ws]);
   const batches = await q("SELECT id, name FROM batches WHERE workspace_id=? ORDER BY start_date DESC", [ws]);
   const offers = await q("SELECT id, name FROM offers WHERE workspace_id=? AND status='active' ORDER BY name", [ws]);
-  const enrollments = await q("SELECT e.created_at, e.amount, e.source, c.name course FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=? AND e.workspace_id=?", [lead.id, ws]);
+  const enrollments = await q("SELECT e.created_at, e.amount, e.source, e.status, c.name course FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=? AND e.workspace_id=? ORDER BY e.id DESC", [lead.id, ws]);
   const runs = await q("SELECT r.status, r.note, r.created_at, w.name FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.lead_id=? AND r.workspace_id=? AND r.is_test=0 ORDER BY r.id DESC LIMIT 10", [lead.id, ws]);
   const utm = pj<Record<string, string>>(lead.utm, {});
   const canEdit = ctx.can("leads.edit");
@@ -36,7 +37,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
       <PageHeader icon={<UserRoundIcon />} tone="blue" title={lead.name || lead.email} desc={lead.email}>
         <Badge>{lead.status}</Badge>
         {ctx.can("enrollments.manage") && (
-          <Modal label="Record enrollment" title="Record enrollment" className="btn-primary">
+          <Modal label={<><Plus className="h-3.5 w-3.5" />Record enrollment</>} title="Record enrollment" className="btn-primary">
             <ActionForm action={recordEnrollment.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
               <input type="hidden" name="lead_id" value={lead.id} />
               <Select label="Course" name="course_id" required defaultValue={lead.course_id ?? ""} options={opts(courses)} wrap="sm:col-span-2" />
@@ -47,11 +48,11 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
             </ActionForm>
           </Modal>
         )}
-        {canEdit && <ActionButton action={deleteLead.bind(null, slug)} fields={{ id: lead.id }} confirm="Delete this lead and its history? Opt-out records are kept." className="btn-danger">Delete</ActionButton>}
+        {canEdit && <ActionButton action={deleteLead.bind(null, slug)} fields={{ id: lead.id }} confirm="Delete this lead and its history? Opt-out records are kept." className="btn-danger"><Trash2 className="h-3.5 w-3.5" />Delete</ActionButton>}
       </PageHeader>
       <div className="grid gap-3 lg:grid-cols-[340px_1fr]">
         <div className="space-y-3">
-          <Card title="Details">
+          <Card title="Details" icon={<UserRoundIcon />}>
             <ActionForm action={saveLead.bind(null, slug)} className="space-y-2.5">
               <input type="hidden" name="id" value={lead.id} />
               <Field label="Name" name="name" defaultValue={lead.name} disabled={!canEdit} maxLength={120} />
@@ -64,7 +65,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
           </Card>
           <Card title="Consent and source">
             <dl className="grid grid-cols-[92px_1fr] gap-y-1.5 text-[12.5px]">
-              <dt className="text-mute">Email</dt><dd>{lead.unsubscribed_at ? <Badge tone="red">unsubscribed {fmtDate(lead.unsubscribed_at, tz)}</Badge> : lead.bounced_at ? <Badge tone="red">bounced</Badge> : lead.consent ? <Badge tone="green">consented</Badge> : <Badge tone="orange">no consent</Badge>}</dd>
+              <dt className="text-mute">Email</dt><dd>{lead.bounced_at ? <Badge tone="red">bounced</Badge> : lead.unsubscribed_at ? <Badge tone="orange">unsubscribed {fmtDate(lead.unsubscribed_at, tz)}</Badge> : lead.consent ? <Badge tone="green">consented</Badge> : <Badge tone="gray">no consent</Badge>}</dd>
               <dt className="text-mute">Recorded</dt><dd>{lead.consent_at ? `${fmtDate(lead.consent_at, tz, true)}` : "—"}</dd>
               <dt className="text-mute">Wording</dt><dd className="break-words">{lead.consent_text ?? "—"}</dd>
               <dt className="text-mute">Source</dt><dd>{sentence(lead.source)}</dd>
@@ -75,7 +76,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
           {(enrollments.length > 0 || runs.length > 0) && (
             <Card title="Enrollments and automations">
               <ul className="space-y-1.5 text-[12.5px]">
-                {enrollments.map((e, i) => <li key={`e${i}`} className="flex justify-between gap-2"><span className="truncate"><b className="text-ink">{e.course}</b> · ₹{Number(e.amount).toLocaleString("en-IN")}</span><Badge tone="green">{e.source}</Badge></li>)}
+                {enrollments.map((e, i) => <li key={`e${i}`} className="flex items-center justify-between gap-2"><span className="min-w-0 truncate" title={`${e.course} · ${fmtDate(e.created_at, tz)}`}><b className="text-ink">{e.course}</b> · {money(Number(e.amount))}</span>{e.status === "refunded" ? <Badge tone="red">refunded</Badge> : <Badge tone={e.source === "manual" ? "blue" : "green"}>{e.source === "appx" ? "Appx purchase" : e.source === "checkout" ? "verified checkout" : "manual"}</Badge>}</li>)}
                 {runs.map((r, i) => <li key={`r${i}`} className="flex justify-between gap-2"><span className="min-w-0 truncate" title={r.note ?? ""}>{r.name}{r.note ? ` · ${r.note}` : ""}</span><Badge>{r.status}</Badge></li>)}
               </ul>
             </Card>

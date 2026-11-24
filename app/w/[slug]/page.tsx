@@ -7,14 +7,13 @@ import { one, q } from "@/lib/db";
 import { memo } from "@/lib/memo";
 import { LIMIT_LABELS, limitsFor, resetDate, usageFor, type Limits } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, Meter, NewBadge, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
+import { Badge, Card, Empty, Meter, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
 import { SCORE_SQL } from "@/lib/domain";
 import { Phone } from "lucide-react";
 import { AreaChart } from "@/components/charts";
 import { appxStats, type EventRow } from "@/lib/appx-map";
 import { money } from "@/lib/billing";
-import { ChartPie, Contact, Megaphone, Rocket as RocketI, ShoppingCart, BadgeIndianRupee, XCircle } from "lucide-react";
-import { LabelIcon } from "@/components/icons";
+import { ChartPie, Contact, Megaphone, Rocket as RocketI, ShoppingCart, BadgeIndianRupee, TriangleAlert, XCircle } from "lucide-react";
 import { sentence } from "@/lib/fmt";
 import { daysOf, spanOf, spanQuery } from "@/lib/range";
 import { DateRange } from "@/components/date-range";
@@ -81,13 +80,13 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
       </div>
       {attention.length > 0 && (
         <div className="mb-3 flex flex-wrap gap-2" aria-label="Needs attention">
-          {attention.map(([t, href, cta]) => <Link key={t} href={href} className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12.5px] text-amber-900 hover:bg-amber-100"><span>{t}</span><b className="underline">{cta}</b></Link>)}
+          {attention.map(([t, href, cta]) => <Link key={t} href={href} className="flex min-w-0 items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12.5px] text-amber-900 hover:bg-amber-100"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-amber-500 text-white"><TriangleAlert className="h-3 w-3" strokeWidth={2.5} /></span><span className="min-w-0">{t}</span><b className="shrink-0 underline">{cta}</b></Link>)}
         </div>
       )}
       {setupLeft && (
         <div className="card mb-3 flex flex-wrap items-center gap-3 border-indigo-200 bg-indigo-50/60 px-3.5 py-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white"><Rocket className="h-4 w-4" /></span>
-          <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink"><LabelIcon text="Launch" />Finish setting up your workspace</div><div className="text-[12px]">Step {Math.min(5, ws.onboarding_step + 1)} of 5: branding, team, sender, first page and first workflow.</div></div>
+          <div className="min-w-0 flex-1"><div className="text-[13px] font-semibold text-ink">Finish setting up your workspace</div><div className="text-[12px]">Step {Math.min(5, ws.onboarding_step + 1)} of 5: branding, team, sender, first page and first workflow.</div></div>
           <Link href={`${base}/onboarding`} className="btn-primary btn-sm">Continue setup</Link>
         </div>
       )}
@@ -110,10 +109,10 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         </div>
       )}
       <div className="stagger mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {([["/growth", "Growth plan", "Ranked next steps", RocketI, "from-pink-500 to-rose-500", false], ["/emails", "Email hub", "Delivery, opens and sales", Contact, "from-emerald-500 to-teal-500", false], ["/campaigns", "New campaign", "Email a non-paid batch", Megaphone, "from-indigo-500 to-violet-500", false], ["/appx-analytics?tab=ads", "Ads & ROI", "See what ads return", ChartPie, "from-amber-500 to-orange-500", false]] as const).map(([href, l, d, Icon, g, isNew]) => (
-          <Link key={href} href={base + href} className="card lift group flex items-center gap-3 p-3">
-            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm transition group-hover:scale-105 ${g}`}><Icon className="h-[18px] w-[18px]" /></span>
-            <span className="min-w-0"><span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">{l}{isNew && <NewBadge />}</span><span className="block truncate text-[11.5px] text-mute">{d}</span></span>
+        {([["/growth", "Growth plan", "Ranked next steps", RocketI, "from-pink-500 to-rose-500"], ["/emails", "Email hub", "Delivery, opens and sales", Contact, "from-emerald-500 to-teal-500"], ["/campaigns", "New campaign", "Email a non-paid batch", Megaphone, "from-sky-500 to-blue-600"], ["/appx-analytics?tab=ads", "Ads & ROI", "See what ads return", ChartPie, "from-amber-500 to-orange-500"]] as const).map(([href, l, d, Icon, g]) => (
+          <Link key={href} href={base + href} className="card lift group flex min-w-0 items-center gap-3 p-3">
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm transition group-hover:scale-105 ${g}`}><Icon className="h-[18px] w-[18px]" strokeWidth={2.3} /></span>
+            <span className="min-w-0"><span className="block truncate text-[13px] font-semibold text-ink">{l}</span><span className="block truncate text-[11.5px] text-mute">{d}</span></span>
           </Link>
         ))}
       </div>
@@ -140,8 +139,8 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
                 {callList.map((l) => (
                   <li key={l.id} className="flex items-center gap-2 px-4 py-2.5">
                     <div className="min-w-0 flex-1"><Link href={`${base}/leads/${l.id}`} className="block truncate text-[12.5px] font-semibold text-ink hover:text-brand">{l.name || l.email}</Link><ScoreBadge score={Number(l.score)} /></div>
-                    <a href={`tel:${l.phone}`} aria-label={`Call ${l.name || l.email}`} className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"><Phone className="h-4 w-4" /></a>
-                    <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${l.name || l.email}`} className="flex h-8 w-8 items-center justify-center rounded-full bg-green-50 text-[11px] font-bold text-green-700 hover:bg-green-100">WA</a>
+                    <a href={`tel:${l.phone}`} aria-label={`Call ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm hover:brightness-110"><Phone className="h-4 w-4" strokeWidth={2.3} /></a>
+                    <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-600 text-[11px] font-bold text-white shadow-sm hover:bg-green-700">WA</a>
                   </li>
                 ))}
               </ul>
@@ -152,9 +151,6 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
               {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((key) => <Meter key={key} mb={key === "storage"} label={LIMIT_LABELS[key]} used={usage[key]} limit={limits[key]} sub={key === "sends" ? `Resets ${fmtDate(resetDate(), ws.timezone)}` : undefined} />)}
             </div>
           </Card>
-          {k.pendingApps > 0 && ctx.can("scholarships.review") && (
-            <Card title="Needs review"><p className="text-[12.5px]">{k.pendingApps} scholarship application{k.pendingApps > 1 ? "s" : ""} waiting.</p><Link href={`${base}/offers?tab=scholarships`} className="btn btn-sm mt-2">Open review queue</Link></Card>
-          )}
         </div>
       </div>
     </>

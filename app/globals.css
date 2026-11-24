@@ -54,6 +54,8 @@
   .btn-sm { @apply h-7 px-2.5 text-[12px]; }
   /* Buttons in a page header are all the same size, whichever variant a page used. */
   .ph-actions .btn, .ph-actions .btn-primary, .ph-actions .btn-danger { @apply h-8 px-3.5 text-[12.5px]; }
+  /* Buttons in a card header are the small size, whichever variant a page used; not the ones inside a popup opened from it (Modal's dialog sits in the header). */
+  .card-actions :is(.btn, .btn-primary, .btn-danger):not(dialog *) { @apply h-7 px-2.5 text-[12px]; }
   .btn-lg { @apply h-10 px-5 text-sm; }
   .input { @apply w-full h-8 rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-gray-50 disabled:text-gray-500; }
   textarea.input { @apply h-auto py-2 leading-relaxed; }
@@ -105,7 +107,6 @@
   .tbl-selecting tbody tr { cursor: pointer; }
   .tbl tbody tr:hover td { @apply bg-indigo-50/30; }
   .chip { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap; }
-  .grad-text { background: linear-gradient(90deg, #2563eb, #7c3aed); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .hero-grid { background-image: linear-gradient(#e6e9f2 1px, transparent 1px), linear-gradient(90deg, #e6e9f2 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at 50% 20%, #000 20%, transparent 72%); }
   .lift { @apply transition hover:-translate-y-0.5 hover:shadow-soft; }
   .fade-in { animation: fade 0.35s ease-out both; }
@@ -130,7 +131,7 @@
   .seg-tabs { @apply mb-4 flex gap-1.5 overflow-x-auto rounded-2xl border border-line/80 bg-white/90 p-1.5 shadow-soft; scrollbar-width: none; }
   .seg-tab { @apply inline-flex h-9 shrink-0 items-center gap-2 rounded-xl py-0 pl-1.5 pr-3 text-[12.5px] font-semibold text-copy transition hover:bg-gray-50 hover:text-ink; }
   .seg-tab > svg:first-child { box-sizing: content-box; width: 14px; height: 14px; padding: 5px; border-radius: 8px; transition: background-color .2s, color .2s; }
-  .seg-tab[aria-current] { @apply text-white shadow-md hover:text-white; background-image: linear-gradient(135deg, #4f46e5, #7c3aed); }
+  .seg-tab[aria-current] { @apply text-white shadow-md hover:text-white; background-image: linear-gradient(135deg, #4f46e5, #4338ca); }
   .seg-tab[aria-current] > svg:first-child { background: rgb(255 255 255 / .2) !important; color: #fff !important; }
   .prose-lite p { @apply mb-3; }
   .prose-lite ul { @apply list-disc pl-5 mb-3; }
@@ -141,7 +142,7 @@
   .prose-lite h2 { @apply text-lg mt-4 mb-2; }
 }
 
-@utility menu-item { @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-ink hover:bg-gray-50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-mute; }
+@utility menu-item { @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-ink hover:bg-gray-50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 [&>svg]:text-ink; }
 
 /* Sidebar rail: icons never move; labels fade in and out and are clipped by the narrow rail, so nothing jumps. */
 /* One easing for the slide, the label fade and the group headings, so the rail opens as one movement. */
@@ -155,10 +156,11 @@
 .sidebar:not([data-wide]) .nav-group-label { height: 1px; margin: 0 10px 6px; padding: 0; background: var(--color-line, #e5e7eb); color: transparent; transition: height .22s cubic-bezier(.32,.72,0,1); }
 .sidebar:not([data-wide]) .nav-group:first-child .nav-group-label { height: 0; margin-bottom: 0; }
 @media (prefers-reduced-motion: reduce) { .sidebar, .sidebar *, dialog, dialog::backdrop { transition: none !important; } }
-/* Every expandable section header gets a chevron that turns when it opens. */
+/* Every expandable section header gets a chevron that turns when it opens, unless it brings its own icon (a chevron or a "+" button). */
 details > summary { list-style: none; display: flex; align-items: center; gap: 6px; }
 details > summary::-webkit-details-marker { display: none; }
-details > summary::before { content: ""; width: 14px; height: 14px; flex: none; background: currentColor; opacity: .55; transition: transform .2s cubic-bezier(.22,1,.36,1);
+details > summary:has(> svg)::before { display: none; }
+details > summary::before { content: ""; width: 14px; height: 14px; flex: none; background: currentColor; transition: transform .2s cubic-bezier(.22,1,.36,1);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
 details[open] > summary::before { transform: rotate(90deg); }
 .sidebar .nav-dot { display: none; }
@@ -213,7 +215,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 
 /* Tab icons: solid colour by position, white icon, like the stat and menu icons. */
 .seg-tab:nth-child(8n+1) > svg:first-child { background: #4f46e5; color: #fff; }
-.seg-tab:nth-child(8n+2) > svg:first-child { background: #7c3aed; color: #fff; }
+.seg-tab:nth-child(8n+2) > svg:first-child { background: #8a3f7b; color: #fff; }
 .seg-tab:nth-child(8n+3) > svg:first-child { background: #059669; color: #fff; }
 .seg-tab:nth-child(8n+4) > svg:first-child { background: #d97706; color: #fff; }
 .seg-tab:nth-child(8n+5) > svg:first-child { background: #db2777; color: #fff; }
@@ -226,8 +228,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 .marquee { mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
 .marquee-track { animation: marquee linear infinite; }
 @keyframes marquee { to { transform: translateX(-50%); } }
-.text-shimmer { background: linear-gradient(100deg, #4f46e5 10%, #7c3aed 35%, #10b981 60%, #4f46e5 85%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer-text 6s ease-in-out infinite alternate; }
-@keyframes shimmer-text { to { background-position: 100% 0; } }
 /* Card with a soft colour glow and lifted icon on hover */
 .glow-card { position: relative; transition: transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s, border-color .35s; }
 .glow-card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: rgba(79,70,229,.5); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .35s; pointer-events: none; }
@@ -235,11 +235,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 .glow-card:hover::before { opacity: 1; }
 .glow-card .glow-icon { transition: transform .35s cubic-bezier(.2,.7,.2,1); }
 .glow-card:hover .glow-icon { transform: translateY(-2px) rotate(-6deg) scale(1.08); }
-/* Shine that sweeps across primary buttons on hover */
-.btn-shine { position: relative; overflow: hidden; }
-.btn-shine::after { content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%); transform: translateX(-120%); transition: transform .7s; }
-.btn-shine:hover::after { transform: translateX(120%); }
-@media (prefers-reduced-motion: reduce) { .marquee-track, .text-shimmer { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .marquee-track { animation: none; } }
 
 /* Numbers and phone numbers stay on one line everywhere (tables, cards, phone layouts). */
 .tabular-nums, a[href^="tel:"], .tel { white-space: nowrap; }

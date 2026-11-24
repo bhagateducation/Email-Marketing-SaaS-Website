@@ -1,18 +1,15 @@
 import Link from "next/link";
 import { HELP } from "@/components/help";
-import { Workflow as WorkflowIcon, BookOpen, ClipboardCheck, FileText, Layers, Package } from "lucide-react";
-import { Plus } from "lucide-react";
+import { Workflow as WorkflowIcon, BookOpen, ClipboardCheck, FileText, Layers, Package, Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
-import { q } from "@/lib/db";
+import { pj, q } from "@/lib/db";
 import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
 import { TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
-import { fmtDate } from "@/lib/pure";
+import { autoMailAllowed, fmtDate, KINDS } from "@/lib/pure";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Tile, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit, SwitchToggle } from "@/components/client";
 import { addRevenuePack, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
-import { autoMailAllowed, KINDS } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
-import { pj } from "@/lib/db";
 
 export const metadata = { title: "Automations" };
 
@@ -49,13 +46,13 @@ export default async function Automations({ params, searchParams }: { params: Pr
           </ActionForm>
         </Modal>
       </PageHeader>
-      <Tabs current={tab ? `${base}?tab=${tab}` : base} items={[[base, "Workflows"], [`${base}?tab=runs`, "Run history"], [`${base}?tab=failed`, `Failed jobs (${failed.length})`]]} />
+      <Tabs current={tab ? `${base}?tab=${tab}` : base} items={[[base, "Workflows"], [`${base}?tab=runs`, "Run history"], [`${base}?tab=failed`, `Failed jobs (${failed.length}${failed.length === 50 ? "+" : ""})`]]} />
       {!tab && (
         <div className="mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-6" role="tablist" aria-label="Product type">
           {tiles.map(([k, label]) => {
             const mine = flows.filter((w) => k === "all" || (k === "general" ? !kindOf(w) : kindOf(w) === k)), on = mine.filter((w) => w.status === "active" && autoMailAllowed(ctx.ws.automail, w.trigger_type)).length;
             return (
-              <Tile key={k} href={`${base}?kind=${k}`} on={want === k} label={label} icon={TILE_ICON[k] ?? Layers} tone={TILE_TONE[k] ?? "indigo"} count={mine.length} sub={`${on} running`} />
+              <Tile key={k} href={`${base}?kind=${k}`} on={want === k} label={label} icon={TILE_ICON[k] ?? Layers} tone={TILE_TONE[k] ?? "indigo"} count={mine.length} sub={`${on} switched on`} />
             );
           })}
         </div>
@@ -63,9 +60,9 @@ export default async function Automations({ params, searchParams }: { params: Pr
       <Card pad={false}>
         {tab === "runs" ? (
           runs.length === 0 ? <Empty title="No runs yet" desc="Runs appear here when a trigger fires for a lead." /> : (
-            <Table head={["Workflow", "Lead", "Status", "Step", "Note", "Started"]}>
+            <Table head={["Workflow", "Lead", "Status", "Steps done", "Note", "Started"]}>
               {runs.map((r) => (
-                <tr key={r.id}><td className="max-w-[200px] truncate font-semibold text-ink">{r.wf}</td><td className="max-w-[200px] truncate">{r.is_test ? "Test run" : r.email ?? "(removed)"}</td><td><Badge>{r.status}</Badge></td><td>{r.step_index}</td><td className="max-w-[240px] truncate" title={r.note}>{r.note || "—"}</td><td className="whitespace-nowrap">{fmtDate(r.created_at, tz, true)}</td></tr>
+                <tr key={r.id}><td className="max-w-[200px]"><Link href={`${base}/${r.workflow_id}`} className="block truncate font-semibold text-ink hover:text-brand" title={r.wf}>{r.wf}</Link></td><td className="max-w-[200px] truncate" title={r.email ?? undefined}>{r.is_test ? "Test run" : r.email ?? "(removed)"}</td><td><Badge>{r.status}</Badge></td><td>{r.step_index}</td><td className="max-w-[240px] truncate" title={r.note}>{r.note || "—"}</td><td className="whitespace-nowrap">{fmtDate(r.created_at, tz, true)}</td></tr>
               ))}
             </Table>
           )
@@ -82,7 +79,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
           <Table head={["Workflow", "Trigger", "Product", "Runs now?", "Runs", "In progress", ""]}>
             {shown.map((w) => (
               <tr key={w.id}>
-                <td className="max-w-[260px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand">{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-[11px] text-amber-700">unpublished changes</span>}</td>
+                <td className="max-w-[260px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-[11px] text-amber-700">unpublished changes</span>}</td>
                 <td>{TRIGGERS[w.trigger_type]?.label}</td>
                 <td><Badge tone="gray">{KINDS.find(([k]) => k === kindOf(w))?.[1] ?? "All products"}</Badge></td>
                 <td>{(() => { const on = w.status === "active" && autoMailAllowed(ctx.ws.automail, w.trigger_type); return (

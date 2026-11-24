@@ -36,7 +36,7 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
     <div className="flex flex-col items-center">
       <span className="h-3 w-px bg-line" aria-hidden />
       <details className="group relative">
-        <summary className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded-full border border-line bg-white text-mute hover:border-brand hover:text-brand" aria-label="Add step here"><Plus className="h-3.5 w-3.5" /></summary>
+        <summary className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded-full border border-line bg-white text-ink hover:border-brand hover:text-brand" aria-label="Add step here"><Plus className="h-3.5 w-3.5" /></summary>
         <div className="absolute left-1/2 z-10 mt-1 w-44 -translate-x-1/2 rounded-xl border border-line bg-white p-1 shadow-soft">
           {KINDS.map(([k, label, Icon, bg]) => (
             <button key={k} type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] text-ink hover:bg-gray-50" onClick={(e) => { add(at, k); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
@@ -54,7 +54,7 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
       <input type="hidden" name="id" value={wf.id} />
       <input type="hidden" name="steps" value={JSON.stringify(steps)} />
       <div className="mx-auto max-w-xl">
-        <label className="mb-3 block"><span className="label"><LabelIcon text="Workflow name" />Workflow name</span><input name="name" defaultValue={wf.name} maxLength={160} className="input" /></label>
+        <label className="mb-3 block"><span className="label"><LabelIcon text="Workflow name" />Workflow name<span className="text-red-600"> *</span></span><input name="name" defaultValue={wf.name} maxLength={160} required className="input" /></label>
         <div className="card border-indigo-200 p-3">
           <div className="mb-2 flex items-center gap-2 text-[12.5px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-500 text-white"><Zap className="h-3.5 w-3.5" /></span>Trigger: when this happens</div>
           <select name="trigger_type" value={trig} onChange={(e) => setTrig(e.target.value)} className="input" aria-label="Trigger">
@@ -81,8 +81,8 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
                   <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white ${bg}`}><Icon className="h-3.5 w-3.5" /></span>
                   <span className="text-[12.5px] font-semibold text-ink">{i + 1}. {label}</span>
                   <span className="ml-auto flex gap-0.5">
-                    <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1 text-mute hover:bg-gray-100 disabled:opacity-30" aria-label="Move step up"><ArrowUp className="h-3.5 w-3.5" /></button>
-                    <button type="button" disabled={i === steps.length - 1} onClick={() => move(i, 1)} className="rounded p-1 text-mute hover:bg-gray-100 disabled:opacity-30" aria-label="Move step down"><ArrowDown className="h-3.5 w-3.5" /></button>
+                    <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1 text-ink hover:bg-gray-100 disabled:opacity-30" aria-label="Move step up"><ArrowUp className="h-3.5 w-3.5" /></button>
+                    <button type="button" disabled={i === steps.length - 1} onClick={() => move(i, 1)} className="rounded p-1 text-ink hover:bg-gray-100 disabled:opacity-30" aria-label="Move step down"><ArrowDown className="h-3.5 w-3.5" /></button>
                     <button type="button" onClick={() => setSteps(steps.filter((_, j) => j !== i))} className="rounded p-1 text-red-600 hover:bg-red-50" aria-label="Remove step"><Trash2 className="h-3.5 w-3.5" /></button>
                   </span>
                 </div>
@@ -121,7 +121,7 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
         <Adder at={steps.length} />
         <div className="text-center text-[11.5px] text-mute">End of workflow</div>
       </div>
-      <div className="sticky bottom-0 -mx-3.5 flex flex-wrap items-center gap-2 border-t border-line bg-white px-3.5 py-2.5">
+      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-2 border-t border-line bg-white px-4 py-2.5">
         <button name="intent" value="save" className="btn">Save draft</button>
         <button name="intent" value="test" className="btn">Save and send test to me</button>
         {canPublish && <button name="intent" value="publish" className="btn-primary">{wf.status === "draft" ? "Publish" : "Publish changes"}</button>}

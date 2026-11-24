@@ -203,7 +203,7 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10.5px] font-bold ${i < 3 ? "bg-gradient-to-br from-amber-400 to-orange-500 text-white" : "bg-gray-100 text-mute"}`}>{i + 1}</span>
                 <span className="min-w-0">
                   <span className="flex items-baseline justify-between gap-2"><span className="truncate font-semibold text-ink">{r.name}</span><span className="shrink-0 tabular-nums text-mute">{fmtMoney(r.revenue)}</span></span>
-                  <span className="mt-0.5 block h-1.5 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${Math.max(2, (r.purchases / max) * 100)}%` }} /></span>
+                  <span className="mt-0.5 block h-1.5 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full bg-brand" style={{ width: `${r.purchases ? Math.max(2, (r.purchases / max) * 100) : 0}%` }} /></span>
                 </span>
                 <span className="w-14 text-right tabular-nums font-semibold text-ink">{r.purchases}<span className="ml-0.5 text-[10.5px] font-normal text-mute">{total ? ` · ${Math.round((r.purchases / total) * 100)}%` : ""}</span></span>
               </li>

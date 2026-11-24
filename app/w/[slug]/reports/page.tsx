@@ -1,9 +1,13 @@
 import { wsPage } from "@/lib/auth";
 import { HELP } from "@/components/help";
-import { BarChart3 as BarChart3Icon } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { BadgeIndianRupee, BarChart3 as BarChart3Icon, BookOpen, CalendarDays, Filter, Gift, GraduationCap, Mail, Megaphone, Percent, Share2, UserPlus } from "lucide-react";
 import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
-import { Bars, Card, Empty, PageHeader, Stat, Tabs } from "@/components/ui";
+import { zoneOffset } from "@/lib/pure";
+import { Bars, Card, Empty, PageHeader, Stat } from "@/components/ui";
+import { LinkSpinner } from "@/components/client";
 import { EmailReport } from "./email-report";
 import { readScope } from "@/lib/scope";
 import { DateRange } from "@/components/date-range";
@@ -19,7 +23,12 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const span = spanOf(sp, ctx.ws.timezone, "30")!, since = span.from, until = span.to;
   const days = Math.ceil((+until - +since) / 864e5);
   const tab = sp.tab === "conversion" ? "conversion" : "email", base = `/${slug}/reports`;
-  const tabs = <Tabs current={`${base}${tab === "conversion" ? "?tab=conversion" : ""}`} items={[[base, "Email performance"], [`${base}?tab=conversion`, "Enquiry to enrollment"]]} />;
+  const tabs = (
+    <nav className="seg-tabs mb-3" aria-label="Report sections">
+      <Link href={base} aria-current={tab === "email" ? "page" : undefined} className="seg-tab"><Mail />Email performance<LinkSpinner /></Link>
+      <Link href={`${base}?tab=conversion`} aria-current={tab === "conversion" ? "page" : undefined} className="seg-tab"><Filter />Enquiry to enrollment<LinkSpinner /></Link>
+    </nav>
+  );
   if (tab === "email") {
     return (
       <>
@@ -38,16 +47,16 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const bySource = await by("l.source", "", "l.source");
   const byCourse = await by("c.name", "LEFT JOIN courses c ON c.id=l.course_id", "c.id, c.name");
   const bucket = days <= 30 ? "%d %b" : days <= 90 ? "Week %v" : "%b %Y";
-  const byDate = (await q(`SELECT DATE_FORMAT(l.created_at, ?) label, MIN(l.created_at) t, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? GROUP BY label ORDER BY t`, [bucket, id, since, until])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
-  const byCampaign = (await q(`SELECT c.name label, (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.status='sent') a, (SELECT COUNT(*) FROM enrollments e WHERE e.campaign_id=c.id AND e.created_at >= ? AND e.created_at < ?) b FROM campaigns c WHERE c.workspace_id=? AND c.status='sent' ORDER BY c.id DESC LIMIT 10`, [since, until, id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
+  const byDate = (await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ?), ?) label, MIN(l.created_at) t, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? GROUP BY label ORDER BY t`, [zoneOffset(ctx.ws.timezone), bucket, id, since, until])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
+  const byCampaign = (await q(`SELECT c.name label, (SELECT COUNT(*) FROM messages m WHERE m.workspace_id=c.workspace_id AND m.campaign_id=c.id AND m.status='sent' AND m.sent_at >= ? AND m.sent_at < ?) a, (SELECT COUNT(*) FROM enrollments e WHERE e.workspace_id=c.workspace_id AND e.campaign_id=c.id AND e.status='active' AND e.created_at >= ? AND e.created_at < ?) b FROM campaigns c WHERE c.workspace_id=? AND c.status IN ('sent','sending') HAVING a > 0 OR b > 0 ORDER BY a DESC LIMIT 10`, [since, until, since, until, id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
   const byOffer = (await q("SELECT name label, claimed_count a, redeemed_count b FROM offers WHERE workspace_id=? AND claimed_count > 0 ORDER BY claimed_count DESC LIMIT 10", [id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
   const k = (await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') revenue", [id, since, until, id, since, until, id, since, until]))!;
   const pf = new Date(+since - (+until - +since));
   const pk = await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') revenue", [id, pf, since, id, pf, since, id, pf, since]).catch(() => null);
   const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : a > 0 ? Infinity : null);
   const conv = (e: number, l: number) => (l ? Math.round((e / l) * 100) : 0);
-  const Block = ({ title, rows, note }: { title: string; rows: { label: string; a: number; b: number }[]; note: string }) => (
-    <Card title={title} info={<p>{note}</p>}>{rows.length === 0 ? <Empty title="No data in this period" /> : <Bars rows={rows} />}</Card>
+  const Block = ({ title, rows, note, icon, wide }: { title: string; rows: { label: string; a: number; b: number }[]; note: string; icon: ReactNode; wide?: boolean }) => (
+    <Card title={title} icon={icon} info={<p>{note}</p>} className={wide ? "lg:col-span-2" : undefined}>{rows.length === 0 ? <Empty title="No data in this period" /> : <Bars rows={rows} />}</Card>
   );
   return (
     <>
@@ -55,18 +64,18 @@ export default async function Reports({ params, searchParams }: { params: Promis
         <DateRange href={`/${slug}/reports`} span={span} presets={LONG_PRESETS} keep={{ tab: "conversion" }} />
       </PageHeader>
       {tabs}
-      <div className="mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">
-        <Stat label="New leads" change={pk ? chg(Number(k.leads), Number(pk.leads)) : null} value={Number(k.leads).toLocaleString("en-IN")} />
-        <Stat label="Enrollments" change={pk ? chg(Number(k.enr), Number(pk.enr)) : null} value={k.enr} />
-        <Stat label="Conversion" change={pk && conv(Number(pk.enr), Number(pk.leads)) > 0 ? chg(conv(Number(k.enr), Number(k.leads)), conv(Number(pk.enr), Number(pk.leads))) : null} value={`${k.leads ? Math.round((k.enr / k.leads) * 100) : 0}%`} />
-        <Stat label="Sales in app (net of refunds)" change={pk ? chg(Number(k.revenue), Number(pk.revenue)) : null} value={money(Number(k.revenue))} />
+      <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat icon={<UserPlus />} tone="blue" label="New leads" change={pk ? chg(Number(k.leads), Number(pk.leads)) : null} value={Number(k.leads).toLocaleString("en-IN")} />
+        <Stat icon={<GraduationCap />} tone="green" label="Enrollments" change={pk ? chg(Number(k.enr), Number(pk.enr)) : null} value={Number(k.enr).toLocaleString("en-IN")} />
+        <Stat icon={<Percent />} tone="teal" label="Conversion" change={pk && conv(Number(pk.enr), Number(pk.leads)) > 0 ? chg(conv(Number(k.enr), Number(k.leads)), conv(Number(pk.enr), Number(pk.leads))) : null} value={`${conv(Number(k.enr), Number(k.leads))}%`} />
+        <Stat icon={<BadgeIndianRupee />} tone="green" label="Sales in app (net of refunds)" change={pk ? chg(Number(k.revenue), Number(pk.revenue)) : null} value={money(Number(k.revenue))} />
       </div>
       <div className="grid items-start gap-3 lg:grid-cols-2">
-        <Block title="By date" rows={byDate} note="Light bar: leads created. Dark bar: of those, enrolled." />
-        <Block title="By source" rows={bySource} note="Source comes from the form's UTM source, an import column or manual entry." />
-        <Block title="By course" rows={byCourse} note="Course interest recorded on the lead." />
-        <Block title="By campaign" rows={byCampaign} note="Light: emails sent. Dark: enrollments within 30 days of receiving the campaign." />
-        <Block title="By offer" rows={byOffer} note="Light: offers claimed. Dark: redemptions confirmed by enrollment." />
+        <Block wide icon={<CalendarDays />} title="By date" rows={byDate} note="Light bar: leads created. Dark bar: of those, enrolled." />
+        <Block icon={<Share2 />} title="By source" rows={bySource} note="Source comes from the form's UTM source, an import column or manual entry." />
+        <Block icon={<BookOpen />} title="By course" rows={byCourse} note="Course interest recorded on the lead." />
+        <Block icon={<Megaphone />} title="By campaign" rows={byCampaign} note="Light: emails delivered in this period. Dark: enrollments credited to the campaign in this period." />
+        <Block icon={<Gift />} title="By offer" rows={byOffer} note="All time, not only this period. Light: offers claimed. Dark: redemptions confirmed by enrollment." />
       </div>
     </>
   );

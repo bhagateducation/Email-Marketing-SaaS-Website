@@ -3,7 +3,7 @@ import { Children, cloneElement, createContext, isValidElement, startTransition,
 import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
-import { iconFor, toneOf } from "./icons";
+import { headIcon, iconFor, toneOf } from "./icons";
 import { ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Tick } from "@/components/tick";
@@ -75,7 +75,7 @@ export function ActionButton({ action, fields = {}, children, className = "btn b
 }
 
 /** An on/off switch that saves by itself when flipped. The action gets the fields plus on=1 or on=0; if it fails the switch goes back and the reason is shown. */
-export function SwitchToggle({ action, fields, on, label, confirmOn }: { action: Action; fields: Record<string, string | number>; on: boolean; label: string; confirmOn?: string }) {
+export function SwitchToggle({ action, fields, on, label, confirmOn, confirmOff }: { action: Action; fields: Record<string, string | number>; on: boolean; label: string; confirmOn?: string; confirmOff?: string }) {
   const [checked, setChecked] = useState(on);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -83,6 +83,7 @@ export function SwitchToggle({ action, fields, on, label, confirmOn }: { action:
   const flip = () => {
     const next = !checked;
     if (next && confirmOn && !window.confirm(confirmOn)) return;
+    if (!next && confirmOff && !window.confirm(confirmOff)) return;
     setChecked(next);
     start(async () => {
       const fd = new FormData();
@@ -104,7 +105,7 @@ export function SwitchToggle({ action, fields, on, label, confirmOn }: { action:
 
 /** Popup form: centred on the screen on desktop, a bottom sheet on phones. Always left-aligned, wherever its button sits. */
 function ModalIcon({ title }: { title: string }) {
-  const I = iconFor(title);
+  const I = headIcon(title);
   return <span className={cx("flex h-7 w-7 items-center justify-center rounded-lg", toneOf(title))}><I className="h-4 w-4" aria-hidden /></span>;
 }
 
@@ -135,7 +136,7 @@ export function Modal({ label, title, children, className = "btn btn-sm", wide }
         className={cx("m-auto w-[calc(100vw-24px)] rounded-[18px] border border-line bg-white p-0 text-left text-[13px] font-normal text-copy shadow-2xl", wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><ModalIcon title={title} />{title}</h2>
-          <button type="button" className="rounded-full p-1 text-mute hover:bg-gray-100" aria-label="Close" onClick={() => ref.current?.close()}><X className="h-4 w-4" /></button>
+          <button type="button" className="rounded-full p-1 text-ink hover:bg-gray-100" aria-label="Close" onClick={() => ref.current?.close()}><X className="h-4 w-4" /></button>
         </div>
         <div className="max-h-[min(80vh,720px)] overflow-y-auto p-4">{built && children}</div>
       </dialog>
@@ -220,10 +221,10 @@ export function InfoTip({ title, children }: { title: string; children: ReactNod
   return (
     <span ref={box} className="relative inline-flex align-middle">
       <button type="button" aria-label={`How ${title} works`} aria-expanded={open} onClick={() => setOpen(!open)}
-        className={cx("flex h-5 w-5 items-center justify-center rounded-full border transition", open ? "border-brand bg-brand text-white" : "border-line bg-white text-mute hover:border-brand hover:text-brand")}><Info className="h-3 w-3" strokeWidth={2.5} /></button>
+        className={cx("flex h-5 w-5 items-center justify-center rounded-full border transition", open ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:border-brand hover:text-brand")}><Info className="h-3 w-3" strokeWidth={2.5} /></button>
       {at && createPortal(
         <span ref={pop} role="dialog" aria-label={title} style={{ left: at.left, top: at.top }} className="info-pop pop-in z-[80] rounded-2xl border border-line bg-white p-4 text-left text-[13px] font-normal leading-relaxed text-copy shadow-2xl">
-          <span className="mb-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm"><Info className="h-3.5 w-3.5" /></span>{title}</span>
+          <span className="mb-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-indigo-700 text-white shadow-sm"><Info className="h-3.5 w-3.5" /></span>{title}</span>
           <span className="block space-y-1.5 [&_li]:ml-4 [&_li]:list-disc">{children}</span>
           <button type="button" className="btn btn-sm mt-3 w-full sm:hidden" onClick={() => setOpen(false)}>Got it</button>
         </span>, document.body,
@@ -277,7 +278,7 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
             {nav.some((i) => i.children?.length) && (
               <div className="mb-3">
                 <div className="mb-1.5 px-1 text-[11px] font-semibold text-mute">Shortcuts</div>
-                <div className="flex flex-wrap gap-1.5">{nav.flatMap((i) => (i.children ?? []).slice(1).map((c) => <Link key={c.href} href={c.href} className="chip border border-line bg-white px-3 py-1.5 text-[12px] text-ink active:scale-95">{c.label}</Link>))}</div>
+                <div className="flex flex-wrap gap-1.5">{nav.flatMap((i) => (i.children ?? []).slice(1).map((c) => <Link key={c.href} href={c.href} className="chip border border-line bg-white px-3 py-1.5 text-[12px] text-ink active:scale-95">{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link>))}</div>
               </div>
             )}
             {footer && <div className="border-t border-line pt-3">{footer}</div>}
@@ -292,8 +293,8 @@ export type NavItem = { href: string; label: string; icon: ReactNode; tone?: str
 
 // Menu icon tiles: solid colour with a white icon everywhere (rail, phone tabs, "More" sheet). The open page gets a ring.
 const TILE: Record<string, string> = {
-  indigo: "bg-gradient-to-br from-indigo-500 to-violet-600 text-white", emerald: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white", amber: "bg-gradient-to-br from-amber-500 to-orange-600 text-white",
-  pink: "bg-gradient-to-br from-pink-500 to-rose-600 text-white", sky: "bg-gradient-to-br from-sky-500 to-blue-600 text-white", violet: "bg-gradient-to-br from-violet-500 to-purple-600 text-white",
+  indigo: "bg-gradient-to-br from-indigo-500 to-indigo-700 text-white", emerald: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white", amber: "bg-gradient-to-br from-amber-500 to-orange-600 text-white",
+  pink: "bg-gradient-to-br from-pink-500 to-rose-600 text-white", sky: "bg-gradient-to-br from-sky-500 to-blue-600 text-white", violet: "bg-gradient-to-br from-[#9b4a8a] to-[#6d2f61] text-white",
   teal: "bg-gradient-to-br from-teal-500 to-cyan-600 text-white", rose: "bg-gradient-to-br from-rose-500 to-red-600 text-white", slate: "bg-gradient-to-br from-slate-500 to-slate-700 text-white",
   orange: "bg-gradient-to-br from-orange-500 to-amber-600 text-white",
 };
@@ -317,7 +318,7 @@ function SubLinks({ items }: { items: { href: string; label: string }[] }) {
       {items.map((c, i) => {
         const u = new URL(c.href, "http://x"), tab = u.searchParams.get("tab");
         const on = u.pathname === path && (tab ? sp.get("tab") === tab : !sp.get("tab") || i === 0 && !items.some((x) => new URL(x.href, "http://x").searchParams.get("tab") === sp.get("tab")));
-        return <Link key={c.href} href={c.href} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink/75")} strokeWidth={2} aria-hidden />; })()}{c.label}</Link>;
+        return <Link key={c.href} href={c.href} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink")} strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link>;
       })}
     </div>
   );
@@ -332,7 +333,7 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
     <div>
       <div className="relative">
         <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} />
-        {!editing && <button type="button" aria-label={open ? `Hide ${item.label} pages` : `Show ${item.label} pages`} aria-expanded={open} onClick={() => setOpen(!open)} className="nav-label absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-mute hover:bg-gray-100 hover:text-ink"><ChevronDown className={cx("h-4 w-4 transition-transform", open && "rotate-180")} /></button>}
+        {!editing && <button type="button" aria-label={open ? `Hide ${item.label} pages` : `Show ${item.label} pages`} aria-expanded={open} onClick={() => setOpen(!open)} className="nav-label absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink hover:bg-gray-100"><ChevronDown className={cx("h-4 w-4 transition-transform", open && "rotate-180")} /></button>}
       </div>
       {open && !editing && <SubLinks items={item.children} />}
     </div>
@@ -350,7 +351,7 @@ function NavLinkInner({ item, on, onMove, editing }: { item: NavItem; on: boolea
       {item.isNew && <span className="nav-label chip bg-gradient-to-r from-pink-500 to-orange-400 px-1.5 py-0 text-[9.5px] text-white">NEW</span>}
       {item.isNew && <span className="nav-dot absolute left-9 top-1.5 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-white" />}
       {item.count ? <span className="nav-label chip bg-indigo-50 text-brand">{item.count}</span> : null}
-      {item.locked && <Lock className="nav-label h-3.5 w-3.5 shrink-0 text-mute" aria-label="Paid plans" />}
+      {item.locked && <Lock className="nav-label h-3.5 w-3.5 shrink-0 text-ink" aria-label="Paid plans" />}
       {editing && onMove && (
         <span className="nav-label flex shrink-0 gap-0.5">
           <button type="button" aria-label={`Move ${item.label} up`} className="rounded p-0.5 hover:bg-gray-100" onClick={(e) => { e.preventDefault(); onMove(-1); }}><ChevronUp className="h-3.5 w-3.5" /></button>
@@ -438,7 +439,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
         className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-[#f6f7fc] lg:flex")}>
         <div className="relative flex h-14 shrink-0 items-center px-[22px]">
           <div className={cx("min-w-0 flex-1 overflow-hidden whitespace-nowrap", wide && "pr-8")}>{brand}</div>
-          <button type="button" onClick={() => pin(!pinned)} className="nav-label absolute right-3 rounded-lg p-1.5 text-mute hover:bg-white hover:text-ink" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
+          <button type="button" onClick={() => pin(!pinned)} className="nav-label absolute right-3 rounded-lg p-1.5 text-ink hover:bg-white" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
             {pinned ? <PanelLeftClose className="h-[18px] w-[18px]" /> : <PanelLeftOpen className="h-[18px] w-[18px]" />}
           </button>
         </div>
@@ -487,7 +488,7 @@ export function MoreMenu({ children, label = "More actions", icon }: { children:
   }, [pos]);
   return (
     <>
-      <button ref={btn} type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={!!pos} className="inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-lg px-1 text-mute transition hover:bg-gray-100 hover:text-ink"
+      <button ref={btn} type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={!!pos} className="inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-lg px-1 text-ink transition hover:bg-gray-100"
         onClick={() => { if (pos) return setPos(null); const r = btn.current!.getBoundingClientRect(); setPos({ top: Math.min(r.bottom + 4, window.innerHeight - 240), right: Math.max(8, window.innerWidth - r.right) }); }}>
         {icon ?? <MoreVertical className="h-4 w-4" />}
       </button>
@@ -537,7 +538,7 @@ export type Bulk = { action: Action; options: [string, string][]; withText?: str
 function ThIcon({ h }: { h: ReactNode }) {
   if (typeof h !== "string" || !h.trim()) return null;
   const I = iconFor(h);
-  return <I className="h-3 w-3 shrink-0 text-ink/70" aria-hidden />;
+  return <I className="h-3 w-3 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />;
 }
 
 /** Columns whose cells get a small dark icon before the value, picked from the column name. Phone cells become tap-to-call. */
@@ -685,7 +686,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
           <MoreMenu label="Table options" icon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
             {canSelect && <button type="button" onClick={toggleSelect}><SquareCheck />{selecting ? "Stop selecting" : "Select rows (bulk actions)"}</button>}
             {named.length > 1 && <>
-              <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[10.5px] font-semibold text-mute"><Columns3 className="h-3 w-3" />Show columns</div>
+              <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[10.5px] font-semibold text-mute"><Columns3 className="h-3 w-3 text-ink" />Show columns</div>
               {named.map(([i, l]) => (
                 <label key={i} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink hover:bg-gray-50">
                   <input type="checkbox" checked={!hidden.includes(i)} onChange={(e) => { const h = e.target.checked ? hidden.filter((x) => x !== i) : [...hidden, i]; setHidden(h); save(h); }} />{l}
@@ -694,8 +695,8 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
             </>}
             <div className="my-1 border-t border-line" />
             {Object.keys(widths).length > 0 && <button type="button" onClick={() => { setWidths({}); save(hidden, {}); }}><Columns3 />Reset column widths</button>}
-            <button type="button" onClick={() => { setDense(!dense); save(hidden, widths, !dense); }}><Rows3 />{dense ? "Comfortable rows" : "Compact rows"}</button>
-            <button type="button" onClick={() => { setGrid(!grid); save(hidden, widths, dense, !grid); }}><Grid3x3 />{grid ? "Hide grid lines" : "Show grid lines"}</button>
+            <label className="menu-item cursor-pointer"><Rows3 /><span className="flex-1">Compact rows</span><input type="checkbox" role="switch" className="switch" checked={dense} onChange={() => { setDense(!dense); save(hidden, widths, !dense); }} /></label>
+            <label className="menu-item cursor-pointer"><Grid3x3 /><span className="flex-1">Grid lines</span><input type="checkbox" role="switch" className="switch" checked={grid} onChange={() => { setGrid(!grid); save(hidden, widths, dense, !grid); }} /></label>
             <button type="button" onClick={() => { setHidden([]); setWidths({}); setDense(false); setGrid(true); setSort(null); try { localStorage.removeItem(key); } catch { /* ignore */ } }}><RotateCcw />Reset table</button>
           </MoreMenu>
         </div>
@@ -784,8 +785,8 @@ export function CustomDates({ from, to, on, days, apply }: { from: string; to: s
       </button>
       {open ? (
         <span className="pop-in inline-flex flex-wrap items-center gap-1.5">
-          <label className="inline-label">From<input type="date" name="from" defaultValue={from} className="input" required /></label>
-          <label className="inline-label">To<input type="date" name="to" defaultValue={to} className="input" required /></label>
+          <label className="inline-label">From<span className="-ml-1 text-red-600">*</span><input type="date" name="from" defaultValue={from} className="input" required /></label>
+          <label className="inline-label">To<span className="-ml-1 text-red-600">*</span><input type="date" name="to" defaultValue={to} className="input" required /></label>
           {apply && <button className="btn-primary btn-sm">Apply</button>}
         </span>
       ) : days ? <input type="hidden" name="days" value={days} /> : null}
@@ -832,7 +833,7 @@ export function InstallApp() {
       {help && (
         <div className="fixed inset-0 z-[90] flex items-end justify-center bg-gray-900/40 p-3 sm:items-center" role="dialog" aria-label="Install the app" onClick={() => setHelp(false)}>
           <div className="sheet-in w-full max-w-sm rounded-2xl bg-white p-4 text-[13px] shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between"><h2 className="text-[14.5px] font-semibold text-ink">Install AdmitFlow</h2><button type="button" aria-label="Close" className="rounded-full p-1 text-mute hover:bg-gray-100" onClick={() => setHelp(false)}><X className="h-4 w-4" /></button></div>
+            <div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-700 text-white shadow-sm"><Download className="h-4 w-4" aria-hidden /></span>Install AdmitFlow</h2><button type="button" aria-label="Close" className="rounded-full p-1 text-mute hover:bg-gray-100" onClick={() => setHelp(false)}><X className="h-4 w-4" /></button></div>
             <p className="mt-1 text-mute">Opens like an app, full screen, with its own icon.</p>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-ink">{steps.map((t) => <li key={t}>{t}</li>)}</ol>
             <button type="button" className="btn-primary btn-sm mt-4 w-full" onClick={() => setHelp(false)}>Got it</button>
@@ -859,7 +860,8 @@ export function FilterMenu({ count = 0, clearHref, children }: { count?: number;
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cx("btn", (open || count > 0) && "border-brand text-brand")}>
         <SlidersHorizontal className="h-3.5 w-3.5" />Filters{count > 0 && <span className="chip bg-brand px-1.5 py-0 text-[10.5px] text-white">{count}</span>}
       </button>
-      <div hidden={!open} className="pop-in absolute right-0 top-10 z-40 w-[min(300px,calc(100vw-24px))] space-y-2.5 rounded-2xl border border-line bg-white p-3 text-left shadow-2xl [&_.input]:w-full [&_select]:max-w-none">
+      {/* Phones: a bottom sheet, since a panel hung off a button on the left half of the screen would run off its edge. */}
+      <div hidden={!open} className="pop-in absolute right-0 top-10 z-40 w-[min(300px,calc(100vw-24px))] space-y-2.5 rounded-2xl border border-line bg-white p-3 text-left shadow-2xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:z-[60] max-sm:max-h-[80vh] max-sm:w-full max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:pb-[calc(12px+env(safe-area-inset-bottom))] [&_.input]:w-full [&_select]:max-w-none">
         {children}
         <div className="flex gap-2 border-t border-line pt-2.5">
           <button className="btn-primary btn-sm flex-1">Apply filters</button>

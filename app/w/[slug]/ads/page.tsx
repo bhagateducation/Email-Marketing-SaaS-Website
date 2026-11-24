@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LabelIcon } from "@/components/icons";
-import { BadgeIndianRupee, CircleAlert, ExternalLink, RefreshCw, Rocket, Unplug, UsersRound } from "lucide-react";
+import { BadgeIndianRupee, ChartPie, CircleAlert, ExternalLink, RefreshCw, Rocket, Target, Unplug, UsersRound } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money, APP_URL } from "@/lib/billing";
@@ -8,9 +8,9 @@ import { campaignResults, googleScript, META_AUDIENCES, metaChoices, readAds } f
 import { metaApp } from "@/lib/meta-oauth";
 import { decrypt } from "@/lib/mail";
 import { SMART_SEGMENTS } from "@/lib/domain";
-import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Check, Empty, PageHeader, Stat, Table, Note, Upgrade } from "@/components/ui";
-import { ActionButton, ActionForm, CopyButton, Submit, InfoTip } from "@/components/client";
+import { fmtDate, todayIn } from "@/lib/pure";
+import { Badge, Card, Check, Empty, Field, PageHeader, Select, Stat, Table, Note, Upgrade } from "@/components/ui";
+import { ActionButton, ActionForm, CopyButton, Submit } from "@/components/client";
 import { adsAction } from "@/app/actions/growth";
 import { Tick, TickIcon } from "@/components/tick";
 
@@ -18,7 +18,26 @@ export const metadata = { title: "Ads: Meta & Google" };
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 
 const Step = ({ i, children }: { i: number; children: React.ReactNode }) => (
-  <li className="flex gap-2.5"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[11.5px] font-bold text-brand">{i}</span><span className="min-w-0 flex-1 pt-0.5">{children}</span></li>
+  <li className="flex gap-2.5"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-[11.5px] font-bold text-white">{i}</span><span className="min-w-0 flex-1 pt-0.5">{children}</span></li>
+);
+
+/** System User token steps and form, shown on their own or under "Advanced" when Facebook login is set up. */
+const TokenSetup = ({ act }: { act: React.ComponentProps<typeof ActionForm>["action"] }) => (
+  <>
+    <ol className="space-y-2 text-[12.5px]">
+      <Step i={1}>Open <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand underline">Business settings → System users <ExternalLink className="h-3 w-3" /></a> and add a system user (role: Employee is enough).</Step>
+      <Step i={2}>Press <b>Assign assets</b>: your <b>Ad account</b> with <b>Manage campaigns</b>, and your <b>Pixel / Dataset</b> (Data sources → Datasets) with <b>Manage</b>.</Step>
+      <Step i={3}>Press <b>Generate new token</b>, choose any app, tick <b>ads_read</b> and <b>ads_management</b>, set expiry to <b>Never</b>, and copy the token.</Step>
+      <Step i={4}>Copy your ad account ID from <a href="https://adsmanager.facebook.com" target="_blank" rel="noreferrer" className="text-brand underline">Ads Manager</a> (the number in the top account menu, or after <code>act=</code> in the address bar).</Step>
+      <Step i={5}>Paste both below and press Connect. The last 30 days come in straight away.</Step>
+    </ol>
+    <ActionForm action={act} className="mt-3 space-y-2.5">
+      <input type="hidden" name="intent" value="meta_connect" />
+      <Field label="Ad account ID" name="account" required placeholder="act_1234567890 or 1234567890" autoComplete="off" />
+      <Field label="System User access token" hint="Stored encrypted and never shown again. Used only to read results, send sales events and update audiences." name="token" required type="password" placeholder="EAAG…" autoComplete="off" />
+      <Submit>Connect Meta</Submit>
+    </ActionForm>
+  </>
 );
 
 /** Facebook's "f" mark for the login buttons. */
@@ -34,7 +53,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
   const tz = ctx.ws.timezone, cfg = readAds(ctx.ws.ads);
   const act = adsAction.bind(null, slug);
   const sum = await q(`SELECT source, COALESCE(SUM(amount),0) spend, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(leads),0) leads, COUNT(DISTINCT campaign) campaigns
-    FROM ad_spend WHERE workspace_id=? AND spent_on > DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY source`, [ctx.ws.id]);
+    FROM ad_spend WHERE workspace_id=? AND spent_on > DATE_SUB(?, INTERVAL 30 DAY) GROUP BY source`, [ctx.ws.id, todayIn(tz)]);
   const by = (src: string) => sum.find((r) => r.source === src) ?? { spend: 0, clicks: 0, leads: 0, campaigns: 0 };
   const results = await campaignResults(ctx.ws.id, tz, 30);
   const fbReady = !!(await metaApp());
@@ -49,18 +68,18 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
     <>
       <PageHeader title="Ads: Meta & Google" icon={<BadgeIndianRupee />} tone="orange" desc="Bring in your ad spend automatically, so Analytics shows what each rupee of ads returns in course sales."
         info={<><p>Connect once; spend updates by itself.</p><ul><li><b>Meta</b>: log in with Facebook once (or use a System User token); the panel reads your ad account every hour.</li><li><b>Google Ads</b>: a small script inside your Google Ads account sends cost to the panel every day. No Google approval needed.</li><li>Each campaign is matched to a course when the campaign name contains the course name, for example “NDA Foundation - Leads”.</li></ul><p>See the results in Analytics → Ads &amp; ROI.</p></>}>
-        <Link href={`/${slug}/appx-analytics?tab=ads`} className="btn btn-sm">See ROI in Analytics</Link>
+        <Link href={`/${slug}/appx-analytics?tab=ads`} className="btn"><ChartPie className="h-3.5 w-3.5" />See ROI in Analytics</Link>
       </PageHeader>
 
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat icon={<BadgeIndianRupee />} tone="blue" label="Meta spend (30 days)" value={money(Number(by("meta").spend))} sub={`${n(by("meta").clicks)} clicks · ${n(by("meta").leads)} leads`} />
         <Stat icon={<BadgeIndianRupee />} tone="green" label="Google spend (30 days)" value={money(Number(by("google").spend))} sub={`${n(by("google").clicks)} clicks · ${n(by("google").leads)} conversions`} />
         <Stat icon={<BadgeIndianRupee />} tone="orange" label="Entered by hand (30 days)" value={money(Number(by("manual").spend))} />
-        <Stat icon={<RefreshCw />} tone="purple" label="Campaigns tracked" value={n(Number(by("meta").campaigns) + Number(by("google").campaigns))} />
+        <Stat icon={<Target />} tone="purple" label="Campaigns tracked" value={n(Number(by("meta").campaigns) + Number(by("google").campaigns))} />
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <Card title="Meta Ads (Facebook & Instagram)" icon={<span className="text-[11px] font-bold">f</span>}
+        <Card title="Meta Ads (Facebook & Instagram)" icon={<FacebookMark />}
           actions={cfg.meta ? (cfg.meta.lastError ? <Badge tone="red">needs attention</Badge> : <Badge tone="green">connected</Badge>) : <Badge tone="gray">not connected</Badge>}>
           {sp.meta_error && <p className="mb-3 flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-[12.5px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{sp.meta_error.slice(0, 200)}</p>}
           {cfg.meta ? (
@@ -90,10 +109,10 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
               ) : (
                 <ActionForm action={act} className="space-y-2.5">
                   <input type="hidden" name="intent" value="meta_pick" />
-                  <label className="block"><span className="label"><LabelIcon text="Ad account" />Ad account</span>
-                    <select name="account" className="input" defaultValue={choices.accounts.find((x) => x.active)?.id}>{choices.accounts.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.id.slice(4)}{x.currency ? ` · ${x.currency}` : ""}){x.active ? "" : " · not active"}</option>)}</select></label>
-                  <label className="block"><span className="label"><LabelIcon text="Pixel" />Pixel (dataset) <Note title="Pixel">With a Pixel, purchases from your app go to Meta so it finds more buyers like them.</Note></span>
-                    <select name="pixel" className="input" defaultValue={choices.pixels[0]?.id ?? ""}><option value="">No Pixel, only read spend</option>{choices.pixels.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.account})</option>)}</select></label>
+                  <Select label="Ad account" name="account" required defaultValue={choices.accounts.find((x) => x.active)?.id}
+                    options={choices.accounts.map((x) => [x.id, `${x.name} (${x.id.slice(4)}${x.currency ? ` · ${x.currency}` : ""})${x.active ? "" : " · not active"}`])} />
+                  <Select label="Pixel (dataset)" hint="With a Pixel, purchases from your app go to Meta so it finds more buyers like them." name="pixel" defaultValue={choices.pixels[0]?.id ?? ""}
+                    blank="No Pixel, only read spend" options={choices.pixels.map((x) => [x.id, `${x.name} (${x.account})`])} />
                   <Submit>Connect</Submit>
                 </ActionForm>
               )}
@@ -113,41 +132,13 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
               <details className="rounded-xl border border-line p-3">
                 <summary className="cursor-pointer font-semibold text-ink">Advanced: connect with a System User token instead</summary>
                 <p className="mb-2 mt-2 text-mute">A token never expires, so you don&apos;t need to log in again every 60 days. It takes about 5 minutes in Business settings.</p>
-              <ol className="space-y-2 text-[12.5px]">
-                <Step i={1}>Open <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand underline">Business settings → System users <ExternalLink className="h-3 w-3" /></a> and add a system user (role: Employee is enough).</Step>
-                <Step i={2}>Press <b>Assign assets</b>: your <b>Ad account</b> with <b>Manage campaigns</b>, and your <b>Pixel / Dataset</b> (Data sources → Datasets) with <b>Manage</b>.</Step>
-                <Step i={3}>Press <b>Generate new token</b>, choose any app, tick <b>ads_read</b> and <b>ads_management</b>, set expiry to <b>Never</b>, and copy the token.</Step>
-                <Step i={4}>Copy your ad account ID from <a href="https://adsmanager.facebook.com" target="_blank" rel="noreferrer" className="text-brand underline">Ads Manager</a> (the number in the top account menu, or after <code>act=</code> in the address bar).</Step>
-                <Step i={5}>Paste both below and press Connect. The last 30 days come in straight away.</Step>
-              </ol>
-              <ActionForm action={act} className="mt-3 space-y-2.5">
-                <input type="hidden" name="intent" value="meta_connect" />
-                <label className="block"><span className="label"><LabelIcon text="Ad account ID" />Ad account ID</span><input name="account" required placeholder="act_1234567890 or 1234567890" className="input" autoComplete="off" /></label>
-                <label className="block"><span className="label"><LabelIcon text="System User access token" />System User access token <InfoTip title="System User access token">Stored encrypted and never shown again. Used only to read results, send sales events and update audiences.</InfoTip></span><input name="token" required type="password" placeholder="EAAG…" className="input" autoComplete="off" /></label>
-                <Submit>Connect Meta</Submit>
-              </ActionForm>
+                <TokenSetup act={act} />
               </details>
             </div>
-          ) : (
-            <>
-              <ol className="space-y-2 text-[12.5px]">
-                <Step i={1}>Open <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand underline">Business settings → System users <ExternalLink className="h-3 w-3" /></a> and add a system user (role: Employee is enough).</Step>
-                <Step i={2}>Press <b>Assign assets</b>: your <b>Ad account</b> with <b>Manage campaigns</b>, and your <b>Pixel / Dataset</b> (Data sources → Datasets) with <b>Manage</b>.</Step>
-                <Step i={3}>Press <b>Generate new token</b>, choose any app, tick <b>ads_read</b> and <b>ads_management</b>, set expiry to <b>Never</b>, and copy the token.</Step>
-                <Step i={4}>Copy your ad account ID from <a href="https://adsmanager.facebook.com" target="_blank" rel="noreferrer" className="text-brand underline">Ads Manager</a> (the number in the top account menu, or after <code>act=</code> in the address bar).</Step>
-                <Step i={5}>Paste both below and press Connect. The last 30 days come in straight away.</Step>
-              </ol>
-              <ActionForm action={act} className="mt-3 space-y-2.5">
-                <input type="hidden" name="intent" value="meta_connect" />
-                <label className="block"><span className="label"><LabelIcon text="Ad account ID" />Ad account ID</span><input name="account" required placeholder="act_1234567890 or 1234567890" className="input" autoComplete="off" /></label>
-                <label className="block"><span className="label"><LabelIcon text="System User access token" />System User access token <InfoTip title="System User access token">Stored encrypted and never shown again. Used only to read results, send sales events and update audiences.</InfoTip></span><input name="token" required type="password" placeholder="EAAG…" className="input" autoComplete="off" /></label>
-                <Submit>Connect Meta</Submit>
-              </ActionForm>
-            </>
-          )}
+          ) : <TokenSetup act={act} />}
         </Card>
 
-        <Card title="Google Ads" icon={<span className="text-[11px] font-bold">G</span>}
+        <Card title="Google Ads" icon={<Target />}
           actions={cfg.google?.lastSync ? <Badge tone="green">receiving</Badge> : cfg.google ? <Badge tone="orange">waiting for first run</Badge> : <Badge tone="gray">not connected</Badge>}>
           {!cfg.google ? (
             <div className="space-y-3 text-[12.5px]">
@@ -181,12 +172,12 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
             <div className="grid gap-3 lg:grid-cols-2">
               <div className="space-y-2.5 rounded-xl border border-line p-3">
                 <Check toggle name="capi" value="1" defaultChecked={cfg.meta.capi} label={<b className="text-ink">Send purchases and leads to Meta</b>} />
-                <label className="block"><span className="label"><LabelIcon text="Pixel (dataset) ID" />Pixel (dataset) ID <InfoTip title="Pixel (dataset) ID">Events Manager → Data sources → your pixel → the ID under its name.</InfoTip></span><input name="pixel" defaultValue={cfg.meta.pixel ?? ""} placeholder="1234567890123456" inputMode="numeric" className="input" /></label>
+                <Field label="Pixel (dataset) ID" hint="Events Manager → Data sources → your pixel → the ID under its name." name="pixel" defaultValue={cfg.meta.pixel ?? ""} placeholder="1234567890123456" inputMode="numeric" />
                 <p className="text-[12px] text-mute">{cfg.meta.capiSent ? `${n(cfg.meta.capiSent)} events sent${cfg.meta.capiLast ? `, last ${fmtDate(cfg.meta.capiLast, tz, true)}` : ""}.` : "No events sent yet."}</p>
                 {cfg.meta.capiError && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-[12px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{cfg.meta.capiError}</p>}
               </div>
               <div className="space-y-2 rounded-xl border border-line p-3">
-                <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink"><UsersRound className="h-4 w-4 text-brand" />Copy these audiences to Meta daily</div>
+                <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink"><UsersRound className="h-4 w-4 text-ink" strokeWidth={2.3} />Copy these audiences to Meta daily</div>
                 {Object.entries(META_AUDIENCES).map(([k, use]) => {
                   const a = cfg.meta?.aud?.[k];
                   return (
@@ -206,8 +197,10 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
       )}
 
       {(() => {
-        const t = results.reduce((a, r) => ({ spend: a.spend + r.spend, claimed: a.claimed + r.claimed, app: a.app + r.appSales, rev: a.rev + r.appRevenue, tag: a.tag + r.tagBuyers }), { spend: 0, claimed: 0, app: 0, rev: 0, tag: 0 });
-        const missed = Math.round(t.app - t.claimed);
+        const t = results.reduce((a, r) => ({ spend: a.spend + r.spend, app: a.app + r.appSales, rev: a.rev + r.appRevenue }), { spend: 0, app: 0, rev: 0 });
+        // Meta's claim is compared with the sales of Meta campaigns only, not Google's too.
+        const mt = results.filter((r) => r.platform === "Meta").reduce((a, r) => ({ claimed: a.claimed + r.claimed, app: a.app + r.appSales }), { claimed: 0, app: 0 });
+        const missed = Math.round(mt.app - mt.claimed);
         return (
           <Card title="What your ads really sold (30 days)" icon={<BadgeIndianRupee />} pad={false} className="mt-3"
             sub="Meta's own count next to the sales your app recorded"
@@ -216,12 +209,12 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
               <>
                 <div className="grid grid-cols-2 gap-3 border-b border-line p-3 md:grid-cols-5">
                   <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Spend" />Spend</div><div className="text-[17px] font-bold text-ink">{money(t.spend)}</div></div>
-                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Meta says" />Meta says</div><div className="text-[17px] font-bold text-ink">{n(t.claimed)} sales</div></div>
+                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Meta says" />Meta says</div><div className="text-[17px] font-bold text-ink">{n(mt.claimed)} sales</div></div>
                   <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="App recorded" />App recorded</div><div className="text-[17px] font-bold text-emerald-700">{n(Math.round(t.app))} sales · {money(Math.round(t.rev))}</div></div>
                   <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Real cost per sale" />Real cost per sale</div><div className="text-[17px] font-bold text-ink">{t.app >= 1 ? money(Math.round(t.spend / t.app)) : "—"}</div></div>
-                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Real return" />Real return</div><div className="text-[17px] font-bold text-ink">{t.spend ? `${(t.rev / t.spend).toFixed(1)}×` : "—"}</div></div>
+                  <div className="col-span-2 md:col-span-1"><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Real return" />Real return</div><div className="text-[17px] font-bold text-ink">{t.spend ? `${(t.rev / t.spend).toFixed(1)}×` : "—"}</div></div>
                 </div>
-                {missed > 0 && t.claimed >= 0 && <p className="mx-3 mt-3 flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-[12.5px] text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />Meta reported {n(t.claimed)} sales, but your app recorded about {n(Math.round(t.app))} while these ads ran. Judge campaigns by the App recorded column, not Meta&apos;s count.</p>}
+                {missed > 0 && <p className="mx-3 mt-3 flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-[12.5px] text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />Meta reported {n(mt.claimed)} sales, but your app recorded about {n(Math.round(mt.app))} while these ads ran. Judge campaigns by the App recorded column, not Meta&apos;s count.</p>}
                 <Table head={["Campaign", "Platform", "Course", "Spend", "Clicks", "Leads", "Meta says", "App recorded", "Tracked exactly", "Cost per sale", "Return"]}>
                   {results.map((r, i) => (
                     <tr key={i}>

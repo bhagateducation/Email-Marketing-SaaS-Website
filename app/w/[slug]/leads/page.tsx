@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
 import { Users as UsersIcon } from "lucide-react";
-import { Download, Upload, UserPlus } from "lucide-react";
+import { Download, Layers, Search, Upload, UserPlus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj } from "@/lib/db";
 import { LEAD_STATUSES, leadWhere, SMART_SEGMENTS, type LeadFilter } from "@/lib/domain";
@@ -35,7 +35,8 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const rows = await q(`SELECT l.*, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
   const courses = await q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [id]);
   const sources = (await q("SELECT DISTINCT source FROM leads WHERE workspace_id=? ORDER BY source", [id])).map((r) => r.source as string);
-  const active = Object.entries(f).filter(([, v]) => v) as [string, string][];
+  // The product-type scope comes from the top bar, not this page's filters, so it does not count as one.
+  const active = Object.entries(f).filter(([k, v]) => v && k !== "kind") as [string, string][];
   const qs = (extra: Record<string, string | number>) => "?" + new URLSearchParams({ ...(seg ? { segment: String(seg.id) } : Object.fromEntries(active)), ...spanParams(span), ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
   const canEdit = ctx.can("leads.edit");
 
@@ -66,7 +67,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         <DateRange href={base} span={span} all keep={seg ? { segment: String(seg.id) } : Object.fromEntries(active)} />
         <form className="filters min-w-[240px] flex-1" role="search">
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-          <label className="grow-field"><span className="sr-only">Search</span><input name="q" defaultValue={seg ? "" : sp.q} placeholder="Search name, email or phone" className="input" /></label>
+          <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={seg ? "" : sp.q} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
           <FilterMenu count={seg ? 1 : [sp.status, sp.course_id, sp.source, sp.consent, sp.tag, sp.smart].filter(Boolean).length} clearHref={base}>
             <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={seg ? "" : sp.status ?? ""} aria-label="Status" className="input"><option value="">Any status</option>{LEAD_STATUSES.map((x) => <option key={x} value={x}>{sentence(x)}</option>)}</select></label>
             <label className="block"><span className="label"><LabelIcon text="Course" />Course</span><select name="course_id" defaultValue={seg ? "" : sp.course_id ?? ""} aria-label="Course" className="input"><option value="">Any course</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -79,7 +80,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         </form>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2 text-[12px]">
-          <span className="text-mute">Segments:</span>
+          <span className="inline-flex items-center gap-1 font-semibold text-ink"><Layers className="h-3.5 w-3.5" strokeWidth={2.3} />Segments</span>
           {segments.length === 0 && <span className="text-mute">None saved yet</span>}
           {segments.map((x) => (
             <span key={x.id} className="inline-flex items-center gap-1">
@@ -109,7 +110,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
                 <td className="max-w-[150px] truncate">{l.course ?? "—"}</td>
                 <td className="whitespace-nowrap">{sentence(l.source)}</td>
                 <td className="max-w-[150px]"><div className="flex flex-wrap items-center gap-1">{String(l.tags).split(",").filter(Boolean).slice(0, 2).map((t) => <Badge key={t} tone="gray">{t}</Badge>)}{String(l.tags).split(",").filter(Boolean).length > 2 && <MoreMenu label="All tags" icon={<span className="chip bg-gray-100 text-gray-700">+{String(l.tags).split(",").filter(Boolean).length - 2}</span>}><div className="flex max-w-[260px] flex-wrap gap-1 p-2">{String(l.tags).split(",").filter(Boolean).map((t) => <Link key={t} href={`${base}?tag=${encodeURIComponent(t)}`} className="chip bg-gray-100 text-gray-700 hover:bg-indigo-50">{t}</Link>)}</div></MoreMenu>}</div></td>
-                <td>{l.unsubscribed_at ? <Badge tone="red">unsubscribed</Badge> : l.bounced_at ? <Badge tone="red">bounced</Badge> : l.consent ? <Badge tone="green">can email</Badge> : <Badge tone="orange">no consent</Badge>}</td>
+                <td>{l.bounced_at ? <Badge tone="red">bounced</Badge> : l.unsubscribed_at ? <Badge tone="orange">unsubscribed</Badge> : l.consent ? <Badge tone="green">can email</Badge> : <Badge tone="gray">no consent</Badge>}</td>
                 <td><Badge>{l.status}</Badge></td>
                 <td className="whitespace-nowrap">{fmtDate(l.created_at, ctx.ws.timezone)}</td>
                 <td className="text-right"><MoreMenu><Link href={`${base}/${l.id}`}>Open profile</Link>{l.phone && <a href={`tel:${l.phone}`}>Call</a>}{l.phone && <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer">WhatsApp</a>}<a href={`mailto:${l.email}`}>Write an email</a>{l.course_id && <Link href={`${base}?course_id=${l.course_id}`}>Same course leads</Link>}</MoreMenu></td>
@@ -119,7 +120,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         )}
         {total > PER && (
           <div className="flex items-center justify-between border-t border-line px-3 py-2 text-[12px]">
-            <span>Page {page} of {Math.ceil(total / PER)}</span>
+            <span className="text-mute">Page {page} of {Math.ceil(total / PER)}</span>
             <span className="flex gap-1.5">
               {page > 1 && <Link href={base + qs({ page: page - 1 })} className="btn btn-sm">Previous</Link>}
               {page * PER < total && <Link href={base + qs({ page: page + 1 })} className="btn btn-sm">Next</Link>}

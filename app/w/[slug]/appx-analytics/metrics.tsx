@@ -1,5 +1,4 @@
 // "All metrics" tab: 60+ measures from webhooks, the database and ad spend, each with its change and what to do about it.
-import Link from "next/link";
 import { BadgeIndianRupee, Clock, Filter, GraduationCap, Mail, Megaphone, Package, Repeat, UserPlus, Users, XCircle } from "lucide-react";
 import { one } from "@/lib/db";
 import { money } from "@/lib/billing";
@@ -24,8 +23,8 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
   const em = (await one(`SELECT COUNT(*) total, SUM(status='sent') sent, SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked, SUM(status IN ('bounced','failed')) bad
     FROM messages WHERE workspace_id=? AND created_at >= ? AND created_at < ?`, [wsId, A.range.from, A.range.to]))!;
   const ld = (await one(`SELECT COUNT(*) total, SUM(consent=1 AND unsubscribed_at IS NULL AND bounced_at IS NULL) mailable, SUM(unsubscribed_at IS NOT NULL) unsub,
-      SUM(created_at >= ?) fresh, SUM(${SCORE_SQL} >= 50 AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')) hot
-    FROM leads l WHERE l.workspace_id=?`, [A.range.from, wsId]))!;
+      SUM(created_at >= ? AND created_at < ?) fresh, SUM(${SCORE_SQL} >= 50 AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')) hot
+    FROM leads l WHERE l.workspace_id=?`, [A.range.from, A.range.to, wsId]))!;
   const N = (k: string, o: Record<string, unknown>) => Number(o[k] ?? 0);
   const heatFlat = s.heat.flatMap((row, d) => row.map((v, h) => ({ v, d, h })));
   const peak = [...heatFlat].sort((a, b) => b.v - a.v)[0];
@@ -81,8 +80,10 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
       { label: "Courses published", value: n(c("course-published")), hint: "New courses this period." },
       { label: "Average discount on new courses", value: disc.length ? `${Math.round(disc.reduce((a, x) => a + (x.mrp - x.price) / x.mrp, 0) / disc.length * 100)}%` : "—", hint: "Price versus MRP." },
     ]],
-    ["Retention and renewals", Repeat, [
-      { label: "Buyers", value: n(s.buyers.count), now: s.buyers.count, before: p.buyers.count, hint: "Unique students who bought." },
+    ["Students and retention", Repeat, [
+      { label: "Students in panel", value: n(N("total", ld)), hint: "All time." },
+      { label: "Buyers", value: n(s.buyers.count), now: s.buyers.count, before: p.buyers.count, hint: "Unique students who bought in this period." },
+      { label: "Orders", value: n(c("purchase")), now: c("purchase"), before: c("purchase", p), hint: "Purchases reported by the app." },
       { label: "Repeat buyers", value: n(s.buyers.repeat), now: s.buyers.repeat, before: p.buyers.repeat, hint: "Bought two or more times." },
       { label: "Repeat rate", value: `${pct(s.buyers.repeat, s.buyers.count)}%`, hint: "Cross-sell the next course to grow it." },
       { label: "Orders per buyer", value: s.buyers.count ? (c("purchase") / s.buyers.count).toFixed(2) : "—", hint: "Above 1.2 is healthy." },
@@ -126,11 +127,6 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
       { label: "Cost per lead", value: A.spendTotal && leadsFromSpend ? money(Math.round(A.spendTotal / leadsFromSpend)) : "—", invert: true, hint: "Spend ÷ leads." },
       { label: "Cost per buyer", value: A.spendTotal && s.buyers.count ? money(Math.round(A.spendTotal / s.buyers.count)) : "—", invert: true, hint: "Keep below net per buyer." },
     ]],
-    ["Students", Users, [
-      { label: "Students in panel", value: n(N("total", ld)), hint: "All time." },
-      { label: "Paying students", value: n(s.buyers.count), hint: "In this period." },
-      { label: "Orders", value: n(c("purchase")), now: c("purchase"), before: c("purchase", p), hint: "Purchases reported by the app." },
-    ]],
   ];
 
   return (
@@ -142,8 +138,7 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
             {list.map((m, i) => {
               const d = m.before ? Math.round(((Number(m.now) - m.before) / Math.abs(m.before)) * 100) : null;
               const I = iconFor(m.label);
-              const tile = <Stat label={m.label} value={m.value} sub={m.hint} icon={<I />} tone={TONES[(gi + i) % TONES.length]} change={d} invert={m.invert} />;
-              return m.href ? <Link key={m.label} href={m.href} className="block rounded-2xl hover:ring-2 hover:ring-brand/40" title="Open these students">{tile}</Link> : <div key={m.label}>{tile}</div>;
+              return <Stat key={m.label} href={m.href} label={m.label} value={m.value} sub={m.hint} icon={<I />} tone={TONES[(gi + i) % TONES.length]} change={d} invert={m.invert} />;
             })}
           </div>
         </section>

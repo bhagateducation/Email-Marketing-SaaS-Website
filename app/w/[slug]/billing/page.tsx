@@ -108,7 +108,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
           <Card title="Invoices" pad={false}>
             {invoices.length === 0 ? <Empty title="No invoices yet" desc="Invoices appear after your first payment is confirmed." /> : (
               <Table head={["Date", "Description", "Amount", "Status", "Reference"]}>
-                {invoices.map((i) => <tr key={i.id}><td className="whitespace-nowrap">{fmtDate(i.paid_at ?? i.created_at, tz)}</td><td>{i.description}</td><td className="whitespace-nowrap">{money(i.amount, i.currency)}</td><td><Badge>{i.status}</Badge></td><td className="font-mono text-[11px]">{i.provider_invoice_id}</td></tr>)}
+                {invoices.map((i) => <tr key={i.id}><td className="whitespace-nowrap">{fmtDate(i.paid_at ?? i.created_at, tz)}</td><td className="max-w-[280px] truncate" title={i.description}>{i.description}</td><td className="whitespace-nowrap">{money(i.amount, i.currency)}</td><td><Badge>{i.status}</Badge></td><td className="font-mono text-[11px]">{i.provider_invoice_id}</td></tr>)}
               </Table>
             )}
           </Card>

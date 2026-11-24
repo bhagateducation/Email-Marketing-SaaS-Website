@@ -53,7 +53,7 @@ export function SegmentChips({ href, active, clear }: { href: (key: string) => s
         <ListFilter className="h-4 w-4 text-brand" />
         <span className="font-semibold text-ink">Student category</span>
         <span className="min-w-0 truncate rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold text-brand">{active && SMART_SEGMENTS[active] ? segTitle(active) : "All students"}</span>
-        <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-mute transition group-open:rotate-180" />
+        <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-ink transition group-open:rotate-180" />
       </summary>
       <div className="space-y-4 border-t border-line/80 p-3">
         {clear && <Link href={clear} aria-current={!active ? "page" : undefined} className="inline-block rounded-xl border border-line px-3 py-1.5 text-[12.5px] font-semibold text-ink hover:border-brand aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-white">All students</Link>}

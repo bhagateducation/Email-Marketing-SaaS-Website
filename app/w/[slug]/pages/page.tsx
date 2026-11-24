@@ -27,7 +27,7 @@ export default async function Pages({ params }: { params: Promise<{ slug: string
       <PageHeader info={HELP.pages} icon={<LayoutTemplateIcon />} tone="blue" title="Landing pages" desc={`${use.pages} of ${fmtLimit(lim.pages)} published pages used`}>
         <Modal label={<><Plus className="h-3.5 w-3.5" />New page</>} title="New landing page" className="btn-primary">
           <ActionForm action={createPage.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
-            <Select label="Page type" name="type" options={Object.entries(PAGE_TYPES)} />
+            <Select label="Page type" name="type" required options={Object.entries(PAGE_TYPES)} />
             <Select label="Course" name="course_id" blank="None" options={courses} />
             <Field label="Title" name="title" required maxLength={180} wrap="sm:col-span-2" placeholder="NDA Foundation: January batch" />
             <Select label="Batch" name="batch_id" blank="None" options={batches} hint="Sets the date for reminders." />
@@ -36,14 +36,14 @@ export default async function Pages({ params }: { params: Promise<{ slug: string
           </ActionForm>
         </Modal>
       </PageHeader>
-      <Card pad={false}>
+      <Card title="All landing pages" icon={<LayoutTemplateIcon />} sub={`${pages.length} ${pages.length === 1 ? "page" : "pages"}`} pad={false}>
         {pages.length === 0 ? <Empty title="No landing pages yet" desc="Create a course, batch, demo, scholarship or offer page and share the link to capture enquiries." /> : (
-          <Table head={["Page", "Type", "Status", "Submissions", "Updated", ""]}>
+          <Table head={["Page", "Type", "Status", "Submissions", "Published", ""]}>
             {pages.map((p) => (
               <tr key={p.id}>
                 <td className="max-w-[260px]"><Link href={`/${slug}/pages/${p.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={p.title}>{p.title}</Link><span className="block truncate text-[11px] text-mute">/{p.slug}{p.course ? ` · ${p.course}` : ""}</span></td>
                 <td>{PAGE_TYPES[p.type]}</td><td><Badge>{p.status}</Badge></td><td>{p.submissions}</td>
-                <td className="whitespace-nowrap">{fmtDate(p.published_at ?? p.created_at, ctx.ws.timezone)}</td>
+                <td className="whitespace-nowrap">{p.published_at ? fmtDate(p.published_at, ctx.ws.timezone) : <span className="text-mute">Not yet</span>}</td>
                 <td><div className="flex justify-end gap-1.5">
                   <a href={p.status === "published" ? pageUrl(slug, p.slug) : `${pageUrl(slug, p.slug)}?preview=${p.preview_token}`} target="_blank" rel="noreferrer" className="btn btn-sm" title={p.status === "published" ? "Open the live page" : "Open a private preview of this draft"}><Eye className="h-3.5 w-3.5" />{p.status === "published" ? "View" : "Preview"}</a>
                   {p.status === "published" && <CopyButton text={pageUrl(slug, p.slug)} />}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, BadgeIndianRupee, CircleAlert, ExternalLink, Eye, Film, Image as ImageIcon, KeyRound, Layers, LayoutDashboard, ListChecks, MapPin, MousePointerClick, Phone, Play, Radio, Search, Smartphone, Target, Type, Wallet } from "lucide-react";
+import { Activity, BadgeIndianRupee, CircleAlert, ExternalLink, Eye, Film, Image as ImageIcon, KeyRound, Layers, LayoutDashboard, ListChecks, MapPin, MousePointerClick, Phone, Play, Radio, Search, Smartphone, Target, Type, Unplug, Wallet } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
 import { getSetting, q } from "@/lib/db";
@@ -53,7 +53,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
       </PageHeader>
 
       {!cfg ? (
-        <Card title="Google Ads is not connected"><Empty title="Connect Google Ads first" desc="On the Ads setup page press Create my Google Ads script, paste it into Google Ads → Tools → Scripts and schedule it Hourly. This report fills in after its first run.">
+        <Card title="Google Ads is not connected" icon={<Unplug />}><Empty title="Connect Google Ads first" desc="On the Ads setup page press Create my Google Ads script, paste it into Google Ads → Tools → Scripts and schedule it Hourly. This report fills in after its first run.">
           <Link href={`/${slug}/ads`} className="btn-primary btn-sm">Open Ads setup</Link></Empty></Card>
       ) : rep && (
         <>
@@ -70,7 +70,10 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
             const byDay = gSum(rep.dc.map((r) => ({ ...r, k: r.d })), pr.since, pr.until);
             const nets = [...gSum(rep.net, pr.since, pr.until)].filter(([, s]) => s.cost > 0 || s.clk > 0);
             const stat = (l: string, icon: React.ReactNode, tone: string, k: keyof GSum, f: (v: number) => string, sub?: string, invert?: boolean) =>
-              <Stat key={l} icon={icon} tone={tone} label={l} value={f(a[k])} change={b[k] ? Math.round(((a[k] - b[k]) / b[k]) * 100) : null} invert={invert} sub={sub ?? vs} />;
+              <Stat key={l} icon={icon} tone={tone} label={l} value={f(a[k])} change={pct(a[k], b[k])} invert={invert} sub={sub ?? vs} />;
+            const devs = [...gSum(rep.dev, pr.since, pr.until)].filter(([, s]) => s.cost > 0 || s.clk > 0).sort((x, y) => y[1].cost - x[1].cost);
+            const top = [...gSum(rep.dc, pr.since, pr.until)].filter(([, s]) => s.cost > 0).sort((x, y) => y[1].cost - x[1].cost).slice(0, 6);
+            const cn = new Map(rep.campaigns.map((c) => [c.id, c.name]));
             return (
               <>
                 <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-6">
@@ -89,7 +92,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
                 </div>
                 <div className="grid items-start gap-3 lg:grid-cols-3">
                   <Card title="Day by day" icon={<Activity />} className="lg:col-span-2" sub={range}>
-                    {days.length < 2 ? <Empty title="Pick a longer period for a trend" /> :
+                    {days.length < 2 ? <Empty title="Pick a longer period for a trend" desc="Today and Yesterday are single days." /> :
                       <AreaChart independent labels={days.map((d) => d.slice(5))} series={[
                         { name: "Cost", color: "#ec4899", values: days.map((d) => byDay.get(d)?.cost ?? 0), money: true },
                         { name: "Clicks", color: "#f59e0b", values: days.map((d) => byDay.get(d)?.clk ?? 0) },
@@ -100,11 +103,21 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
                     {nets.length === 0 ? <Empty title={basic ? "Needs the new script" : "No delivery"} /> : <Donut money data={nets.map(([k, s]) => ({ label: NET[k] ?? label(k), value: Math.round(s.cost) }))} />}
                   </Card>
                 </div>
-                <div className="mt-3"><Compare nowLabel={range} beforeLabel={before} rows={[
-                  ["Cost", a.cost, b.cost, m], ["Conversion value", a.val, b.val, m], ["Impressions", a.imp, b.imp, n], ["Clicks", a.clk, b.clk, n], ["CTR", a.ctr, b.ctr, pc],
-                  ["Avg. cost per click", a.cpc, b.cpc, m, true], ["Conversions", a.conv, b.conv, (v) => v.toFixed(1)], ["Cost per conversion", a.cpa, b.cpa, m, true],
-                  ["Phone calls", a.call, b.call, n], ["Video views", a.vw, b.vw, n], ["Interactions", a.inter, b.inter, n],
-                ]} /></div>
+                <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
+                  <Compare nowLabel={range} beforeLabel={before} rows={[
+                    ["Cost", a.cost, b.cost, m], ["Conversion value", a.val, b.val, m], ["Impressions", a.imp, b.imp, n], ["Clicks", a.clk, b.clk, n], ["CTR", a.ctr, b.ctr, pc],
+                    ["Avg. cost per click", a.cpc, b.cpc, m, true], ["Conversions", a.conv, b.conv, (v) => v.toFixed(1)], ["Cost per conversion", a.cpa, b.cpa, m, true],
+                    ["Phone calls", a.call, b.call, n], ["Video views", a.vw, b.vw, n], ["Interactions", a.inter, b.inter, n],
+                  ]} />
+                  <div className="space-y-3">
+                    <Card title="Top campaigns" icon={<Target />} sub={`${range} · by cost`}>
+                      {top.length === 0 ? <Empty title="No spend in this period" /> : <RankBars color="#10b981" money data={top.map(([k, s]) => ({ key: k, label: cn.get(k) ?? k, value: Math.round(s.cost), sub: `· ${n(s.clk)} clicks · ${s.conv.toFixed(1)} conv.` }))} />}
+                    </Card>
+                    <Card title="Devices" icon={<Smartphone />} sub="Cost, with clicks and conversions">
+                      {devs.length === 0 ? <Empty title={basic ? "Needs the new script" : "No data for this period"} /> : <RankBars color="#10b981" money data={devs.map(([k, s]) => ({ key: k, label: DEV[k] ?? label(k), value: Math.round(s.cost), sub: `· ${n(s.clk)} clicks · ${s.conv.toFixed(1)} conv.` }))} />}
+                    </Card>
+                  </div>
+                </div>
               </>
             );
           })()}

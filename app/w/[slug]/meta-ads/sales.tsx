@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { BadgeIndianRupee, CalendarClock, GraduationCap, Percent, Receipt, Target, TrendingUp } from "lucide-react";
+import { BadgeIndianRupee, CalendarClock, GraduationCap, Link2, ListChecks, Package, Percent, Receipt, Target, Timer, TrendingUp, Trophy, Users } from "lucide-react";
 import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
+import { Toolbar } from "@/components/ads-report";
 import { AreaChart, Columns, RankBars } from "@/components/charts";
 import { fmtDate, KINDS } from "@/lib/pure";
 import type { appPurchases } from "@/lib/meta-live";
 
 type App = NonNullable<Awaited<ReturnType<typeof appPurchases>>>;
-const ORIGINS = [["tracked", "From ads (tracked)", "#10b981", "text-emerald-700"], ["likely", "Likely from ads", "#4f46e5", "text-indigo-700"], ["general", "General", "#94a3b8", "text-copy"]] as const;
+const ORIGINS = [["tracked", "From ads (tracked)", "#10b981", "text-emerald-700"], ["likely", "Likely from ads", "#3b82f6", "text-blue-700"], ["general", "General", "#94a3b8", "text-copy"]] as const;
 const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
 
 /** "Sales from ads": what the app really recorded, split by where it came from, with return, cost per sale and the breakdowns that show what to scale. */
@@ -20,7 +21,7 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
   const labels = app.daily.map((d) => fmtDate(`${d.day}T12:00:00Z`, "UTC"));
   return (
     <div className="space-y-3">
-      {scopeLabel && <p className="rounded-xl bg-indigo-50 px-3 py-2 text-[12.5px] font-medium text-indigo-900">Showing {scopeLabel} only. Change it from the menu at the top, or pick “All products”.</p>}
+      {scopeLabel && <p className="rounded-xl bg-sky-50 px-3 py-2 text-[12.5px] font-medium text-sky-900">Showing {scopeLabel} only. Change it from the menu at the top, or pick “All products”.</p>}
 
       <div className="stagger grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
         <Stat icon={<GraduationCap />} tone="green" label="Sales from ads" value={m(ads.amount)} sub={`${n(ads.n)} purchases · ${range}`} />
@@ -28,7 +29,7 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
         <Stat icon={<Target />} tone="pink" label="Cost per sale" value={cps ? m(cps) : "—"} sub="Spend ÷ purchases from ads" />
         <Stat icon={<Receipt />} tone="orange" label="Average order" value={aov ? m(aov) : "—"} sub="Purchases from ads" />
         <Stat icon={<Percent />} tone="purple" label="Share from ads" value={`${pct(ads.n, app.n)}%`} sub={`${n(ads.n)} of ${n(app.n)} purchases`} />
-        <Stat icon={<BadgeIndianRupee />} tone="teal" label="Meta says" value={m(metaValue)} sub={ads.amount ? `App recorded ${m(ads.amount)} (${pct(ads.amount, metaValue)}% of it)` : "App recorded none"} />
+        <Stat icon={<BadgeIndianRupee />} tone="teal" label="Meta says" value={m(metaValue)} sub={!ads.amount ? "App recorded none" : metaValue ? `App recorded ${m(ads.amount)} (${pct(ads.amount, metaValue)}% of it)` : `App recorded ${m(ads.amount)}`} />
       </div>
 
       <Card title="Where purchases came from" icon={<GraduationCap />} pad={false} sub={`${range} · every purchase in your app, split into ads and general`}
@@ -56,7 +57,7 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
       </Card>
 
       <div className="grid gap-3 xl:grid-cols-2">
-        <Card title="By campaign" pad={false} sub="Spend and what the app recorded. Sales are estimated by spend share when links are not tagged.">
+        <Card title="By campaign" icon={<Target />} pad={false} sub="Spend and what the app recorded. Sales are estimated by spend share when links are not tagged.">
           {campaigns.length === 0 ? <Empty title="No campaign spend yet" /> : (
             <Table head={["Campaign", "Spend", "App sales (est.)", "Revenue", "Return", "Cost per sale"]}>
               {campaigns.map((c) => (
@@ -69,36 +70,36 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
             </Table>
           )}
         </Card>
-        <Card title="Best-selling courses" sub="Revenue in this period, with how many sales came from ads">
+        <Card title="Best-selling courses" icon={<Trophy />} sub="Revenue in this period, with how many sales came from ads">
           {app.courses.length === 0 ? <Empty title="No purchases" /> : <RankBars money data={app.courses.map((c) => ({ label: c.label, value: c.amount, sub: `${n(c.n)} sales · ${n(c.ads)} from ads` }))} />}
         </Card>
       </div>
 
       <div className="grid gap-3 xl:grid-cols-3">
-        <Card title="By product type" pad={false}>
-          <Table head={["Type", "Sales", "Revenue", "From ads"]}>
+        <Card title="By product type" icon={<Package />} pad={false}>
+          {app.kinds.length === 0 ? <Empty title="No purchases" /> : <Table head={["Type", "Sales", "Revenue", "From ads"]}>
             {app.kinds.map((k) => <tr key={k.label}><td className="font-semibold text-ink">{KINDS.find(([x]) => x === k.label)?.[1] ?? k.label}</td><td className="tabular-nums">{n(k.n)}</td><td className="tabular-nums">{m(k.amount)}</td><td className="tabular-nums">{pct(k.ads, k.n)}%</td></tr>)}
-          </Table>
+          </Table>}
         </Card>
-        <Card title="How fast ad students buy" sub="Days from signup to purchase">
+        <Card title="How fast ad students buy" icon={<Timer />} sub="Days from signup to purchase">
           {ads.n === 0 ? <Empty title="No ad purchases yet" /> : <Columns data={app.lag.map(([label, value]) => ({ label, value }))} color="#4f46e5" height={150} />}
         </Card>
-        <Card title="Your tagged links" pad={false} sub="Purchases from links with utm_campaign">
+        <Card title="Your tagged links" icon={<Link2 />} pad={false} sub="Purchases from links with utm_campaign">
           {app.utms.length === 0 ? <Empty title="No tagged purchases" desc="Add utm_campaign to ad links to see exact results." /> : (
             <Table head={["utm_campaign", "Sales", "Revenue"]}>{app.utms.map((u) => <tr key={u.label}><td className="max-w-[160px] truncate font-semibold text-ink" title={u.label}>{u.label}</td><td className="tabular-nums">{n(u.n)}</td><td className="tabular-nums">{m(u.amount)}</td></tr>)}</Table>
           )}
         </Card>
       </div>
 
-      <Card title="Recent purchases" pad={false} actions={
-        <div className="inline-flex rounded-full border border-line bg-white p-0.5 text-[11.5px] font-semibold">
-          {[["", "All"], ["tracked", "Tracked"], ["likely", "Likely"], ["general", "General"]].map(([k, l]) => <Link key={k} href={href(k)} aria-current={origin === k ? "true" : undefined} className={`rounded-full px-2.5 py-1 ${origin === k ? "bg-ink text-white" : "text-copy hover:text-ink"}`}>{l}</Link>)}
-        </div>}>
+      <Card title="Recent purchases" icon={<Receipt />} pad={false} sub="Latest 50 for this period">
+        <Toolbar><nav className="seg-tabs" aria-label="Came from">
+          {([["", "All", ListChecks], ["tracked", "Tracked", Link2], ["likely", "Likely", Target], ["general", "General", Users]] as const).map(([k, l, Icon]) => <Link key={k} href={href(k)} aria-current={origin === k ? "page" : undefined} className="seg-tab"><Icon />{l}</Link>)}
+        </nav></Toolbar>
         {rows.length === 0 ? <Empty title="No purchases here" /> : (
           <Table head={["When", "Student", "Course", "Type", "Amount", "Came from", "Signed up"]}>
             {rows.slice(0, 50).map((x, i) => (
               <tr key={i}>
-                <td className="whitespace-nowrap">{fmtDate(x.at, tz, true)}</td><td className="max-w-[200px] truncate">{x.email}</td>
+                <td className="whitespace-nowrap">{fmtDate(x.at, tz, true)}</td><td className="max-w-[200px] truncate" title={x.email}>{x.email}</td>
                 <td className="max-w-[220px] truncate" title={x.course}>{x.course || "—"}</td><td><Badge tone="gray">{KINDS.find(([k]) => k === x.kind)?.[1] ?? x.kind}</Badge></td>
                 <td className="tabular-nums font-semibold text-ink">{m(x.amount)}</td>
                 <td><Badge tone={x.origin === "tracked" ? "green" : x.origin === "likely" ? "blue" : "gray"}>{x.origin === "tracked" ? "Ads (tracked)" : x.origin === "likely" ? "Likely ads" : "General"}</Badge></td>

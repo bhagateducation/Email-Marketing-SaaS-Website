@@ -17,23 +17,23 @@ import { endSupport } from "@/app/actions/admin";
 type Sub = [string, string][];
 const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] = [
   ["", "Dashboard", LayoutDashboard, null, "indigo", "Overview"],
-  ["/appx-analytics", "Analytics", ChartPie, "reports.view", "violet", "Overview", [["", "Overview"], ["?tab=metrics", "All metrics"], ["?tab=revenue", "Revenue"], ["?tab=products", "Products & categories"], ["?tab=students", "Students & funnel"], ["?tab=tests", "Tests"], ["?tab=ads", "Ads & ROI"]]],
+  ["/appx-analytics", "Analytics", ChartPie, "reports.view", "sky", "Overview", [["", "Overview"], ["?tab=metrics", "All metrics"], ["?tab=revenue", "Revenue"], ["?tab=products", "Products & categories"], ["?tab=students", "Students & funnel"], ["?tab=tests", "Tests"], ["?tab=ads", "Ads & ROI"]]],
   ["/growth", "Growth plan", Rocket, "reports.view", "pink", "Overview"],
   ["/customers", "Student database", Contact, "leads.view", "emerald", "Students", [["", "All students"], ["?tab=customers", "Paid customers"], ["?tab=emails", "Email database"]]],
   ["/leads", "Leads", Users, "leads.view", "sky", "Students"],
   ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage", "teal", "Students"],
   ["/courses", "Courses", BookOpen, "courses.manage", "amber", "Students"],
-  ["/emails", "Email hub", Mail, "campaigns.manage", "rose", "Email", [["", "Overview"], ["?tab=target", "Who to email"], ["?tab=log", "Every email"], ["?tab=auto", "Automatic emails"], ["?tab=campaign", "Campaign emails"], ["?tab=settings", "Delivery settings"]]],
+  ["/emails", "Email hub", Mail, "campaigns.manage", "rose", "Email", [["", "Overview"], ["?tab=report", "Delivery report"], ["?tab=target", "Who to email"], ["?tab=log", "Every email"], ["?tab=auto", "Automatic emails"], ["?tab=campaign", "Campaign emails"], ["?tab=settings", "Delivery settings"]]],
   ["/campaigns", "Campaigns", Megaphone, "campaigns.manage", "orange", "Email", [["", "All campaigns"], ["?tab=templates", "Templates"]]],
-  ["/automations", "Automations", Workflow, "automations.manage", "violet", "Email"],
-  ["/email-automation", "Email on/off", ToggleRight, "automations.manage", "emerald", "Email"],
+  ["/automations", "Automations", Workflow, "automations.manage", "sky", "Email", [["", "Workflows"], ["?tab=runs", "Run history"], ["?tab=failed", "Failed jobs"]]],
+  ["/email-automation", "Auto emails on/off", ToggleRight, "automations.manage", "emerald", "Email"],
+  ["/reports", "Email reports", BarChart3, "reports.view", "teal", "Email", [["", "Email performance"], ["?tab=conversion", "Enquiry to enrollment"]]],
   ["/appx-marketing", "App marketing", Smartphone, "campaigns.manage", "sky", "Marketing"],
-  ["/offers", "Offers", Tag, "offers.manage", "pink", "Marketing"],
-  ["/meta-ads", "Meta Ads", MetaIcon, "settings.manage", "sky", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adsets", "Ad sets"], ["?tab=ads", "Ads"], ["?tab=creatives", "Creatives"], ["?tab=audience", "Audience & placements"], ["?tab=sales", "Sales from ads"]]],
-  ["/google-ads", "Google Ads", Target, "settings.manage", "emerald", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adgroups", "Ad groups"], ["?tab=ads", "Ads"], ["?tab=assets", "Images, videos & text"], ["?tab=audience", "Networks, devices & places"], ["?tab=conversions", "Conversions"]]],
-  ["/ads", "Ads setup & ROI", BadgeIndianRupee, "settings.manage", "amber", "Ads"],
+  ["/offers", "Offers", Tag, "offers.manage", "pink", "Marketing", [["", "Offers"], ["?tab=scholarships", "Scholarship review"]]],
   ["/pages", "Landing pages", LayoutTemplate, "pages.manage", "indigo", "Marketing"],
-  ["/reports", "Email reports", BarChart3, "reports.view", "teal", "Email"],
+  ["/meta-ads", "Meta Ads", MetaIcon, "settings.manage", "sky", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adsets", "Ad sets"], ["?tab=ads", "Ads"], ["?tab=creatives", "Creatives"], ["?tab=audience", "Audience & placements"], ["?tab=sales", "Sales from ads"]]],
+  ["/google-ads", "Google Ads", Target, "settings.manage", "emerald", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adgroups", "Ad groups"], ["?tab=ads", "Ads"], ["?tab=keywords", "Keywords & searches"], ["?tab=assets", "Images, videos & text"], ["?tab=audience", "Networks, devices & places"], ["?tab=conversions", "Conversions"]]],
+  ["/ads", "Ads setup & ROI", BadgeIndianRupee, "settings.manage", "amber", "Ads"],
   ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],
   ["/integrations", "Appx integration", Plug, "settings.manage", "teal", "Workspace"],
   ["/billing", "Billing", CreditCard, "billing.manage", "amber", "Workspace"],
@@ -95,7 +95,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
             </form>
           )}
           <div className="ml-auto flex items-center gap-2">
-            <ScopePicker value={await readScope()} />
+            <ScopePicker value={scope} />
             {others.length > 1 && <JumpSelect label="Switch workspace" value={base} options={others.map((o) => [`/${o.slug}`, o.name] as [string, string])} />}
           </div>
         </>
@@ -123,7 +123,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
             </div>
           )}
           {billingNote && (
-            <div className={`flex flex-wrap items-center gap-2 px-3 py-1.5 text-[12.5px] ${ctx.access !== "blocked" && ws.status !== "past_due" ? "bg-indigo-50 text-indigo-900" : "bg-red-50 text-red-800"}`} role="status">
+            <div className={`flex flex-wrap items-center gap-2 px-3 py-1.5 text-[12.5px] ${ctx.access !== "blocked" && ws.status !== "past_due" ? "bg-sky-50 text-sky-900" : "bg-red-50 text-red-800"}`} role="status">
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" /><span>{billingNote}</span>
               {ctx.can("billing.manage") && <Link href={`${base}/billing`} className={ctx.access === "free" ? "btn-primary btn-sm ml-auto" : "font-semibold underline"}>{ctx.access === "free" ? "Upgrade now" : "Go to billing"}</Link>}
             </div>

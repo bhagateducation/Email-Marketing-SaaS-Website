@@ -84,7 +84,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
           info={<><p>Open this panel on your institute&apos;s own address, for example <b>panel.yourinstitute.com</b>, instead of {mainHost()}.</p><ul><li>Save the domain, then add the DNS record shown at your domain provider (GoDaddy, Hostinger, Cloudflare…).</li><li>Press <b>Check now</b>. When DNS is right, the secure connection (SSL) is set up for you, usually within an hour.</li><li>Logins, emails and links keep working on the main address too.</li><li>On Cloudflare, set the record to <b>DNS only</b> (grey cloud).</li></ul></>}>
           <ActionForm action={customDomain.bind(null, slug)} className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="intent" value="save" />
-            <label className="min-w-[240px] flex-1"><span className="label"><LabelIcon text="Domain" />Domain</span><input name="domain" defaultValue={own} placeholder="panel.yourinstitute.com" className="input" autoComplete="off" spellCheck={false} required /></label>
+            <Field label="Domain" name="domain" defaultValue={own} placeholder="panel.yourinstitute.com" autoComplete="off" spellCheck={false} required wrap="min-w-0 flex-1 sm:min-w-[240px]" />
             <Submit>Save domain</Submit>
           </ActionForm>
           {own && (
@@ -99,7 +99,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <ActionButton action={customDomain.bind(null, slug)} fields={{ intent: "check" }} className="btn">Check now</ActionButton>
                 {live && <a href={`https://${own}/${slug}`} target="_blank" rel="noopener" className="btn">Open https://{own}</a>}
-                <ActionButton action={customDomain.bind(null, slug)} fields={{ intent: "remove" }} confirm={`Stop using ${own}?`} className="btn btn-danger">Remove</ActionButton>
+                <ActionButton action={customDomain.bind(null, slug)} fields={{ intent: "remove" }} confirm={`Stop using ${own}?`} className="btn-danger">Remove</ActionButton>
               </div>
             </>
           )}
@@ -110,11 +110,11 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
               <div className="grid gap-3 sm:grid-cols-3">
                 <Select label="Header" name="header" defaultValue={brand.mail?.header ?? "name"} options={[["logo", "Logo"], ["band", "Colour band"], ["name", "Institute name"], ["none", "No header"]]} />
                 <label className="block"><span className="label"><LabelIcon text="Accent colour" />Accent colour</span><input type="color" name="accent" defaultValue={brand.mail?.accent ?? brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
-                <label className="block"><span className="label"><LabelIcon text="Background" />Background</span><input type="color" name="bg" defaultValue={brand.mail?.bg ?? "#f5f6fb"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
+                <label className="block"><span className="label"><LabelIcon text="Background colour" />Background</span><input type="color" name="bg" defaultValue={brand.mail?.bg ?? "#f5f6fb"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
               </div>
-              <div data-email-editor><span className="label"><LabelIcon text="Signature" />Signature</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
+              <div data-email-editor><span className="label"><LabelIcon text="Email signature" />Signature</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
                 <textarea name="signature" rows={4} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.signature ?? `<p style="margin:0">Warm regards,<br><b>Team ${ws.name}</b><br>📞 ${brand.phone ?? "Your phone"}</p>`} /></div>
-              <div data-email-editor><span className="label"><LabelIcon text="Footer" />Footer</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
+              <div data-email-editor><span className="label"><LabelIcon text="Footer note" />Footer</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
                 <textarea name="footer" rows={3} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.footer ?? ""} placeholder='<p>Follow us: <a href="https://instagram.com/...">Instagram</a> · <a href="https://youtube.com/...">YouTube</a></p>' /></div>
               <Submit>Save email design</Submit>
             </ActionForm>

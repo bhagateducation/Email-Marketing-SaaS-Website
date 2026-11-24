@@ -1,5 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
+import { Layers } from "lucide-react";
 import { KINDS } from "@/lib/kinds";
 
 /** Top-bar menu: show everything combined, or only one product type (courses, test series, digital products, other) across the lists. */
@@ -25,7 +26,7 @@ export function ScopeBanner({ label }: { label: string }) {
   const router = useRouter();
   return (
     <div className="flex flex-wrap items-center gap-2 bg-indigo-50 px-3 py-1.5 text-[12.5px] text-indigo-900" role="status">
-      <span>Showing <b>{label}</b> only, in every list and report.</span>
+      <Layers className="h-4 w-4 shrink-0" strokeWidth={2.3} aria-hidden /><span>Showing <b>{label}</b> only, in every list and report.</span>
       <button type="button" className="btn btn-sm ml-auto" onClick={() => { document.cookie = "scope_kind=; path=/; max-age=0; samesite=lax"; router.refresh(); }}>Show all</button>
     </div>
   );

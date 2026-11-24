@@ -10,7 +10,7 @@ import { loadAnalytics } from "@/lib/analytics";
 import { RANGES } from "@/lib/appx-range";
 import { AD_CHANNELS, growthInsights } from "@/lib/insights";
 import { fmtDate, hour12 } from "@/lib/pure";
-import { Badge, Card, change, Empty, NewBadge, PageHeader, Stat, Table } from "@/components/ui";
+import { Badge, Card, change, Empty, Field, NewBadge, PageHeader, Select, Stat, Table, Tile } from "@/components/ui";
 import { AreaChart, Columns, Donut, IndiaMap, RankBars, Ring, Spark } from "@/components/charts";
 import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit, FilterMenu } from "@/components/client";
 import { saveAdSpend, saveGoal } from "@/app/actions/growth";
@@ -24,6 +24,7 @@ const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) 
 const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const TABS = [["overview", "Overview", ChartPie], ["metrics", "All metrics", ListChecks], ["revenue", "Revenue", Wallet], ["products", "Products & categories", Package], ["students", "Students & funnel", Users], ["tests", "Tests", ClipboardCheck], ["ads", "Ads & ROI", Megaphone]] as const;
 const NEW_DAYS = 14;
+const CAT_TONES = ["sky", "emerald", "amber", "rose", "slate"];
 
 export default async function Analytics({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
   const { slug } = await params;
@@ -63,7 +64,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
   );
   const funnel = (
     <div className="space-y-3">
-      {([["Reached you", s.funnel.reached, "Signup, demo or contact form", "#6366f1", UserPlus], ["Took a demo", s.funnel.demo, "Of those reached", "#8b5cf6", MousePointerClick], ["Bought a course", s.funnel.bought, "Of those reached", "#10b981", ShoppingCart]] as const).map(([l, v, h, col, Ic], i) => (
+      {([["Reached you", s.funnel.reached, "Signup, demo or contact form", "#6366f1", UserPlus], ["Took a demo", s.funnel.demo, "Of those reached", "#0ea5e9", MousePointerClick], ["Bought a course", s.funnel.bought, "Of those reached", "#10b981", ShoppingCart]] as const).map(([l, v, h, col, Ic], i) => (
         <div key={l}>
           <div className="mb-1 flex items-baseline justify-between text-[12.5px]"><span className="flex items-center gap-1.5 font-semibold text-ink"><span className="flex h-5 w-5 items-center justify-center rounded-md text-white" style={{ background: col }}><Ic className="h-3 w-3" /></span>{l} <span className="font-normal text-mute">· {h}</span></span><span className="tabular-nums font-semibold text-ink">{n(v)} <span className="font-normal text-mute">({pct(v, s.funnel.reached)}%)</span></span></div>
           <div className="h-7 overflow-hidden rounded-lg bg-gray-50"><div className="chart-bar flex h-full items-center rounded-lg px-2 text-[11px] font-semibold text-white" style={{ width: `${Math.max(4, pct(v, s.funnel.reached))}%`, background: col, animationDelay: `${i * 80}ms` }} /></div>
@@ -75,13 +76,13 @@ export default async function Analytics({ params, searchParams }: { params: Prom
   return (
     <>
       <PageHeader info={HELP.analytics} title="Analytics" icon={<ChartPie />} tone="purple" desc="Live from your Appx webhooks: sales, products, students, tests and ad returns.">
-        <Link href={`${base}/growth${qs({ tab: "" })}`} className="btn btn-sm"><Lightbulb className="h-3.5 w-3.5 text-amber-500" />Growth plan</Link>
-        <a href={`${base}/appx-analytics/export${qs({ tab: "" })}`} className="btn btn-sm"><Download className="h-3.5 w-3.5" />Export CSV</a>
+        <Link href={`${base}/growth${qs({ tab: "" })}`} className="btn"><Lightbulb className="h-3.5 w-3.5" />Growth plan</Link>
+        {ctx.can("leads.export") && <a href={`${base}/appx-analytics/export${qs({ tab: "" })}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>
 
       <Card className="mb-3">
         <div className="filters">
-          <div className="inline-flex rounded-full border border-line bg-gray-50 p-0.5" role="group" aria-label="Date range">
+          <div className="inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-gray-50 p-0.5 [scrollbar-width:none] [&>a]:shrink-0 [&>a]:whitespace-nowrap" role="group" aria-label="Date range">
             {([["Today", 0], ["Yesterday", 1]] as const).map(([l, back]) => { const d = toInput(new Date(Date.now() - back * 864e5)), on = range.custom && sp.from === d && sp.to === d; return <Link key={l} href={qs({ days: "", from: d, to: d })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
             {RANGES.map(([d, l]) => { const on = !range.custom && Number(d) === range.days; return <Link key={d} href={qs({ days: d, from: "", to: "" })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
           </div>
@@ -107,7 +108,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         <>
           <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat href={qs({ tab: "revenue" })} icon={<BadgeIndianRupee />} tone="green" label="Net sales" value={money(s.net)} change={change(s.net, p.net)} spark={<Spark values={series.map((d) => d.revenue)} color="#10b981" />} />
-            <Stat href={`${base}/enrollments`} icon={<ShoppingCart />} tone="purple" label="Purchases" value={n(c("purchase"))} change={change(c("purchase"), c("purchase", p))} sub={`${n(s.buyers.count)} buyers`} spark={<Spark values={series.map((d) => d.purchases)} color="#8b5cf6" />} />
+            <Stat href={`${base}/enrollments`} icon={<ShoppingCart />} tone="purple" label="Purchases" value={n(c("purchase"))} change={change(c("purchase"), c("purchase", p))} sub={`${n(s.buyers.count)} buyers`} spark={<Spark values={series.map((d) => d.purchases)} color="#7c3a6e" />} />
             <Stat href={`${base}/leads?source=appx_signup`} icon={<UserPlus />} tone="blue" label="App signups" value={n(c("signup"))} change={change(c("signup"), c("signup", p))} spark={<Spark values={series.map((d) => d.signups)} color="#3b82f6" />} />
             <Stat href={qs({ tab: "students" })} icon={<Percent />} tone="pink" label="Signup → purchase" value={`${pct(s.funnel.bought, s.funnel.reached)}%`} sub={`${n(s.funnel.bought)} of ${n(s.funnel.reached)}`} />
             <Stat href={qs({ tab: "revenue" })} icon={<Receipt />} tone="teal" label="Average order" value={money(aov)} change={change(aov, aovP)} />
@@ -151,17 +152,17 @@ export default async function Analytics({ params, searchParams }: { params: Prom
           </div>
           <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
             <Card title="Net sales by month" icon={<TrendingUp />} sub={A.goals.monthly ? "Dashed line: your monthly goal" : "Set a monthly goal to see the target line"}>
-              {s.months.length === 0 ? <Empty title="No sales yet" /> : <Columns money target={A.goals.monthly || undefined} color="#10b981" data={s.months.map((m) => ({ label: fmtDate(new Date(m.label + "-15T12:00:00Z"), tz).replace(/^\d+ /, ""), value: m.net, hint: `${m.purchases} orders, ₹${n(m.refunded)} refunded` }))} />}
+              {s.months.length === 0 ? <Empty title="No sales yet" /> : <Columns money target={A.goals.monthly || undefined} color="#10b981" data={s.months.map((m) => ({ label: fmtDate(new Date(m.label + "-15T12:00:00Z"), tz).replace(/^\d+ /, ""), value: m.net, hint: `${m.purchases} orders, ${money(m.refunded)} refunded` }))} />}
             </Card>
             <Card title="This month's goal" icon={<Target />}>
               <div className="flex flex-wrap items-center gap-4">
                 <Ring pct={A.goals.monthly ? pct(A.month.net, A.goals.monthly) : 0} label={A.goals.monthly ? undefined : "—"} />
                 <div className="min-w-[150px] flex-1 space-y-1 text-[12.5px]">
                   <div><LabelIcon text="Sales" /><span className="text-mute">So far:</span> <b className="text-ink">{money(A.month.net)}</b></div>
-                  {A.goals.monthly ? <><div><LabelIcon text="Goal" /><span className="text-mute">Goal:</span> <b className="text-ink">{money(A.goals.monthly)}</b></div><div><LabelIcon text="Trend" /><span className="text-mute">Projected:</span> <b className="text-ink">{money(Math.round((A.month.net / A.month.dayOfMonth) * A.month.daysInMonth))}</b></div></> : <p className="text-mute">No goal set yet.</p>}
+                  {A.goals.monthly ? <><div><LabelIcon text="Goal" /><span className="text-mute">Goal:</span> <b className="text-ink">{money(A.goals.monthly)}</b></div><div><LabelIcon text="Trend" /><span className="text-mute">Projected:</span> <b className="text-ink">{money(A.month.dayOfMonth ? Math.round((A.month.net / A.month.dayOfMonth) * A.month.daysInMonth) : 0)}</b></div></> : <p className="text-mute">No goal set yet.</p>}
                 </div>
               </div>
-              {canEdit && <ActionForm action={saveGoal.bind(null, slug)} className="mt-3 flex items-end gap-2"><label className="flex-1"><span className="label"><LabelIcon text="Monthly net sales goal (₹)" />Monthly net sales goal (₹)</span><input name="monthly" type="number" min={0} step={1000} defaultValue={A.goals.monthly || ""} className="input" /></label><Submit className="btn">Save</Submit></ActionForm>}
+              {canEdit && <ActionForm action={saveGoal.bind(null, slug)} className="mt-3 flex items-end gap-2"><Field wrap="flex-1" label="Monthly net sales goal (₹)" name="monthly" type="number" min={0} step={1000} defaultValue={A.goals.monthly || ""} /><Submit className="btn">Save</Submit></ActionForm>}
             </Card>
           </div>
           <div className="mt-3 grid gap-3 lg:grid-cols-3">
@@ -203,20 +204,11 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Stat href={`${base}/leads?smart=refunded`} icon={<RotateCcw />} tone="red" label="Refunds" value={n(c("refund"))} sub={`${pct(c("refund"), c("purchase"))}% of orders`} invert change={change(c("refund"), c("refund", p))} />
           </div>
           {s.byCategory.length === 0 ? <Card><Empty title="No product activity yet" /></Card> : (
-            <div className="stagger mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4" role="tablist" aria-label="Filter by category">
               {s.byCategory.map((r, i) => (
-                <Link key={r.label} href={qs({ category: r.label === A.opt.category ? "" : r.label, course: "" })} className={`card lift block p-4 ${r.label === A.opt.category ? "ring-2 ring-brand" : ""}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0"><div className="flex items-center gap-1.5 truncate text-[13.5px] font-bold text-ink">{r.label}{newCats.has(r.label) && <NewBadge />}</div><div className="text-[11.5px] text-mute">{n(r.courses)} courses · {n(r.buyers)} buyers</div></div>
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: ["#4f46e5", "#10b981", "#f59e0b", "#ec4899", "#06b6d4", "#8b5cf6"][i % 6] }}><Layers className="h-4 w-4" /></span>
-                  </div>
-                  <div className="mt-3 text-[20px] font-bold tabular-nums text-ink">{money(r.revenue - r.refunded)}</div>
-                  <div className="mt-2 grid grid-cols-3 gap-2 text-[11.5px]">
-                    <div><div className="text-mute"><LabelIcon text="Orders" />Orders</div><div className="font-semibold text-ink tabular-nums">{n(r.purchases)}</div></div>
-                    <div><div className="text-mute"><LabelIcon text="Demo leads" />Demo → buy</div><div className="font-semibold text-ink tabular-nums">{r.demos ? `${pct(r.purchases, r.demos)}%` : "—"}</div></div>
-                    <div><div className="text-mute"><LabelIcon text="Refunds" />Refunds</div><div className="font-semibold text-ink tabular-nums">{n(r.refunds)}</div></div>
-                  </div>
-                </Link>
+                <Tile key={r.label} href={qs({ category: r.label === A.opt.category ? "" : r.label, course: "" })} on={r.label === A.opt.category} icon={Layers} tone={CAT_TONES[i % CAT_TONES.length]}
+                  label={newCats.has(r.label) ? `${r.label} · New` : r.label} count={money(r.revenue - r.refunded)}
+                  sub={`${n(r.purchases)} orders · ${n(r.buyers)} buyers · ${r.demos ? `${pct(r.purchases, r.demos)}% demo → buy · ` : ""}${n(r.refunds)} refunds`} />
               ))}
             </div>
           )}
@@ -259,7 +251,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Card title="When students buy" icon={<Timer />} sub="Darker means more purchases; schedule campaigns just before">{c("purchase") === 0 ? <Empty title="No purchases yet" /> : heatmap}</Card>
           </div>
           <div className="mt-3 grid gap-3 lg:grid-cols-3">
-            <Card title="Students by state or district" icon={<Users />}>{s.byPlace.length === 0 ? <Empty title="No location data yet" /> : <RankBars color="#6366f1" data={s.byPlace.slice(0, 10).map((r) => ({ key: r.label, label: r.label, value: r.signups + r.purchases, sub: `· ${r.purchases} bought` }))} />}</Card>
+            <Card title="Students by state or district" icon={<MapPin />}>{s.byPlace.length === 0 ? <Empty title="No location data yet" /> : <RankBars color="#6366f1" data={s.byPlace.slice(0, 10).map((r) => ({ key: r.label, label: r.label, value: r.signups + r.purchases, sub: `· ${r.purchases} bought` }))} />}</Card>
             <Card title="Top students by spend" icon={<BadgeIndianRupee />} pad={false}>{s.topSpenders.length === 0 ? <Empty title="No purchases yet" /> : <Table head={["Student", "Orders", "Net spend"]}>{s.topSpenders.map((r) => <tr key={r.email}><td className="max-w-[180px] truncate">{who(r.email)}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{money(r.amt)}</td></tr>)}</Table>}</Card>
             <Card title="Lead status on cancelled payments" icon={<XCircle />}>{s.byStatus.length === 0 ? <Empty title="Nothing reported yet" /> : <Donut data={s.byStatus.map((r) => ({ label: r.label, value: r.n }))} />}</Card>
           </div>
@@ -320,19 +312,19 @@ export default async function Analytics({ params, searchParams }: { params: Prom
               })()}
             </Card>
           </div>
-          <div className="mt-3 grid gap-3 lg:grid-cols-[340px_1fr]">
+          <div className={`mt-3 grid gap-3 ${canEdit ? "lg:grid-cols-[340px_1fr]" : ""}`}>
             {canEdit && (
               <Card title="Add ad spend" icon={<Wallet />}>
                 <ActionForm action={saveAdSpend.bind(null, slug)} reset className="space-y-2.5">
                   <div className="grid grid-cols-2 gap-2">
-                    <label><span className="label"><LabelIcon text="Date" />Date</span><input type="date" name="spent_on" required defaultValue={toInput(new Date())} className="input" /></label>
-                    <label><span className="label"><LabelIcon text="Amount (₹)" />Amount (₹)</span><input type="number" name="amount" required min={1} className="input" /></label>
+                    <Field label="Date" type="date" name="spent_on" required defaultValue={toInput(new Date())} />
+                    <Field label="Amount (₹)" type="number" name="amount" required min={1} />
                   </div>
-                  <label className="block"><span className="label"><LabelIcon text="Channel" />Channel</span><select name="channel" className="input">{AD_CHANNELS.map((x) => <option key={x}>{x}</option>)}</select></label>
-                  <label className="block"><span className="label"><LabelIcon text="Course (optional)" />Course (optional)</span><select name="course" className="input"><option value="">Whole brand</option>{A.courses.map((x) => <option key={x}>{x}</option>)}</select></label>
+                  <Select label="Channel" name="channel" required options={[...AD_CHANNELS]} />
+                  <Select label="Course (optional)" name="course" blank="Whole brand" options={A.courses.map((x) => [x, x] as [string, string])} />
                   <div className="grid grid-cols-2 gap-2">
-                    <label><span className="label"><LabelIcon text="Leads (optional)" />Leads (optional)</span><input type="number" name="leads" min={0} className="input" /></label>
-                    <label><span className="label"><LabelIcon text="Note" />Note</span><input name="note" maxLength={255} className="input" placeholder="Campaign name" /></label>
+                    <Field label="Leads (optional)" type="number" name="leads" min={0} />
+                    <Field label="Note" name="note" maxLength={255} placeholder="Campaign name" />
                   </div>
                   <Submit>Add spend</Submit>
                 </ActionForm>

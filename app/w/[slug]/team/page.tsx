@@ -1,6 +1,5 @@
-import { Plus } from "lucide-react";
+import { Plus, ShieldCheck, UsersRound as UsersRoundIcon } from "lucide-react";
 import { HELP } from "@/components/help";
-import { UsersRound as UsersRoundIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q, pj, type Row } from "@/lib/db";
 import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
@@ -9,7 +8,6 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { inviteMember, saveGroup, updateMember } from "@/app/actions/account";
-import { ShieldCheck } from "lucide-react";
 import { LabelIcon } from "@/components/icons";
 
 export const metadata = { title: "Team" };
@@ -79,7 +77,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
         </Card>
       <Card title="Built-in roles">
         <dl className="grid gap-x-6 gap-y-2.5 text-[12px] sm:grid-cols-2">
-          {Object.entries(ROLES).filter(([k]) => k !== "custom").map(([k, r]) => <div key={k}><dt className="flex items-center gap-1.5 font-semibold text-ink"><ShieldCheck className="h-3.5 w-3.5 text-brand/70" aria-hidden />{r.label}</dt><dd className="text-mute">{k === "owner" ? "Everything, including billing." : k === "admin" ? "Everything except billing." : r.perms.map((p) => PERMS[p].toLowerCase()).join("; ")}</dd></div>)}
+          {Object.entries(ROLES).filter(([k]) => k !== "custom").map(([k, r]) => <div key={k}><dt className="flex items-center gap-1.5 font-semibold text-ink"><ShieldCheck className="h-3.5 w-3.5 text-ink" strokeWidth={2.2} aria-hidden />{r.label}</dt><dd className="text-mute">{k === "owner" ? "Everything, including billing." : k === "admin" ? "Everything except billing." : r.perms.map((p) => PERMS[p].toLowerCase()).join("; ")}</dd></div>)}
         </dl>
       </Card>
         </div>

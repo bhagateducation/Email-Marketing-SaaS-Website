@@ -30,7 +30,7 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
   const del = deleteFile.bind(null, slug), clean = cleanData.bind(null, slug), n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
   const CLEAN: [string, string, string, string][] = [
     ["bodies", "Saved email text", `${n(counts?.bodies)} sent emails still keep their full text`, "Removes the text and pictures of old emails. The email log, opens, clicks and reports stay as they are."],
-    ["emails", "Email log", `${n(counts?.emails)} sent, failed or bounced emails`, "Deletes old emails from the log. Their opens, clicks and report numbers go too, and an old campaign could be sent again to the same students."],
+    ["emails", "Email log", `${n(counts?.emails)} sent, failed, bounced or skipped emails`, "Deletes old emails from the log. Their opens, clicks and report numbers go too, and an old campaign could be sent again to the same students."],
     ["events", "Failed app events", `${n(counts?.events)} rejected, duplicate or ignored app calls`, "Deletes app calls that did not create any data. Your sales and signups are not touched."],
     ["imports", "Import history", `${n(counts?.imports)} past CSV imports`, "Deletes the record of old imports, including their list of invalid rows. Imported students stay."],
   ];
@@ -70,7 +70,7 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
                   <td><Badge>{String(f.mime).replace("image/", "").toUpperCase()}</Badge></td>
                   <td className="tabular-nums font-semibold text-ink">{fmtBytes(Number(f.size))}</td>
                   <td className="whitespace-nowrap">{fmtDate(f.created_at, ctx.ws.timezone)}</td>
-                  <td><ActionButton action={del} fields={{ hash: String(f.hash) }} className="btn btn-sm text-red-700" confirm="Delete this file? Emails or pages using it will show no image." title="Delete file"><Trash2 className="h-3.5 w-3.5" /></ActionButton></td>
+                  <td><ActionButton action={del} fields={{ hash: String(f.hash) }} className="btn-danger btn-sm" confirm="Delete this file? Emails or pages using it will show no image." title="Delete file"><Trash2 className="h-3.5 w-3.5" /></ActionButton></td>
                 </tr>
               ))}
             </Table>
@@ -86,7 +86,7 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
               <ActionForm action={clean} className="flex items-center gap-2">
                 <input type="hidden" name="kind" value={kind} />
                 <label className="inline-label">Older than<select name="days" defaultValue="90" className="input" aria-label={`${title}: older than`}>{[30, 90, 180, 365].map((d) => <option key={d} value={d}>{d} days</option>)}</select></label>
-                <Submit className="btn btn-sm text-red-700" confirm={`Clear ${title.toLowerCase()} older than the chosen age? This cannot be undone.`}><Trash2 className="h-3.5 w-3.5" />Clear</Submit>
+                <Submit className="btn-danger btn-sm" confirm={`Clear ${title.toLowerCase()} older than the chosen age? This cannot be undone.`}><Trash2 className="h-3.5 w-3.5" />Clear</Submit>
               </ActionForm>
             </li>
           ))}
