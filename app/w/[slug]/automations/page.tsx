@@ -10,6 +10,7 @@ import { Chart, RankBars } from "@/components/charts";
 import { daysOf } from "@/lib/range";
 import { Mail as MailIcon } from "lucide-react";
 import { zoneOffset } from "@/lib/pure";
+import { memo } from "@/lib/memo";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Tile, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit, SwitchToggle, FilterMenu } from "@/components/client";
 import { addRevenuePack, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
@@ -39,12 +40,12 @@ export default async function Automations({ params, searchParams }: { params: Pr
   const [lim, use] = [await limitsFor(id), await usageFor(id)];
   // What the automations sent in the last 30 days: per day, and per workflow (test runs left out).
   const to30 = new Date(), from30 = new Date(+to30 - 30 * 864e5), d30 = daysOf(from30, to30, tz);
-  const [perDay, perFlow] = !tab ? await Promise.all([
+  const [perDay, perFlow] = !tab ? await memo(`ac|${id}|${d30[0]}`, 60_000, () => Promise.all([
     q(`SELECT DATE_FORMAT(CONVERT_TZ(m.created_at, '+00:00', ?), '%Y-%m-%d') d, COALESCE(SUM(m.status='sent'),0) sent, COALESCE(SUM(m.status IN ('failed','bounced')),0) failed FROM messages m JOIN workflow_runs r ON r.id=m.run_id
        WHERE m.workspace_id=? AND r.is_test=0 AND m.created_at >= ? AND m.created_at < ? GROUP BY d`, [zoneOffset(tz), id, from30, to30]),
     q(`SELECT w.name label, COUNT(*) total, COALESCE(SUM(m.status='sent'),0) sent, COALESCE(SUM(m.opened_at IS NOT NULL),0) opened, COALESCE(SUM(m.clicked_at IS NOT NULL),0) clicked FROM messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id
        WHERE m.workspace_id=? AND r.is_test=0 AND m.created_at >= ? AND m.created_at < ? GROUP BY w.id, w.name ORDER BY sent DESC LIMIT 8`, [id, from30, to30]),
-  ]) : [[], []];
+  ])) : [[], []];
   const dayMap = new Map(perDay.map((r) => [String(r.d), r]));
 
   return (

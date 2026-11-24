@@ -15,6 +15,7 @@ import { DateRange } from "@/components/date-range";
 import { daysOf, spanOf, spanParams } from "@/lib/range";
 import { readScope } from "@/lib/scope";
 import { kindSql } from "@/lib/pure";
+import { memo } from "@/lib/memo";
 
 export const metadata = { title: "Enrollments" };
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
@@ -43,11 +44,11 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
   // Charts: revenue and orders per day for the picked period (last 30 days when showing all time), and sales by course for everything in the table.
   const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), cDays = daysOf(cFrom, cTo, tz);
   const sc = scope ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = e.workspace_id AND ${kindSql("kc")} = '${scope}')` : "";
-  const [daily, byCourse] = await Promise.all([
+  const [daily, byCourse] = await memo(`ec|${id}|${where}|${JSON.stringify(wp)}|${+cFrom}|${+cTo}`, 60_000, () => Promise.all([
     q(`SELECT DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ?), '%Y-%m-%d') d, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)),0) rev, COALESCE(SUM(e.status<>'refunded'),0) orders, COALESCE(SUM(e.status='refunded'),0) refunds
        FROM enrollments e WHERE e.workspace_id=? AND e.created_at >= ? AND e.created_at < ?${sc} GROUP BY d`, [zoneOffset(tz), id, cFrom, cTo]),
     q(`SELECT c.name label, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)),0) rev, COALESCE(SUM(e.status<>'refunded'),0) orders FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE ${where} GROUP BY c.id, c.name ORDER BY rev DESC, orders DESC LIMIT 8`, wp),
-  ]);
+  ]));
   const dm = new Map(daily.map((r) => [String(r.d), r]));
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
 

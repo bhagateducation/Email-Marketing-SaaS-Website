@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { memo } from "@/lib/memo";
 import type { ReactNode } from "react";
 import { ActionForm, Submit } from "@/components/client";
 import { RETARGET } from "@/lib/domain";
@@ -33,7 +34,7 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
     COUNT(DISTINCT IF(m.clicked_at IS NOT NULL, m.lead_id, NULL)) clickers`;
   const oneDay = span.fromDay === span.toDay;
 
-  const [now, prev, series, camps, autos, byHour, byDay, heat, domains, subjects, kinds, health, unsubs, bought, reasons] = await Promise.all([
+  const [now, prev, series, camps, autos, byHour, byDay, heat, domains, subjects, kinds, health, unsubs, bought, reasons] = await memo(`er|${id}|${+span.from}|${+span.to}|${scope}|${kind}`, 60_000, () => Promise.all([
     safe("totals", q(`SELECT ${NUM} FROM messages m WHERE ${W}`, P), bad),
     safe("previous", q(`SELECT ${NUM} FROM messages m WHERE m.workspace_id=? AND m.lead_id IS NOT NULL AND m.created_at >= ? AND m.created_at < ?${sc}${kc}`, [id, prevFrom, span.from]), bad),
     safe("trend", q(`SELECT ${oneDay ? "HOUR" : "DATE"}(CONVERT_TZ(m.created_at, '+00:00', ?)) b, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status IN ('failed','bounced')) failed
@@ -56,7 +57,7 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
     safe("sales", q(`SELECT COUNT(*) n, COUNT(DISTINCT e.lead_id) people, COALESCE(SUM(e.amount),0) rev FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.amount > 0
       AND EXISTS (SELECT 1 FROM messages m WHERE ${W} AND m.status='sent' AND m.lead_id=e.lead_id AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))`, [id, ...P]), bad),
     safe("failures", q(`SELECT LEFT(m.error, 140) reason, COUNT(*) cnt, COUNT(DISTINCT m.to_email) people FROM messages m WHERE ${W} AND m.status IN ('failed','bounced') GROUP BY reason ORDER BY cnt DESC LIMIT 6`, P), bad),
-  ]);
+  ]));
 
   const t = now[0] ?? {}, p = prev[0] ?? {}, h = health[0] ?? {}, s = bought[0] ?? { n: 0, people: 0, rev: 0 };
   const ch = (a: unknown, b: unknown) => (Number(b) ? Math.round(((Number(a) - Number(b)) / Number(b)) * 100) : Number(a) > 0 ? Infinity : null);

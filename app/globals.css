@@ -129,9 +129,9 @@
   .chart-bar { transform-origin: left; animation: growx 0.4s cubic-bezier(.2,.8,.2,1) both; }
   .skeleton { @apply rounded-[12px] bg-[length:220%_100%]; background-color: #eceff6; background-image: linear-gradient(100deg, #eceff6 30%, #f8f9fd 50%, #eceff6 70%); animation: shimmer 1.5s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
-  .seg-tabs { @apply mb-4 flex gap-1.5 overflow-x-auto rounded-2xl border border-line/80 bg-white/90 p-1.5 shadow-soft; scrollbar-width: none; }
-  .seg-tab { @apply inline-flex h-9 shrink-0 items-center gap-2 rounded-xl py-0 pl-1.5 pr-3 text-[12.5px] font-semibold text-copy transition hover:bg-gray-50 hover:text-ink; }
-  .seg-tab > svg:first-child { box-sizing: content-box; width: 14px; height: 14px; padding: 5px; border-radius: 8px; transition: background-color .2s, color .2s; }
+  .seg-tabs { @apply mb-4 flex gap-2 overflow-x-auto rounded-2xl border border-line/80 bg-white/90 p-2 shadow-soft; scrollbar-width: none; }
+  .seg-tab { @apply inline-flex h-11 shrink-0 items-center gap-2.5 rounded-xl py-0 pl-2 pr-4 text-[13.5px] font-semibold text-copy transition hover:bg-gray-50 hover:text-ink; }
+  .seg-tab > svg:first-child { box-sizing: content-box; width: 16px; height: 16px; padding: 6px; border-radius: 10px; transition: background-color .2s, color .2s; }
   .seg-tab[aria-current] { @apply text-white shadow-md hover:text-white; background-image: linear-gradient(135deg, #4f46e5, #4338ca); }
   .seg-tab[aria-current] > svg:first-child { background: rgb(255 255 255 / .2) !important; color: #fff !important; }
   .prose-lite p { @apply mb-3; }
@@ -229,7 +229,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 .seg-tab:nth-child(8n+6) > svg:first-child { background: #0284c7; color: #fff; }
 .seg-tab:nth-child(8n+7) > svg:first-child { background: #e11d48; color: #fff; }
 .seg-tab:nth-child(8n+8) > svg:first-child { background: #0d9488; color: #fff; }
-.seg-tab:not(:has(> svg:first-child)) { padding-left: .75rem; }
+.seg-tab:not(:has(> svg:first-child)) { padding-left: 1rem; }
 
 /* ---- public website motion */
 .marquee { mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }

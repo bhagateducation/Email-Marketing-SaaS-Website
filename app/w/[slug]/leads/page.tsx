@@ -17,6 +17,7 @@ import { daysOf, spanOf, spanParams } from "@/lib/range";
 import { deleteSegment, saveLead, saveSegment, bulkLeads } from "@/app/actions/leads";
 import { SegmentChips, SegmentOptions } from "@/components/segments";
 import { sentence } from "@/lib/fmt";
+import { memo } from "@/lib/memo";
 
 export const metadata = { title: "Leads" };
 const PER = 50;
@@ -33,10 +34,13 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const span = spanOf(sp, ctx.ws.timezone); // Today / Yesterday / 7 days / 1 month / Custom; none = all time
   const { where, params: p } = leadWhere(id, { ...f, created_from: span?.from.toISOString(), created_to: span?.to.toISOString() });
   const page = Math.max(1, Number(sp.page) || 1);
-  const total = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p))!.n);
-  const rows = await q(`SELECT l.*, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
-  const courses = await q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [id]);
-  const sources = (await q("SELECT DISTINCT source FROM leads WHERE workspace_id=? ORDER BY source", [id])).map((r) => r.source as string);
+  const [totalRow, rows, courses, sourceRows] = await Promise.all([
+    one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p),
+    q(`SELECT l.*, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
+    q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [id]),
+    q("SELECT DISTINCT source FROM leads WHERE workspace_id=? ORDER BY source", [id]),
+  ]);
+  const total = Number(totalRow!.n), sources = sourceRows.map((r) => r.source as string);
   // The product-type scope comes from the top bar, not this page's filters, so it does not count as one.
   const active = Object.entries(f).filter(([k, v]) => v && k !== "kind") as [string, string][];
   const qs = (extra: Record<string, string | number>) => "?" + new URLSearchParams({ ...(seg ? { segment: String(seg.id) } : Object.fromEntries(active)), ...spanParams(span), ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
@@ -45,11 +49,11 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), len = +cTo - +cFrom, pFrom = new Date(+cFrom - len);
   const win = (a: Date, b: Date) => leadWhere(id, { ...f, created_from: a.toISOString(), created_to: b.toISOString() });
   const perDay = async (w: ReturnType<typeof win>) => new Map((await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ?), '%Y-%m-%d') d, COUNT(*) n FROM leads l WHERE ${w.where} GROUP BY d`, [zoneOffset(tz), ...w.params])).map((r) => [String(r.d), Number(r.n)] as const));
-  const [now, before, bySource, byStatus] = await Promise.all([
+  const [now, before, bySource, byStatus] = await memo(`lc|${id}|${where}|${JSON.stringify(p)}|${+cFrom}|${+cTo}`, 60_000, () => Promise.all([
     perDay(win(cFrom, cTo)), perDay(win(pFrom, cFrom)),
     q(`SELECT l.source label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.source ORDER BY n DESC LIMIT 12`, p),
     q(`SELECT l.status label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.status ORDER BY n DESC`, p),
-  ]);
+  ]));
   const cDays = daysOf(cFrom, cTo, tz), pDays = daysOf(pFrom, cFrom, tz);
   const trend = cDays.map((d) => now.get(d) ?? 0), trendPrev = cDays.map((_, i) => before.get(pDays[i]) ?? 0);
 
