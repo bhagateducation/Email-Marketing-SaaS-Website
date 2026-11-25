@@ -41,9 +41,9 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
 // Everything about email lives under one menu. [path, label, permission, group]
 const EMAIL_SUB: [string, string, Perm, string][] = [
   ["/emails", "Overview", "campaigns.manage", "Overview"], ["/emails?tab=live", "Live sending", "campaigns.manage", "Overview"],
-  ["/campaigns", "All campaigns", "campaigns.manage", "Send"], ["/campaigns?tab=templates", "Templates", "campaigns.manage", "Send"], ["/emails?tab=target", "Who to email", "campaigns.manage", "Send"],
-  ["/automations", "Workflows", "automations.manage", "Automation"], ["/automations?tab=runs", "Run history", "automations.manage", "Automation"], ["/automations?tab=failed", "Failed jobs", "automations.manage", "Automation"], ["/email-automation", "Auto emails on/off", "automations.manage", "Automation"], ["/appx-marketing", "App automations", "campaigns.manage", "Automation"],
-  ["/reports", "Email reports", "reports.view", "Analytics"], ["/reports?tab=conversion", "Enquiry to enrollment", "reports.view", "Analytics"], ["/emails?tab=log", "Every email", "campaigns.manage", "Analytics"],
+  ["/campaigns", "Campaigns", "campaigns.manage", "Send"], ["/campaigns?tab=templates", "Email templates", "campaigns.manage", "Send"], ["/emails?tab=target", "Who to email", "campaigns.manage", "Send"],
+  ["/automations", "Workflows", "automations.manage", "Automation"], ["/automations?tab=runs", "Automation runs", "automations.manage", "Automation"], ["/automations?tab=failed", "Failed automation emails", "automations.manage", "Automation"], ["/email-automation", "Automatic email switches", "automations.manage", "Automation"], ["/appx-marketing", "App automations", "campaigns.manage", "Automation"],
+  ["/reports", "Email performance", "reports.view", "Reports"], ["/reports?tab=conversion", "Enquiry to enrollment", "reports.view", "Reports"], ["/emails?tab=log", "Email log", "campaigns.manage", "Reports"],
   ["/emails?tab=settings", "Delivery settings", "campaigns.manage", "Settings"],
 ];
 const EMAIL_PAGES = ["/campaigns", "/automations", "/email-automation", "/reports", "/appx-marketing"];

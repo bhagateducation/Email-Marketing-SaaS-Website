@@ -76,7 +76,8 @@ export async function listAccounts(app: GoogleApp, refresh: string): Promise<Acc
   const found = new Map<string, Account>();
   for (const id of ids) {
     try {
-      const own = await gaql({ ...probe, customer: id }, "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.manager, customer.status FROM customer LIMIT 1", id, id);
+      const info = "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.manager, customer.status FROM customer LIMIT 1";
+      const own = await gaql({ ...probe, customer: id }, info, id, "").catch(() => gaql({ ...probe, customer: id }, info, id, id)); // direct access needs no manager id; a manager account is read through itself
       const c = own[0]?.customer as Row | undefined;
       if (!c) continue;
       if (c.manager) {

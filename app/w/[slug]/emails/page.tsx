@@ -10,7 +10,7 @@ import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
 import { spanOf, spanParams } from "@/lib/range";
-import { Bot, CalendarClock, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert } from "lucide-react";
+import { BadgeIndianRupee, Bot, CalendarClock, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert, ShoppingCart } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { isUnlimited, limitsFor, money, resetDate, usageFor } from "@/lib/billing";
@@ -26,7 +26,7 @@ export const metadata = { title: "Email hub" };
 const PER = 50;
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
-const TABS = [["overview", "Overview", Gauge], ["live", "Live sending", Radio], ["target", "Who to email", Crosshair], ["log", "Every email", Inbox], ["settings", "Delivery settings", Settings2]] as const;
+const TABS = [["overview", "Overview", Gauge], ["live", "Live sending", Radio], ["target", "Who to email", Crosshair], ["log", "Email log", Inbox], ["settings", "Delivery settings", Settings2]] as const;
 const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], paused: ["On hold", "orange"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
 // A purchase counts for an email when the same student bought (and did not refund) within 7 days after it was sent; matches the Email reports page.
 const BOUGHT_AFTER = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=m.workspace_id AND e.lead_id=m.lead_id AND e.status='active' AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))";
@@ -61,8 +61,27 @@ export default async function Emails({ params, searchParams }: { params: Promise
     const keys = Array.from({ length: 14 }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(Date.now() - (13 - i) * 864e5)));
     const series = keys.map((k) => byDay.get(k) ?? { sent: 0, opened: 0, clicked: 0, failed: 0 });
     const labels = keys.map((k) => `${k.slice(8)}/${k.slice(5, 7)}`);
+    // Money and clicks from email over 30 days: a sale or failed payment counts when it follows a sent email (7 days) or a click (7 days).
+    const [mail, earn, paid, failedPay] = (await Promise.all([
+      one(`SELECT COUNT(*) sent, COUNT(DISTINCT IF(m.clicked_at IS NOT NULL, m.lead_id, NULL)) clickers FROM messages m WHERE m.workspace_id=? AND m.status='sent' AND m.sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)${ms}`, [id]),
+      one(`SELECT COUNT(*) n, COALESCE(SUM(e.amount),0) rev FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.amount > 0 AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=e.workspace_id AND m.lead_id=e.lead_id AND m.status='sent' AND m.sent_at <= e.created_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))`, [id]),
+      one(`SELECT COUNT(DISTINCT e.lead_id) people, COALESCE(SUM(e.amount),0) rev FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.amount > 0 AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=e.workspace_id AND m.lead_id=e.lead_id AND m.clicked_at IS NOT NULL AND m.clicked_at <= e.created_at AND e.created_at < DATE_ADD(m.clicked_at, INTERVAL 7 DAY))`, [id]),
+      one(`SELECT COUNT(DISTINCT ie.lead_id) n FROM inbound_events ie WHERE ie.workspace_id=? AND ie.event='payment-cancelled' AND ie.status IN ('processed','logged') AND ie.lead_id IS NOT NULL AND ie.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=ie.workspace_id AND m.lead_id=ie.lead_id AND m.clicked_at IS NOT NULL AND m.clicked_at <= ie.created_at AND ie.created_at < DATE_ADD(m.clicked_at, INTERVAL 7 DAY))`, [id]),
+    ])).map((r) => r ?? {}) as Record<string, unknown>[];
     body = (
       <>
+        <Card title="Money and clicks from email" icon={<BadgeIndianRupee />} sub="Last 30 days. A sale counts when it follows a delivered email or a click within 7 days. Sales inside this app only." className="mb-3">
+          <div className="stagger grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
+            <Stat href={`${base}?tab=log&status=sent&range=30`} icon={<Mail />} tone="blue" label="Emails delivered" value={n(mail.sent)} sub="last 30 days" />
+            <Stat href={`${base}?tab=log&status=clicked&range=30`} icon={<MousePointerClick />} tone="orange" label="Students who clicked" value={n(mail.clickers)} sub="clicked a link in an email" />
+            <Stat href={`${base}?tab=log&status=bought&range=30`} icon={<ShoppingCart />} tone="green" label="Earned after emails" value={money(Number(earn.rev))} sub={`${n(earn.n)} purchases within 7 days`} />
+            <Stat icon={<BadgeIndianRupee />} tone="green" label="Paid after a click" value={money(Number(paid.rev))} sub={`${n(paid.people)} students clicked, then paid`} />
+            <Stat icon={<CircleX />} tone="red" label="Payment failed after a click" value={n(failedPay.n)} sub="started to pay after clicking and did not finish" />
+          </div>
+        </Card>
         {/* Two columns that stack: the tall table sits under the chart, the two short cards share the right side. */}
         <div className="grid items-start gap-3 lg:grid-cols-[1.6fr_1fr]">
           <Card title="Last 14 days" icon={<Mail />} sub="Hover a day for numbers">

@@ -174,7 +174,7 @@ export const MIGRATIONS: Record<number, string[]> = {
   // The platform mailbox is switched on per workspace by the platform owner (sender.platform_ok). The first workspace on this install keeps the access it already had,
   // and every workspace that existed before the guided setup is treated as already set up.
   16: [
-    "UPDATE workspaces SET sender = JSON_SET(COALESCE(NULLIF(sender, ''), '{}'), '$.platform_ok', JSON_COMPACT('true')) WHERE slug = 'army-study'",
+    "UPDATE workspaces SET sender = IF(sender IS NULL OR sender IN ('', '{}'), '{\"platform_ok\":true}', CONCAT('{\"platform_ok\":true,', SUBSTRING(sender, 2))) WHERE slug = 'army-study' AND (sender IS NULL OR sender NOT LIKE '%platform_ok%')",
     "UPDATE workspaces SET onboarding_step = 6 WHERE onboarding_step < 6",
   ],
   15: [

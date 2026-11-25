@@ -33,7 +33,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
   if (tab === "email") {
     return (
       <>
-        <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Email reports" desc={`Delivery, opens, clicks and sales of every email you sent · ${span.label}`}>
+        <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Email performance" desc={`Delivery, opens, clicks and sales of every email you sent · ${span.label}`}>
           <DateRange href={base} span={span} presets={LONG_PRESETS} />
                 <form className="filters" role="search">
             {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}

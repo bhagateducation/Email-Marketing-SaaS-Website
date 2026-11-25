@@ -301,7 +301,7 @@ export const saveHook = act(async (slug: string, _p: Result, fd: FormData) => {
   else if (intent === "no_secret") next.secret = "";
   else if (intent === "map") next.map = Object.fromEntries(MAP_FIELDS.map(([k]) => [k, s(fd, `map_${k}`).slice(0, 80)]).filter(([, v]) => v));
   else next.consent = fd.get("consent") === "on";
-  await run("UPDATE workspaces SET integration=JSON_SET(COALESCE(integration, '{}'), '$.hook', JSON_COMPACT(?)) WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  await (await import("@/lib/appx")).setIntegrationKey(ctx.ws.id, "hook", next);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.hook_${intent || "settings"}` });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: intent === "rotate_url" ? "New webhook URLs created. Update them in the tool that sends events: the old ones stop working now." : intent === "rotate_secret" ? "New secret created. Update the header in the sending tool." : intent === "no_secret" ? "Secret check is off." : intent === "map" ? "Field map saved." : "Saved." };
@@ -313,7 +313,7 @@ export const saveRazorpay = act(async (slug: string, _p: Result, fd: FormData) =
   const { razorpayFor, handleRazorpay } = await import("@/lib/appx");
   const intent = s(fd, "intent");
   if (intent === "disconnect") {
-    await run("UPDATE workspaces SET integration=JSON_REMOVE(COALESCE(integration, '{}'), '$.razorpay') WHERE id=?", [ctx.ws.id]);
+    await (await import("@/lib/appx")).setIntegrationKey(ctx.ws.id, "razorpay", undefined);
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "integration.razorpay_disconnected" });
     revalidatePath(`/w/${slug}`, "layout");
     return { ok: "Razorpay disconnected. Its webhook URL no longer works. Past payments stay." };
@@ -332,7 +332,7 @@ export const saveRazorpay = act(async (slug: string, _p: Result, fd: FormData) =
   if (intent === "rotate_url") next.token = randomToken(16);
   else if (intent === "rotate_secret") next.secret = randomToken(16);
   else next.consent = fd.get("consent") === "on";
-  await run("UPDATE workspaces SET integration=JSON_SET(COALESCE(integration, '{}'), '$.razorpay', JSON_COMPACT(?)) WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  await (await import("@/lib/appx")).setIntegrationKey(ctx.ws.id, "razorpay", next);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.razorpay_${intent || "settings"}` });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: intent === "rotate_url" ? "New webhook URL created. Update it in Razorpay: the old one stops working now." : intent === "rotate_secret" ? "New secret created. Update it in the Razorpay webhook." : "Saved." };

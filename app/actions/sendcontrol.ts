@@ -24,7 +24,8 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
   const ctx = await wsAction(slug, "campaigns.manage", "send.control");
   const op = s(fd, "op"), f = batchFilter(s(fd, "key"));
   const W = `m.workspace_id=?${f.sql}`, P = [ctx.ws.id, ...f.params];
-  const camp = (from: string, to: string, extra = "") => run(`UPDATE campaigns SET status=?${extra} WHERE workspace_id=? AND status=?${f.cid ? " AND id=?" : ""}`, [to, ctx.ws.id, from, ...(f.cid ? [f.cid] : [])]);
+  // Campaign status only changes for a campaign batch (or "all"): a single-email or automatic batch must not pause campaigns.
+  const camp = (from: string, to: string, extra = "") => (f.cid || s(fd, "key") === "all" ? run(`UPDATE campaigns SET status=?${extra} WHERE workspace_id=? AND status=?${f.cid ? " AND id=?" : ""}`, [to, ctx.ws.id, from, ...(f.cid ? [f.cid] : [])]) : null);
   const resume = async () => { // chunked campaigns carry on adding recipients where they stopped
     const list = await q(`SELECT id FROM campaigns WHERE workspace_id=? AND status='sending'${f.cid ? " AND id=?" : ""}`, [ctx.ws.id, ...(f.cid ? [f.cid] : [])]);
     for (const c of list) await enqueue("campaign.send", { id: c.id }, { wsId: ctx.ws.id, dedupe: `camp:${c.id}:r${Date.now()}` });
@@ -53,6 +54,18 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
     const c = await requeue(`${W} AND m.status='failed'`, P);
     if (!c) throw new Fail("No failed emails to resend. Bounced addresses are not retried because they do not exist.");
     return { ok: `${c} failed emails queued to send again.` };
+  }
+  // One student's email: hold it, let it go out now, or cancel it (Start again on the batch brings it back).
+  if (op === "hold_one" || op === "release_one" || op === "cancel_one") {
+    const id = n(fd, "id"), one = "m.workspace_id=? AND m.id=?";
+    if (op === "release_one") {
+      if (!(await requeue(`${one} AND m.status='paused'`, [ctx.ws.id, id]))) throw new Fail("This email is no longer on hold.");
+      return { ok: "Released: it goes out next." };
+    }
+    const to = op === "hold_one" ? "paused" : "skipped", err = op === "hold_one" ? "NULL" : "'Stopped by you'";
+    const r = await run(`UPDATE messages m SET m.status=?, m.error=${err} WHERE ${one} AND m.status IN ('queued','paused')`, [to, ctx.ws.id, id]);
+    if (!r.affectedRows) throw new Fail("This email is already sending or sent.");
+    return { ok: op === "hold_one" ? "On hold until you release it." : "Cancelled: this email will not be sent." };
   }
   if (op === "resend_one") {
     const id = n(fd, "id");

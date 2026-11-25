@@ -6,15 +6,22 @@ import { escapeHtml, hmac, isEmail, randomToken, safeEqual, sha256 } from "./pur
 import { cleanHtml } from "./mail";
 
 export type Integration = { token: string; secret: string; consent: boolean };
+/** Sets (or, with undefined, removes) one key of the workspace's integration settings. Read, change, write: it never depends on how the database treats JSON functions. */
+export async function setIntegrationKey(wsId: number, key: string, value: unknown) {
+  const cur = pj<Record<string, unknown>>((await one("SELECT integration FROM workspaces WHERE id=?", [wsId]))?.integration, {});
+  if (value === undefined) delete cur[key]; else cur[key] = value;
+  await run("UPDATE workspaces SET integration=? WHERE id=?", [JSON.stringify(cur), wsId]);
+}
 /** A second receiver for any other tool (forms, payment gateways, CRMs...): its own URL and secret, plus a map from that tool's keys to ours. */
 export type Hook = Integration & { map: Record<string, string> };
 export async function hookFor(ws: Row): Promise<Hook> {
   const cur = pj<{ hook?: Partial<Hook> }>(ws.integration, {}).hook;
   if (cur?.token) return { token: cur.token, secret: cur.secret ?? "", consent: cur.consent ?? true, map: cur.map ?? {} };
   const hook = { token: randomToken(16), secret: randomToken(16), consent: true, map: {} };
-  await run("UPDATE workspaces SET integration=JSON_SET(COALESCE(integration, '{}'), '$.hook', JSON_COMPACT(?)) WHERE id=? AND JSON_VALUE(COALESCE(integration, '{}'), '$.hook.token') IS NULL", [JSON.stringify(hook), ws.id]);
-  const now = pj<{ hook?: Hook }>((await one("SELECT integration FROM workspaces WHERE id=?", [ws.id]))?.integration, {}).hook;
-  return now ? { ...now, map: now.map ?? {} } : hook;
+  const fresh = pj<{ hook?: Hook }>((await one("SELECT integration FROM workspaces WHERE id=?", [ws.id]))?.integration, {}).hook; // another request may have just made it
+  if (fresh?.token) return { ...fresh, map: fresh.map ?? {} };
+  await setIntegrationKey(ws.id, "hook", hook);
+  return hook;
 }
 export async function integrationFor(ws: Row): Promise<Integration> {
   const cur = pj<Partial<Integration>>(ws.integration, {});
@@ -201,9 +208,10 @@ export async function razorpayFor(ws: Row): Promise<Razorpay> {
   const cur = pj<{ razorpay?: Partial<Razorpay> }>(ws.integration, {}).razorpay;
   if (cur?.token) return { token: cur.token, secret: cur.secret ?? "", consent: cur.consent ?? true };
   const rz = { token: randomToken(16), secret: randomToken(16), consent: true };
-  await run("UPDATE workspaces SET integration=JSON_SET(COALESCE(integration, '{}'), '$.razorpay', JSON_COMPACT(?)) WHERE id=? AND JSON_VALUE(COALESCE(integration, '{}'), '$.razorpay.token') IS NULL", [JSON.stringify(rz), ws.id]);
-  const now = pj<{ razorpay?: Razorpay }>((await one("SELECT integration FROM workspaces WHERE id=?", [ws.id]))?.integration, {}).razorpay;
-  return now ?? rz;
+  const fresh = pj<{ razorpay?: Razorpay }>((await one("SELECT integration FROM workspaces WHERE id=?", [ws.id]))?.integration, {}).razorpay;
+  if (fresh?.token) return fresh;
+  await setIntegrationKey(ws.id, "razorpay", rz);
+  return rz;
 }
 
 /** Receives one Razorpay webhook. The URL token finds the business; the X-Razorpay-Signature header (HMAC of the body with the webhook secret) proves it is Razorpay. */
