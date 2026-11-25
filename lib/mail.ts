@@ -186,6 +186,18 @@ export async function deliver(id: number) {
     throw e; // job queue retries with backoff, then marks the job failed
   }
 }
+/**
+ * Self-heal, run once a minute. An email left "sending" by a crashed worker gets a new send job and goes back to the queue; queued emails whose
+ * workspace has no send job left at all get one too. Sending twice is impossible: deliver() claims an email before it sends.
+ */
+export async function rescueSends() {
+  const stale = "m.status='sending' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)";
+  await run(`INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT m.workspace_id, 'message.send', JSON_OBJECT('id', m.id), UTC_TIMESTAMP(), CONCAT('msg:', m.id, ':s', FLOOR(UNIX_TIMESTAMP() / 600)) FROM messages m WHERE ${stale} LIMIT 500`);
+  await run("UPDATE messages m SET m.status='queued' WHERE " + stale + " LIMIT 500");
+  await run(`INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT m.workspace_id, 'message.send', JSON_OBJECT('id', m.id), UTC_TIMESTAMP(), CONCAT('msg:', m.id, ':o', FLOOR(UNIX_TIMESTAMP() / 900))
+    FROM messages m WHERE m.status='queued' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 15 MINUTE)
+      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.workspace_id=m.workspace_id AND j.type='message.send' AND j.status IN ('pending','running')) LIMIT 500`);
+}
 /** Emails per hour per sending account. Hostinger mailboxes block accounts that send in bursts. */
 const PER_HOUR = () => Math.max(1, Number(process.env.MAIL_PER_HOUR) || 150);
 /** Workspaces with their own mailbox have their own lane; the rest share the platform mailbox. */

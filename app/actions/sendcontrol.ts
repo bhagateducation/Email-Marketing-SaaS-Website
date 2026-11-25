@@ -1,7 +1,7 @@
 "use server";
 import { run, q } from "@/lib/db";
 import { act, Fail, n, s, wsAction, type Result } from "@/lib/auth";
-import { batchFilter } from "@/lib/batch";
+import { batchFilter, STUCK } from "@/lib/batch";
 import { enqueue } from "@/lib/jobs";
 
 /** Puts emails back in the send queue and schedules one send job each. Returns how many were put back. */
@@ -41,7 +41,7 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
     return { ok: c ? `Resumed: ${c} emails are back in the queue.` : "Resumed." };
   }
   if (op === "stop") {
-    const r = await run(`UPDATE messages m SET m.status='skipped', m.error='Stopped by you' WHERE ${W} AND m.status IN ('queued','paused')`, P);
+    const r = await run(`UPDATE messages m SET m.status='skipped', m.error='Stopped by you' WHERE ${W} AND (m.status IN ('queued','paused') OR (${STUCK}))`, P);
     await camp("sending", "sent", ", sent_at=UTC_TIMESTAMP()"); await camp("paused", "sent", ", sent_at=UTC_TIMESTAMP()");
     return { ok: `Stopped. ${r.affectedRows} waiting emails will not be sent. Press Start again to send them.` };
   }
@@ -55,7 +55,16 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
     if (!c) throw new Fail("No failed emails to resend. Bounced addresses are not retried because they do not exist.");
     return { ok: `${c} failed emails queued to send again.` };
   }
-  // One student's email: hold it, let it go out now, or cancel it (Start again on the batch brings it back).
+  // Emails left "sending" by a crashed worker, and queued ones that lost their send job: back in the queue with a fresh job.
+  if (op === "unstick") {
+    const c = await requeue(`${W} AND ((${STUCK}) OR (m.status='queued' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)))`, P);
+    return { ok: c ? `${c} stuck emails are back in the queue.` : "Nothing is stuck." };
+  }
+  // One student's email: hold it, let it go out now, cancel it, or bring a cancelled one back.
+  if (op === "restore_one") {
+    if (!(await requeue("m.workspace_id=? AND m.id=? AND m.status='skipped' AND m.error='Stopped by you'", [ctx.ws.id, n(fd, "id")]))) throw new Fail("Only emails you stopped can be brought back.");
+    return { ok: "Back in the queue." };
+  }
   if (op === "hold_one" || op === "release_one" || op === "cancel_one") {
     const id = n(fd, "id"), one = "m.workspace_id=? AND m.id=?";
     if (op === "release_one") {
@@ -63,7 +72,7 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
       return { ok: "Released: it goes out next." };
     }
     const to = op === "hold_one" ? "paused" : "skipped", err = op === "hold_one" ? "NULL" : "'Stopped by you'";
-    const r = await run(`UPDATE messages m SET m.status=?, m.error=${err} WHERE ${one} AND m.status IN ('queued','paused')`, [to, ctx.ws.id, id]);
+    const r = await run(`UPDATE messages m SET m.status=?, m.error=${err} WHERE ${one} AND (m.status IN ('queued','paused')${op === "cancel_one" ? ` OR (${STUCK})` : ""})`, [to, ctx.ws.id, id]);
     if (!r.affectedRows) throw new Fail("This email is already sending or sent.");
     return { ok: op === "hold_one" ? "On hold until you release it." : "Cancelled: this email will not be sent." };
   }

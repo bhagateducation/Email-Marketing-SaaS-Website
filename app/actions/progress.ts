@@ -1,47 +1,70 @@
 "use server";
 import { wsCtx } from "@/lib/auth";
 import { one, pj, q } from "@/lib/db";
-import { batchFilter } from "@/lib/batch";
+import { batchFilter, STUCK } from "@/lib/batch";
 
-export type Batch = { key: string; name: string; kind: "campaign" | "auto" | "other"; total: number; sent: number; failed: number; retryable: number; skipped: number; stopped: number; pending: number; paused: number; perMin: number; etaMin: number | null; startedAt: string; lastAt: string; active: boolean };
-export type Person = { id: number; email: string; name: string; status: string; error: string | null; at: string };
-export type Feed = { key: string; next: Person[]; sent: Person[]; failed: Person[] };
-export type Progress = { batches: Batch[]; paused: string | null; reasons: { error: string; n: number }[]; perHour: number; feed: Feed | null };
+export type Batch = { key: string; name: string; kind: "campaign" | "auto" | "other"; total: number; sent: number; failed: number; retryable: number; skipped: number; stopped: number; pending: number; inflight: number; stuck: number; paused: number; perMin: number; etaMin: number | null; startedAt: string; lastAt: string; active: boolean };
+export type Tab = "next" | "hold" | "sent" | "failed" | "skipped";
+export type View = { key: string; tab: Tab; q: string; page: number };
+export type Person = { id: number; email: string; name: string; status: string; error: string | null; at: string; stuck: boolean };
+export type Feed = { view: View; total: number; per: number; rows: Person[] };
+/** engine = minutes since the send worker last ran (null: never seen); hourUsed/perHour = this hour's sending allowance of the mailbox. */
+export type Progress = { batches: Batch[]; paused: string | null; reasons: { error: string; n: number }[]; perHour: number; hourUsed: number; nextSlot: string; engine: number | null; feed: Feed | null };
 
-const person = (r: Record<string, unknown>): Person => ({ id: Number(r.id), email: String(r.to_email), name: String(r.name ?? ""), status: String(r.status), error: r.error ? String(r.error) : null, at: new Date((r.sent_at ?? r.created_at) as string).toISOString() });
+const PER = 20;
+const TABS: Record<Tab, [string, string]> = {
+  next: ["m.status IN ('queued','sending')", "(m.status='sending') DESC, m.id ASC"],
+  hold: ["m.status='paused'", "m.id ASC"],
+  sent: ["m.status='sent'", "m.sent_at DESC"],
+  failed: ["m.status IN ('failed','bounced')", "m.id DESC"],
+  skipped: ["m.status='skipped'", "m.id DESC"],
+};
+const WINDOW = "m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 DAY)";
+const person = (r: Record<string, unknown>): Person => ({ id: Number(r.id), email: String(r.to_email), name: String(r.name ?? ""), status: String(r.status), error: r.error ? String(r.error) : null, at: new Date((r.sent_at ?? r.created_at) as string).toISOString(), stuck: Number(r.stuck) > 0 });
 
-/** Live numbers for emails being sent now and finished in the last hour. `open` = the batch whose recipients are on screen. Read-only; polled by the progress panel. */
-export async function sendProgress(slug: string, open?: string): Promise<Progress | null> {
+/** Live numbers for emails being sent now and finished in the last hour. `view` = the batch, list tab, search and page that are on screen. Read-only; polled by the progress panel. */
+export async function sendProgress(slug: string, view?: View): Promise<Progress | null> {
   const ctx = await wsCtx(slug);
   if (!ctx.can("campaigns.manage")) return null;
   const id = ctx.ws.id;
   const rows = await q(
     `SELECT COALESCE(m.campaign_id,0) cid, (m.run_id IS NOT NULL) auto, MAX(c.name) cname, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.status='failed') retryable,
-            SUM(m.status='skipped') skipped, SUM(m.status='skipped' AND m.error='Stopped by you') stopped, SUM(m.status IN ('queued','sending')) pending, SUM(m.status='paused') paused,
+            SUM(m.status='skipped') skipped, SUM(m.status='skipped' AND m.error='Stopped by you') stopped, SUM(m.status IN ('queued','sending')) pending, SUM(m.status='sending') inflight, SUM(${STUCK}) stuck, SUM(m.status='paused') paused,
             SUM(m.status='sent' AND m.sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)) recent, MIN(m.created_at) started,
             MAX(GREATEST(m.created_at, COALESCE(m.sent_at, m.created_at))) last
      FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id
-     WHERE m.workspace_id=? AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)
+     WHERE m.workspace_id=? AND ${WINDOW}
      GROUP BY COALESCE(m.campaign_id,0), (m.run_id IS NOT NULL)
      HAVING pending > 0 OR paused > 0 OR last > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR) ORDER BY pending DESC, paused DESC, last DESC LIMIT 8`, [id]);
   const perHour = Math.max(1, Number(process.env.MAIL_PER_HOUR) || 150);
   const batches: Batch[] = rows.map((r) => {
     const pending = Number(r.pending), paused = Number(r.paused), perMin = Number(r.recent) / 5, rate = perMin || perHour / 60;
     const kind = r.cid ? "campaign" : r.auto ? "auto" : "other";
-    return { key: `${r.cid}-${r.auto ? 1 : 0}`, name: String(r.cname ?? (kind === "auto" ? "Automatic emails" : "Single emails")), kind, total: Number(r.total), sent: Number(r.sent), failed: Number(r.failed), retryable: Number(r.retryable), skipped: Number(r.skipped), stopped: Number(r.stopped), pending, paused, perMin, etaMin: pending ? Math.ceil(pending / rate) : null, startedAt: new Date(r.started).toISOString(), lastAt: new Date(r.last).toISOString(), active: pending > 0 || paused > 0 };
+    return { key: `${r.cid}-${r.auto ? 1 : 0}`, name: String(r.cname ?? (kind === "auto" ? "Automatic emails" : "Single emails")), kind, total: Number(r.total), sent: Number(r.sent), failed: Number(r.failed), retryable: Number(r.retryable), skipped: Number(r.skipped), stopped: Number(r.stopped), pending, inflight: Number(r.inflight), stuck: Number(r.stuck), paused, perMin, etaMin: pending ? Math.ceil(pending / rate) : null, startedAt: new Date(r.started).toISOString(), lastAt: new Date(r.last).toISOString(), active: pending > 0 || paused > 0 };
   });
   const lane = pj<{ smtp_host?: string }>(ctx.ws.sender, {}).smtp_host ? `ws${id}` : "platform";
-  const hold = await one("SELECT reset_at FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailblock:${lane}`]);
-  const reasons = (await q("SELECT error, COUNT(*) n FROM messages WHERE workspace_id=? AND status IN ('failed','bounced') AND error IS NOT NULL AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR) GROUP BY error ORDER BY n DESC LIMIT 3", [id])).map((r) => ({ error: String(r.error), n: Number(r.n) }));
+  const now = new Date(), hour = now.toISOString().slice(0, 13);
+  const [hold, used, beat, reasonRows] = await Promise.all([
+    one("SELECT reset_at FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailblock:${lane}`]),
+    one("SELECT n FROM rate_limits WHERE k=?", [`mailrate:${lane}:${hour}`]),
+    one("SELECT reset_at FROM rate_limits WHERE k='periodic'"), // the send worker stamps this once a minute (+55 s)
+    q("SELECT error, COUNT(*) n FROM messages WHERE workspace_id=? AND status IN ('failed','bounced') AND error IS NOT NULL AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR) GROUP BY error ORDER BY n DESC LIMIT 3", [id]),
+  ]);
+  const engine = beat ? Math.max(0, Math.floor((+now - (+new Date(beat.reset_at) - 55_000)) / 60_000)) : null;
+  const nextSlot = new Date(Date.parse(`${hour}:00:00Z`) + 3_600_000).toISOString();
 
-  // Who is going out: the next ones in line, the latest delivered, the latest failed.
+  // The list on screen: one batch, one tab, optional search, one page.
   let feed: Feed | null = null;
-  if (open && /^(all|\d+-[01])$/.test(open)) {
-    const f = batchFilter(open), W = `m.workspace_id=? AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)${f.sql}`, P = [id, ...f.params];
-    const cols = "m.id, m.to_email, m.status, m.error, m.sent_at, m.created_at, l.name";
-    const list = (cond: string, order: string) => q(`SELECT ${cols} FROM messages m LEFT JOIN leads l ON l.id=m.lead_id WHERE ${W} AND ${cond} ORDER BY ${order} LIMIT 12`, P).then((r) => r.map(person));
-    const [next, sent, failed] = await Promise.all([list("m.status IN ('queued','sending','paused')", "(m.status='sending') DESC, m.id ASC"), list("m.status='sent'", "m.sent_at DESC"), list("m.status IN ('failed','bounced')", "m.id DESC")]);
-    feed = { key: open, next, sent, failed };
+  if (view && /^(all|\d+-[01])$/.test(view.key) && view.tab in TABS) {
+    const v: View = { key: view.key, tab: view.tab, q: String(view.q ?? "").trim().slice(0, 80), page: Math.max(1, Math.min(500, Math.floor(Number(view.page)) || 1)) };
+    const f = batchFilter(v.key), [cond, order] = TABS[v.tab];
+    const find = v.q ? " AND (m.to_email LIKE ? OR l.name LIKE ?)" : "", like = v.q ? [`%${v.q}%`, `%${v.q}%`] : [];
+    const W = `m.workspace_id=? AND ${WINDOW}${f.sql} AND ${cond}${find}`, P = [id, ...f.params, ...like];
+    const [count, list] = await Promise.all([
+      one(`SELECT COUNT(*) t FROM messages m LEFT JOIN leads l ON l.id=m.lead_id WHERE ${W}`, P),
+      q(`SELECT m.id, m.to_email, m.status, m.error, m.sent_at, m.created_at, (${STUCK}) stuck, l.name FROM messages m LEFT JOIN leads l ON l.id=m.lead_id WHERE ${W} ORDER BY ${order} LIMIT ? OFFSET ?`, [...P, PER, (v.page - 1) * PER]),
+    ]);
+    feed = { view: v, total: Number(count?.t ?? 0), per: PER, rows: list.map(person) };
   }
-  return { batches, paused: hold ? new Date(hold.reset_at).toISOString() : null, reasons, perHour, feed };
+  return { batches, paused: hold ? new Date(hold.reset_at).toISOString() : null, reasons: reasonRows.map((r) => ({ error: String(r.error), n: Number(r.n) })), perHour, hourUsed: Number(used?.n ?? 0), nextSlot, engine, feed };
 }

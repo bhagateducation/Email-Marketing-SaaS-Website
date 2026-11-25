@@ -65,6 +65,7 @@ async function periodic() {
   if (!r.affectedRows) return; // unchanged row: another tick already ran this minute
   const { scheduledScan } = await import("./domain");
   await scheduledScan();
+  await (await import("./mail")).rescueSends();
   await (await import("./reports")).dailyReports();
   await (await import("./ads")).adsSync();
   const sweep = await one("SELECT n FROM rate_limits WHERE k='periodic'");
