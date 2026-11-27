@@ -9,6 +9,7 @@ import { zoneOffset } from "@/lib/pure";
 import { Bars, Card, Empty, PageHeader, Stat } from "@/components/ui";
 import { LinkSpinner, FilterMenu } from "@/components/client";
 import { EmailReport } from "./email-report";
+import { EmailNav } from "@/components/email-nav";
 import { readScope } from "@/lib/scope";
 import { DateRange } from "@/components/date-range";
 import { spanParams } from "@/lib/range";
@@ -24,16 +25,11 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const span = spanOf(sp, ctx.ws.timezone, "30")!, since = span.from, until = span.to;
   const days = Math.ceil((+until - +since) / 864e5);
   const tab = sp.tab === "conversion" ? "conversion" : "email", base = `/${slug}/reports`, kind = sp.kind === "campaign" || sp.kind === "auto" ? sp.kind : "";
-  const tabs = (
-    <nav className="seg-tabs mb-3" aria-label="Report sections">
-      <Link href={base} aria-current={tab === "email" ? "page" : undefined} className="seg-tab"><Mail />Delivery &amp; performance<LinkSpinner /></Link>
-      <Link href={`${base}?tab=conversion`} aria-current={tab === "conversion" ? "page" : undefined} className="seg-tab"><Filter />Enquiry to enrollment<LinkSpinner /></Link>
-    </nav>
-  );
+  const tabs = <EmailNav slug={slug} section="reports" current={tab === "conversion" ? "conversion" : "performance"} can={ctx.can} />;
   if (tab === "email") {
     return (
       <>
-        <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Email performance" desc={`Delivery, opens, clicks and sales of every email you sent · ${span.label}`}>
+        <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Email reports" desc={`Delivery, opens, clicks and sales of every email you sent · ${span.label}`}>
           <DateRange href={base} span={span} presets={LONG_PRESETS} />
                 <form className="filters" role="search">
             {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
@@ -67,7 +63,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
   );
   return (
     <>
-      <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Reports" desc="Enquiry-to-enrollment conversion">
+      <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Email reports" desc="Enquiry-to-enrollment conversion: of the leads in the period, how many enrolled">
         <DateRange href={`/${slug}/reports`} span={span} presets={LONG_PRESETS} keep={{ tab: "conversion" }} />
               <FilterMenu bare />
       </PageHeader>

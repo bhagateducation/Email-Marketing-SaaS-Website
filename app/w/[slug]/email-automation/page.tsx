@@ -2,6 +2,7 @@ import Link from "next/link";
 import { HELP } from "@/components/help";
 import { AlertTriangle, CheckCircle2, Info, ToggleRight as ToggleRightIcon } from "lucide-react";
 import { wsPage } from "@/lib/auth";
+import { EmailNav } from "@/components/email-nav";
 import { q } from "@/lib/db";
 import { TRIGGERS } from "@/lib/domain";
 import { readAutoMail } from "@/lib/pure";
@@ -24,7 +25,8 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
 
   return (
     <>
-      <PageHeader info={HELP.emailAutomation} icon={<ToggleRightIcon />} tone="green" title="Email automation" desc="Choose which emails go out automatically. Nothing is sent automatically until you switch it on here." />
+      <PageHeader info={HELP.emailAutomation} icon={<ToggleRightIcon />} tone="green" title="Email campaigns · Automatic email switches" desc="Choose which emails go out automatically. Nothing is sent automatically until you switch it on here." />
+      <EmailNav slug={slug} section="campaigns" current="switches" can={ctx.can} />
       <ActionForm action={saveAutoMail.bind(null, slug)} className="space-y-3">
         <Card title="Main switch" actions={<Badge tone={live ? "green" : "orange"}>{live ? "Emails ON" : "Emails OFF"}</Badge>}>
           <Check toggle name="on" value="1" defaultChecked={am.on} label={<><b className="text-ink">Send automatic emails</b> for the types switched on below. Switch off to stop every automatic email at once.</>} />

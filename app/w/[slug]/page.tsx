@@ -126,7 +126,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         </div>
       )}
       <div className="stagger mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {([["/growth", "Growth plan", "Ranked next steps", RocketI, "from-pink-500 to-rose-500"], ["/emails", "Email hub", "Delivery, opens and sales", Contact, "from-emerald-500 to-teal-500"], ["/campaigns", "New campaign", "Email a non-paid batch", Megaphone, "from-sky-500 to-blue-600"], ["/appx-analytics?tab=ads", "Ads & ROI", "See what ads return", ChartPie, "from-amber-500 to-orange-500"]] as const).map(([href, l, d, Icon, g]) => (
+        {([["/growth", "Growth plan", "Ranked next steps", RocketI, "from-pink-500 to-rose-500"], ["/emails", "Email Marketing", "Live sending, reports and campaigns", Contact, "from-emerald-500 to-teal-500"], ["/campaigns", "New campaign", "Email a non-paid batch", Megaphone, "from-sky-500 to-blue-600"], ["/appx-analytics?tab=ads", "Ads & ROI", "See what ads return", ChartPie, "from-amber-500 to-orange-500"]] as const).map(([href, l, d, Icon, g]) => (
           <Link key={href} href={base + href} className="card lift group flex min-w-0 items-center gap-3 p-3">
             <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm transition group-hover:scale-105 ${g}`}><Icon className="h-[18px] w-[18px]" strokeWidth={2.3} /></span>
             <span className="min-w-0"><span className="block truncate text-[13px] font-semibold text-ink">{l}</span><span className="block truncate text-[11.5px] text-mute">{d}</span></span>

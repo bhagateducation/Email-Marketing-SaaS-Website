@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EmailNav } from "@/components/email-nav";
 import { HELP } from "@/components/help";
 import { Workflow as WorkflowIcon, BookOpen, ClipboardCheck, FileText, Layers, Package, Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -50,7 +51,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="purple" title="Automations" desc={`${use.workflows} of ${fmtLimit(lim.workflows)} active workflows used`}>
+      <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="purple" title="Email campaigns · Workflows" desc={`${use.workflows} of ${fmtLimit(lim.workflows)} active workflows used`}>
         <ActionButton action={addRevenuePack.bind(null, slug)} className="btn" confirm="Add the ready-made sales automations as drafts? Nothing runs until you switch each one on.">Add revenue automations</ActionButton>
         <Modal label={<><Plus className="h-3.5 w-3.5" />New workflow</>} title="New workflow" className="btn-primary">
           <ActionForm action={createWorkflow.bind(null, slug)} className="space-y-3">
@@ -61,7 +62,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
         </Modal>
               <FilterMenu bare />
       </PageHeader>
-      <Tabs current={tab ? `${base}?tab=${tab}` : base} items={[[base, "Workflows"], [`${base}?tab=runs`, "Run history"], [`${base}?tab=failed`, `Failed jobs (${failed.length}${failed.length === 50 ? "+" : ""})`]]} />
+      <EmailNav slug={slug} section="campaigns" current={tab === "runs" ? "runs" : tab === "failed" ? "failed" : "workflows"} can={ctx.can} note={failed.length ? { failed: `(${failed.length}${failed.length === 50 ? "+" : ""})` } : undefined} />
       {!tab && (
         <div className="mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-6" role="tablist" aria-label="Product type">
           {tiles.map(([k, label]) => {

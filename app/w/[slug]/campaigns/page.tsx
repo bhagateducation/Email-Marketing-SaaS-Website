@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LabelIcon } from "@/components/icons";
+import { EmailNav } from "@/components/email-nav";
 import { HELP } from "@/components/help";
 import { LayoutTemplate, Mail as MailIcon, Megaphone, Plus, Sparkles } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -42,7 +43,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <PageHeader info={HELP.campaigns} icon={<MailIcon />} tone="pink" title="Campaigns" desc="Manual broadcasts: pick a course’s non-paid batch, paid students, an app audience or any saved segment.">
+      <PageHeader info={HELP.campaigns} icon={<MailIcon />} tone="pink" title="Email campaigns" desc="Manual broadcasts: pick a course’s non-paid batch, paid students, an app audience or any saved segment.">
         {tab === "templates" && <ActionButton action={addStarterTemplates.bind(null, slug)} className="btn"><Sparkles className="h-3.5 w-3.5" />Add ready-made templates</ActionButton>}
         {tab === "templates"
           ? <Modal label={<><Plus className="h-3.5 w-3.5" />New template</>} title="New template" className="btn-primary" wide><TemplateForm /></Modal>
@@ -71,10 +72,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
             </Modal>
           )}
       </PageHeader>
-      <nav className="seg-tabs mb-3" aria-label="Campaign sections">
-        <Link href={base} aria-current={tab === "campaigns" ? "page" : undefined} className="seg-tab"><Megaphone />Campaigns<LinkSpinner /></Link>
-        <Link href={`${base}?tab=templates`} aria-current={tab === "templates" ? "page" : undefined} className="seg-tab"><LayoutTemplate />Templates<LinkSpinner /></Link>
-      </nav>
+      <EmailNav slug={slug} section="campaigns" current={tab === "templates" ? "templates" : "campaigns"} can={ctx.can} />
       <Card pad={false}>
         {tab === "templates" ? (
           templates.length === 0 ? <Empty title="No templates yet" desc="Save a branded layout once and reuse it for every campaign." /> : (

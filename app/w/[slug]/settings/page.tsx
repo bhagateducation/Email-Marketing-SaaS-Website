@@ -72,6 +72,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             </>
           )}
         </Card>
+        <div id="email-design" className="-mt-3 scroll-mt-20 lg:col-span-2" />
         <Card title="Email design" icon={<Palette />} className="lg:col-span-2" info={<><p>The look of every email you send: campaigns, automatic emails and tests.</p><ul><li><b>Header</b>: your logo, a colour band with your name, or just your name.</li><li><b>Signature</b>: added under every email. Put <code>{"{{no_signature}}"}</code> in an email to leave it out once.</li><li><b>Footer</b>: social links, address or a note, above the unsubscribe link.</li></ul><p>Use the toolbar to add images, buttons and coloured boxes.</p></>}>
           <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
             <ActionForm action={saveEmailDesign.bind(null, slug)} className="space-y-3">

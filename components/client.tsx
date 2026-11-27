@@ -4,7 +4,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { headIcon, iconFor, toneOf } from "./icons";
-import { Activity, BarChart3, CreditCard as CreditCardIcon, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
+import { Search as SearchIcon, Activity, BarChart3, CreditCard as CreditCardIcon, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { ScopeField, useScope } from "@/components/scope-picker";
 import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
@@ -277,12 +277,12 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
                 </div>
               </div>
             ))}
-            {nav.some((i) => i.children?.length) && (
-              <div className="mb-3">
-                <div className="mb-1.5 px-1 text-[11px] font-semibold text-mute">Shortcuts</div>
-                <div className="flex flex-wrap gap-1.5">{nav.flatMap((i) => (i.children ?? []).slice(1).map((c) => <Link key={c.href} href={c.href} className="chip border border-line bg-white px-3 py-1.5 text-[12px] text-ink active:scale-95">{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link>))}</div>
+            {nav.filter((i) => (i.children?.length ?? 0) > 1).map((i) => (
+              <div key={i.href} className="mb-3">
+                <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[11px] font-semibold text-mute"><span className={cx("flex h-4 w-4 items-center justify-center rounded [&>svg]:h-2.5 [&>svg]:w-2.5", tile(i.tone, false))}>{i.icon}</span>{i.label}</div>
+                <div className="flex flex-wrap gap-1.5">{i.children!.map((c) => <Link key={c.href} href={c.href} className="chip border border-line bg-white px-3 py-1.5 text-[12px] text-ink active:scale-95">{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link>)}</div>
               </div>
-            )}
+            ))}
             {footer && <div className="border-t border-line pt-3">{footer}</div>}
           </div>
         </div>
@@ -291,7 +291,7 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
   );
 }
 
-export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; locked?: boolean; exact?: boolean; count?: number; also?: string[]; children?: { href: string; label: string; group?: string }[] };
+export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; locked?: boolean; exact?: boolean; count?: number; also?: string[]; children?: { href: string; label: string; group?: string; also?: string[] }[]; find?: { href: string; label: string }[] };
 
 // Menu icon tiles: solid colour with a white icon everywhere (rail, phone tabs, "More" sheet). The open page gets a ring.
 const TILE: Record<string, string> = {
@@ -308,7 +308,7 @@ const setCookie = (k: string, v: string) => { document.cookie = `${k}=${encodeUR
 const SUB_ICON: Record<string, LucideIcon> = {
   Overview: LayoutDashboard, "All metrics": ListChecks, Revenue: BadgeIndianRupee, "Products & categories": Package, "Students & funnel": Users, Tests: ClipboardCheck, "Ads & ROI": Megaphone,
   "All students": Users, "Paid customers": Crown, "Email database": MailOpen, "Who to email": Crosshair, "Every email": Inbox, "Automatic emails": Bot, "Campaign emails": Megaphone,
-  "Delivery settings": Settings2, "Live sending": Radio, "Email reports": BarChart3, "All campaigns": Megaphone, Templates: LayoutTemplate, "Connect & results": Plug, "Live report": Radio,
+  "Delivery settings": Settings2, "Live sending": Radio, "Live dashboard": Radio, "Email campaigns": Megaphone, "Email logs": Inbox, "Email settings": Settings2, "Email reports": BarChart3, "All campaigns": Megaphone, Templates: LayoutTemplate, "Connect & results": Plug, "Live report": Radio,
   Campaigns: Megaphone, "Ad sets": Layers, "Ad groups": Layers, Ads: Flame, Creatives: ImageIcon, "Images, videos & text": ImageIcon, "Audience & placements": Users, "Networks, devices & places": Radio,
   "Sales from ads": BadgeIndianRupee, "All integrations": Plug, "Appx app": Smartphone, Webhooks: Webhook, Razorpay: CreditCardIcon, "Email sending": MailIcon, "Meta Ads": MetaLogo as unknown as LucideIcon, "Google Ads": GoogleAdsLogo as unknown as LucideIcon, Conversions: ListChecks,
 };
@@ -316,13 +316,21 @@ const SUB_ICON: Record<string, LucideIcon> = {
 const navOn = (i: NavItem, path: string) => [i.href, ...(i.also ?? [])].some((h) => (i.exact && !i.also ? path === h : path === h || path.startsWith(h + "/")));
 /** Sidebar link with a coloured icon tile. The label hides when the rail is collapsed. */
 /** Sub-pages under a menu item. A child is active when its path and its ?tab match the current page. */
-function SubLinks({ items, user }: { items: { href: string; label: string; group?: string }[]; user?: boolean }) {
+function SubLinks({ items, user }: { items: { href: string; label: string; group?: string; also?: string[] }[]; user?: boolean }) {
   const path = usePathname(), sp = useSearchParams();
+  // Exactly one sub-page is marked: a link to this page's own ?tab wins; otherwise the longest path that contains this page
+  // (so /integrations/email marks "Email sending", not "All integrations", and a workflow page marks "Email campaigns").
+  const active = (() => {
+    const tab = sp.get("tab");
+    const pats = items.flatMap((c, i) => [c.href, ...(c.also ?? [])].map((h) => { const u = new URL(h, "http://x"); return { i, p: u.pathname, t: u.searchParams.get("tab") }; }));
+    const exact = pats.find((x) => x.t && x.p === path && x.t === tab);
+    if (exact) return exact.i;
+    return pats.filter((x) => !x.t && (path === x.p || path.startsWith(x.p + "/"))).sort((a, b) => b.p.length - a.p.length)[0]?.i ?? -1;
+  })();
   return (
     <div className="sub-wrap" data-user={user || undefined}><div className="sub-links nav-label relative ml-[26px] mt-0.5 space-y-px border-l border-line pl-2.5">
       {items.map((c, i) => {
-        const u = new URL(c.href, "http://x"), tab = u.searchParams.get("tab");
-        const on = u.pathname === path && (tab ? sp.get("tab") === tab : !sp.get("tab") || i === 0 && !items.some((x) => new URL(x.href, "http://x").searchParams.get("tab") === sp.get("tab")));
+        const on = i === active;
         return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10.5px] font-semibold text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink")} strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link></Fragment>;
       })}
     </div></div>
@@ -333,7 +341,7 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
   const path = usePathname();
   const on = navOn(item, path);
   const [open, setOpen] = useState(on), [touched, setTouched] = useState(false);
-  useEffect(() => { if (on) setOpen(true); }, [on]);
+  useEffect(() => { setOpen(on); }, [on, path]); // one menu open at a time: the page's own
   if (item.children?.length) return (
     <div>
       <div className="relative">
@@ -386,7 +394,8 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
   const [editing, setEditing] = useState(false);
   const [order, setOrder] = useState<string[]>(initialOrder);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const path = usePathname();
+  const path = usePathname(), router = useRouter();
+  const [find, setFind] = useState("");
   // The hover panel closes only when the pointer leaves it, so clicking between options keeps it open.
   // Items can be dragged to any position, also into another section: `ov` holds the section an item was moved to.
   const groups = [...new Set(nav.map((n) => n.group ?? ""))];
@@ -480,6 +489,18 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
     addEventListener("pointermove", onMove); addEventListener("pointerup", end); addEventListener("pointercancel", end);
     requestAnimationFrame(() => place.current());
   };
+  // "Find a page": menu items, their sub-pages and the tabs inside them (item.find), by name.
+  const fq = find.trim().toLowerCase();
+  const hits = fq ? flat.flatMap((i) => [{ href: i.href, label: i.label, parent: "", item: i }, ...[...(i.children ?? []), ...(i.find ?? [])].filter((c) => c.href !== i.href).map((c) => ({ href: c.href, label: c.label, parent: i.label, item: i }))])
+    .filter((x, k, all) => `${x.label} ${x.parent}`.toLowerCase().includes(fq) && all.findIndex((y) => y.href === x.href) === k).slice(0, 14) : [];
+  useEffect(() => setFind(""), [path]);
+  // The open page's menu item stays in view: a long menu scrolls to it on every page change.
+  useEffect(() => {
+    const box = navBox.current, el = box?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!box || !el) return;
+    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    if (top < box.scrollTop + 8 || top > box.scrollTop + box.clientHeight - 56) box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3), behavior: "smooth" });
+  }, [path]);
   const pin = (v: boolean) => { setPinned(v); setHover(false); setCookie("nav_pin", v ? "1" : "0"); };
   const wide = pinned || hover;
   // The page makes room for the sidebar in one layout pass, then slides into place on the GPU, in step with the sidebar.
@@ -494,7 +515,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
   }, [pinned]);
   // Hover intent: opens after a short rest, closes shortly after the pointer leaves. The page shrinks beside it, sliding in step.
   const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 110); };
-  const leave = () => { clearTimeout(timer.current); if (!editing) timer.current = setTimeout(() => setHover(false), 280); };
+  const leave = () => { clearTimeout(timer.current); if (!editing && !find) timer.current = setTimeout(() => setHover(false), 280); };
 
   return (
     <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
@@ -508,8 +529,26 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
             {pinned ? <PanelLeftClose className="h-[18px] w-[18px]" /> : <PanelLeftOpen className="h-[18px] w-[18px]" />}
           </button>
         </div>
+        {!editing && (
+          <div className="nav-label shrink-0 px-3 pb-2">
+            <label className="relative block"><span className="sr-only">Find a page</span><SearchIcon className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" aria-hidden />
+              <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a page" className="input h-8 pl-8 text-[12.5px]" autoComplete="off"
+                onKeyDown={(e) => { if (e.key === "Enter" && hits[0]) { e.preventDefault(); router.push(hits[0].href); setFind(""); } else if (e.key === "Escape") setFind(""); }} />
+            </label>
+          </div>
+        )}
         <nav ref={navBox} className="nav-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3" aria-label="Main">
-          {sorted.map(([g, items]) => (!items.length && !editing ? null : (
+          {fq ? (
+            <div className="space-y-0.5" role="list" aria-label="Pages found">
+              {hits.length === 0 && <p className="nav-label px-2 py-3 text-[12px] text-mute">No page called &ldquo;{find.trim()}&rdquo;.</p>}
+              {hits.map((x, k) => (
+                <Link key={x.href} href={x.href} role="listitem" onClick={() => setFind("")} className={cx("flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-[13px] text-copy hover:bg-white hover:text-ink", k === 0 && "bg-white text-ink ring-1 ring-line")}>
+                  <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] [&>svg]:h-4 [&>svg]:w-4", tile(x.item.tone, false))}>{x.item.icon}</span>
+                  <span className="nav-label min-w-0 flex-1"><span className="block truncate font-medium">{x.label}</span>{x.parent && <span className="block truncate text-[11px] text-mute">{x.parent}</span>}</span>
+                </Link>
+              ))}
+            </div>
+          ) : sorted.map(([g, items]) => (!items.length && !editing ? null : (
             <div key={g} ref={(z) => { if (z) zones.current.set(g, z); else zones.current.delete(g); }} className="nav-group space-y-0.5">
               {g && <div className="nav-group-label truncate px-2 text-[11px] font-semibold text-mute/80">{g}</div>}
               {items.map((item) => (

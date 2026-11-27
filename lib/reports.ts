@@ -45,7 +45,7 @@ export async function dailyReports() {
         ${row("Sales", `${money(d.revenue)} · ${d.purchases} orders`)}${row("App signups", String(d.signups))}${row("Demo leads", String(d.demos))}${row("Cancelled payments", String(d.cancelled))}${row("New leads", String(d.leads))}
         ${row("Emails delivered", `${d.sent} (${d.auto} automatic, ${d.campaign} campaign)`)}${row("Opened", `${d.opened} · ${pct(d.opened, d.sent)}`)}${row("Clicked", `${d.clicked} · ${pct(d.clicked, d.sent)}`)}${row("Failed or bounced", String(d.failed))}${row("Held back or skipped", String(d.skipped))}
       </table>
-      <p style="margin:18px 0 0"><a href="${APP_URL()}/${ws.slug}/emails" style="color:#4f46e5">Open the Email hub</a> · <a href="${APP_URL()}/${ws.slug}/appx-analytics" style="color:#4f46e5">Analytics</a></p>`;
+      <p style="margin:18px 0 0"><a href="${APP_URL()}/${ws.slug}/emails" style="color:#4f46e5">Open Email Marketing</a> · <a href="${APP_URL()}/${ws.slug}/appx-analytics" style="color:#4f46e5">Analytics</a></p>`;
     for (const to of prefs.daily.to.split(/,\s*/).filter(Boolean)) {
       try { await sendSystem(to, `Daily report · ${ws.name} · ${today}`, html); } catch { /* one bad address must not stop the rest */ }
     }

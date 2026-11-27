@@ -13,6 +13,7 @@ import { JumpSelect, Shell, type NavItem } from "@/components/client";
 import { logout, ownerLogout } from "@/app/actions/auth";
 import { endSupport } from "@/app/actions/admin";
 import { SendProgress } from "@/components/send-progress";
+import { EMAIL_SECTIONS } from "@/components/email-nav";
 import { GoogleAdsLogo, MetaMono } from "@/components/brand-icons";
 
 // [href, label, icon, permission, colour, section, sub-pages]
@@ -38,13 +39,13 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/settings", "Settings", Settings, "settings.manage", "slate", "Workspace"],
 ];
 
-// Everything about email lives under one menu. [path, label, permission, group]
-const EMAIL_SUB: [string, string, Perm, string][] = [
-  ["/emails", "Overview", "campaigns.manage", "Overview"], ["/emails?tab=live", "Live sending", "campaigns.manage", "Overview"],
-  ["/campaigns", "Campaigns", "campaigns.manage", "Send"], ["/campaigns?tab=templates", "Email templates", "campaigns.manage", "Send"], ["/emails?tab=target", "Who to email", "campaigns.manage", "Send"],
-  ["/automations", "Workflows", "automations.manage", "Automation"], ["/automations?tab=runs", "Automation runs", "automations.manage", "Automation"], ["/automations?tab=failed", "Failed automation emails", "automations.manage", "Automation"], ["/email-automation", "Automatic email switches", "automations.manage", "Automation"], ["/appx-marketing", "App automations", "campaigns.manage", "Automation"],
-  ["/reports", "Email performance", "reports.view", "Reports"], ["/reports?tab=conversion", "Enquiry to enrollment", "reports.view", "Reports"], ["/emails?tab=log", "Email log", "campaigns.manage", "Reports"],
-  ["/emails?tab=settings", "Delivery settings", "campaigns.manage", "Settings"],
+// Email Marketing has five places. [path, label, permission, pages it also covers]. Every other email page is a tab inside one of them (components/email-nav.tsx).
+const EMAIL_SUB: [string, string, Perm, string[]][] = [
+  ["/emails", "Live dashboard", "campaigns.manage", []],
+  ["/reports", "Email reports", "reports.view", ["/emails?tab=overview"]],
+  ["/campaigns", "Email campaigns", "campaigns.manage", ["/emails?tab=target", "/automations", "/email-automation", "/appx-marketing"]],
+  ["/emails?tab=log", "Email logs", "campaigns.manage", []],
+  ["/emails?tab=settings", "Email settings", "campaigns.manage", []],
 ];
 const EMAIL_PAGES = ["/campaigns", "/automations", "/email-automation", "/reports", "/appx-marketing"];
 
@@ -66,8 +67,8 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   if (pwNotice) await run("UPDATE users SET password_notice=NULL WHERE id=?", [user.id]);
   const tz = ws.timezone;
   // Scholarship reviewers without offers.manage still need the Offers page.
-  const visible = NAV.filter(([href, , , perm]) => (href === "/emails" ? EMAIL_SUB.some(([, , p]) => ctx.can(p)) : !perm || ctx.can(perm)) || (href === "/offers" && ctx.can("scholarships.review")));
-  const nav: NavItem[] = visible.map(([href, label, Icon, , tone, group, sub]) => ({ href: base + href, label, icon: <Icon />, tone, group, exact: !href, locked: ctx.access === "free" && href in PREMIUM_PAGES, also: href === "/emails" ? EMAIL_PAGES.map((h) => base + h) : undefined, children: href === "/emails" ? EMAIL_SUB.filter(([, , p]) => ctx.can(p)).map(([h, l, , g]) => ({ href: base + h, label: l, group: g })) : ctx.access === "free" && href in PREMIUM_PAGES ? undefined : sub?.map(([h, l]) => ({ href: base + href + h, label: l })) }));
+  const visible = NAV.filter(([href, , , perm]) => (href === "/emails" ? EMAIL_SUB.some(([, , p]) => ctx.can(p)) || ctx.can("automations.manage") : !perm || ctx.can(perm)) || (href === "/offers" && ctx.can("scholarships.review")));
+  const nav: NavItem[] = visible.map(([href, label, Icon, , tone, group, sub]) => ({ href: base + href, label, icon: <Icon />, tone, group, exact: !href, locked: ctx.access === "free" && href in PREMIUM_PAGES, also: href === "/emails" ? EMAIL_PAGES.map((h) => base + h) : undefined, find: href === "/emails" ? Object.values(EMAIL_SECTIONS).flat().filter(([, , , , p]) => ctx.can(p)).map(([, h, l]) => ({ href: base + h, label: l })) : undefined, children: href === "/emails" ? EMAIL_SUB.filter(([h, , p]) => ctx.can(p) || (h === "/campaigns" && ctx.can("automations.manage"))).map(([h, l, p, also]) => ({ href: base + (ctx.can(p) ? h : "/automations"), label: l, also: also.map((x) => base + x) })) : ctx.access === "free" && href in PREMIUM_PAGES ? undefined : sub?.map(([h, l]) => ({ href: base + href + h, label: l })) }));
   const jar = await cookies();
   // Items the person dragged into another section: { "/slug/leads": "Marketing" }
   const moved: Record<string, string> = {};

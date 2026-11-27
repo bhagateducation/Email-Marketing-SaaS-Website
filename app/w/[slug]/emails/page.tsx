@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { readScope } from "@/lib/scope";
 import { leadKindSql } from "@/lib/pure";
 import { LabelIcon } from "@/components/icons";
-import { Activity, Crosshair, Radio } from "lucide-react";
+import { Activity, BarChart3, Crosshair, Radio } from "lucide-react";
 import { SendProgress } from "@/components/send-progress";
+import { EmailNav } from "@/components/email-nav";
 import { leadWhere, MAILABLE, SMART_SEGMENTS } from "@/lib/domain";
 import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
@@ -22,11 +23,19 @@ import { ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
 import { saveMailPrefs } from "@/app/actions/email";
 import { Tick } from "@/components/tick";
 
-export const metadata = { title: "Email hub" };
+export const metadata = { title: "Email Marketing" };
 const PER = 50;
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
-const TABS = [["overview", "Overview", Gauge], ["live", "Live sending", Radio], ["target", "Who to email", Crosshair], ["log", "Email log", Inbox], ["settings", "Delivery settings", Settings2]] as const;
+const TABS = [["overview", "Summary", Gauge], ["live", "Live dashboard", Radio], ["target", "Who to email", Crosshair], ["log", "Email logs", Inbox], ["settings", "Email settings", Settings2]] as const;
+// Each tab of this page belongs to one place in the Email Marketing menu: its title, line and icon.
+const HEAD: Record<string, [string, string, React.ReactNode]> = {
+  live: ["Live dashboard", "What is sending right now: switch all sending off or on, each campaign's queue, and what did not arrive.", <Radio key="i" />],
+  overview: ["Email reports", "Money and clicks from email, the 14-day trend and your monthly sending limit.", <BarChart3 key="i" />],
+  target: ["Email campaigns", "Every audience you can email, ranked by the sales one email is likely to bring.", <Megaphone key="i" />],
+  log: ["Email logs", "Every email sent, with its status, opens, clicks and sales after it.", <Inbox key="i" />],
+  settings: ["Email settings", "Delivery priority when your monthly limit runs low, and the daily report email.", <Settings2 key="i" />],
+};
 const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], paused: ["On hold", "orange"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
 // A purchase counts for an email when the same student bought (and did not refund) within 7 days after it was sent; matches the Email reports page.
 const BOUGHT_AFTER = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=m.workspace_id AND e.lead_id=m.lead_id AND e.status='active' AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))";
@@ -39,7 +48,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
   // Old links to the "Automatic emails" and "Campaign emails" tabs now open Every email with the type filter set.
   // The old Delivery report is part of Email reports now.
   if (sp.tab === "report") redirect(`/${slug}/reports?${new URLSearchParams({ ...(sp.range ? { range: sp.range } : {}), ...(sp.kind ? { kind: sp.kind } : {}) })}`);
-  const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : sp.tab === "auto" || sp.tab === "campaign" ? "log" : "overview";
+  const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : sp.tab === "auto" || sp.tab === "campaign" ? "log" : "live"; // the Email Marketing menu opens on the live dashboard
   const kind = sp.kind === "campaign" || sp.kind === "auto" ? sp.kind : sp.tab === "auto" || sp.tab === "campaign" ? sp.tab : "";
   const span = spanOf(sp, tz); // date filter for the email log tabs; none = all time
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", kind, ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
@@ -217,23 +226,24 @@ export default async function Emails({ params, searchParams }: { params: Promise
 
   return (
     <>
-      <PageHeader title="Email hub" icon={<Mail />} tone="pink" desc="Every email you send, automatic or campaign: delivery, opens, clicks and sales after it."
-        info={<><p>One place to see and manage all email.</p><ul><li><b>Overview</b>: today&apos;s delivery, 14-day trend, sales after emails, sending limit.</li><li><b>Every email</b>: each email with its status. Filter by campaign or automatic, and by delivered, failed, opened, clicked or bought.</li><li><b>Delivery settings</b>: keep sends for automatic emails when the limit is low, and get a daily report by email.</li></ul></>}>
+      <PageHeader title={HEAD[tab][0]} icon={HEAD[tab][2]} tone="pink" desc={HEAD[tab][1]}>
         {tab === "log" && <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status, kind }} />}
         <Link href={`/${slug}/campaigns`} className="btn-primary"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
-              {tab !== "log" && <FilterMenu bare />}
+        {tab !== "log" && <FilterMenu bare />}
       </PageHeader>
-      <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat href={`${base}?tab=log&status=sent&range=today`} icon={<MailCheck />} tone="green" label="Delivered today" value={n(today.sent)} sub={`${n(today.auto)} automatic · ${n(today.campaign)} campaign`} />
-        <Stat href={`${base}?tab=log&status=opened&range=today`} icon={<Eye />} tone="teal" label="Opened today" value={n(today.opened)} sub={`${pct(today.opened, today.sent)}% of delivered`} />
-        <Stat href={`${base}?tab=log&status=clicked&range=today`} icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} sub={`${pct(today.clicked, today.sent)}% of delivered`} />
-        <Stat href={`${base}?tab=log&status=queued&range=today`} icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
-        <Stat href={`${base}?tab=log&status=failed&range=today`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
-        <Stat href={`/${slug}/billing`} icon={<CalendarClock />} tone="purple" label="Sends left" value={nl(left)} sub={unl ? "no monthly limit" : `of ${n(lim.sends)} this month`} />
-      </div>
-      <nav className="seg-tabs" aria-label="Email sections">
-        {TABS.map(([k, l, Icon]) => <Link key={k} href={`${base}?tab=${k}`} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
-      </nav>
+      {tab === "overview" && <EmailNav slug={slug} section="reports" current="summary" can={ctx.can} />}
+      {tab === "target" && <EmailNav slug={slug} section="campaigns" current="target" can={ctx.can} />}
+      {tab === "settings" && <EmailNav slug={slug} section="settings" current="delivery" can={ctx.can} />}
+      {(tab === "live" || tab === "log") && (
+        <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <Stat href={`${base}?tab=log&status=sent&range=today`} icon={<MailCheck />} tone="green" label="Delivered today" value={n(today.sent)} sub={`${n(today.auto)} automatic · ${n(today.campaign)} campaign`} />
+          <Stat href={`${base}?tab=log&status=opened&range=today`} icon={<Eye />} tone="teal" label="Opened today" value={n(today.opened)} sub={`${pct(today.opened, today.sent)}% of delivered`} />
+          <Stat href={`${base}?tab=log&status=clicked&range=today`} icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} sub={`${pct(today.clicked, today.sent)}% of delivered`} />
+          <Stat href={`${base}?tab=log&status=queued&range=today`} icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
+          <Stat href={`${base}?tab=log&status=failed&range=today`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
+          <Stat href={`/${slug}/billing`} icon={<CalendarClock />} tone="purple" label="Sends left" value={nl(left)} sub={unl ? "no monthly limit" : `of ${n(lim.sends)} this month`} />
+        </div>
+      )}
       {body}
     </>
   );
