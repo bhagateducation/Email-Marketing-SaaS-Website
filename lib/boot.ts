@@ -23,6 +23,8 @@ export async function boot() {
       await setSetting("schema_version", SCHEMA_VERSION);
     }
     await seedBase();
+    // Stored secrets move to the current key (after an APP_SECRET change, or from the older key format). In the background: start-up never waits.
+    import("./rotate").then((m) => m.reencryptSecrets()).then((r) => { if (r.moved || r.unreadable) console.warn(`[boot] re-encrypted ${r.moved} stored secrets; ${r.unreadable} could not be opened with APP_SECRET or APP_SECRET_OLD`); }).catch((e) => console.error("[boot] re-encrypt", e));
     await planStorage();
     // Fictional institutes are for local development only, never a live database.
     if (process.env.SEED_DEMO === "1" && process.env.NODE_ENV !== "production") { await seedDemo(); await demoWorkflows(); }

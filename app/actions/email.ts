@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { one, q, run, pj } from "@/lib/db";
-import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
+import { act, audit, Fail, n, rateLimit, s, wsAction, type Result } from "@/lib/auth";
 import { withLimit, limitsFor, usageFor } from "@/lib/billing";
 import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES, type Step, type TriggerCtx } from "@/lib/domain";
 import { spanOf } from "@/lib/range";
@@ -89,6 +89,7 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
   if (!subject || !html.replace(/<[^>]+>/g, "").trim()) throw new Fail("Add a subject and some content first.");
 
   if (intent === "test") {
+    await rateLimit(`mailtest:${ctx.ws.id}`, 30, 3600); // test emails go to you, but each one still uses your mailbox
     const vars = await mergeVars(ctx.ws, { name: ctx.user.name, email: ctx.user.email }, {});
     await queueMessage({ wsId: ctx.ws.id, to: ctx.user.email, subject: "[Test] " + personalize(subject, vars, false), html: personalize(html, vars), campaignId: null, dedupe: `test:${id}:${randomToken(4)}` });
     return { ok: `Test queued to ${ctx.user.email}. It arrives within a minute and counts as one send.` };
@@ -218,6 +219,7 @@ export const saveWorkflow = act(async (slug: string, _p: Result, fd: FormData) =
   if (!steps.some((x) => x.type === "email")) throw new Fail("Add at least one email step before publishing or testing.");
 
   if (intent === "test") {
+    await rateLimit(`mailtest:${ctx.ws.id}`, 30, 3600);
     const r = await run("INSERT INTO workflow_runs (workspace_id, workflow_id, lead_id, context, is_test) VALUES (?,?,0,?,1)", [ctx.ws.id, id, JSON.stringify({ testTo: ctx.user.email, eventAt: new Date(Date.now() + 3 * 864e5) })]);
     await enqueue("workflow.step", { runId: r.insertId }, { wsId: ctx.ws.id, dedupe: `run:${r.insertId}:0` });
     return { ok: `Test run started. Every email in this draft is sent to ${ctx.user.email} without the waits.` };

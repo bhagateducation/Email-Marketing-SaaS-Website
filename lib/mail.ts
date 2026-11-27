@@ -1,31 +1,13 @@
 import nodemailer from "nodemailer";
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import sanitizeHtml from "sanitize-html";
 import { one, run, pj, isDup, type Row } from "./db";
 import { APP_URL, takeSend } from "./billing";
 import type { Foot } from "./kinds";
 import { footerHtml } from "./email-footer";
-import { accessFor, activeHalt, escapeHtml, fmtDate, hmac, randomToken, readMailPrefs, cleanCss } from "./pure";
+import { appSecret, decrypt, secrets } from "./secret-box";
+import { accessFor, activeHalt, escapeHtml, fmtDate, hmac, randomToken, readMailPrefs, cleanCss, safeEqual } from "./pure";
 
-// Never encrypt or sign with a guessable key in production: stop instead of falling back.
-const appSecret = () => {
-  const v = process.env.APP_SECRET;
-  if (v) return v;
-  if (process.env.NODE_ENV === "production") throw new Error("APP_SECRET is not set");
-  return "dev";
-};
-const key = () => createHash("sha256").update(appSecret()).digest();
-export function encrypt(text: string) {
-  const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", key(), iv);
-  const enc = Buffer.concat([c.update(text, "utf8"), c.final()]);
-  return [iv, c.getAuthTag(), enc].map((b) => b.toString("base64url")).join(".");
-}
-export function decrypt(blob: string) {
-  const [iv, tag, enc] = blob.split(".").map((b) => Buffer.from(b, "base64url"));
-  const d = createDecipheriv("aes-256-gcm", key(), iv);
-  d.setAuthTag(tag);
-  return Buffer.concat([d.update(enc), d.final()]).toString("utf8");
-}
+export { decrypt, encrypt, onCurrentKey } from "./secret-box";
 
 // Rich content from editors is stored and rendered only after this. Email designs may use full HTML and CSS:
 // <style> blocks (kept at the top) and any inline style, both cleaned by cleanCss. Scripts, forms and event handlers never pass.
@@ -74,7 +56,7 @@ function transportFor(sender: Row | null): Transport | null {
 
 const sign = (s: string) => hmac(appSecret(), s).slice(0, 20);
 export const clickUrl = (track: string, url: string) => `${APP_URL()}/t/c/${track}?u=${Buffer.from(url).toString("base64url")}&s=${sign(track + url)}`;
-export const validClick = (track: string, url: string, s: string | null) => s === sign(track + url);
+export const validClick = (track: string, url: string, s: string | null) => secrets().some((k) => safeEqual(hmac(k, track + url).slice(0, 20), s)); // links in emails sent before a rotation keep working
 
 export type MailDesign = { header?: "logo" | "band" | "name" | "none"; accent?: string; bg?: string; signature?: string; footer?: string; foot?: Foot };
 const hex = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
@@ -143,6 +125,12 @@ export async function deliver(id: number) {
   if (halt) return halt.mode === "pause"
     ? run("UPDATE messages SET status='paused', error=? WHERE id=? AND status='queued'", [(await import("./halt")).HALT_NOTE, id])
     : run("UPDATE messages SET status='skipped', error='Stopped by you' WHERE id=? AND status='queued'", [id]);
+  // A business's own mail server must stay on the public internet (its name could be re-pointed after it was saved).
+  const own = pj<Row>(ws.sender, {});
+  if (own.smtp_host) {
+    const bad = await (await import("./net-guard")).assertPublicMailHost(String(own.smtp_host)).then(() => null, (e: Error) => e.message);
+    if (bad) return skip(id, bad);
+  }
   // Sending is paused after the provider refused our account, and spread out so bursts do not get the mailbox blocked.
   const lane = sender_lane(ws);
   const hold = await one("SELECT reset_at FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailblock:${lane}`]);

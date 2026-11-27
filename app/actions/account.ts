@@ -172,6 +172,9 @@ export const saveSender = act(async (slug: string, _p: Result, fd: FormData) => 
   // Log in to the mailbox once before saving, so a wrong host, port or password shows now instead of as failed emails later.
   if (next.smtp_host && next.smtp_user && next.smtp_pass && (pass || next.smtp_host !== prev.smtp_host || next.smtp_user !== prev.smtp_user || next.smtp_port !== prev.smtp_port)) {
     const port = Number(next.smtp_port) || 465;
+    const { assertPublicMailHost, SMTP_PORTS } = await import("@/lib/net-guard");
+    if (!SMTP_PORTS.includes(port)) throw new Fail(`Use a mail port: ${SMTP_PORTS.join(", ")}. Hostinger uses 465.`);
+    await assertPublicMailHost(String(next.smtp_host)).catch((e: Error) => { throw new Fail(e.message); });
     const t = (await import("nodemailer")).default.createTransport({ host: next.smtp_host, port, secure: port === 465, auth: { user: next.smtp_user, pass: pass || decrypt(String(prev.smtp_pass)) }, connectionTimeout: 15_000, greetingTimeout: 15_000 });
     try { await t.verify(); } catch (e) {
       const m = String((e as Error)?.message ?? e);
@@ -196,6 +199,7 @@ export const saveBounce = act(async (slug: string, _p: Result, fd: FormData) => 
   const intent = s(fd, "intent"), host = s(fd, "imap_host").trim().toLowerCase().slice(0, 120);
   if (host && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) throw new Fail("The mail server name looks wrong, for example imap.hostinger.com.");
   const cfg = { ...bounceCfg(ctx.ws), ...(intent === "off" ? { on: false } : { on: true }), ...(fd.has("imap_host") ? { host } : {}) };
+  if (intent !== "off") await (await import("@/lib/net-guard")).assertPublicMailHost((await import("@/lib/bounce")).imapHostFor(cfg, String(ctx.sender.smtp_host))).catch((e: Error) => { throw new Fail(e.message); });
   await setIntegrationKey(ctx.ws.id, "bounce", cfg);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `settings.bounce_${intent || "save"}` });
   revalidatePath(`/w/${slug}`, "layout");

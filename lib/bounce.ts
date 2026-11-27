@@ -1,6 +1,7 @@
 import { one, pj, q, run, getSetting, setSetting, type Row } from "./db";
 import { decrypt } from "./mail";
 import { ImapFlow, type SearchObject } from "imapflow";
+import { assertPublicMailHost } from "./net-guard";
 import { imapProblem, parseBounce, type Bounce } from "./bounce-parse";
 import { setIntegrationKey } from "./appx";
 
@@ -38,6 +39,7 @@ async function record(m: Row, b: Bounce) {
  * and moves each notice it matched to Trash so the inbox stays clean. Notices it cannot match to an email we sent stay untouched.
  */
 export async function readBounces(box: { host: string; user: string; pass: string }, wsId: number | null) {
+  await assertPublicMailHost(box.host);
   const im = new ImapFlow({ host: box.host, port: 993, secure: true, auth: { user: box.user, pass: box.pass }, logger: false, greetingTimeout: 15_000, socketTimeout: 60_000, disableAutoIdle: true });
   im.on("error", () => { /* a dropped connection fails the open call below; it must not crash the process */ });
   let found = 0, moved = 0;
