@@ -175,6 +175,28 @@ export const saveSender = act(async (slug: string, _p: Result, fd: FormData) => 
   return { ok: "Sender saved" };
 });
 
+/**
+ * Bounce reader (Integrations → Email sending): reads "could not be delivered" notices from the business's own mailbox, marks those emails
+ * as not delivered in the panel and moves the notices to Trash. on/off saves the switch; test reads the mailbox once now.
+ */
+export const saveBounce = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "settings.bounce");
+  const { bounceCfg, readBusinessBounces } = await import("@/lib/bounce");
+  const { setIntegrationKey } = await import("@/lib/appx");
+  if (!ctx.sender.smtp_host || !ctx.sender.smtp_user || !ctx.sender.smtp_pass) throw new Fail("Connect your own mailbox first. The bounce reader logs in with the same email and password.");
+  const intent = s(fd, "intent"), host = s(fd, "imap_host").trim().toLowerCase().slice(0, 120);
+  if (host && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) throw new Fail("The mail server name looks wrong, for example imap.hostinger.com.");
+  const cfg = { ...bounceCfg(ctx.ws), ...(intent === "off" ? { on: false } : { on: true }), ...(fd.has("imap_host") ? { host } : {}) };
+  await setIntegrationKey(ctx.ws.id, "bounce", cfg);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `settings.bounce_${intent || "save"}` });
+  revalidatePath(`/w/${slug}`, "layout");
+  if (intent === "off") return { ok: "Bounce reader is off. Bounce notices stay in your inbox." };
+  const ws = await one("SELECT * FROM workspaces WHERE id=?", [ctx.ws.id]);
+  const r = await readBusinessBounces(ws!);
+  if (r.error) throw new Fail(`Saved, but the mailbox could not be read: ${r.error}`);
+  return { ok: `Bounce reader is on. Found ${r.found} returned emails now${r.moved ? ` and moved ${r.moved} notices to Trash` : ""}. It checks again every 10 minutes.` };
+});
+
 /** Looks up the sender domain's public DNS: SPF must authorise the mail service and DMARC must exist. */
 export const verifyDomain = act(async (slug: string) => {
   const ctx = await wsAction(slug, "settings.manage", "settings.verify_domain");

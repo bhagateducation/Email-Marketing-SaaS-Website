@@ -6,6 +6,14 @@ import { AD_CHANNELS } from "@/lib/insights";
 import { clearAnalyticsCache } from "@/lib/analytics";
 
 /** One ad-spend entry, used for ROAS, cost per lead and cost per buyer in analytics. */
+/** Analytics "Refresh data": drops the cached numbers so the page recounts every app event now instead of within the next minute. */
+export const refreshAnalytics = act(async (slug: string) => {
+  const ctx = await wsAction(slug, "reports.view", "analytics.refresh");
+  clearAnalyticsCache(ctx.ws.id);
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: "Analytics recounted with the latest data." };
+});
+
 export const saveAdSpend = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "campaigns.manage", "ads.save", { premium: true });
   const intent = s(fd, "intent");

@@ -66,6 +66,8 @@ async function periodic() {
   const { scheduledScan } = await import("./domain");
   await scheduledScan();
   await (await import("./mail")).rescueSends();
+  await (await import("./halt")).haltSweep();
+  await (await import("./bounce")).bounceSweep().catch((e) => console.error("[bounces]", e));
   await (await import("./reports")).dailyReports();
   await (await import("./ads")).adsSync();
   const sweep = await one("SELECT n FROM rate_limits WHERE k='periodic'");

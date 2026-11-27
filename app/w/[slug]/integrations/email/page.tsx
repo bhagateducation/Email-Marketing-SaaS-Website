@@ -1,12 +1,14 @@
 import Link from "next/link";
-import { Mail, Unplug } from "lucide-react";
+import { Inbox, Mail, Unplug } from "lucide-react";
+import { bounceCfg, imapHostFor } from "@/lib/bounce";
+import { fmtDate } from "@/lib/pure";
 import { wsPage } from "@/lib/auth";
 import { platformMailAllowed, smtpConfigured } from "@/lib/mail";
 import { integrationStatus } from "@/lib/integration-status";
 import { Badge, Card, Check, Field, PageHeader, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
-import { disconnectMailbox, saveSender, verifyDomain } from "@/app/actions/account";
+import { disconnectMailbox, saveBounce, saveSender, verifyDomain } from "@/app/actions/account";
 
 export const metadata = { title: "Email sending" };
 
@@ -17,6 +19,7 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
   const domain = String(sender.from_email ?? "").split("@")[1];
   const ownSmtp = !!sender.smtp_host, platformOk = platformMailAllowed(ws.slug, ws.sender);
   const status = await integrationStatus(ws), me = status.find((x) => x.key === "email")!;
+  const bounce = bounceCfg(ws), bounceSave = saveBounce.bind(null, slug);
   return (
     <>
       <PageHeader icon={<Mail />} tone="rose" title="Email sending" desc="The mailbox your emails go out from, and the checks that help them reach the inbox.">
@@ -70,6 +73,23 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
       )}
     </Card>
       </div>
+      <Card title="Bounce notices" icon={<Inbox />} className="mt-3" actions={<Badge tone={bounce.on ? (bounce.last?.error ? "orange" : "green") : "gray"}>{bounce.on ? (bounce.last?.error ? "Needs attention" : "On") : "Off"}</Badge>}
+        sub="When an email cannot be delivered, the receiving server mails a notice to your inbox. The panel can read those notices for you.">
+        <ul className="mb-3 list-disc space-y-0.5 pl-5 text-[12.5px] text-copy">
+          <li>Each returned email shows as <b className="text-ink">Not delivered</b> on the Live sending page, with the reason and a one-click Resend.</li>
+          <li>Addresses that do not exist are never emailed again.</li>
+          <li>The notice is moved to your mailbox&apos;s Trash, so your inbox stays clean. Other mail is never touched.</li>
+        </ul>
+        {!ownSmtp ? <p className="rounded-lg bg-gray-50 p-2.5 text-[12.5px]">Connect your own mailbox above first. The reader logs in with the same email and password.</p> : (
+          <ActionForm action={bounceSave} className="flex flex-wrap items-end gap-2">
+            <Field label="Incoming mail server (IMAP)" name="imap_host" defaultValue={bounce.host ?? ""} placeholder={imapHostFor({ on: false }, String(sender.smtp_host))} hint="Leave empty to use the one shown. Port 993, secure." wrap="min-w-[240px] flex-1" />
+            <input type="hidden" name="intent" value="on" />
+            <Submit className="btn-primary">{bounce.on ? "Save and check now" : "Turn on"}</Submit>
+            {bounce.on && <ActionButton action={bounceSave} fields={{ intent: "off" }} className="btn">Turn off</ActionButton>}
+          </ActionForm>
+        )}
+        {bounce.last && <p className={`mt-2 text-[12px] ${bounce.last.error ? "text-amber-800" : "text-mute"}`}>Last check {fmtDate(bounce.last.at, ws.timezone, true)}: {bounce.last.error ? bounce.last.error : `${bounce.last.found} returned emails found, ${bounce.last.moved} notices moved to Trash.`}</p>}
+      </Card>
       <p className="mt-3 text-[12.5px] text-mute">The look of your emails (header, signature, footer) is in <Link href={`/${slug}/settings`} className="font-semibold text-brand">Settings</Link>.</p>
     </>
   );

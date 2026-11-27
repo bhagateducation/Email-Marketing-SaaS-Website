@@ -1,0 +1,63 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseBounce } from "../lib/bounce-parse.ts";
+
+const postfix = [
+  "From: MAILER-DAEMON@mx.hostinger.com (Mail Delivery System)",
+  "Subject: Undelivered Mail Returned to Sender",
+  "Message-ID: <ndr-1@mx.hostinger.com>",
+  "Content-Type: multipart/report; report-type=delivery-status; boundary=\"b1\"",
+  "",
+  "--b1",
+  "Content-Type: text/plain",
+  "",
+  "This is the mail system at host mx.hostinger.com. Your message could not be delivered.",
+  "--b1",
+  "Content-Type: message/delivery-status",
+  "",
+  "Final-Recipient: rfc822; Student.Missing@gmail.com",
+  "Action: failed",
+  "Status: 5.1.1",
+  "Diagnostic-Code: smtp; 550-5.1.1 The email account that you tried to reach does",
+  "  not exist. Please try double-checking the recipient's email address",
+  "--b1",
+  "Content-Type: text/rfc822-headers",
+  "",
+  "Message-ID: <abc-123@admissions.example.in>",
+  "To: student.missing@gmail.com",
+  "--b1--",
+].join("\r\n");
+
+test("a Postfix bounce gives the address, the original id and a hard bounce", () => {
+  const b = parseBounce(postfix)!;
+  assert.deepEqual(b.recipients, ["student.missing@gmail.com"]);
+  assert.ok(b.ids.includes("<abc-123@admissions.example.in>"));
+  assert.equal(b.status, "5.1.1");
+  assert.equal(b.hard, true);
+  assert.equal(b.delayed, false);
+  assert.match(b.reason, /does not exist/); // folded header lines are joined
+});
+
+test("a policy block is a failure that can be resent, not a bounce", () => {
+  const b = parseBounce(postfix.replace("Status: 5.1.1", "Status: 5.7.1").replace(/Diagnostic-Code:[^\r]*\r\n[^\r]*/, "Diagnostic-Code: smtp; 550 5.7.1 Message rejected as spam"))!;
+  assert.equal(b.hard, false);
+  assert.match(b.reason, /spam/);
+});
+
+test("a 'still trying' notice is marked delayed", () => {
+  const b = parseBounce(postfix.replace("Action: failed", "Action: delayed").replace("Status: 5.1.1", "Status: 4.4.1"))!;
+  assert.equal(b.delayed, true);
+  assert.equal(b.hard, false);
+});
+
+test("a Gmail-style notice with X-Failed-Recipients is read", () => {
+  const raw = ["From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>", "Subject: Delivery Status Notification (Failure)", "X-Failed-Recipients: nobody@example.com", "", "Address not found. 550 5.1.1 user unknown"].join("\r\n");
+  const b = parseBounce(raw)!;
+  assert.deepEqual(b.recipients, ["nobody@example.com"]);
+  assert.equal(b.hard, true);
+});
+
+test("ordinary mail is never taken for a bounce", () => {
+  assert.equal(parseBounce(["From: Ravi <ravi@example.com>", "Subject: Fee details please", "", "Hello, my payment failed, what to do?"].join("\r\n")), null);
+  assert.equal(parseBounce(["From: postmaster@example.com", "Subject: Your weekly report", "", "All good."].join("\r\n")), null);
+});

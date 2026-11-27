@@ -166,6 +166,8 @@ export const MIGRATIONS: Record<number, string[]> = {
   // separate client account (same email and name, NO password: the owner password must not open /login without MFA; they
   // set one with client Forgot password or the owner sets it), and the memberships move to it. Safe to run again.
   // Indexes for the report and chart queries (students by enrollment, emails by campaign, automation and status).
+  // Bounce notices find the email they return by its provider id.
+  19: ["SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE messages ADD INDEX IF NOT EXISTS provider (provider_id), ALGORITHM=INPLACE, LOCK=NONE"],
   // Emails remember when they last changed, so one left "sending" by a crashed worker can be found and put back in the queue.
   18: ["SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE messages ADD COLUMN IF NOT EXISTS updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"],
   17: [

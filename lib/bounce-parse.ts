@@ -1,0 +1,30 @@
+/** What a bounce notice ("Undelivered Mail Returned to Sender", "Delivery Status Notification (Failure)") says about the email it returns. */
+export type Bounce = { recipients: string[]; ids: string[]; status: string; reason: string; hard: boolean; delayed: boolean };
+
+const unfold = (s: string) => s.replace(/\r?\n[ \t]+/g, " ");
+
+/**
+ * Reads a bounce notice. Returns null for anything that is not one, so ordinary mail in the inbox is never touched.
+ * ids = every Message-ID in it (the returned email's own id is among them); hard = the address does not exist (stop mailing it);
+ * delayed = only a "still trying" notice (nothing to record yet).
+ */
+export function parseBounce(raw: string): Bounce | null {
+  const text = unfold(raw.slice(0, 400_000));
+  const head = text.slice(0, Math.max(0, text.search(/\r?\n\r?\n/)) || 4000);
+  const from = /^from:.*$/im.exec(head)?.[0] ?? "", subject = /^subject:.*$/im.exec(head)?.[0] ?? "";
+  const dsn = /message\/delivery-status/i.test(text) || /^x-failed-recipients:/im.test(text);
+  const looks = /mailer-daemon|postmaster|mail delivery/i.test(from) && /undeliver|delivery (status|failure|has failed)|returned|failure notice|could not be delivered|not delivered|delivery incomplete/i.test(subject);
+  if (!dsn && !looks) return null;
+
+  const recipients = new Set<string>();
+  for (const m of text.matchAll(/^(?:final|original)-recipient:\s*rfc822;\s*<?([^\s<>;]+@[^\s<>;]+)>?/gim)) recipients.add(m[1].toLowerCase());
+  for (const m of text.matchAll(/^x-failed-recipients:\s*(.+)$/gim)) for (const a of m[1].split(/[,\s]+/)) if (a.includes("@")) recipients.add(a.replace(/[<>]/g, "").toLowerCase());
+  const ids = [...new Set([...text.matchAll(/^message-id:\s*(<[^>\s]+>)/gim)].map((m) => m[1]))];
+  const status = /^status:\s*([245]\.\d{1,3}\.\d{1,3})/im.exec(text)?.[1] ?? "";
+  const action = /^action:\s*(\w+)/im.exec(text)?.[1]?.toLowerCase() ?? "";
+  const diag = /^diagnostic-code:\s*(?:smtp;\s*)?(.+)$/im.exec(text)?.[1] ?? /\b(5\d\d[ -][^\r\n]{4,})/.exec(text)?.[1] ?? "";
+  const reason = (diag || (status ? `Status ${status}` : "Returned by the receiving mail server")).replace(/\s+/g, " ").trim().slice(0, 300);
+  const delayed = action === "delayed" || status.startsWith("4.") || (!status && /delay|will retry|still trying/i.test(subject));
+  const hard = !delayed && (status.startsWith("5.1.") || /user unknown|no such user|does not exist|unknown user|mailbox (unavailable|not found)|address (rejected|not found)|invalid recipient/i.test(diag));
+  return { recipients: [...recipients], ids, status, reason, hard, delayed };
+}

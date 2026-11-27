@@ -10,7 +10,7 @@ import { enqueue } from "@/lib/jobs";
 import { templateLibrary } from "@/lib/email-templates";
 import { REVENUE_PACK_KEYS } from "@/lib/revenue-automations";
 import { SOCIALS } from "@/lib/kinds";
-import { KINDS, autoMailAllowed, escapeHtml, isEmail, personalize, randomToken, readAutoMail, readMailPrefs, zonedToUtc } from "@/lib/pure";
+import { KINDS, activeHalt, autoMailAllowed, escapeHtml, isEmail, personalize, randomToken, readAutoMail, readMailPrefs, zonedToUtc } from "@/lib/pure";
 
 // ---------------------------------------------------------------- templates & campaigns
 export const saveTemplate = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -96,7 +96,9 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
   const count = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, params))!.n);
   if (!count) throw new Fail("No one in this audience can be emailed. Recipients need marketing consent and must not be unsubscribed or bounced.");
   const [lim, use] = [await limitsFor(ctx.ws.id), await usageFor(ctx.ws.id)];
-  const reserve = readMailPrefs(ctx.ws.mailprefs).reserve;
+  const prefs = readMailPrefs(ctx.ws.mailprefs), reserve = prefs.reserve;
+  const halt = intent === "send" ? activeHalt(prefs.halt) : null; // a scheduled send may fall after the switch turns back on
+  if (halt) throw new Fail(`All email sending is ${halt.mode === "pause" ? "paused" : "stopped"} on the Live sending page. Switch it on there first, or schedule this campaign for later.`);
   if (use.sends + count > lim.sends - reserve) throw new Fail(`This would send ${count.toLocaleString("en-IN")} emails but only ${Math.max(0, lim.sends - reserve - use.sends).toLocaleString("en-IN")} are available for campaigns this month${reserve ? ` (${reserve.toLocaleString("en-IN")} are kept for automatic emails)` : ""}. Narrow the audience or upgrade.`);
   const at = intent === "schedule" ? zonedToUtc(s(fd, "scheduled_at"), ctx.ws.timezone) : new Date();
   if (!at || (intent === "schedule" && at <= new Date())) throw new Fail("Pick a future date and time.");

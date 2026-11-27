@@ -1,4 +1,4 @@
-import { BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Package, Plus } from "lucide-react";
+import { BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Package, Plus, RefreshCw } from "lucide-react";
 import { HELP } from "@/components/help";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
@@ -7,8 +7,8 @@ import { courseKind, KINDS } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
 import { RankBars, Donut } from "@/components/charts";
 import { Area, Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Tile } from "@/components/ui";
-import { ActionForm, Modal, Submit, FilterMenu } from "@/components/client";
-import { saveCourse } from "@/app/actions/content";
+import { ActionButton, ActionForm, Modal, Submit, FilterMenu } from "@/components/client";
+import { refreshCourses, saveCourse } from "@/app/actions/content";
 
 export const metadata = { title: "Courses" };
 
@@ -43,6 +43,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
   return (
     <>
       <PageHeader info={HELP.courses} icon={<BookOpen />} tone="orange" title="Courses" desc="The courses, test series and digital products you sell, with the leads and students of each.">
+        <ActionButton action={refreshCourses.bind(null, slug)} className="btn" title="Take the newest purchase links and prices from the app and webhook events already received"><RefreshCw className="h-3.5 w-3.5" />Refresh from app</ActionButton>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm /></Modal>
               <FilterMenu bare />
       </PageHeader>

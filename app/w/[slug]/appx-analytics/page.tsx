@@ -13,9 +13,9 @@ import { fmtDate, hour12 } from "@/lib/pure";
 import { Badge, Card, change, Empty, Field, NewBadge, PageHeader, Select, Stat, Table, Tile } from "@/components/ui";
 import { AreaChart, Columns, Donut, IndiaMap, RankBars, Ring, Spark } from "@/components/charts";
 import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit, FilterMenu } from "@/components/client";
-import { saveAdSpend, saveGoal } from "@/app/actions/growth";
+import { refreshAnalytics, saveAdSpend, saveGoal } from "@/app/actions/growth";
 import { draftFor } from "@/app/actions/email";
-import { CalendarClock, ListChecks, MapPin, Shuffle } from "lucide-react";
+import { CalendarClock, ListChecks, MapPin, RefreshCw, Shuffle } from "lucide-react";
 import { AllMetrics } from "./metrics";
 
 export const metadata = { title: "Analytics" };
@@ -94,6 +94,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             </FilterMenu>
           </form>
         </div>
+        <ActionButton action={refreshAnalytics.bind(null, slug)} className="btn" title="Recount with the latest app data"><RefreshCw className="h-3.5 w-3.5" />Refresh data</ActionButton>
         {ctx.can("leads.export") && <a href={`${base}/appx-analytics/export${qs({ tab: "" })}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>
 

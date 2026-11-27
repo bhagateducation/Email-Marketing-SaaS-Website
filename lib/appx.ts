@@ -1,4 +1,4 @@
-import { one, run, pj, isDup, type Row } from "./db";
+import { one, q, run, pj, isDup, type Row } from "./db";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
 import { APPX_EVENTS, applyMap, normalize, parseBody, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
@@ -67,13 +67,39 @@ async function courseFor(wsId: number, d: ReturnType<typeof normalize>, create: 
   const found = d.courseId ? await one("SELECT * FROM courses WHERE workspace_id=? AND appx_course_id=?", [wsId, d.courseId]) : null;
   const byName = found ?? (d.course ? await one("SELECT * FROM courses WHERE workspace_id=? AND name=? ORDER BY id LIMIT 1", [wsId, d.course]) : null);
   if (byName) {
-    // Fill in what Appx knows and we do not, without overwriting edits made in the dashboard.
-    await run("UPDATE courses SET appx_course_id=COALESCE(appx_course_id, ?), purchase_url=COALESCE(purchase_url, ?), fee=IF(fee=0, ?, fee) WHERE id=?", [d.courseId || null, d.link || null, d.price || d.amount || 0, byName.id]);
+    // Fill in what Appx knows. A purchase link that arrives is the latest one, so it replaces the stored link (a course's link can change in the app).
+    await run("UPDATE courses SET appx_course_id=COALESCE(appx_course_id, ?), purchase_url=COALESCE(?, purchase_url), fee=IF(fee=0, ?, fee) WHERE id=?", [d.courseId || null, d.link || null, d.price || d.amount || 0, byName.id]);
     return byName;
   }
   if (!create || !d.course) return null;
   const r = await run("INSERT INTO courses (workspace_id, name, fee, purchase_url, appx_course_id, description) VALUES (?,?,?,?,?,?)", [wsId, d.course.slice(0, 160), d.price || d.amount || 0, d.link || null, d.courseId || null, d.category ? `Category: ${d.category}` : null]);
   return { id: r.insertId, name: d.course };
+}
+
+/**
+ * Re-reads the webhook events already received (newest first, last 180 days) and gives every course the newest purchase link and,
+ * from "course published" events, the newest price. For when a link changed in the app after the panel stored the old one.
+ */
+export async function refreshCourseLinks(wsId: number) {
+  const courses = await q("SELECT id, name, appx_course_id, purchase_url, fee FROM courses WHERE workspace_id=?", [wsId]);
+  const byId = new Map(courses.filter((c) => c.appx_course_id).map((c) => [String(c.appx_course_id), c])), byName = new Map(courses.map((c) => [String(c.name).toLowerCase(), c]));
+  const seen = new Set<number>(), priced = new Set<number>();
+  let links = 0, prices = 0;
+  const events = await q("SELECT event, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 180 DAY) ORDER BY id DESC LIMIT 5000", [wsId]);
+  for (const e of events) {
+    const d = normalize(parseBody(String(e.payload ?? "")));
+    const c = (d.courseId && byId.get(String(d.courseId))) || (d.course && byName.get(d.course.toLowerCase()));
+    if (!c) continue;
+    if (d.link && !seen.has(c.id)) {
+      seen.add(c.id);
+      if (d.link !== c.purchase_url) { await run("UPDATE courses SET purchase_url=? WHERE id=?", [d.link.slice(0, 500), c.id]); links++; }
+    }
+    if (e.event === "course-published" && d.price > 0 && !priced.has(c.id)) {
+      priced.add(c.id);
+      if (d.price !== Number(c.fee)) { await run("UPDATE courses SET fee=? WHERE id=?", [d.price, c.id]); prices++; }
+    }
+  }
+  return { links, prices, checked: events.length };
 }
 
 const slugTag = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);

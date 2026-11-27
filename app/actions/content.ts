@@ -12,6 +12,14 @@ const owned = async (table: "courses" | "batches" | "offers", id: number | null,
   id ? !!(await one(`SELECT id FROM ${table} WHERE id=? AND workspace_id=?`, [id, wsId])) : true;
 
 // ---------------------------------------------------------------- courses & batches
+/** Courses page "Refresh from app": newest purchase links and prices from the webhook events already received. */
+export const refreshCourses = act(async (slug: string) => {
+  const ctx = await wsAction(slug, "courses.manage", "course.refresh");
+  const r = await (await import("@/lib/appx")).refreshCourseLinks(ctx.ws.id);
+  revalidatePath(`/w/${slug}`, "layout");
+  if (!r.checked) return { ok: "No app or webhook events received yet. Links update by themselves as soon as events arrive." };
+  return { ok: r.links || r.prices ? `Updated ${r.links} purchase links and ${r.prices} prices from the latest app data.` : "Every course already has the latest link and price." };
+});
 export const saveCourse = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "courses.manage", "course.save");
   const id = n(fd, "id"), name = s(fd, "name").slice(0, 160), fee = Math.max(0, n(fd, "fee") ?? 0), link = s(fd, "purchase_url");

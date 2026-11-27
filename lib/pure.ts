@@ -83,13 +83,22 @@ export function readAutoMail(raw: unknown): AutoMail {
   }
 }
 /** Delivery priority and daily report settings. `reserve`: sends kept back from campaigns for automatic emails. */
-export type MailPrefs = { reserve: number; daily: { on: boolean; time: string; to: string }; last?: string };
+/** The account-wide sending switch: "pause" holds every email until it is switched on, "stop" cancels them. until = switches back on by itself (null: only by hand). camps = campaigns it paused. */
+export type Halt = { mode: "pause" | "stop"; until: string | null; at: string; camps: number[] };
+export type MailPrefs = { reserve: number; daily: { on: boolean; time: string; to: string }; last?: string; halt?: Halt };
+const readHalt = (h: unknown): Halt | undefined => {
+  const v = h as Partial<Halt> | null;
+  if (!v || (v.mode !== "pause" && v.mode !== "stop")) return undefined;
+  return { mode: v.mode, until: typeof v.until === "string" ? v.until : null, at: typeof v.at === "string" ? v.at : new Date(0).toISOString(), camps: Array.isArray(v.camps) ? v.camps.map(Number).filter((x) => x > 0) : [] };
+};
+/** The switch while it is in force; a timed one that ran out no longer holds anything back. */
+export const activeHalt = (h: Halt | undefined, now = Date.now()) => (h && (!h.until || Date.parse(h.until) > now) ? h : null);
 export function readMailPrefs(raw: unknown): MailPrefs {
   let v: Record<string, unknown> = {};
   try { v = (typeof raw === "string" ? JSON.parse(raw) : raw) ?? {}; } catch { /* default */ }
   const d = (v.daily ?? {}) as Record<string, unknown>;
   const time = typeof d.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(d.time) ? d.time : "20:00";
-  return { reserve: Math.max(0, Math.round(Number(v.reserve) || 0)), daily: { on: d.on === true, time, to: typeof d.to === "string" ? d.to : "" }, last: typeof v.last === "string" ? v.last : undefined };
+  return { reserve: Math.max(0, Math.round(Number(v.reserve) || 0)), daily: { on: d.on === true, time, to: typeof d.to === "string" ? d.to : "" }, last: typeof v.last === "string" ? v.last : undefined, ...(readHalt(v.halt) ? { halt: readHalt(v.halt) } : {}) };
 }
 export const autoMailAllowed = (raw: unknown, trigger: string) => { const a = readAutoMail(raw); return a.on && a.types[trigger] === true; };
 

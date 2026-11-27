@@ -1,20 +1,8 @@
 "use server";
 import { run, q } from "@/lib/db";
 import { act, Fail, n, s, wsAction, type Result } from "@/lib/auth";
-import { batchFilter, STUCK } from "@/lib/batch";
+import { batchFilter, requeue, STUCK } from "@/lib/batch";
 import { enqueue } from "@/lib/jobs";
-
-/** Puts emails back in the send queue and schedules one send job each. Returns how many were put back. */
-async function requeue(where: string, params: unknown[]) {
-  const ids = (await q(`SELECT m.id FROM messages m WHERE ${where} LIMIT 20000`, params)).map((r) => Number(r.id));
-  const stamp = Date.now();
-  for (let i = 0; i < ids.length; i += 1000) {
-    const part = ids.slice(i, i + 1000);
-    await run("UPDATE messages SET status='queued', error=NULL WHERE id IN (?)", [part]);
-    await run("INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT workspace_id, 'message.send', JSON_OBJECT('id', id), UTC_TIMESTAMP(), CONCAT('msg:', id, ':r', ?) FROM messages WHERE id IN (?)", [stamp, part]);
-  }
-  return ids.length;
-}
 
 /**
  * Manage a sending batch: pause, resume, stop, start again, resend failed (one email or all). Emails already sent are never touched.
@@ -30,6 +18,17 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
     const list = await q(`SELECT id FROM campaigns WHERE workspace_id=? AND status='sending'${f.cid ? " AND id=?" : ""}`, [ctx.ws.id, ...(f.cid ? [f.cid] : [])]);
     for (const c of list) await enqueue("campaign.send", { id: c.id }, { wsId: ctx.ws.id, dedupe: `camp:${c.id}:r${Date.now()}` });
   };
+  // The account-wide switch: everything off in one click (for a set time or until switched on), and on again.
+  if (op === "halt_pause" || op === "halt_stop") {
+    const mins = n(fd, "minutes"), minutes = mins && mins > 0 ? Math.min(mins, 7 * 1440) : null;
+    const h = await import("@/lib/halt"), c = await h.haltSending(ctx.ws.id, op === "halt_pause" ? "pause" : "stop", minutes);
+    const until = minutes ? ` It switches back on by itself in ${minutes < 60 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`}.` : " It stays off until you switch it on.";
+    return { ok: op === "halt_pause" ? `All sending paused: ${c} emails on hold.${until}` : `All sending stopped: ${c} waiting emails cancelled.${until}` };
+  }
+  if (op === "halt_resume") {
+    const c = await (await import("@/lib/halt")).resumeSending(ctx.ws.id);
+    return { ok: c ? `Sending is on again: ${c} emails are going out.` : "Sending is on again." };
+  }
   if (op === "pause") {
     const r = await run(`UPDATE messages m SET m.status='paused', m.error=NULL WHERE ${W} AND m.status='queued'`, P);
     await camp("sending", "paused");
@@ -51,7 +50,7 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
     return { ok: `Started: ${c} emails are back in the queue.` };
   }
   if (op === "resend") {
-    const c = await requeue(`${W} AND m.status='failed'`, P);
+    const c = await requeue(`${W} AND m.status='failed'${s(fd, "key") === "all" ? " AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)" : ""}`, P);
     if (!c) throw new Fail("No failed emails to resend. Bounced addresses are not retried because they do not exist.");
     return { ok: `${c} failed emails queued to send again.` };
   }

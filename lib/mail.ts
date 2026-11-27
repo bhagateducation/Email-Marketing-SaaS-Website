@@ -5,7 +5,7 @@ import { one, run, pj, isDup, type Row } from "./db";
 import { APP_URL, takeSend } from "./billing";
 import type { Foot } from "./kinds";
 import { footerHtml } from "./email-footer";
-import { accessFor, escapeHtml, fmtDate, hmac, randomToken, readMailPrefs, cleanCss } from "./pure";
+import { accessFor, activeHalt, escapeHtml, fmtDate, hmac, randomToken, readMailPrefs, cleanCss } from "./pure";
 
 // Never encrypt or sign with a guessable key in production: stop instead of falling back.
 const appSecret = () => {
@@ -138,6 +138,11 @@ export async function deliver(id: number) {
   if (await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email=?", [ws.id, m.to_email])) return skip(id, "Suppressed address");
   if (m.run_id && (await one("SELECT 1 FROM workflow_runs WHERE id=? AND status='cancelled'", [m.run_id]))) return skip(id, "Automation run cancelled");
   if (!canSend(ws)) return skip(id, "Connect your own email in Settings → Email sender to send emails");
+  // The account-wide switch (Live sending page). Emails to students wait or are cancelled; tests and internal emails without a student still go.
+  const halt = m.lead_id ? activeHalt(readMailPrefs(ws.mailprefs).halt) : null;
+  if (halt) return halt.mode === "pause"
+    ? run("UPDATE messages SET status='paused', error=? WHERE id=? AND status='queued'", [(await import("./halt")).HALT_NOTE, id])
+    : run("UPDATE messages SET status='skipped', error='Stopped by you' WHERE id=? AND status='queued'", [id]);
   // Sending is paused after the provider refused our account, and spread out so bursts do not get the mailbox blocked.
   const lane = sender_lane(ws);
   const hold = await one("SELECT reset_at FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailblock:${lane}`]);
