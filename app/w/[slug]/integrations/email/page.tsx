@@ -32,11 +32,12 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
           <div className={`rounded-xl border p-3 ${ownSmtp ? "border-emerald-300 bg-emerald-50/60" : "border-line bg-white"}`}>
             <div className="flex items-center gap-2 text-[13px] font-semibold text-ink"><span className="min-w-0 flex-1">Your own mailbox (SMTP)</span><Badge tone={ownSmtp ? "green" : "gray"}>{ownSmtp ? "Connected" : "Not connected"}</Badge></div>
             <p className="mt-1 text-[12px] text-copy">{ownSmtp ? `Emails go out through ${sender.smtp_user} (${sender.smtp_host}).` : "Emails come from your own address and reach the inbox. Connect it with the form below."}</p>
+            {!ownSmtp && <a href="#smtp" className="btn-primary btn-sm mt-2 inline-flex"><Mail className="h-3.5 w-3.5" />Connect your mailbox</a>}
             {ownSmtp && <ActionButton action={disconnectMailbox.bind(null, slug)} className="btn btn-sm btn-danger mt-2" confirm="Disconnect your mailbox? Emails stop going out until a mailbox is connected."><Unplug className="h-3.5 w-3.5" />Disconnect mailbox</ActionButton>}
           </div>
           <div className={`rounded-xl border p-3 ${!ownSmtp && platformOk ? "border-emerald-300 bg-emerald-50/60" : "border-line bg-white opacity-80"}`}>
             <div className="flex items-center gap-2 text-[13px] font-semibold text-ink"><span className="min-w-0 flex-1">Platform mailbox</span><Badge tone={!ownSmtp && platformOk ? "green" : "gray"}>{!ownSmtp && platformOk ? "In use" : platformOk ? "Available" : "Not available"}</Badge></div>
-            <p className="mt-1 text-[12px] text-copy">{platformOk ? (ownSmtp ? "Available as a fallback. It is used again if you disconnect your own mailbox." : "Emails go out through the platform's mailbox with your From name.") : "Your plan sends only through your own mailbox. Connect it with the form below."}</p>
+            <p className="mt-1 text-[12px] text-copy">{platformOk ? (ownSmtp ? "Available as a fallback. It is used again if you disconnect your own mailbox." : "Emails go out through the platform's mailbox with your From name.") : "Only for the platform owner's own business. Connect your own mailbox to send emails."}</p>
           </div>
         </div>
       </Card>
@@ -46,8 +47,9 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
         <Field label="From name" name="from_name" defaultValue={sender.from_name ?? ws.name} maxLength={80} />
         <Field label="Reply-to email" name="reply_to" type="email" defaultValue={sender.reply_to ?? ""} hint="Where student replies go." />
         <Field label="From email" name="from_email" type="email" defaultValue={sender.from_email ?? ""} wrap="sm:col-span-2" hint="Your own domain address, for example admissions@yourinstitute.in. Needs your own mailbox below: emails are sent only through your own email account." />
-        <details className="sm:col-span-2" open={ownSmtp}>
-          <summary className="cursor-pointer text-[12.5px] font-semibold text-ink">Send through your own mailbox (SMTP)</summary>
+        <div id="smtp" className="scroll-mt-20 rounded-xl border border-line p-3 sm:col-span-2">
+          <div className="text-[12.5px] font-semibold text-ink">Your own mailbox (SMTP)</div>
+          <p className="mt-0.5 text-[11.5px] text-mute">For a Hostinger email: host smtp.hostinger.com, port 465, username = your full email address, password = that mailbox&apos;s password.</p>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <Field label="SMTP host" name="smtp_host" defaultValue={sender.smtp_host ?? ""} placeholder="smtp.hostinger.com" />
             <Field label="Port" name="smtp_port" type="number" defaultValue={sender.smtp_port ?? 465} />
@@ -55,7 +57,7 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
             <Field label="Mailbox password" name="smtp_pass" type="password" autoComplete="new-password" placeholder={sender.smtp_pass ? "Saved. Leave empty to keep" : ""} hint="Stored encrypted. Never shown again." />
             {ownSmtp && <div className="sm:col-span-2"><Check toggle name="clear_smtp" label="Remove my mailbox and use the platform sender" /></div>}
           </div>
-        </details>
+        </div>
         <div className="sm:col-span-2"><Submit>Save sender</Submit></div>
       </ActionForm>
       <p className="hint mt-2">{ownSmtp ? "Emails go out through your mailbox." : smtpConfigured() ? "Emails go out through the platform mailbox with your From name and Reply-to." : "No mail server is connected yet, so sends are simulated and stored in reports only."}</p>

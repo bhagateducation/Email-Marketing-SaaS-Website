@@ -174,11 +174,6 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
       [wsId, `manual_${randomToken(8)}`, amount, plan.currency ?? "INR", `${plan.name} · ${months} month${months > 1 ? "s" : ""} (paid offline)`.slice(0, 190)]);
     await logSub(wsId, "manual.payment", { plan: plan.code, months, amount, by: user.email });
     msg = `${plan.name} active for ${months} more month${months > 1 ? "s" : ""}.`;
-  } else if (intent === "platform_mail") {
-    // Lets this workspace send through the platform mailbox (for the platform owner's own business). Everyone else connects their own mailbox.
-    const on = s(fd, "on") === "1", cur = await one("SELECT sender FROM workspaces WHERE id=?", [wsId]);
-    await run("UPDATE workspaces SET sender=? WHERE id=?", [JSON.stringify({ ...pj<Record<string, unknown>>(cur?.sender, {}), platform_ok: on }), wsId]);
-    msg = on ? "This workspace can now send through the platform mailbox." : "This workspace must use its own mailbox.";
   } else if (intent === "bonus_emails") {
     // Gives back sends for this month by lowering the used count (never below zero).
     const k = Math.min(1_000_000, Math.max(1, n(fd, "emails") ?? 0));

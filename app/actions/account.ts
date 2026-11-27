@@ -5,7 +5,7 @@ import { resolveTxt } from "node:dns/promises";
 import { one, pj, run, type Row } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { APP_URL, logSub, provider, reconcile, startLifetimeCheckout, startSubscriptionCheckout, startTrial, withLimit } from "@/lib/billing";
-import { button, encrypt, sendSystem } from "@/lib/mail";
+import { button, decrypt, encrypt, sendSystem } from "@/lib/mail";
 import { issueToken } from "@/lib/tokens";
 import { PERMS, ROLES } from "@/lib/perm";
 import { escapeHtml, isEmail, randomToken } from "@/lib/pure";
@@ -169,6 +169,15 @@ export const saveSender = act(async (slug: string, _p: Result, fd: FormData) => 
     verified: prev.from_email === fromEmail ? prev.verified : false, checks: prev.from_email === fromEmail ? prev.checks : undefined,
   };
   if (fd.get("clear_smtp") === "on") Object.assign(next, { smtp_host: "", smtp_user: "", smtp_pass: "" });
+  // Log in to the mailbox once before saving, so a wrong host, port or password shows now instead of as failed emails later.
+  if (next.smtp_host && next.smtp_user && next.smtp_pass && (pass || next.smtp_host !== prev.smtp_host || next.smtp_user !== prev.smtp_user || next.smtp_port !== prev.smtp_port)) {
+    const port = Number(next.smtp_port) || 465;
+    const t = (await import("nodemailer")).default.createTransport({ host: next.smtp_host, port, secure: port === 465, auth: { user: next.smtp_user, pass: pass || decrypt(String(prev.smtp_pass)) }, connectionTimeout: 15_000, greetingTimeout: 15_000 });
+    try { await t.verify(); } catch (e) {
+      const m = String((e as Error)?.message ?? e);
+      throw new Fail(/auth|535|credentials|password/i.test(m) ? `The mailbox refused the username or password. Use the full email address as username and that mailbox's password. (${m.slice(0, 120)})` : `Could not reach ${next.smtp_host} on port ${port}. Check the host and port. (${m.slice(0, 120)})`);
+    } finally { t.close(); }
+  }
   await run("UPDATE workspaces SET sender=?, onboarding_step=GREATEST(onboarding_step, 3) WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.sender_saved", meta: { from: fromEmail, ownSmtp: !!next.smtp_host } });
   revalidatePath(`/w/${slug}`, "layout");
