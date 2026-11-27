@@ -29,7 +29,7 @@ export default async function PickExam({ params }: { params: Promise<{ track: st
     return { ok: `Thank you. We will send you updates for ${course.name}.` };
   }
   return (
-    <div className="min-h-screen bg-[#f5f6fb] px-4 py-8">
+    <div className="min-h-screen bg-page px-4 py-8">
       <div className="mx-auto w-full max-w-[560px] rounded-2xl border border-line bg-white p-5 shadow-sm">
         <h1 className="text-center text-[20px] font-bold text-ink">{m ? "Which exam are you preparing for?" : "Link not valid"}</h1>
         <p className="mb-4 mt-1 text-center text-[13px] text-mute">{m ? `Pick one and ${m.name} will show you the right batch.` : "This link is not valid any more."}</p>

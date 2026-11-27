@@ -67,11 +67,11 @@ export function Chart({ labels, series, kind = "area", height = 230, independent
         onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); setAt(Math.min(N - 1, (at ?? -1) + 1)); } else if (e.key === "ArrowLeft") { e.preventDefault(); setAt(Math.max(0, (at ?? N) - 1)); } else if (e.key === "Escape") setAt(null); }}>
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full" role="img" aria-label={`${series.map((s) => s.name).join(", ")} over ${N} points`}>
           <defs>{series.map((s, k) => <linearGradient key={k} id={`${uid}g${k}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={s.color} stopOpacity=".28" /><stop offset="1" stopColor={s.color} stopOpacity="0" /></linearGradient>)}</defs>
-          {L && ticks(L).map((t) => <g key={t}><line x1={P.l} x2={W - P.r} y1={yL(t)} y2={yL(t)} stroke={t ? "#eef0f6" : "#d9dde8"} strokeDasharray={t ? "3 4" : undefined} /><text x={P.l - 6} y={yL(t) + 3.5} textAnchor="end" fontSize="10.5" className="fill-gray-500 tabular-nums">{short(t, money(left.length ? left : live))}{unitOf(left.length ? left : live)}</text></g>)}
-          {independent && [0, 1, 2, 3, 4].map((t) => <line key={t} x1={P.l} x2={W - P.r} y1={P.t + ph - (t / 4) * ph} y2={P.t + ph - (t / 4) * ph} stroke={t ? "#eef0f6" : "#d9dde8"} strokeDasharray={t ? "3 4" : undefined} />)}
+          {L && ticks(L).map((t) => <g key={t}><line x1={P.l} x2={W - P.r} y1={yL(t)} y2={yL(t)} stroke={t ? "var(--chart-grid)" : "var(--chart-axis)"} strokeDasharray={t ? "3 4" : undefined} /><text x={P.l - 6} y={yL(t) + 3.5} textAnchor="end" fontSize="10.5" className="fill-gray-500 tabular-nums">{short(t, money(left.length ? left : live))}{unitOf(left.length ? left : live)}</text></g>)}
+          {independent && [0, 1, 2, 3, 4].map((t) => <line key={t} x1={P.l} x2={W - P.r} y1={P.t + ph - (t / 4) * ph} y2={P.t + ph - (t / 4) * ph} stroke={t ? "var(--chart-grid)" : "var(--chart-axis)"} strokeDasharray={t ? "3 4" : undefined} />)}
           {Rt && ticks(Rt).map((t) => <text key={t} x={W - P.r + 6} y={P.t + ph - (t / Rt.top) * ph + 3.5} fontSize="10.5" className="fill-gray-500 tabular-nums">{short(t, money(rightS))}{unitOf(rightS)}</text>)}
           {labels.map((l, k) => { const show = k === N - 1 || (k % step === 0 && N - 1 - k >= step); return show ? <text key={k} x={x(k)} y={H - 8} textAnchor={!barMode && k === 0 ? "start" : !barMode && k === N - 1 ? "end" : "middle"} fontSize="10.5" className="fill-gray-500">{l}</text> : null; })}
-          {at != null && <rect x={barMode ? P.l + slot * at : x(at) - 0.5} y={P.t} width={barMode ? slot : 1} height={ph} fill={barMode ? "#f4f5fb" : "#cbd0de"} />}
+          {at != null && <rect x={barMode ? P.l + slot * at : x(at) - 0.5} y={P.t} width={barMode ? slot : 1} height={ph} fill={barMode ? "var(--chart-grid)" : "var(--chart-axis)"} />}
           {/* columns */}
           {bars.map((s, bi) => s.values.map((v, i) => {
             if (!v) return null;
@@ -86,8 +86,8 @@ export function Chart({ labels, series, kind = "area", height = 230, independent
           })}
           {target ? <g><line x1={P.l} x2={W - P.r} y1={yL(target)} y2={yL(target)} stroke="#d97706" strokeDasharray="5 4" /><text x={W - P.r - 2} y={yL(target) - 4} textAnchor="end" fontSize="10" fontWeight="600" className="fill-amber-700">{targetLabel} {short(target, money(left.length ? left : live))}</text></g> : null}
           {avgLine > 0 && <g><line x1={P.l} x2={W - P.r} y1={yL(avgLine)} y2={yL(avgLine)} stroke="#6b7280" strokeDasharray="2 3" /><text x={P.l + 3} y={yL(avgLine) - 4} fontSize="10" fontWeight="600" className="fill-gray-600">Average {short(avgLine, money(bars))}</text></g>}
-          {at != null && live.filter((s) => typeOf(s) !== "bar").map((s) => <circle key={s.name} cx={x(at)} cy={y(s, s.values[at] ?? 0)} r="4.5" fill="#fff" stroke={s.color} strokeWidth="2.4" />)}
-          {at == null && live.filter((s) => typeOf(s) !== "bar" && !s.dashed && N > 1).map((s) => <circle key={s.name} cx={x(N - 1)} cy={y(s, s.values[N - 1] ?? 0)} r="3.5" fill="#fff" stroke={s.color} strokeWidth="2" />)}
+          {at != null && live.filter((s) => typeOf(s) !== "bar").map((s) => <circle key={s.name} cx={x(at)} cy={y(s, s.values[at] ?? 0)} r="4.5" fill="var(--color-surface)" stroke={s.color} strokeWidth="2.4" />)}
+          {at == null && live.filter((s) => typeOf(s) !== "bar" && !s.dashed && N > 1).map((s) => <circle key={s.name} cx={x(N - 1)} cy={y(s, s.values[N - 1] ?? 0)} r="3.5" fill="var(--color-surface)" stroke={s.color} strokeWidth="2" />)}
         </svg>
         {at != null && (
           <div className="pointer-events-none absolute z-20 min-w-[160px] max-w-[260px] rounded-xl border border-line bg-white/97 px-3 py-2 text-[12px] shadow-xl backdrop-blur" style={{ top: 6, ...(tipRight ? { right: W - x(at) + 12 } : { left: x(at) + 12 }) }} role="status">

@@ -7,6 +7,9 @@
   --color-mute: #6b7280;
   --color-line: #e6e9f2;
   --color-page: #f5f6fb;
+  --color-surface: #ffffff;
+  /* Borders of text fields: a step darker than card lines so fields stand out. */
+  --color-field: #c3c9d8;
   --color-brand: #4f46e5;
   --color-brand-dark: #4338ca;
   --shadow-soft: 0 10px 30px -12px rgba(30, 41, 99, 0.14), 0 2px 6px -2px rgba(30, 41, 99, 0.05);
@@ -16,14 +19,18 @@
 }
 
 @layer base {
-  html { scroll-behavior: smooth; scrollbar-gutter: stable; }
+  html { scroll-behavior: smooth; scrollbar-gutter: stable; interpolate-size: allow-keywords; --chart-grid: #eef0f6; --chart-axis: #d9dde8; color-scheme: light; }
+  /* Nothing may push the page wider than the screen; wide tables and charts scroll inside their own box. */
+  html, body { max-width: 100%; overflow-x: clip; }
+  img, svg, video, canvas, iframe { max-width: 100%; }
+  pre, code { overflow-wrap: anywhere; }
   body { @apply bg-page text-copy text-[13px] leading-normal antialiased; background-image: radial-gradient(1200px 500px at 100% -10%, rgba(99,102,241,.07), transparent 60%), radial-gradient(900px 400px at -10% 110%, rgba(236,72,153,.05), transparent 60%); background-attachment: fixed; }
   * { scrollbar-width: thin; scrollbar-color: #d5d9e6 transparent; }
   h1, h2, h3, h4 { @apply text-ink font-semibold; }
   b, strong { font-weight: 500; }
   h1 { font-weight: 700; }
   /* Checkboxes: rounded box with a crisp white tick that pops in. */
-  input[type="checkbox"]:not(.switch) { appearance: none; width: 17px; height: 17px; flex-shrink: 0; border: 1.5px solid #c5cad8; border-radius: 5px; background: #fff center/12px no-repeat; cursor: pointer; transition: background-color .15s, border-color .15s, transform .1s; }
+  input[type="checkbox"]:not(.switch) { appearance: none; width: 17px; height: 17px; flex-shrink: 0; border: 1.5px solid var(--color-field); border-radius: 5px; background: var(--color-surface) center/12px no-repeat; cursor: pointer; transition: background-color .15s, border-color .15s, transform .1s; }
   input[type="checkbox"]:not(.switch):hover { border-color: var(--color-brand); }
   input[type="checkbox"]:not(.switch):checked { border-color: transparent; background-color: transparent; background-size: 19px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='46' cy='54' r='37' fill='none' stroke='%2316a34a' stroke-width='9' pathLength='100' stroke-dasharray='84 16' transform='rotate(-28 46 54)'/%3E%3Cpath fill='%2316a34a' d='M20 44c9 1.5 16 6 21.5 16.5C52 39 70 18 97 6c-9 9-15.5 17-19 22.5C64 47 52 67 43.5 90c-1 2.5-4 2.5-5-.2C35 73 29 60 23 55.5c-1.6-3-2.6-7-3-11.5Z'/%3E%3C/svg%3E"); animation: tick .18s ease-out; }
   input[type="checkbox"]:disabled { opacity: .5; cursor: not-allowed; }
@@ -46,8 +53,8 @@
 
 @layer components {
   /* min-w-0: as a grid/flex item a card must shrink, so wide tables scroll inside it instead of widening the page */
-  .card { @apply min-w-0 bg-white/95 border border-line/80 rounded-[16px] shadow-soft; }
-  .btn, .btn-primary, .btn-danger { @apply inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 h-8 text-[12.5px] font-semibold border border-line bg-white text-ink whitespace-nowrap cursor-pointer transition hover:-translate-y-px hover:shadow-soft disabled:opacity-50 disabled:cursor-not-allowed disabled:translate-y-0; }
+  .card { @apply min-w-0 border border-line/80 rounded-[16px] shadow-soft; background-color: color-mix(in oklab, var(--color-surface) 95%, transparent); }
+  .btn, .btn-primary, .btn-danger { @apply inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 h-8 text-[12.5px] font-semibold border border-line bg-surface text-ink whitespace-nowrap cursor-pointer transition hover:-translate-y-px hover:shadow-soft disabled:opacity-50 disabled:cursor-not-allowed disabled:translate-y-0; }
   .btn-primary { @apply border-transparent bg-brand text-white hover:bg-brand-dark; }
   .btn:active, .btn-primary:active, .btn-danger:active, .seg-tab:active, .nav-link:active, .lift:active { transform: scale(.97); transition-duration: 60ms; }
   .btn-danger { @apply border-red-200 text-red-700 hover:bg-red-50; }
@@ -57,7 +64,7 @@
   /* Buttons in a card header are the small size, whichever variant a page used; not the ones inside a popup opened from it (Modal's dialog sits in the header). */
   .card-actions :is(.btn, .btn-primary, .btn-danger):not(dialog *) { @apply h-7 px-2.5 text-[12px]; }
   .btn-lg { @apply h-10 px-5 text-sm; }
-  .input { @apply w-full h-8 rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-gray-50 disabled:text-gray-500; }
+  .input { @apply w-full h-8 rounded-lg border border-field px-2.5 text-[13px] text-ink placeholder:text-gray-400 hover:border-gray-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-gray-50 disabled:text-gray-500; background-color: var(--color-surface); box-shadow: inset 0 1px 2px rgb(16 24 40 / .05); transition: border-color .15s ease, box-shadow .15s ease; }
   textarea.input { @apply h-auto py-2 leading-relaxed; }
   .label { @apply block text-[12px] font-semibold text-ink mb-1; }
   .hint { @apply text-[11.5px] text-mute mt-1; }
@@ -107,7 +114,7 @@
   .tbl-selecting tbody tr { cursor: pointer; }
   .tbl tbody tr:hover td { @apply bg-indigo-50/30; }
   .chip { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap; }
-  .hero-grid { background-image: linear-gradient(#e6e9f2 1px, transparent 1px), linear-gradient(90deg, #e6e9f2 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at 50% 20%, #000 20%, transparent 72%); }
+  .hero-grid { background-image: linear-gradient(var(--color-line) 1px, transparent 1px), linear-gradient(90deg, var(--color-line) 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at 50% 20%, #000 20%, transparent 72%); }
   .lift { @apply transition hover:-translate-y-0.5 hover:shadow-soft; }
   .fade-in { animation: fade 0.35s ease-out both; }
   .page-in { animation: fade 0.18s ease-out backwards; }
@@ -121,15 +128,17 @@
   .rows-in > tr { animation: fade 0.16s ease-out backwards; }
   .pop-in { animation: pop 0.2s cubic-bezier(.22,1,.36,1) both; transform-origin: top right; }
   .toast-in { animation: toast 0.25s cubic-bezier(.2,.9,.3,1.2) both; }
-  .sheet-in { animation: sheet 0.28s cubic-bezier(.2,.9,.3,1) both; }
+  .sheet-in { animation: sheet 0.32s cubic-bezier(.22,1,.36,1) both; }
+  .drawer-in { animation: drawer 0.3s cubic-bezier(.22,1,.36,1) both; }
+  .fade-bg { animation: fadebg 0.25s ease both; }
   .nav-progress { animation: progress 6s cubic-bezier(.05,.8,.2,1) forwards; }
   .chart-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .6s cubic-bezier(.4,0,.2,1) forwards; }
   .chart-fade { animation: fade 0.35s ease-out both; }
   .chart-grow { transform-origin: bottom; animation: grow 0.4s cubic-bezier(.2,.8,.2,1) both; }
   .chart-bar { transform-origin: left; animation: growx 0.4s cubic-bezier(.2,.8,.2,1) both; }
-  .skeleton { @apply rounded-[12px] bg-[length:220%_100%]; background-color: #eceff6; background-image: linear-gradient(100deg, #eceff6 30%, #f8f9fd 50%, #eceff6 70%); animation: shimmer 1.5s ease-in-out infinite; }
+  .skeleton { @apply rounded-[12px] bg-[length:220%_100%]; background-color: var(--color-gray-100); background-image: linear-gradient(100deg, var(--color-gray-100) 30%, var(--color-gray-50) 50%, var(--color-gray-100) 70%); animation: shimmer 1.5s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
-  .seg-tabs { @apply mb-4 flex gap-2 overflow-x-auto rounded-2xl border border-line/80 bg-white/90 p-2 shadow-soft; scrollbar-width: none; }
+  .seg-tabs { @apply mb-4 flex gap-2 overflow-x-auto rounded-2xl border border-line/80 p-2 shadow-soft; background-color: color-mix(in oklab, var(--color-surface) 90%, transparent); scrollbar-width: none; }
   .seg-tab { @apply inline-flex h-11 shrink-0 items-center gap-2.5 rounded-xl py-0 pl-2 pr-4 text-[13.5px] font-semibold text-copy transition hover:bg-gray-50 hover:text-ink; }
   .seg-tab > svg:first-child { box-sizing: content-box; width: 16px; height: 16px; padding: 6px; border-radius: 10px; transition: background-color .2s, color .2s; }
   .seg-tab[aria-current] { @apply text-white shadow-md hover:text-white; background-image: linear-gradient(135deg, #4f46e5, #4338ca); }
@@ -164,6 +173,9 @@ details > summary:has(> svg)::before { display: none; }
 details > summary::before { content: ""; width: 14px; height: 14px; flex: none; background: currentColor; transition: transform .2s cubic-bezier(.22,1,.36,1);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
 details[open] > summary::before { transform: rotate(90deg); }
+/* Sections open and close smoothly (browsers without this keep the instant open). */
+details::details-content { block-size: 0; overflow: clip; opacity: 0; transition: block-size .3s cubic-bezier(.22,1,.36,1), opacity .25s ease, content-visibility .3s allow-discrete; }
+details[open]::details-content { block-size: auto; opacity: 1; }
 .sidebar .nav-dot { display: none; }
 .sidebar:not([data-wide]) .nav-hide { display: none; }
 .sidebar:not([data-wide]) .nav-dot { display: block; }
@@ -199,9 +211,11 @@ details[open] > summary::before { transform: rotate(90deg); }
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes sheet { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes drawer { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes fadebg { from { opacity: 0; } to { opacity: 1; } }
 @keyframes tick { from { transform: scale(.7); } to { transform: none; } }
 @keyframes toast { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
-@keyframes pop { from { opacity: 0; transform: scale(.97) translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(.96) translateY(-4px); } to { opacity: 1; transform: none; } }
 @keyframes progress { from { width: 0; } to { width: 85%; } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes grow { from { transform: scaleY(0); } to { transform: none; } }
@@ -246,3 +260,67 @@ details[open] > summary::before { transform: rotate(90deg); }
 
 /* Numbers and phone numbers stay on one line everywhere (tables, cards, phone layouts). */
 .tabular-nums, a[href^="tel:"], .tel { white-space: nowrap; }
+
+/* ---- Dark mode (panel only: html[data-theme=dark] is set by ThemeToggle / ThemeScript). Colours are swapped at the token level,
+   so every page, table, card and popup follows without page-by-page changes. Tints (-50/-100/-200) become dark washes of their colour;
+   dark text shades (-700/-800/-900) become light. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-ink: #e9ecf5; --color-copy: #b7bdcf; --color-mute: #8d94aa; --color-line: #272d42; --color-page: #0c0f19; --color-surface: #151a29; --color-field: #3b435e;
+  --chart-grid: #232a3d; --chart-axis: #39415a;
+  --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, .55), 0 2px 6px -2px rgba(0, 0, 0, .35);
+  --color-gray-50: #181d2d; --color-gray-100: #1e2435; --color-gray-200: #2a3146; --color-gray-300: #3a4259; --color-gray-400: #5d6684; --color-gray-500: #8d94aa;
+  --color-gray-600: #a9afc2; --color-gray-700: #c5cad8; --color-gray-800: #dde1ea; --color-gray-900: #eef0f6; --color-gray-950: #f7f8fb;
+  --color-slate-50: #181d2d; --color-slate-100: #1e2435; --color-slate-200: #2a3146; --color-slate-300: #3a4259; --color-slate-400: #5d6684;
+  --color-slate-600: #a9afc2; --color-slate-700: #c5cad8; --color-slate-800: #dde1ea; --color-slate-900: #eef0f6;
+  --color-red-50: color-mix(in oklab, var(--color-red-500) 13%, #151a29); --color-red-100: color-mix(in oklab, var(--color-red-500) 22%, #151a29); --color-red-200: color-mix(in oklab, var(--color-red-500) 34%, #151a29);
+  --color-red-700: color-mix(in oklab, var(--color-red-400) 82%, white); --color-red-800: color-mix(in oklab, var(--color-red-300) 85%, white); --color-red-900: color-mix(in oklab, var(--color-red-300) 60%, white); --color-red-950: color-mix(in oklab, var(--color-red-300) 40%, white);
+  --color-orange-50: color-mix(in oklab, var(--color-orange-500) 13%, #151a29); --color-orange-100: color-mix(in oklab, var(--color-orange-500) 22%, #151a29); --color-orange-200: color-mix(in oklab, var(--color-orange-500) 34%, #151a29);
+  --color-orange-700: color-mix(in oklab, var(--color-orange-400) 82%, white); --color-orange-800: color-mix(in oklab, var(--color-orange-300) 85%, white); --color-orange-900: color-mix(in oklab, var(--color-orange-300) 60%, white); --color-orange-950: color-mix(in oklab, var(--color-orange-300) 40%, white);
+  --color-amber-50: color-mix(in oklab, var(--color-amber-500) 13%, #151a29); --color-amber-100: color-mix(in oklab, var(--color-amber-500) 22%, #151a29); --color-amber-200: color-mix(in oklab, var(--color-amber-500) 34%, #151a29);
+  --color-amber-700: color-mix(in oklab, var(--color-amber-400) 82%, white); --color-amber-800: color-mix(in oklab, var(--color-amber-300) 85%, white); --color-amber-900: color-mix(in oklab, var(--color-amber-300) 60%, white); --color-amber-950: color-mix(in oklab, var(--color-amber-300) 40%, white);
+  --color-yellow-50: color-mix(in oklab, var(--color-yellow-500) 13%, #151a29); --color-yellow-100: color-mix(in oklab, var(--color-yellow-500) 22%, #151a29); --color-yellow-200: color-mix(in oklab, var(--color-yellow-500) 34%, #151a29);
+  --color-yellow-700: color-mix(in oklab, var(--color-yellow-400) 82%, white); --color-yellow-800: color-mix(in oklab, var(--color-yellow-300) 85%, white); --color-yellow-900: color-mix(in oklab, var(--color-yellow-300) 60%, white); --color-yellow-950: color-mix(in oklab, var(--color-yellow-300) 40%, white);
+  --color-lime-50: color-mix(in oklab, var(--color-lime-500) 13%, #151a29); --color-lime-100: color-mix(in oklab, var(--color-lime-500) 22%, #151a29); --color-lime-200: color-mix(in oklab, var(--color-lime-500) 34%, #151a29);
+  --color-lime-700: color-mix(in oklab, var(--color-lime-400) 82%, white); --color-lime-800: color-mix(in oklab, var(--color-lime-300) 85%, white); --color-lime-900: color-mix(in oklab, var(--color-lime-300) 60%, white); --color-lime-950: color-mix(in oklab, var(--color-lime-300) 40%, white);
+  --color-green-50: color-mix(in oklab, var(--color-green-500) 13%, #151a29); --color-green-100: color-mix(in oklab, var(--color-green-500) 22%, #151a29); --color-green-200: color-mix(in oklab, var(--color-green-500) 34%, #151a29);
+  --color-green-700: color-mix(in oklab, var(--color-green-400) 82%, white); --color-green-800: color-mix(in oklab, var(--color-green-300) 85%, white); --color-green-900: color-mix(in oklab, var(--color-green-300) 60%, white); --color-green-950: color-mix(in oklab, var(--color-green-300) 40%, white);
+  --color-emerald-50: color-mix(in oklab, var(--color-emerald-500) 13%, #151a29); --color-emerald-100: color-mix(in oklab, var(--color-emerald-500) 22%, #151a29); --color-emerald-200: color-mix(in oklab, var(--color-emerald-500) 34%, #151a29);
+  --color-emerald-700: color-mix(in oklab, var(--color-emerald-400) 82%, white); --color-emerald-800: color-mix(in oklab, var(--color-emerald-300) 85%, white); --color-emerald-900: color-mix(in oklab, var(--color-emerald-300) 60%, white); --color-emerald-950: color-mix(in oklab, var(--color-emerald-300) 40%, white);
+  --color-teal-50: color-mix(in oklab, var(--color-teal-500) 13%, #151a29); --color-teal-100: color-mix(in oklab, var(--color-teal-500) 22%, #151a29); --color-teal-200: color-mix(in oklab, var(--color-teal-500) 34%, #151a29);
+  --color-teal-700: color-mix(in oklab, var(--color-teal-400) 82%, white); --color-teal-800: color-mix(in oklab, var(--color-teal-300) 85%, white); --color-teal-900: color-mix(in oklab, var(--color-teal-300) 60%, white); --color-teal-950: color-mix(in oklab, var(--color-teal-300) 40%, white);
+  --color-cyan-50: color-mix(in oklab, var(--color-cyan-500) 13%, #151a29); --color-cyan-100: color-mix(in oklab, var(--color-cyan-500) 22%, #151a29); --color-cyan-200: color-mix(in oklab, var(--color-cyan-500) 34%, #151a29);
+  --color-cyan-700: color-mix(in oklab, var(--color-cyan-400) 82%, white); --color-cyan-800: color-mix(in oklab, var(--color-cyan-300) 85%, white); --color-cyan-900: color-mix(in oklab, var(--color-cyan-300) 60%, white); --color-cyan-950: color-mix(in oklab, var(--color-cyan-300) 40%, white);
+  --color-sky-50: color-mix(in oklab, var(--color-sky-500) 13%, #151a29); --color-sky-100: color-mix(in oklab, var(--color-sky-500) 22%, #151a29); --color-sky-200: color-mix(in oklab, var(--color-sky-500) 34%, #151a29);
+  --color-sky-700: color-mix(in oklab, var(--color-sky-400) 82%, white); --color-sky-800: color-mix(in oklab, var(--color-sky-300) 85%, white); --color-sky-900: color-mix(in oklab, var(--color-sky-300) 60%, white); --color-sky-950: color-mix(in oklab, var(--color-sky-300) 40%, white);
+  --color-blue-50: color-mix(in oklab, var(--color-blue-500) 13%, #151a29); --color-blue-100: color-mix(in oklab, var(--color-blue-500) 22%, #151a29); --color-blue-200: color-mix(in oklab, var(--color-blue-500) 34%, #151a29);
+  --color-blue-700: color-mix(in oklab, var(--color-blue-400) 82%, white); --color-blue-800: color-mix(in oklab, var(--color-blue-300) 85%, white); --color-blue-900: color-mix(in oklab, var(--color-blue-300) 60%, white); --color-blue-950: color-mix(in oklab, var(--color-blue-300) 40%, white);
+  --color-indigo-50: color-mix(in oklab, var(--color-indigo-500) 13%, #151a29); --color-indigo-100: color-mix(in oklab, var(--color-indigo-500) 22%, #151a29); --color-indigo-200: color-mix(in oklab, var(--color-indigo-500) 34%, #151a29);
+  --color-indigo-700: color-mix(in oklab, var(--color-indigo-400) 82%, white); --color-indigo-800: color-mix(in oklab, var(--color-indigo-300) 85%, white); --color-indigo-900: color-mix(in oklab, var(--color-indigo-300) 60%, white); --color-indigo-950: color-mix(in oklab, var(--color-indigo-300) 40%, white);
+  --color-violet-50: color-mix(in oklab, var(--color-violet-500) 13%, #151a29); --color-violet-100: color-mix(in oklab, var(--color-violet-500) 22%, #151a29); --color-violet-200: color-mix(in oklab, var(--color-violet-500) 34%, #151a29);
+  --color-violet-700: color-mix(in oklab, var(--color-violet-400) 82%, white); --color-violet-800: color-mix(in oklab, var(--color-violet-300) 85%, white); --color-violet-900: color-mix(in oklab, var(--color-violet-300) 60%, white); --color-violet-950: color-mix(in oklab, var(--color-violet-300) 40%, white);
+  --color-purple-50: color-mix(in oklab, var(--color-purple-500) 13%, #151a29); --color-purple-100: color-mix(in oklab, var(--color-purple-500) 22%, #151a29); --color-purple-200: color-mix(in oklab, var(--color-purple-500) 34%, #151a29);
+  --color-purple-700: color-mix(in oklab, var(--color-purple-400) 82%, white); --color-purple-800: color-mix(in oklab, var(--color-purple-300) 85%, white); --color-purple-900: color-mix(in oklab, var(--color-purple-300) 60%, white); --color-purple-950: color-mix(in oklab, var(--color-purple-300) 40%, white);
+  --color-fuchsia-50: color-mix(in oklab, var(--color-fuchsia-500) 13%, #151a29); --color-fuchsia-100: color-mix(in oklab, var(--color-fuchsia-500) 22%, #151a29); --color-fuchsia-200: color-mix(in oklab, var(--color-fuchsia-500) 34%, #151a29);
+  --color-fuchsia-700: color-mix(in oklab, var(--color-fuchsia-400) 82%, white); --color-fuchsia-800: color-mix(in oklab, var(--color-fuchsia-300) 85%, white); --color-fuchsia-900: color-mix(in oklab, var(--color-fuchsia-300) 60%, white); --color-fuchsia-950: color-mix(in oklab, var(--color-fuchsia-300) 40%, white);
+  --color-pink-50: color-mix(in oklab, var(--color-pink-500) 13%, #151a29); --color-pink-100: color-mix(in oklab, var(--color-pink-500) 22%, #151a29); --color-pink-200: color-mix(in oklab, var(--color-pink-500) 34%, #151a29);
+  --color-pink-700: color-mix(in oklab, var(--color-pink-400) 82%, white); --color-pink-800: color-mix(in oklab, var(--color-pink-300) 85%, white); --color-pink-900: color-mix(in oklab, var(--color-pink-300) 60%, white); --color-pink-950: color-mix(in oklab, var(--color-pink-300) 40%, white);
+  --color-rose-50: color-mix(in oklab, var(--color-rose-500) 13%, #151a29); --color-rose-100: color-mix(in oklab, var(--color-rose-500) 22%, #151a29); --color-rose-200: color-mix(in oklab, var(--color-rose-500) 34%, #151a29);
+  --color-rose-700: color-mix(in oklab, var(--color-rose-400) 82%, white); --color-rose-800: color-mix(in oklab, var(--color-rose-300) 85%, white); --color-rose-900: color-mix(in oklab, var(--color-rose-300) 60%, white); --color-rose-950: color-mix(in oklab, var(--color-rose-300) 40%, white);
+}
+html[data-theme="dark"] body { background-image: radial-gradient(1200px 500px at 100% -10%, rgba(99,102,241,.12), transparent 60%), radial-gradient(900px 400px at -10% 110%, rgba(236,72,153,.07), transparent 60%); }
+html[data-theme="dark"] * { scrollbar-color: #343b52 transparent; }
+/* White surfaces (bg-white, bg-white/90...) become the dark card colour; white text on coloured buttons stays white. */
+html[data-theme="dark"] :is([class~="bg-white"], [class^="bg-white/"], [class*=" bg-white/"], dialog) { background-color: var(--color-surface); }
+html[data-theme="dark"] [class*="hover:bg-white"]:hover { background-color: var(--color-gray-100); }
+html[data-theme="dark"] .ring-white { --tw-ring-color: var(--color-surface); }
+html[data-theme="dark"] .input { box-shadow: inset 0 1px 2px rgb(0 0 0 / .3); }
+html[data-theme="dark"] .input:focus { --tw-ring-color: color-mix(in oklab, var(--color-brand) 35%, transparent); }
+html[data-theme="dark"] input.switch { background: #3a4259; }
+html[data-theme="dark"] input.switch:checked { background: #10b981; }
+html[data-theme="dark"] dialog::backdrop { background: rgba(0, 0, 0, .6); }
+html[data-theme="dark"] .tbl tbody tr:hover td { background-color: color-mix(in oklab, var(--color-brand) 8%, transparent); }
+/* Email previews stay as the student sees them: a light email on a framed card. */
+html[data-theme="dark"] iframe[title="Email preview"] { background: #fff; color-scheme: light; }
+/* iPhones zoom the page when a field under 16px is tapped; only there do fields get 16px text (everyone keeps pinch-zoom). */
+@supports (-webkit-touch-callout: none) { @media (max-width: 639px) { .input, input, select, textarea { font-size: 16px !important; } } }

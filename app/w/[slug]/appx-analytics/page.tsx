@@ -58,7 +58,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
     <div className="overflow-x-auto">
       <table className="text-[10.5px]" aria-label="Purchases by weekday and hour">
         <thead><tr><th />{Array.from({ length: 24 }, (_, h) => <th key={h} scope="col" className="w-[18px] font-normal text-mute">{h % 3 === 0 ? h : ""}</th>)}</tr></thead>
-        <tbody>{s.heat.map((row, i) => <tr key={i}><th scope="row" className="pr-1.5 text-left font-normal text-mute">{WD[i]}</th>{row.map((v, h) => <td key={h} title={`${WD[i]} ${hour12(h)} · ${v} purchases`} className="p-[1px]"><span className="block h-[16px] w-[16px] rounded-[4px] transition hover:scale-125" style={{ background: v ? `rgba(79,70,229,${0.15 + 0.85 * (v / Math.max(1, ...s.heat.flat()))})` : "#f1f3f9" }} /></td>)}</tr>)}</tbody>
+        <tbody>{s.heat.map((row, i) => <tr key={i}><th scope="row" className="pr-1.5 text-left font-normal text-mute">{WD[i]}</th>{row.map((v, h) => <td key={h} title={`${WD[i]} ${hour12(h)} · ${v} purchases`} className="p-[1px]"><span className="block h-[16px] w-[16px] rounded-[4px] transition hover:scale-125" style={{ background: v ? `rgba(79,70,229,${0.15 + 0.85 * (v / Math.max(1, ...s.heat.flat()))})` : "var(--chart-grid)" }} /></td>)}</tr>)}</tbody>
       </table>
     </div>
   );

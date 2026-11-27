@@ -4,7 +4,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { headIcon, iconFor, toneOf } from "./icons";
-import { Search as SearchIcon, Activity, BarChart3, CreditCard as CreditCardIcon, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock } from "lucide-react";
+import { Search as SearchIcon, Activity, BarChart3, CreditCard as CreditCardIcon, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock, Sun, Moon, Monitor } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { ScopeField, useScope } from "@/components/scope-picker";
 import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
@@ -295,6 +295,55 @@ function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
   );
 }
 
+/** Phone sidebar: the full menu slides in from the left, with every section and its sub-pages (tap the arrow to open them). */
+function MobileDrawer({ nav, brand, footer }: { nav: NavItem[]; brand: ReactNode; footer?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const path = usePathname();
+  useEffect(() => setOpen(false), [path]);
+  useBackClose(open, () => setOpen(false));
+  useEffect(() => { document.documentElement.style.overflow = open ? "hidden" : ""; return () => { document.documentElement.style.overflow = ""; }; }, [open]);
+  const groups = [...new Set(nav.map((n) => n.group ?? ""))];
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} className="-ml-1 rounded-lg p-1.5 text-ink hover:bg-gray-100 lg:hidden"><Menu className="h-5 w-5" /></button>
+      {open && createPortal(
+        <div className="fixed inset-0 z-[60] lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <button type="button" aria-label="Close menu" className="fade-bg absolute inset-0 bg-gray-900/45 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
+          <div className="drawer-in absolute inset-y-0 left-0 flex w-[86vw] max-w-[320px] flex-col bg-page shadow-2xl">
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4"><div className="min-w-0 flex-1 overflow-hidden">{brand}</div><button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-ink hover:bg-gray-100"><X className="h-5 w-5" /></button></div>
+            <nav className="nav-scroll flex-1 overflow-y-auto px-3 py-3" aria-label="Main">
+              {groups.map((g) => (
+                <div key={g} className="mb-3 space-y-0.5">
+                  {g && <div className="px-2 pb-1 text-[11px] font-semibold text-mute">{g}</div>}
+                  {nav.filter((n) => (n.group ?? "") === g).map((i) => <NavLink key={i.href} item={i} />)}
+                </div>
+              ))}
+            </nav>
+            {footer && <div className="shrink-0 border-t border-line p-3 pb-[calc(12px+env(safe-area-inset-bottom))]">{footer}</div>}
+          </div>
+        </div>, document.body)}
+    </>
+  );
+}
+
+/** Light, dark or the phone's own setting. Saved in this browser; the page script in the root layout applies it before paint. */
+export function ThemeToggle() {
+  const [mode, setMode] = useState<"system" | "light" | "dark">("system");
+  useEffect(() => { try { const v = localStorage.getItem("theme"); if (v === "light" || v === "dark") setMode(v); } catch { /* private mode */ } }, []);
+  useEffect(() => {
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => { const dark = mode === "dark" || (mode === "system" && mq.matches); document.documentElement.dataset.theme = dark ? "dark" : "light"; document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0f1320" : "#f7f8fc"); };
+    apply(); mq.addEventListener("change", apply);
+    return () => { mq.removeEventListener("change", apply); };
+  }, [mode]);
+  // Leaving the panel (public pages) goes back to light.
+  useEffect(() => () => { delete document.documentElement.dataset.theme; }, []);
+  const next = { system: "light", light: "dark", dark: "system" } as const;
+  const I = mode === "dark" ? Moon : mode === "light" ? Sun : Monitor;
+  const label = `Theme: ${mode === "system" ? "same as device" : mode}. Click to change.`;
+  return <button type="button" title={label} aria-label={label} className="rounded-lg p-1.5 text-ink transition hover:bg-gray-100" onClick={() => { const v = next[mode]; setMode(v); try { if (v === "system") localStorage.removeItem("theme"); else localStorage.setItem("theme", v); } catch { /* ignore */ } }}><I className="h-[18px] w-[18px]" /></button>;
+}
+
 export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; locked?: boolean; exact?: boolean; count?: number; also?: string[]; children?: { href: string; label: string; group?: string; also?: string[] }[]; find?: { href: string; label: string }[] };
 
 // Menu icon tiles: solid colour with a white icon everywhere (rail, phone tabs, "More" sheet). The open page gets a ring.
@@ -527,7 +576,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
       <Toaster />
       <aside data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setHover(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !editing) setHover(false); }}
-        className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-[#f6f7fc] lg:flex")}>
+        className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-page lg:flex")}>
         <div className="relative flex h-14 shrink-0 items-center px-[22px]">
           <div className={cx("min-w-0 flex-1 overflow-hidden whitespace-nowrap", wide && "pr-8")}>{brand}</div>
           <button type="button" onClick={() => pin(!pinned)} className="nav-label absolute right-3 rounded-lg p-1.5 text-ink hover:bg-white" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
@@ -577,8 +626,10 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
       <MobileTabs nav={flat} footer={footer} />
       <div ref={content} className="min-w-0">
       <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-line bg-white/85 px-3 backdrop-blur-md sm:px-5">
+        <MobileDrawer nav={flat} brand={brand} footer={footer} />
         <span className="lg:hidden">{mark}</span>
         {top}
+        <ThemeToggle />
         <InstallApp />
       </header>
       {banner}
@@ -705,7 +756,17 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   useEffect(() => { try { const v = JSON.parse(localStorage.getItem(key) || "{}"); setHidden(v.h ?? []); setWidths(v.w ?? {}); setDense(!!v.d); setGrid(v.g ?? true); } catch { /* private mode */ } }, [key]);
   useEffect(() => { toast(state); if (state?.ok) { setPicked([]); setSelecting(false); } }, [state]);
   const save = (h = hidden, w = widths, d = dense, g = grid) => { try { localStorage.setItem(key, JSON.stringify({ h, w, d, g })); } catch { /* ignore */ } };
-  const canSelect = !!bulk;
+  // Every table can select rows: tables with a bulk action apply it, every table can download or copy the picked rows.
+  const canSelect = true;
+  const exportRows = (copy = false) => {
+    const trs = [...(tableRef.current?.querySelectorAll<HTMLTableRowElement>("tbody > tr") ?? [])].filter((tr) => !picked.length || picked.includes(tr.dataset.row ?? ""));
+    const cols = labels.map((l, i) => [l, i] as const).filter(([l, i]) => l && !hidden.includes(i));
+    const cell = (v: string) => (/[",\n\t]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const lines = [cols.map(([l]) => cell(l)), ...trs.map((tr) => { const tds = [...tr.children].filter((c) => !(c as HTMLElement).hasAttribute("data-n")) as HTMLElement[]; return cols.map(([, i]) => cell((tds[i]?.innerText ?? "").replace(/\s+/g, " ").trim())); })].map((r) => r.join(copy ? "\t" : ","));
+    if (copy) { navigator.clipboard?.writeText(lines.join("\n")).then(() => toast({ ok: `Copied ${trs.length} rows` })); return; }
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" })), download: `${path.split("/").filter(Boolean).pop() || "table"}.csv` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
   const toggleSelect = () => { setSelecting(!selecting); setPicked([]); };
   const [dragging, setDragging] = useState<number | null>(null);
   const clampW = (w: number) => Math.round(Math.min(900, Math.max(56, w)));
@@ -717,7 +778,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   // Drag the right edge of a header. The other columns are frozen at their current width first, so only this one changes and
   // nothing jumps. The width follows the pointer by writing the <col> directly (no re-render of every row per frame) and is saved on release.
   const colRefs = useRef<(HTMLTableColElement | null)[]>([]), tableRef = useRef<HTMLTableElement>(null);
-  const lead0 = numbered || bulk ? 1 : 0; // the number column comes first in the colgroup
+  const lead0 = numbered || bulk || selecting ? 1 : 0; // the number column comes first in the colgroup
   const drag = (i: number, e: React.PointerEvent) => {
     e.preventDefault(); e.stopPropagation();
     const grip = e.currentTarget as HTMLElement, th = grip.parentElement!, x0 = e.clientX, w0 = th.getBoundingClientRect().width;
@@ -729,7 +790,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     setDragging(i); document.documentElement.dataset.colDrag = "1";
     const min0 = tableRef.current ? parseFloat(tableRef.current.style.minWidth) || tableRef.current.getBoundingClientRect().width : 0;
     // A column can grow only while the whole table still fits the page width (the last column keeps 140px); past that, the table would run off the screen.
-    const room = (tableRef.current?.parentElement?.clientWidth ?? 0) - (numbered || bulk ? (bulk && selecting ? 84 : 52) : 0) - Object.values(snap).reduce((a, b) => a + b, 0) - 140 - (head.length > 0 && !(typeof head[head.length - 1] === "string" && head[head.length - 1]) ? menuMeasured || 88 : 0);
+    const room = (tableRef.current?.parentElement?.clientWidth ?? 0) - (numbered || bulk || selecting ? (selecting ? 84 : 52) : 0) - Object.values(snap).reduce((a, b) => a + b, 0) - 140 - (head.length > 0 && !(typeof head[head.length - 1] === "string" && head[head.length - 1]) ? menuMeasured || 88 : 0);
     const cap = room > 0 ? Math.max(room, w0) : 900;
     const mv = (ev: PointerEvent) => { w = Math.min(cap, clampW(w0 + ev.clientX - x0)); const col = colRefs.current[i + lead0]; if (col) col.style.width = `${w}px`; if (tableRef.current) tableRef.current.style.minWidth = `${Math.round(min0 + w - w0)}px`; };
     const up = () => {
@@ -763,7 +824,8 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     const x = sortKey(textOf(Children.toArray(a.props.children)[sort.col])), y = sortKey(textOf(Children.toArray(b.props.children)[sort.col]));
     return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "en-IN", { numeric: true })) * sort.dir;
   });
-  const ids = bulk && selecting ? rows.map((r) => String(r.props["data-id"] ?? "")).filter(Boolean) : [];
+  const rowId = (r: (typeof rows)[number]) => String(r.props["data-id"] ?? (bulk ? "" : r.key ?? ""));
+  const ids = selecting ? rows.map(rowId).filter(Boolean) : [];
   const all = ids.length > 0 && ids.every((i) => picked.includes(i));
   const pick = (id: string, on: boolean) => setPicked((p) => (on ? [...new Set([...p, id])] : p.filter((x) => x !== id)));
   const body = rows.map((r, ri) => {
@@ -771,23 +833,23 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
       const c = cloneElement(td as React.ReactElement<Record<string, unknown>>, { "data-label": labels[ci] || undefined });
       return kinds[ci] ? withCellIcon(c, kinds[ci]!) : c;
     });
-    const id = String(r.props["data-id"] ?? "");
+    const id = rowId(r);
     const lead = (
       <td key="_n" className="w-px whitespace-nowrap pr-0 text-[11px] tabular-nums text-mute" data-n>
         <span className="flex items-center gap-2">
-          {bulk && selecting && id && <input type="checkbox" aria-label={`Select row ${start + ri + 1}`} checked={picked.includes(id)} onChange={(e) => pick(id, e.target.checked)} />}
+          {selecting && id && <input type="checkbox" aria-label={`Select row ${start + ri + 1}`} checked={picked.includes(id)} onChange={(e) => pick(id, e.target.checked)} />}
           {numbered && <span className="min-w-[1.5em]">{start + ri + 1}</span>}
         </span>
       </td>
     );
-    return cloneElement(r, { key: r.key ?? ri, className: cx((r.props as { className?: string }).className, picked.includes(id) && "bg-indigo-50/60"), onClick: selecting && id ? (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("a,button,input,select,label")) pick(id, !picked.includes(id)); } : undefined } as never, ...[(numbered || bulk) ? lead : null, ...cells].filter(Boolean));
+    return cloneElement(r, { key: r.key ?? ri, "data-row": selecting && id ? id : undefined, className: cx((r.props as { className?: string }).className, picked.includes(id) && "bg-indigo-50/60"), onClick: selecting && id ? (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("a,button,input,select,label")) pick(id, !picked.includes(id)); } : undefined } as never, ...[(numbered || bulk || selecting) ? lead : null, ...cells].filter(Boolean));
   });
   const named = head.map((h, i) => [i, labels[i]] as const).filter(([, l]) => l);
-  const off = numbered || bulk ? 2 : 1; // nth-child offset for the number column
+  const off = numbered || bulk || selecting ? 2 : 1; // nth-child offset for the number column
   // Widths live in a <colgroup> with a fixed table layout (see .tbl-fixed); only hidden columns need generated rules.
   const fixed = Object.keys(widths).length > 0;
   // The last column stays flexible and takes the spare room; the table is never narrower than the columns plus a minimum for it, so it scrolls sideways instead of squeezing that column away.
-  const leadW = numbered || bulk ? (bulk && selecting ? 84 : 52) : 0;
+  const leadW = numbered || bulk || selecting ? (selecting ? 84 : 52) : 0;
   const tableMin = fixed ? leadW + head.reduce<number>((a, _, i) => (i === flexIdx || i === head.length - 1 || hidden.includes(i) ? a : a + (widths[i] ?? 120)), 0) + 140 + menuW : undefined;
   const css = hidden.map((i) => `[data-t="${tid}"] tr > :nth-child(${i + off}){display:none}`).join("");
   // Hidden columns go in a <style> we own in <head>; a <style> rendered by React was not always re-inserted after a reload.
@@ -799,7 +861,9 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const ctl = (named.length > 1 || canSelect) ? (
     <div className={cx("flex items-center justify-end gap-0.5", lastBlank ? "" : "border-b border-line/70 px-2 py-1 sm:absolute sm:right-1.5 sm:top-1 sm:z-10 sm:border-0 sm:p-0")}>
           <MoreMenu label="Table options" icon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
-            {canSelect && <button type="button" onClick={toggleSelect}><SquareCheck />{selecting ? "Stop selecting" : "Select rows (bulk actions)"}</button>}
+            {canSelect && <button type="button" onClick={toggleSelect}><SquareCheck />{selecting ? "Stop selecting" : bulk ? "Select rows (bulk actions)" : "Select rows"}</button>}
+            <button type="button" onClick={() => exportRows()}><Download />{picked.length ? `Download ${picked.length} selected (CSV)` : "Download this page (CSV)"}</button>
+            <button type="button" onClick={() => exportRows(true)}><Copy />{picked.length ? `Copy ${picked.length} selected` : "Copy this page"}</button>
             {named.length > 1 && <>
               <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[10.5px] font-semibold text-mute"><Columns3 className="h-3 w-3 text-ink" />Show columns</div>
               {named.map(([i, l]) => (
@@ -818,27 +882,30 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   ) : null;
   return (
     <div className="group/t relative">
-      {bulk && selecting && (
+      {selecting && (
         <form action={run} className="sticky top-14 z-10 flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50/95 px-3 py-2 text-[12.5px] backdrop-blur">
           {picked.map((id) => <input key={id} type="hidden" name="ids" value={id} />)}
-          <b className="text-ink">{picked.length ? `${picked.length} ${picked.length === 1 ? (bulk.noun ?? "rows").replace(/s$/, "") : bulk.noun ?? "rows"} selected` : "Tick rows, or tap a row, to select it"}</b>
+          <b className="text-ink">{picked.length ? `${picked.length} ${picked.length === 1 ? (bulk?.noun ?? "rows").replace(/s$/, "") : bulk?.noun ?? "rows"} selected` : "Tick rows, or tap a row, to select it"}</b>
           {picked.length > 0 && <button type="button" className="text-brand underline" onClick={() => setPicked([])}>Clear</button>}
           <button type="button" className="ml-auto text-mute underline sm:order-last" onClick={toggleSelect}>Done</button>
+          {picked.length > 0 && <><button type="button" className="btn btn-sm" onClick={() => exportRows()}><Download className="h-3.5 w-3.5" />CSV</button><button type="button" className="btn btn-sm" onClick={() => exportRows(true)}><Copy className="h-3.5 w-3.5" />Copy</button></>}
+          {bulk && <>
           <select name="op" required value={op} onChange={(e) => setOp(e.target.value)} className="input h-8 w-auto max-w-[220px]" aria-label="Bulk action"><option value="">Choose action…</option>{bulk.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           {bulk.withText && op.startsWith("tag") && <input name="text" required placeholder={bulk.withText} className="input h-8 w-[160px]" />}
           <button className="btn-primary btn-sm" disabled={busy || !op || !picked.length} onClick={(e) => { if (op === "delete" && !confirm(`Delete ${picked.length} records? This cannot be undone.`)) e.preventDefault(); }}>{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Apply</button>
+          </>}
         </form>
       )}
       {!lastBlank && ctl}
       <div className="overflow-x-auto">
         <table className={cx("tbl cards", dense && "tbl-dense", grid && "tbl-grid", selecting && "tbl-selecting", fixed && "tbl-fixed")} data-t={tid} ref={tableRef} style={tableMin ? { minWidth: tableMin } : undefined}>
           <colgroup>
-            {(numbered || bulk) && <col style={{ width: bulk && selecting ? 84 : 52 }} />}
+            {(numbered || bulk || selecting) && <col style={{ width: selecting ? 84 : 52 }} />}
             {head.map((_, i) => <col key={i} ref={(el) => { colRefs.current[i + lead0] = el; }} style={{ width: i === flexIdx ? undefined : widths[i] ? `${widths[i]}px` : lastBlank && i === head.length - 1 ? menuW : undefined, display: hidden.includes(i) ? "none" : undefined }} />)}
           </colgroup>
           <thead>
             <tr>
-              {(numbered || bulk) && <th scope="col" className="w-px pr-0">{bulk && selecting && ids.length > 0 ? <input type="checkbox" aria-label="Select all rows" checked={all} onChange={(e) => setPicked(e.target.checked ? ids : [])} /> : canSelect ? <button type="button" onClick={toggleSelect} title="Select rows for bulk actions" aria-label="Select rows for bulk actions" className="rounded px-1 hover:bg-gray-100 hover:text-ink">#</button> : "#"}</th>}
+              {(numbered || bulk || selecting) && <th scope="col" className="w-px pr-0">{selecting && ids.length > 0 ? <input type="checkbox" aria-label="Select all rows" checked={all} onChange={(e) => setPicked(e.target.checked ? ids : [])} /> : canSelect ? <button type="button" onClick={toggleSelect} title="Select rows for bulk actions" aria-label="Select rows for bulk actions" className="rounded px-1 hover:bg-gray-100 hover:text-ink">#</button> : "#"}</th>}
               {head.map((h, i) => (
                 <th key={i} scope="col" aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
                   className={cx("group/h relative", i === head.length - 1 && (lastBlank ? "w-px px-1" : canSelect ? "pr-24" : "pr-10"))}>

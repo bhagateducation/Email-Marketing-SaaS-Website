@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { currentOwner } from "@/lib/auth";
 import { platformBrand } from "@/lib/db";
 import type { PlatformPerm } from "@/lib/perm";
-import { Logo, LogoMark, PRODUCT } from "@/components/ui";
+import { Logo, LogoMark, PRODUCT , ThemeScript } from "@/components/ui";
 import { Shell, type NavItem } from "@/components/client";
 import { ownerLogout } from "@/app/actions/auth";
 
@@ -26,6 +26,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const b = await platformBrand();
   const nav: NavItem[] = NAV.filter(([, , , p]) => !p || user.platform_perms.includes(p)).map(([href, label, Icon], i) => ({ href: `/admin${href}`, label, icon: <Icon />, tone: TONES[i % TONES.length], exact: !href }));
   return (
+    <><ThemeScript />
     <Shell
       scope="admin" nav={nav} initialPinned={jar.get("nav_pin")?.value === "1"} initialOrder={(jar.get("nav_order_admin")?.value ?? "").split(",").filter(Boolean)} initialGroups={(() => { try { return JSON.parse(jar.get("nav_group_admin")?.value || "{}"); } catch { return {}; } })()}
       brand={<Link href="/admin" className="flex min-w-0 items-center gap-2"><Logo name={b.name} color="#111827" logo={b.logo || undefined} /><span className="nav-hide chip bg-ink text-white">Admin</span></Link>}
@@ -40,6 +41,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       top={<span className="text-[12.5px] font-semibold text-ink">Platform Super Admin</span>}
     >
       {children}
-    </Shell>
+    </Shell></>
   );
 }

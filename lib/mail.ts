@@ -28,11 +28,12 @@ export const cleanHtml = (html: string) => {
   return (styles.length ? `<style>${styles.join("\n")}</style>` : "") + body;
 };
 
-/** A full HTML document for sending: the design's <style> blocks go in <head>, where Gmail and Outlook read them. */
+/** A full HTML document for sending: the design's <style> blocks go in <head>, where Gmail and Outlook read them.
+ *  "light only" asks dark-mode mail apps (Apple Mail, iOS, Outlook) to keep the design as made, so text never turns dark-on-dark. */
 export function emailDocument(fragment: string) {
   const styles: string[] = [];
   const body = fragment.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, (_m, css: string) => { styles.push(css); return ""; });
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${styles.length ? `<style>${styles.join("\n")}</style>` : ""}</head><body style="margin:0;padding:0">${body}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><style>:root{color-scheme:light only}</style>${styles.length ? `<style>${styles.join("\n")}</style>` : ""}</head><body style="margin:0;padding:0">${body}</body></html>`;
 }
 
 /** Workspaces allowed to send through the platform mailbox (the owner's own business). Everyone else must connect their own email. */
@@ -42,7 +43,7 @@ export const canSend = (ws: { slug?: unknown; sender?: unknown }) => { const s =
 export const smtpConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 const platformFrom = () => process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@example.test";
 
-type Transport = { send: (m: { from: string; to: string; replyTo?: string; subject: string; html: string; headers?: Record<string, string> }) => Promise<string>; from: string };
+type Transport = { send: (m: { from: string; to: string; replyTo?: string; subject: string; html: string; headers?: Record<string, string> }) => Promise<string>; from: string; verify: () => Promise<unknown> };
 function transportFor(sender: Row | null): Transport | null {
   const own = sender?.smtp_host && sender?.smtp_user && sender?.smtp_pass;
   if (!own && !smtpConfigured()) return null;
@@ -51,7 +52,7 @@ function transportFor(sender: Row | null): Transport | null {
     host: own ? sender!.smtp_host : process.env.SMTP_HOST, port, secure: port === 465,
     auth: { user: own ? sender!.smtp_user : process.env.SMTP_USER, pass: own ? decrypt(sender!.smtp_pass) : process.env.SMTP_PASS },
   });
-  return { from: own ? sender!.from_email || sender!.smtp_user : platformFrom(), send: async (m) => (await t.sendMail(m)).messageId };
+  return { from: own ? sender!.from_email || sender!.smtp_user : platformFrom(), send: async (m) => (await t.sendMail(m)).messageId, verify: () => t.verify() };
 }
 
 const sign = (s: string) => hmac(appSecret(), s).slice(0, 20);
@@ -120,6 +121,16 @@ export async function deliver(id: number) {
   }
   if (await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email=?", [ws.id, m.to_email])) return skip(id, "Suppressed address");
   if (m.run_id && (await one("SELECT 1 FROM workflow_runs WHERE id=? AND status='cancelled'", [m.run_id]))) return skip(id, "Automation run cancelled");
+  // Never send unfinished work: a campaign put back to draft, or a real run of an automation that is still a draft.
+  if (m.campaign_id && (await one("SELECT 1 FROM campaigns WHERE id=? AND status='draft'", [m.campaign_id]))) return skip(id, "Campaign is a draft");
+  if (m.run_id && (await one("SELECT 1 FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.id=? AND r.is_test=0 AND w.status='draft'", [m.run_id]))) return skip(id, "Automation is a draft");
+  // Every email is rebuilt from its campaign or automation step with today's data (course name, link, price) just before it goes.
+  if (!(await (await import("./batch")).freshen([id])).length) return;
+  const now = await one("SELECT subject, html, to_email, status FROM messages WHERE id=?", [id]);
+  if (!now || now.status !== "queued") return;
+  if (now.to_email !== m.to_email && (await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email=?", [ws.id, now.to_email]))) return skip(id, "Suppressed address");
+  Object.assign(m, now);
+  if (!String(m.subject ?? "").trim() || !/<img|[^\s<>]/.test(String(m.html ?? "").replace(/<[^>]*>/g, (t) => (/^<img/i.test(t) ? "<img" : "")))) return skip(id, "Empty email: no subject or text");
   if (!canSend(ws)) return skip(id, "Connect your own email in Settings → Email sender to send emails");
   // The account-wide switch (Live sending page). Emails to students wait or are cancelled; tests and internal emails without a student still go.
   const halt = m.lead_id ? activeHalt(readMailPrefs(ws.mailprefs).halt) : null;
@@ -136,6 +147,18 @@ export async function deliver(id: number) {
   const lane = sender_lane(ws);
   const hold = await one("SELECT reset_at FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailblock:${lane}`]);
   if (hold) return later(id, ws.id, new Date(+new Date(hold.reset_at) + Math.random() * 600_000));
+  // The mail connection is checked (server reachable, login accepted) before emails go: at most every 2 minutes per mailbox,
+  // since logging in for every single email gets mailboxes blocked. A failed check holds every email of this mailbox for 10 minutes; nothing is lost.
+  const conn = transportFor(pj<Row>(ws.sender, {}));
+  if (conn && !(await one("SELECT 1 FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailok:${lane}`]))) {
+    const bad = await Promise.race([conn.verify().then(() => null), new Promise<Error>((r) => setTimeout(() => r(new Error("no answer in 20 seconds")), 20_000))]).catch((e: Error) => e);
+    if (bad) {
+      await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)) ON DUPLICATE KEY UPDATE n = n + 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)", [`mailblock:${lane}`]);
+      await run("UPDATE messages SET error=? WHERE id=?", [`Waiting: mail connection check failed (${String(bad.message ?? bad)})`.slice(0, 480), id]);
+      return later(id, ws.id, new Date(Date.now() + 600_000 + Math.random() * 300_000));
+    }
+    await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)) ON DUPLICATE KEY UPDATE n = 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)", [`mailok:${lane}`]);
+  }
   const hour = new Date().toISOString().slice(0, 13);
   await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 0, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) ON DUPLICATE KEY UPDATE k=k", [`mailrate:${lane}:${hour}`]);
   const slot = await run("UPDATE rate_limits SET n = n + 1 WHERE k=? AND n < ?", [`mailrate:${lane}:${hour}`, PER_HOUR()]);
@@ -164,6 +187,7 @@ export async function deliver(id: number) {
     await run("UPDATE usage_counters SET sends = GREATEST(sends - 1, 0) WHERE workspace_id=? AND period=?", [ws.id, new Date().toISOString().slice(0, 7)]);
     const text = String(err.message ?? "");
     if (accountProblem(text, err.responseCode)) {
+      await run("DELETE FROM rate_limits WHERE k=?", [`mailok:${lane}`]); // check the connection again before the next email
       // Our mail account was refused (blocked, over quota, wrong password): not the student's fault. Pause this sender and retry later.
       await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 MINUTE)) ON DUPLICATE KEY UPDATE n = n + 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 MINUTE)", [`mailblock:${lane}`]);
       await run("UPDATE messages SET status='queued', error=? WHERE id=?", [`Paused: ${text}`.slice(0, 480), id]);

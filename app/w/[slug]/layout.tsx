@@ -6,7 +6,7 @@ import { one, pj, run } from "@/lib/db";
 import { canSend } from "@/lib/mail";
 import { ROLES, type Perm } from "@/lib/perm";
 import { fmtDate, KINDS, PREMIUM_PAGES } from "@/lib/pure";
-import { Logo, LogoMark } from "@/components/ui";
+import { Logo, LogoMark , ThemeScript } from "@/components/ui";
 import { ScopeBanner } from "@/components/scope-picker";
 import { readScope } from "@/lib/scope";
 import { JumpSelect, Shell, type NavItem } from "@/components/client";
@@ -86,6 +86,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
     : ctx.access === "free" ? "Free plan: 100 students, 50 emails a month, 1 landing page. Ads reports, automations and growth tools unlock with a paid plan." : "";
 
   return (
+    <><ThemeScript />
     <Shell
       scope="ws" nav={nav} initialPinned={jar.get("nav_pin")?.value === "1"} initialOrder={order} initialGroups={moved}
       brand={<Link href={base} className="block min-w-0"><Logo name={ws.name} color={ctx.brand.color} logo={ctx.brand.logo} /></Link>}
@@ -153,6 +154,6 @@ export default async function WorkspaceLayout({ children, params }: { children: 
       }
     >
       {children}
-    </Shell>
+    </Shell></>
   );
 }

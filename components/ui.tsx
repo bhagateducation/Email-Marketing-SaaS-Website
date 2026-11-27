@@ -283,3 +283,8 @@ export function SectionTitle({ icon, children }: { icon?: ReactNode; children: R
   const text = typeof children === "string" ? children : Array.isArray(children) && typeof children[0] === "string" ? children[0] : "";
   return <h2 className="mb-2.5 mt-6 flex items-center gap-2.5 text-[16px] font-bold"><span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl [&>svg]:h-5 [&>svg]:w-5", toneOf(text))}>{icon ?? (() => { const I = headIcon(text); return <I />; })()}</span>{children}</h2>;
 }
+
+/** Applies the saved theme (or the device's) before the panel paints, so dark mode never flashes white. See ThemeToggle. */
+export function ThemeScript() {
+  return <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"}catch(e){}` }} />;
+}

@@ -21,7 +21,7 @@ export function Donut({ data, center, sub, money }: { data: { label: string; val
   return (
     <div className="flex flex-wrap items-center gap-4">
       <svg viewBox="0 0 100 100" className="h-[140px] w-[140px] shrink-0" role="img" aria-label={`Share chart: ${rows.map((d) => `${d.label} ${share(d.value)}%`).join(", ")}`}>
-        <g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r={R} fill="none" stroke="#f1f3f9" strokeWidth="13" />
+        <g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r={R} fill="none" stroke="var(--chart-grid)" strokeWidth="13" />
         {total > 0 && rows.map((d, i) => {
           const len = (d.value / total) * C, gap = rows.length > 1 ? Math.min(1.2, len) : 0;
           const el = <circle key={d.label} cx="50" cy="50" r={R} fill="none" stroke={PALETTE[i % PALETTE.length]} strokeWidth="13" strokeDasharray={`${Math.max(0, len - gap)} ${C - len + gap}`} strokeDashoffset={-off} className="chart-fade transition hover:opacity-80" style={{ animationDelay: `${i * 60}ms` }}><title>{`${d.label}: ${v(d.value)} (${share(d.value)}%)`}</title></circle>;
@@ -73,7 +73,7 @@ export function Heatmap({ cells, fmt = (v: number) => String(v), unit = "", min 
         <div className="ml-9 grid text-[9.5px] text-mute" style={grid}>{Array.from({ length: 24 }, (_, h) => <span key={h} className="text-center">{h % 3 === 0 ? hr(h) : ""}</span>)}</div>
         {DAYS.map((d, di) => (
           <div key={d} className="mt-[3px] flex items-center gap-1.5"><span className="w-7 text-[10.5px] text-mute">{d}</span>
-            <div className="grid flex-1 gap-[3px]" style={grid}>{Array.from({ length: 24 }, (_, h) => { const c = get.get(di * 24 + h), v = c?.value ?? 0, t = max ? v / max : 0; return <span key={h} className="h-5 rounded-[4px]" style={{ background: v > min ? `rgba(79,70,229,${0.12 + t * 0.88})` : "#f1f3f9" }} title={`${d} ${hr(h)}: ${fmt(v)}${unit}${c?.hint ? ` · ${c.hint}` : ""}`} />; })}</div>
+            <div className="grid flex-1 gap-[3px]" style={grid}>{Array.from({ length: 24 }, (_, h) => { const c = get.get(di * 24 + h), v = c?.value ?? 0, t = max ? v / max : 0; return <span key={h} className="h-5 rounded-[4px]" style={{ background: v > min ? `rgba(79,70,229,${0.12 + t * 0.88})` : "var(--chart-grid)" }} title={`${d} ${hr(h)}: ${fmt(v)}${unit}${c?.hint ? ` · ${c.hint}` : ""}`} />; })}</div>
           </div>
         ))}
       </div></div>
@@ -110,7 +110,7 @@ export function Ring({ pct, color = "#10b981", label, size = 112 }: { pct: numbe
   const R = 40, C = 2 * Math.PI * R, p = Math.max(0, Math.min(100, pct));
   return (
     <svg viewBox="0 0 100 100" width={size} height={size} className="shrink-0" role="img" aria-label={`${Math.round(pct)}%`}>
-      <g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r={R} fill="none" stroke="#f1f3f9" strokeWidth="10" />
+      <g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r={R} fill="none" stroke="var(--chart-grid)" strokeWidth="10" />
       <circle cx="50" cy="50" r={R} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${(p / 100) * C} ${C}`} className="chart-fade" /></g>
       <g><text x="50" y="54" textAnchor="middle" className="fill-gray-900 text-[17px] font-bold">{label ?? `${Math.round(pct)}%`}</text></g>
     </svg>
@@ -149,7 +149,7 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
   const total = [...by.values()].reduce((a, v) => a + v.purchases, 0) + other;
   const ranked = STATES.map(([id, name]) => ({ id, name, ...(by.get(id) ?? { purchases: 0, revenue: 0, signups: 0 }) })).filter((r) => r.purchases || r.signups).sort((a, b) => b.purchases - a.purchases || b.signups - a.signups);
   // Sequential scale, light to deep indigo; states with no buyers stay neutral grey.
-  const shade = (v: number) => (v ? `rgba(79,70,229,${(0.16 + 0.84 * Math.sqrt(v / max)).toFixed(2)})` : "#eef0f6");
+  const shade = (v: number) => (v ? `rgba(79,70,229,${(0.16 + 0.84 * Math.sqrt(v / max)).toFixed(2)})` : "var(--chart-grid)");
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,420px)_1fr]">
       <div>
