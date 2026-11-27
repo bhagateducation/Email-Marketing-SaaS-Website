@@ -5,7 +5,7 @@ import { resolveTxt } from "node:dns/promises";
 import { one, pj, run, type Row } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { APP_URL, logSub, provider, reconcile, startLifetimeCheckout, startSubscriptionCheckout, startTrial, withLimit } from "@/lib/billing";
-import { button, decrypt, encrypt, sendSystem } from "@/lib/mail";
+import { button, canSend, decrypt, encrypt, mailConnection, sendSystem } from "@/lib/mail";
 import { issueToken } from "@/lib/tokens";
 import { PERMS, ROLES } from "@/lib/perm";
 import { escapeHtml, isEmail, randomToken } from "@/lib/pure";
@@ -381,6 +381,15 @@ export const disconnectMailbox = act(async (slug: string) => {
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.mailbox_removed" });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: "Mailbox disconnected." };
+});
+
+/** "Check connection now": logs in to the mailbox from the server, the same check every email goes through before it is sent. */
+export const checkMailConnection = act(async (slug: string) => {
+  const ctx = await wsAction(slug, "settings.manage", "settings.mail_check");
+  if (!canSend(ctx.ws)) throw new Fail("No mailbox is connected yet. Fill in your mailbox below and save.");
+  const bad = await mailConnection(ctx.ws, true);
+  if (bad) throw new Fail(`Not working: ${bad}. Emails are held (not lost) and go out once the connection works. Check the host, port, username and password below.`);
+  return { ok: "Connection works: the mail server answered and accepted the login. Emails can go out." };
 });
 
 /** Sends a realistic sample through the real receiver, so institutes can see the whole path work before going live. */

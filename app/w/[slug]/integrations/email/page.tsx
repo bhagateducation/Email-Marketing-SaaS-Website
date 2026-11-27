@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Inbox, Mail, Unplug } from "lucide-react";
+import { Inbox, Mail, PlugZap, Unplug } from "lucide-react";
 import { bounceCfg, imapHostFor } from "@/lib/bounce";
 import { fmtDate } from "@/lib/pure";
 import { wsPage } from "@/lib/auth";
@@ -8,7 +8,7 @@ import { integrationStatus } from "@/lib/integration-status";
 import { Badge, Card, Check, Field, PageHeader, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
-import { disconnectMailbox, saveBounce, saveSender, verifyDomain } from "@/app/actions/account";
+import { checkMailConnection, disconnectMailbox, saveBounce, saveSender, verifyDomain } from "@/app/actions/account";
 
 export const metadata = { title: "Email sending" };
 
@@ -26,7 +26,7 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
         <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
       </PageHeader>
       <IntegrationsNav slug={slug} current="email" status={status} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{ownSmtp && <ActionButton action={disconnectMailbox.bind(null, slug)} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect your mailbox? Emails stop going out until another mailbox is connected."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span><ActionButton action={checkMailConnection.bind(null, slug)} className="btn btn-sm ml-auto"><PlugZap className="h-3.5 w-3.5" />Check connection now</ActionButton>{ownSmtp && <ActionButton action={disconnectMailbox.bind(null, slug)} className="btn btn-sm btn-danger" confirm="Disconnect your mailbox? Emails stop going out until another mailbox is connected."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
       <Card title="Connection" icon={<Mail />} className="mb-3" sub="Where your emails go out from. One mailbox is used at a time.">
         <div className="grid gap-2.5 sm:grid-cols-2">
           <div className={`rounded-xl border p-3 ${ownSmtp ? "border-emerald-300 bg-emerald-50/60" : "border-line bg-white"}`}>

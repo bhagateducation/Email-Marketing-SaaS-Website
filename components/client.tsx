@@ -398,8 +398,8 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
   if (item.children?.length) return (
     <div>
       <div className="relative">
-        {/* Clicking the item itself also counts as opening it, so its pages show even while the rail is only hovered open. */}
-        <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} onPick={() => { setTouched(true); if (on) setOpen(true); }} />
+        {/* Clicking the item works like its arrow: on another page it opens that section (its pages show); clicking it again folds them away. */}
+        <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} onPick={(e) => { setTouched(true); if (on) { e.preventDefault(); setOpen(!open); } }} />
         {!editing && <button type="button" aria-label={open ? `Hide ${item.label} pages` : `Show ${item.label} pages`} aria-expanded={open} onClick={() => { setOpen(!open); setTouched(true); }} className="nav-label absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink hover:bg-gray-100"><ChevronDown className={cx("h-4 w-4 transition-transform", open && "rotate-180")} /></button>}
       </div>
       {open && !editing && <SubLinks items={item.children} user={touched} />}
@@ -408,10 +408,10 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
   return <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} />;
 }
 
-function NavLinkInner({ item, on, onMove, editing, onPick }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void; onPick?: () => void }) {
+function NavLinkInner({ item, on, onMove, editing, onPick }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void; onPick?: (e: React.MouseEvent) => void }) {
   const tone = item.tone ?? "indigo";
   return (
-    <Link href={item.href} aria-current={on ? "page" : undefined} title={item.label} onClick={(e) => (editing ? e.preventDefault() : onPick?.())}
+    <Link href={item.href} aria-current={on ? "page" : undefined} title={item.label} onClick={(e) => (editing ? e.preventDefault() : onPick?.(e))}
       className={cx("nav-link group/l relative flex h-11 items-center gap-2.5 rounded-xl px-2.5 text-[13px] font-medium transition-colors", on ? "bg-white text-ink shadow-soft ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>
       <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(tone, on))}>{item.icon}</span>
       <span className="nav-label min-w-0 flex-1 truncate">{item.label}</span>

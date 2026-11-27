@@ -5,7 +5,7 @@ import { APP_URL, takeSend } from "./billing";
 import type { Foot } from "./kinds";
 import { footerHtml } from "./email-footer";
 import { appSecret, decrypt, secrets } from "./secret-box";
-import { accessFor, activeHalt, escapeHtml, fmtDate, hmac, randomToken, readMailPrefs, cleanCss, safeEqual } from "./pure";
+import { accessFor, activeHalt, escapeHtml, fmtDate, hmac, randomToken, readMailPrefs, cleanCss, safeEqual, checkMailbox } from "./pure";
 
 export { decrypt, encrypt, onCurrentKey } from "./secret-box";
 
@@ -50,6 +50,8 @@ function transportFor(sender: Row | null): Transport | null {
   const port = Number(own ? sender!.smtp_port : process.env.SMTP_PORT) || 465;
   const t = nodemailer.createTransport({
     host: own ? sender!.smtp_host : process.env.SMTP_HOST, port, secure: port === 465,
+    // A mail server that does not answer must not hold a send job for minutes (nodemailer's default waits 2 minutes).
+    connectionTimeout: 20_000, greetingTimeout: 15_000, socketTimeout: 60_000,
     auth: { user: own ? sender!.smtp_user : process.env.SMTP_USER, pass: own ? decrypt(sender!.smtp_pass) : process.env.SMTP_PASS },
   });
   return { from: own ? sender!.from_email || sender!.smtp_user : platformFrom(), send: async (m) => (await t.sendMail(m)).messageId, verify: () => t.verify() };
@@ -147,17 +149,11 @@ export async function deliver(id: number) {
   const lane = sender_lane(ws);
   const hold = await one("SELECT reset_at FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailblock:${lane}`]);
   if (hold) return later(id, ws.id, new Date(+new Date(hold.reset_at) + Math.random() * 600_000));
-  // The mail connection is checked (server reachable, login accepted) before emails go: at most every 2 minutes per mailbox,
-  // since logging in for every single email gets mailboxes blocked. A failed check holds every email of this mailbox for 10 minutes; nothing is lost.
-  const conn = transportFor(pj<Row>(ws.sender, {}));
-  if (conn && !(await one("SELECT 1 FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailok:${lane}`]))) {
-    const bad = await Promise.race([conn.verify().then(() => null), new Promise<Error>((r) => setTimeout(() => r(new Error("no answer in 20 seconds")), 20_000))]).catch((e: Error) => e);
-    if (bad) {
-      await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)) ON DUPLICATE KEY UPDATE n = n + 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)", [`mailblock:${lane}`]);
-      await run("UPDATE messages SET error=? WHERE id=?", [`Waiting: mail connection check failed (${String(bad.message ?? bad)})`.slice(0, 480), id]);
-      return later(id, ws.id, new Date(Date.now() + 600_000 + Math.random() * 300_000));
-    }
-    await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)) ON DUPLICATE KEY UPDATE n = 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)", [`mailok:${lane}`]);
+  // The mail connection is checked (server reachable, login accepted) before emails go; a failure holds them, nothing is lost.
+  const bad = await mailConnection(ws);
+  if (bad) {
+    await run("UPDATE messages SET error=? WHERE id=?", [`Waiting: mail connection check failed (${bad})`.slice(0, 480), id]);
+    return later(id, ws.id, new Date(Date.now() + 600_000 + Math.random() * 300_000));
   }
   const hour = new Date().toISOString().slice(0, 13);
   await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 0, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) ON DUPLICATE KEY UPDATE k=k", [`mailrate:${lane}:${hour}`]);
@@ -220,6 +216,28 @@ export async function rescueSends() {
 const PER_HOUR = () => Math.max(1, Number(process.env.MAIL_PER_HOUR) || 150);
 /** Workspaces with their own mailbox have their own lane; the rest share the platform mailbox. */
 const sender_lane = (ws: Row) => (pj<Row>(ws.sender, {}).smtp_host ? `ws${ws.id}` : "platform");
+
+/**
+ * Logs in to this business's mailbox (or the platform one). Returns null when it works, otherwise why not.
+ * A good result is trusted for 2 minutes per mailbox (logging in for every single email gets mailboxes blocked); `force` checks now.
+ * A failure holds every email of that mailbox for 10 minutes. With no mail server set up (local or test runs) there is nothing to check.
+ */
+export async function mailConnection(ws: Row, force = false): Promise<string | null> {
+  const conn = transportFor(pj<Row>(ws.sender, {}));
+  if (!conn) return null;
+  const lane = sender_lane(ws);
+  if (!force && (await one("SELECT 1 FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailok:${lane}`]))) return null;
+  const own = pj<Row>(ws.sender, {}).smtp_host;
+  const bad = (own ? await (await import("./net-guard")).assertPublicMailHost(String(own)).then(() => null, (e: Error) => e.message) : null) ?? (await checkMailbox(conn.verify));
+  if (bad) {
+    await run("DELETE FROM rate_limits WHERE k=?", [`mailok:${lane}`]);
+    await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)) ON DUPLICATE KEY UPDATE n = n + 1, reset_at = GREATEST(reset_at, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))", [`mailblock:${lane}`]);
+    return bad;
+  }
+  await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)) ON DUPLICATE KEY UPDATE n = 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)", [`mailok:${lane}`]);
+  if (force) await run("DELETE FROM rate_limits WHERE k=?", [`mailblock:${lane}`]); // checked by hand and working: held emails may go at their next try
+  return null;
+}
 /** True when the error is about our sending account, not about the recipient's address. */
 export function accountProblem(msg: string, code?: number) {
   if (/user unknown|no such user|does not exist|mailbox (unavailable|not found|full)|recipient (address )?rejected|5\.1\.\d|5\.2\.2/i.test(msg)) return false;

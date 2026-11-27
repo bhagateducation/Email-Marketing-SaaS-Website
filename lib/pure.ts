@@ -303,3 +303,12 @@ export const leadKindSql = (kind: string, leadAlias = "l") => (KINDS.some(([k]) 
 
 /** Hours a live timer in an email runs: 2 by default, between 5 minutes and 7 days. */
 export const timerHours = (v: unknown) => { const h = Number(v); return h > 0 ? Math.min(168, Math.max(1 / 12, h)) : 2; };
+
+/** Checks a mail connection (server reachable, login accepted). Returns null when it works, otherwise why not. Never waits longer than `ms`. */
+export async function checkMailbox(verify: () => Promise<unknown>, ms = 20_000): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<string>((r) => { timer = setTimeout(() => r(`no answer from the mail server in ${Math.round(ms / 1000)} seconds`), ms); });
+  try { return await Promise.race([verify().then(() => null), late]); }
+  catch (e) { return String((e as Error)?.message || e).slice(0, 300); }
+  finally { clearTimeout(timer); }
+}
