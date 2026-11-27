@@ -28,3 +28,12 @@ export function parseBounce(raw: string): Bounce | null {
   const hard = !delayed && (status.startsWith("5.1.") || /user unknown|no such user|does not exist|unknown user|mailbox (unavailable|not found)|address (rejected|not found)|invalid recipient/i.test(diag));
   return { recipients: [...recipients], ids, status, reason, hard, delayed };
 }
+
+/** What went wrong, in words a business owner can act on (imapflow itself only says "Command failed" for a refused password). */
+export function imapProblem(e: unknown, host: string) {
+  const x = (e ?? {}) as { message?: string; code?: string; authenticationFailed?: boolean; responseText?: string };
+  if (x.authenticationFailed) return "The mailbox refused the email and password. Check them under Your own mailbox (SMTP) above; the reader uses the same ones.";
+  if (x.code === "ENOTFOUND" || x.code === "EAI_AGAIN") return `The mail server ${host} was not found. Enter your incoming mail server (IMAP), for example imap.hostinger.com.`;
+  if (x.code === "ECONNREFUSED" || x.code === "ETIMEDOUT" || /timeout/i.test(x.message ?? "")) return `${host} did not answer on port 993. Check the server name, and that IMAP is allowed for this mailbox.`;
+  return (x.responseText || x.message || String(e)).slice(0, 200);
+}

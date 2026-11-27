@@ -1,7 +1,7 @@
 import { one, pj, q, run, getSetting, setSetting, type Row } from "./db";
 import { decrypt } from "./mail";
-import { Imap, imapDate } from "./imap";
-import { parseBounce, type Bounce } from "./bounce-parse";
+import { ImapFlow, type SearchObject } from "imapflow";
+import { imapProblem, parseBounce, type Bounce } from "./bounce-parse";
 import { setIntegrationKey } from "./appx";
 
 /** A business's bounce reader: on/off, the IMAP host (empty = guessed from the SMTP host), and the result of the last read. */
@@ -10,8 +10,7 @@ export const bounceCfg = (ws: Row): BounceCfg => ({ on: false, ...pj<{ bounce?: 
 export const imapHostFor = (cfg: BounceCfg, smtpHost: string) => cfg.host || smtpHost.replace(/^(smtp|mail|send)\./i, "imap.");
 
 const EVERY = 10 * 60_000; // each mailbox is read at most every 10 minutes
-const KEYS = ['FROM "mailer-daemon"', 'FROM "postmaster"', 'SUBJECT "undeliver"', 'SUBJECT "delivery status notification"', 'SUBJECT "failure notice"', 'SUBJECT "returned mail"', 'SUBJECT "delivery has failed"', 'SUBJECT "not delivered"'];
-const or = (k: string[]): string => (k.length === 1 ? k[0] : `OR ${k[0]} ${or(k.slice(1))}`);
+const KEYS: SearchObject[] = [{ from: "mailer-daemon" }, { from: "postmaster" }, { subject: "undeliver" }, { subject: "delivery status notification" }, { subject: "failure notice" }, { subject: "returned mail" }, { subject: "delivery has failed" }, { subject: "not delivered" }];
 
 /** The email a bounce notice is about: by its Message-ID, else (own mailbox only) the latest one sent to that address. */
 async function match(b: Bounce, wsId: number | null) {
@@ -39,38 +38,45 @@ async function record(m: Row, b: Bounce) {
  * and moves each notice it matched to Trash so the inbox stays clean. Notices it cannot match to an email we sent stay untouched.
  */
 export async function readBounces(box: { host: string; user: string; pass: string }, wsId: number | null) {
-  const im = new Imap();
+  const im = new ImapFlow({ host: box.host, port: 993, secure: true, auth: { user: box.user, pass: box.pass }, logger: false, greetingTimeout: 15_000, socketTimeout: 60_000, disableAutoIdle: true });
+  im.on("error", () => { /* a dropped connection fails the open call below; it must not crash the process */ });
   let found = 0, moved = 0;
+  await im.connect();
   try {
-    await im.connect(box.host);
-    await im.login(box.user, box.pass);
-    await im.select("INBOX");
-    const uids = (await im.search(`SINCE ${imapDate(new Date(Date.now() - 3 * 864e5))} ${or(KEYS)}`)).slice(-40);
-    const trash = uids.length ? await im.trash() : null;
-    for (const uid of uids) {
-      const b = parseBounce(await im.fetch(uid));
-      if (!b || b.delayed) continue;
-      const m = await match(b, wsId);
-      if (!m) continue;
-      found++;
-      await record(m, b);
-      if (await im.toTrash(uid, trash)) moved++;
+    const lock = await im.getMailboxLock("INBOX");
+    try {
+      const uids = ((await im.search({ since: new Date(Date.now() - 3 * 864e5), or: KEYS }, { uid: true })) || []).slice(-40);
+      const trash = uids.length ? (await im.list()).find((f) => f.specialUse === "\\Trash")?.path ?? null : null;
+      for (const uid of uids) {
+        const msg = await im.fetchOne(String(uid), { source: { maxLength: 200_000 } }, { uid: true });
+        const b = msg && msg.source ? parseBounce(msg.source.toString("utf8")) : null;
+        if (!b || b.delayed) continue;
+        const m = await match(b, wsId);
+        if (!m) continue;
+        found++;
+        await record(m, b);
+        // To Trash (recoverable there); with no Trash folder it is only marked read, never deleted.
+        if (trash && (await im.messageMove(String(uid), trash, { uid: true }))) moved++;
+        else await im.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
+      }
+    } finally {
+      lock.release();
     }
     return { found, moved };
   } finally {
-    await im.close();
+    await im.logout().catch(() => im.close());
   }
 }
 
 /** Reads the mailbox of one business now and remembers the result for the settings page. */
 export async function readBusinessBounces(ws: Row) {
-  const cfg = bounceCfg(ws), s = pj<Row>(ws.sender, {});
+  const cfg = bounceCfg(ws), s = pj<Row>(ws.sender, {}), host = imapHostFor(cfg, String(s.smtp_host ?? ""));
   const last: NonNullable<BounceCfg["last"]> = { at: new Date().toISOString(), found: 0, moved: 0 };
   try {
     if (!s.smtp_host || !s.smtp_user || !s.smtp_pass) throw new Error("Connect your own mailbox first.");
-    Object.assign(last, await readBounces({ host: imapHostFor(cfg, String(s.smtp_host)), user: String(s.smtp_user), pass: decrypt(String(s.smtp_pass)) }, Number(ws.id)));
+    Object.assign(last, await readBounces({ host, user: String(s.smtp_user), pass: decrypt(String(s.smtp_pass)) }, Number(ws.id)));
   } catch (e) {
-    last.error = String((e as Error)?.message ?? e).slice(0, 200);
+    last.error = imapProblem(e, host);
   }
   await setIntegrationKey(Number(ws.id), "bounce", { ...cfg, last });
   return last;
@@ -86,7 +92,7 @@ export async function bounceSweep() {
   if (host && process.env.SMTP_USER && process.env.SMTP_PASS) {
     const last = await getSetting<{ at?: string }>("bounce_platform", {});
     if (!last.at || Date.now() - Date.parse(last.at) > EVERY) {
-      const r = await readBounces({ host, user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }, null).catch((e) => ({ error: String((e as Error)?.message ?? e).slice(0, 200) }));
+      const r = await readBounces({ host, user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }, null).catch((e) => ({ error: imapProblem(e, host) }));
       await setSetting("bounce_platform", { at: new Date().toISOString(), ...r });
     }
   }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBounce } from "../lib/bounce-parse.ts";
+import { imapProblem, parseBounce } from "../lib/bounce-parse.ts";
 
 const postfix = [
   "From: MAILER-DAEMON@mx.hostinger.com (Mail Delivery System)",
@@ -60,4 +60,12 @@ test("a Gmail-style notice with X-Failed-Recipients is read", () => {
 test("ordinary mail is never taken for a bounce", () => {
   assert.equal(parseBounce(["From: Ravi <ravi@example.com>", "Subject: Fee details please", "", "Hello, my payment failed, what to do?"].join("\r\n")), null);
   assert.equal(parseBounce(["From: postmaster@example.com", "Subject: Your weekly report", "", "All good."].join("\r\n")), null);
+});
+
+test("mailbox errors are explained in plain words", () => {
+  // Shapes captured from imapflow 2.11 against imap.hostinger.com (wrong password) and an unknown host.
+  assert.match(imapProblem({ message: "Command failed", authenticationFailed: true, responseText: "Authentication failed." }, "imap.hostinger.com"), /refused the email and password/);
+  assert.match(imapProblem({ message: "getaddrinfo ENOTFOUND imap.x.invalid", code: "ENOTFOUND" }, "imap.x.invalid"), /imap\.x\.invalid was not found/);
+  assert.match(imapProblem({ message: "Socket timeout" }, "imap.example.com"), /did not answer on port 993/);
+  assert.equal(imapProblem({ message: "Command failed", responseText: "Mailbox is locked" }, "h"), "Mailbox is locked");
 });
