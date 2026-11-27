@@ -6,7 +6,7 @@ import { queueMessage, cleanHtml } from "./mail";
 import { enqueue } from "./jobs";
 import { emails as pack } from "./email-templates";
 import { REVENUE_PACK } from "./revenue-automations.ts";
-import { accessFor, autoMailAllowed, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind } from "./pure";
+import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind } from "./pure";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
@@ -296,6 +296,7 @@ export type Step =
   | { type: "email"; subject: string; html: string }
   | { type: "delay"; mode: "for"; amount: number; unit: "minutes" | "hours" | "days" }
   | { type: "delay"; mode: "until_time"; time: string }
+  | { type: "delay"; mode: "day_at"; days: number; time: string } // day N after the event (0 = same day) at HH:MM
   | { type: "delay"; mode: "before_event"; hours: number }
   | { type: "condition"; field: "status" | "tag" | "enrolled"; op: "is" | "is_not"; value: string }
   | { type: "tag"; tag: string }
@@ -345,13 +346,13 @@ export const WORKFLOW_TEMPLATES: { key: string; name: string; category: string; 
   ] },
   // Emails go to the student with the payment link of the SAME batch they tried to buy ({{purchase_link}}), a button and a short persuasive message.
   { key: "recovery", name: "Payment recovery", category: "admissions", trigger_type: "payment.cancelled", steps: [
-    { type: "delay", mode: "for", amount: 30, unit: "minutes" },
+    { type: "delay", mode: "for", amount: 1, unit: "hours" },
     { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
     { type: "email", ...pack().recovery1 },
-    { type: "delay", mode: "for", amount: 1, unit: "days" },
+    { type: "delay", mode: "day_at", days: 1, time: "06:00" },
     { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
     { type: "email", ...pack().recovery2 },
-    { type: "delay", mode: "for", amount: 3, unit: "days" },
+    { type: "delay", mode: "day_at", days: 3, time: "06:00" },
     { type: "condition", field: "enrolled", op: "is_not", value: "yes" },
     { type: "email", ...pack().recovery3 },
   ] },
@@ -416,6 +417,10 @@ export function validateSteps(raw: unknown): Step[] {
     }
     if (s.type === "delay") {
       if (s.mode === "until_time") { if (!/^\d\d:\d\d$/.test(s.time)) throw bad("pick a time."); return { type: "delay", mode: "until_time", time: s.time }; }
+      if (s.mode === "day_at") {
+        if (!/^\d\d:\d\d$/.test(s.time)) throw bad("pick a time.");
+        return { type: "delay", mode: "day_at", days: Math.max(0, Math.min(60, Math.round(Number(s.days) || 0))), time: s.time };
+      }
       if (s.mode === "before_event") return { type: "delay", mode: "before_event", hours: Math.max(0, Math.min(720, Number(s.hours) || 0)) };
       const amount = Number(s.amount);
       if (!(amount > 0) || amount > 365) throw bad("wait must be between 1 and 365.");
@@ -437,18 +442,20 @@ async function kindOfCourse(wsId: number, courseId?: number | null) {
 }
 export async function trigger(wsId: number, type: string, leadId: number, ctx: TriggerCtx = {}) {
   // Nothing automatic starts until your business switches this email type on (Email automation page).
-  if (!autoMailAllowed((await one("SELECT automail FROM workspaces WHERE id=?", [wsId]))?.automail, type)) return;
+  // A workflow set to "send by hand" only collects the student; its emails go when someone presses Send on the workflow page.
+  const auto = autoMailAllowed((await one("SELECT automail FROM workspaces WHERE id=?", [wsId]))?.automail, type);
   const flows = await q("SELECT id, trigger_config FROM workflows WHERE workspace_id=? AND trigger_type=? AND status='active'", [wsId, type]);
   for (const f of flows) {
     const cfg = pj<Row>(f.trigger_config, {});
+    if (!cfg.manual && !auto) continue;
     if (cfg.course_id && Number(cfg.course_id) !== Number(ctx.courseId)) continue;
     // An automation made for one product type only runs when the course in the event is of that type.
     if (cfg.kind && (await kindOfCourse(wsId, ctx.courseId)) !== cfg.kind) continue;
     try {
-      const r = await run("INSERT INTO workflow_runs (workspace_id, workflow_id, lead_id, course_id, context, dedupe) VALUES (?,?,?,?,?,?)", [
-        wsId, f.id, leadId, ctx.courseId ?? null, JSON.stringify(ctx), `wf${f.id}:l${leadId}:${ctx.key ?? "once"}`,
+      const r = await run("INSERT INTO workflow_runs (workspace_id, workflow_id, lead_id, course_id, context, dedupe, status) VALUES (?,?,?,?,?,?,?)", [
+        wsId, f.id, leadId, ctx.courseId ?? null, JSON.stringify(ctx), `wf${f.id}:l${leadId}:${ctx.key ?? "once"}`, cfg.manual ? "manual" : "running",
       ]);
-      await enqueue("workflow.step", { runId: r.insertId }, { wsId, dedupe: `run:${r.insertId}:0` });
+      if (!cfg.manual) await enqueue("workflow.step", { runId: r.insertId }, { wsId, dedupe: `run:${r.insertId}:0` });
     } catch (e) {
       if (!isDup(e)) throw e; // this lead already went through this workflow for this event
     }
@@ -497,6 +504,10 @@ export async function runStep(runId: number) {
       let at: Date;
       if (s.mode === "for") at = new Date(Date.now() + s.amount * { minutes: 60000, hours: 3600000, days: 86400000 }[s.unit]);
       else if (s.mode === "until_time") at = nextTimeInZone(s.time, ws.timezone);
+      else if (s.mode === "day_at") {
+        at = dayAtInZone(new Date(r.created_at), s.days, s.time, ws.timezone);
+        if (at <= new Date()) continue; // that moment has passed: go on at once
+      }
       else {
         if (!ctx.eventAt) continue;
         at = new Date(+ctx.eventAt - s.hours * 3600000);

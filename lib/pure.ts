@@ -115,6 +115,14 @@ export function accessFor(w: WsBilling, now = new Date()): Access {
   return "free";
 }
 
+/** "Day N after `start`, at HH:MM" on the wall clock of a timezone, as a UTC Date. Day 0 is the same calendar day, day 1 the next one. */
+export function dayAtInZone(start: Date, days: number, hhmm: string, timeZone: string) {
+  const ymd = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(start);
+  const d = new Date(`${ymd}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return zonedToUtc(`${d.toISOString().slice(0, 10)}T${hhmm}`, timeZone)!;
+}
+
 // Next time the wall clock reads HH:MM in an IANA timezone, as a UTC Date.
 export function nextTimeInZone(hhmm: string, timeZone: string, from = new Date()) {
   const [h, m] = hhmm.split(":").map(Number);

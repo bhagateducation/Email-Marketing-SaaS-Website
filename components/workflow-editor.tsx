@@ -94,10 +94,15 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
                 )}
                 {s.type === "delay" && (
                   <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-                    <select className="input w-auto" aria-label="Wait type" value={s.mode} onChange={(e) => set(i, e.target.value === "for" ? { mode: "for", amount: 1, unit: "days" } : e.target.value === "until_time" ? { mode: "until_time", time: "09:00" } : { mode: "before_event", hours: 24 })}>
-                      <option value="for">for a set time</option><option value="until_time">until a time of day</option><option value="before_event">until before the event date</option>
+                    <select className="input w-auto" aria-label="Wait type" value={s.mode} onChange={(e) => set(i, e.target.value === "for" ? { mode: "for", amount: 1, unit: "days" } : e.target.value === "until_time" ? { mode: "until_time", time: "09:00" } : e.target.value === "day_at" ? { mode: "day_at", days: 1, time: "06:00" } : { mode: "before_event", hours: 24 })}>
+                      <option value="for">for a set time</option><option value="day_at">until day N at a set time</option><option value="until_time">until the next time of day</option><option value="before_event">until before the event date</option>
                     </select>
                     {s.mode === "for" && <><input className="input w-20" type="number" min={1} max={365} aria-label="Amount" value={s.amount} onChange={(e) => set(i, { amount: Number(e.target.value) })} /><select className="input w-auto" aria-label="Unit" value={s.unit} onChange={(e) => set(i, { unit: e.target.value })}><option>minutes</option><option>hours</option><option>days</option></select></>}
+                    {s.mode === "day_at" && <>
+                      <span>day</span><input className="input w-20" type="number" min={0} max={60} aria-label="Day after it happened" value={s.days} onChange={(e) => set(i, { days: Number(e.target.value) })} />
+                      <span>at</span><input className="input w-28" type="time" aria-label="Time of day" value={s.time} onChange={(e) => set(i, { time: e.target.value })} />
+                      <span className="basis-full text-[11.5px] text-mute">Counted from the day it happened (day 0 = same day, day 1 = next day), in the workspace timezone. If that time has already passed, the next step runs at once.</span>
+                    </>}
                     {s.mode === "until_time" && <><input className="input w-28" type="time" aria-label="Time of day" value={s.time} onChange={(e) => set(i, { time: e.target.value })} /><span className="text-mute">in the workspace timezone</span></>}
                     {s.mode === "before_event" && <><input className="input w-20" type="number" min={0} max={720} aria-label="Hours before" value={s.hours} onChange={(e) => set(i, { hours: Number(e.target.value) })} /><span className="text-mute">hours before the demo, batch start or offer end</span></>}
                   </div>

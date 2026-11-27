@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { one, q, run, pj } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { withLimit, limitsFor, usageFor } from "@/lib/billing";
-import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
+import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES, type Step, type TriggerCtx } from "@/lib/domain";
+import { spanOf } from "@/lib/range";
 import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
 import { templateLibrary } from "@/lib/email-templates";
@@ -209,6 +210,7 @@ export const saveWorkflow = act(async (slug: string, _p: Result, fd: FormData) =
   if (cid) { if (!(await one("SELECT id FROM courses WHERE id=? AND workspace_id=?", [cid, ctx.ws.id]))) throw new Fail("Course not found."); cfg.course_id = cid; }
   if (KINDS.some(([k]) => k === s(fd, "trigger_kind"))) cfg.kind = s(fd, "trigger_kind");
   if (trig === "batch.launch") cfg.days_before = Math.min(60, Math.max(1, n(fd, "days_before") ?? 7));
+  if (pj<{ manual?: unknown }>(wf.trigger_config, {}).manual) cfg.manual = 1; // "send by hand" is set on the workflow page, not in this form
   const category = trig === "offer.expiring" ? "offer" : WELCOME_TRIGGERS.includes(trig) ? "welcome" : "admissions";
   await run("UPDATE workflows SET name=?, trigger_type=?, trigger_config=?, category=?, draft_steps=? WHERE id=?", [s(fd, "name").slice(0, 160) || wf.name, trig, JSON.stringify(cfg), category, JSON.stringify(steps), id]);
   revalidatePath(path, "layout");
@@ -337,6 +339,53 @@ export const useRecommendedEmails = act(async (slug: string, _p: Result, fd: For
 });
 
 /** One switch per automation. ON publishes it if needed and makes it run; OFF stops it and cancels its queued emails. Turning one on never wakes another that was silent. */
+/**
+ * "Send by hand" for any workflow. On: new events only collect the student, nobody is emailed until you press Send on the workflow page.
+ * Off (the default): emails go out by themselves, on the workflow's own timing.
+ */
+export const workflowMode = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "workflow.mode");
+  const id = n(fd, "id"), manual = s(fd, "on") === "1";
+  const wf = await one("SELECT trigger_config FROM workflows WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
+  if (!wf) throw new Fail("Automation not found.");
+  const cfg = pj<Record<string, unknown>>(wf.trigger_config, {});
+  if (manual) cfg.manual = 1; else delete cfg.manual;
+  await run("UPDATE workflows SET trigger_config=? WHERE id=? AND workspace_id=?", [JSON.stringify(cfg), id, ctx.ws.id]);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: manual ? "workflow.manual_on" : "workflow.manual_off", target: String(id) });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: manual ? "Send by hand is on. New students are collected here; press Send when you want their email to go." : "Automatic sending is back on for new events. Students collected by hand stay here to send." };
+});
+
+/** Sends one email of a "by hand" workflow to the students it collected in a period. Each student gets each email once; buyers can be skipped. */
+export const manualSend = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "workflow.manual_send");
+  const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [n(fd, "id"), ctx.ws.id]);
+  if (!wf) throw new Fail("Automation not found.");
+  const steps = pj<Step[]>(wf.steps, []), idx = n(fd, "step") ?? -1, st = steps[idx];
+  if (!st || st.type !== "email") throw new Fail("Pick which email to send. Publish the workflow first if no email is listed.");
+  const span = spanOf({ range: s(fd, "range"), from: s(fd, "from"), to: s(fd, "to") }, ctx.ws.timezone, "today")!;
+  const runs = await q("SELECT id, lead_id, course_id, context FROM workflow_runs WHERE workspace_id=? AND workflow_id=? AND status='manual' AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 5000", [ctx.ws.id, wf.id, span.from, span.to]);
+  if (!runs.length) throw new Fail(`Nobody was collected ${span.label.toLowerCase().startsWith("last") ? "in the " : "on "}${span.label.toLowerCase()}. Pick a longer period.`);
+  const ws = (await one("SELECT * FROM workspaces WHERE id=?", [ctx.ws.id]))!, skipBought = fd.get("skip_bought") === "on";
+  let sent = 0, bought = 0, had = 0;
+  for (const r of runs) {
+    const lead = await one("SELECT * FROM leads WHERE id=? AND workspace_id=?", [r.lead_id, ctx.ws.id]);
+    if (!lead) continue;
+    if (skipBought && (await one(`SELECT 1 FROM enrollments WHERE workspace_id=? AND lead_id=? AND status='active'${r.course_id ? " AND course_id=?" : ""} LIMIT 1`, [ctx.ws.id, lead.id, ...(r.course_id ? [r.course_id] : [])]))) { bought++; continue; }
+    const tctx = pj<TriggerCtx>(r.context, {});
+    if (tctx.eventAt) tctx.eventAt = new Date(tctx.eventAt);
+    const vars = await mergeVars(ws, lead, tctx);
+    const mid = await queueMessage({ wsId: ctx.ws.id, leadId: lead.id, runId: r.id, to: lead.email, subject: personalize(st.subject, vars, false), html: personalize(st.html, vars), dedupe: `wf:${r.id}:${idx}` });
+    if (!mid) { had++; continue; } // this student already got this email
+    sent++;
+    await run("UPDATE workflow_runs SET step_index=GREATEST(step_index, ?) WHERE id=?", [idx + 1, r.id]);
+  }
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.manual_send", target: String(wf.id), meta: { step: idx, sent, period: span.label } });
+  revalidatePath(`/w/${slug}`, "layout");
+  const skipped = [bought && `${bought} already bought`, had && `${had} already had this email`].filter(Boolean).join(", ");
+  return { ok: `${sent} emails are going out now (${span.label}).${skipped ? ` Skipped: ${skipped}.` : ""} Follow them on Live sending.` };
+});
+
 export const toggleWorkflow = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "automations.manage", "workflow.toggle");
   const id = n(fd, "id"), on = s(fd, "on") === "1";
