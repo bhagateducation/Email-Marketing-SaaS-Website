@@ -12,7 +12,8 @@ import { campaignAudience, mergeVars } from "@/lib/domain";
 import { fmtDate, personalize, toLocalInput } from "@/lib/pure";
 import { Chart, Funnel } from "@/components/charts";
 import { Area, Badge, Card, Field, PageHeader, Select, Stat, Table } from "@/components/ui";
-import { ActionForm, EmailFrame } from "@/components/client";
+import { ActionButton, ActionForm, EmailFrame } from "@/components/client";
+import { sendControl } from "@/app/actions/sendcontrol";
 import { saveCampaign } from "@/app/actions/email";
 
 export const metadata = { title: "Campaign" };
@@ -51,7 +52,8 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
   return (
     <>
       <Link href={`/${slug}/campaigns`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All campaigns</Link>
-      <PageHeader icon={<MailIcon />} tone="pink" title={c.name} desc={c.status === "sent" ? `Sent ${fmtDate(c.sent_at, tz, true)}` : c.status === "scheduled" ? `Scheduled for ${fmtDate(c.scheduled_at, tz, true)}` : "Draft"}><Badge>{c.status}</Badge></PageHeader>
+      <PageHeader icon={<MailIcon />} tone="pink" title={c.name} desc={c.status === "sent" ? `Sent ${fmtDate(c.sent_at, tz, true)}` : c.status === "scheduled" ? `Scheduled for ${fmtDate(c.scheduled_at, tz, true)}` : "Draft"}><Badge>{c.status}</Badge>
+        {Number(st.failed ?? 0) > 0 && <ActionButton action={sendControl.bind(null, slug)} fields={{ op: "resend", key: `${c.id}-0` }} className="btn-primary btn-sm" confirm={`Send ${Number(st.failed).toLocaleString("en-IN")} failed emails again? Each is rebuilt from this campaign with today's course name and payment link. Bounced addresses are skipped.`}>Resend failed ({Number(st.failed).toLocaleString("en-IN")})</ActionButton>}</PageHeader>
       {!draft && (
         <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <Stat icon={<MailCheck />} tone="green" label="Delivered" value={sent.toLocaleString("en-IN")} sub={`of ${Number(st.total ?? 0).toLocaleString("en-IN")} emails`} />

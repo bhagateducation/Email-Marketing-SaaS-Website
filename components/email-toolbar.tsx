@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
-import { Columns2, Heading, Image as ImageIcon, Loader2, Minus, MousePointerClick, Sparkles, Ticket } from "lucide-react";
+import { Columns2, Heading, Image as ImageIcon, Loader2, Minus, MousePointerClick, Sparkles, Ticket, Timer } from "lucide-react";
+import { liveTimer } from "@/lib/email-templates";
 import { toast, type Result } from "./client";
 
 type Upload = (prev: Result, fd: FormData) => Promise<Result & { url?: string }>;
@@ -25,6 +26,7 @@ export function emailBlocks(color: string): [string, typeof Heading, string][] {
     ["Highlight", Sparkles, `<div style="background-color:${color}14;border:1px solid ${color}40;border-radius:10px;padding:14px 16px;margin:16px 0"><p style="margin:0"><b>Why join:</b> live classes, notes and full mock tests.</p></div>\n`],
     ["Coupon", Ticket, `<div style="border:2px dashed ${color};border-radius:12px;padding:16px;margin:18px 0;text-align:center"><p style="margin:0 0 4px;font-size:13px;color:#6b7280">Use code</p><p style="margin:0;font-size:24px;font-weight:bold;color:${color}">SAVE20</p><p style="margin:4px 0 0;font-size:12px;color:#6b7280">Valid till Sunday</p></div>\n`],
     ["2 columns", Columns2, `<table width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0"><tr><td width="50%" style="padding:0 8px 0 0;vertical-align:top"><p style="margin:0"><b>Live classes</b><br>Daily doubt sessions</p></td><td width="50%" style="padding:0 0 0 8px;vertical-align:top"><p style="margin:0"><b>Mock tests</b><br>All-India ranking</p></td></tr></table>\n`],
+    ["Live timer", Timer, `${liveTimer(color)}\n`],
     ["Divider", Minus, `<hr style="border:0;border-top:1px solid #e6e9f2;margin:22px 0">\n`],
   ];
 }

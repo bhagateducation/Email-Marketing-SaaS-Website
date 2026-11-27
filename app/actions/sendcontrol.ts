@@ -50,9 +50,9 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
     return { ok: `Started: ${c} emails are back in the queue.` };
   }
   if (op === "resend") {
-    const c = await requeue(`${W} AND m.status='failed'${s(fd, "key") === "all" ? " AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)" : ""}`, P);
+    const c = await requeue(`${W} AND m.status='failed'${s(fd, "key") === "all" ? " AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)" : ""}`, P, true);
     if (!c) throw new Fail("No failed emails to resend. Bounced addresses are not retried because they do not exist.");
-    return { ok: `${c} failed emails queued to send again.` };
+    return { ok: `${c} failed emails queued to send again with the latest course links.` };
   }
   // Emails left "sending" by a crashed worker, and queued ones that lost their send job: back in the queue with a fresh job.
   if (op === "unstick") {
@@ -77,8 +77,15 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
   }
   if (op === "resend_one") {
     const id = n(fd, "id");
-    if (!id || !(await requeue("m.workspace_id=? AND m.id=? AND m.status='failed'", [ctx.ws.id, id]))) throw new Fail("This email cannot be resent. Bounced addresses are not retried.");
+    if (!id || !(await requeue("m.workspace_id=? AND m.id=? AND m.status='failed'", [ctx.ws.id, id], true))) throw new Fail("This email cannot be resent. Bounced addresses are not retried.");
     return { ok: "Queued to send again." };
+  }
+  // A chosen set of failed emails (the Email logs list, a campaign page): rebuilt with today's data and sent again.
+  if (op === "resend_ids") {
+    const ids = s(fd, "ids").split(",").map(Number).filter((x) => x > 0).slice(0, 5000);
+    const c = ids.length ? await requeue("m.workspace_id=? AND m.id IN (?) AND m.status='failed'", [ctx.ws.id, ids], true) : 0;
+    if (!c) throw new Fail("No failed emails to resend. Bounced addresses are not retried because they do not exist.");
+    return { ok: `${c} failed emails queued to send again with the latest course links.` };
   }
   throw new Fail("Unknown action.");
 });

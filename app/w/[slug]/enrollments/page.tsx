@@ -12,7 +12,7 @@ import { Badge, Card, Empty, Field, PageHeader, Select, Stat, Table } from "@/co
 import { ActionForm, Modal, Submit, FilterMenu } from "@/components/client";
 import { recordEnrollment } from "@/app/actions/leads";
 import { DateRange } from "@/components/date-range";
-import { daysOf, spanOf, spanParams } from "@/lib/range";
+import { daysOf, listDefault, spanOf, spanParams } from "@/lib/range";
 import { readScope } from "@/lib/scope";
 import { kindSql } from "@/lib/pure";
 import { memo } from "@/lib/memo";
@@ -25,7 +25,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
   const ctx = await wsPage(slug, "enrollments.manage");
   const id = ctx.ws.id;
   const sp = await searchParams, PER = 50, page = Math.max(1, Number(sp.page) || 1);
-  const span = spanOf(sp, ctx.ws.timezone); // none = all time
+  const span = spanOf(sp, ctx.ws.timezone, listDefault(sp)); // none = all time
   const scope = await readScope();
   const where = `e.workspace_id=?${scope ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = e.workspace_id AND ${kindSql("kc")} = '${scope}')` : ""}${span ? " AND e.created_at >= ? AND e.created_at < ?" : ""}`, wp = span ? [id, span.from, span.to] : [id];
   // Totals cover the whole period, not just the page on screen.
@@ -72,21 +72,21 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
               <FilterMenu bare />
       </PageHeader>
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat icon={<GraduationCapIcon />} tone="teal" label="Enrollments" value={n(sum.n)} sub={`${n(sum.students)} paying students`} />
+        <Stat href={`/${slug}/customers${qs({ tab: "customers" })}`} icon={<GraduationCapIcon />} tone="teal" label="Enrollments" value={n(sum.n)} sub={`${n(sum.students)} paying students`} />
         <Stat icon={<BadgeIndianRupee />} tone="green" label="Collected" value={money(total)} sub="After refunds" />
         <Stat icon={<Receipt />} tone="blue" label="Average order" value={money(kept ? Math.round(total / kept) : 0)} sub={`${n(kept)} kept orders`} />
         <Stat icon={<XCircle />} tone="red" label="Refunded" value={money(Number(sum.refunded))} sub={`${n(sum.refunds)} ${Number(sum.refunds) === 1 ? "refund" : "refunds"}`} />
       </div>
       {(daily.length > 0 || byCourse.length > 0) && (
         <div className="mb-3 grid gap-3 xl:grid-cols-[1.7fr_1fr]">
-          <Card title="Sales per day" icon={<TrendingUp />} sub={span ? span.label : "Last 30 days"} info={<p>Money collected each day (refunded orders left out) as columns on the left axis. The lines count orders and refunds on the right axis.</p>}>
+          <Card title="Sales per day" icon={<TrendingUp />} sub={span ? span.label : "Last 30 days"} info={<ul><li>Columns (left axis): money from enrollments recorded that day, in your timezone. Refunded orders are left out.</li><li>Lines (right axis): orders kept and orders refunded that day.</li><li>With no dates picked it shows the last 30 days.</li></ul>}>
             <Chart kind="bars" per="day" labels={cDays.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[
               { name: "Collected", color: "#10b981", values: cDays.map((d) => Number(dm.get(d)?.rev ?? 0)), money: true },
               { name: "Orders", color: "#4f46e5", type: "line", axis: "right", values: cDays.map((d) => Number(dm.get(d)?.orders ?? 0)) },
               { name: "Refunds", color: "#ef4444", type: "line", axis: "right", values: cDays.map((d) => Number(dm.get(d)?.refunds ?? 0)) },
             ]} />
           </Card>
-          <Card title="Sales by course" icon={<BookOpen />} sub="Everything in the table below">
+          <Card title="Sales by course" icon={<BookOpen />} sub="Everything in the table below" info={<p>Money collected per course (refunds left out) for the same dates as the table, top 8 courses. The share shows each course&apos;s part of the total, so you can see which courses carry your sales.</p>}>
             {byCourse.length === 0 ? <Empty title="No sales yet" /> : <RankBars money share color="#10b981" data={byCourse.map((r) => ({ key: String(r.label), label: String(r.label), value: Number(r.rev), sub: `· ${n(r.orders)} orders` }))} />}
           </Card>
         </div>

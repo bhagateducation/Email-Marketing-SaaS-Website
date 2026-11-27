@@ -12,7 +12,7 @@ import { EmailReport } from "./email-report";
 import { EmailNav } from "@/components/email-nav";
 import { readScope } from "@/lib/scope";
 import { DateRange } from "@/components/date-range";
-import { spanParams } from "@/lib/range";
+import { spanParams, spanQuery } from "@/lib/range";
 import { LONG_PRESETS, spanOf } from "@/lib/range";
 
 export const metadata = { title: "Reports" };
@@ -22,7 +22,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const sp = await searchParams;
   const ctx = await wsPage(slug, "reports.view");
   const id = ctx.ws.id;
-  const span = spanOf(sp, ctx.ws.timezone, "30")!, since = span.from, until = span.to;
+  const span = spanOf(sp, ctx.ws.timezone, "today")!, since = span.from, until = span.to;
   const days = Math.ceil((+until - +since) / 864e5);
   const tab = sp.tab === "conversion" ? "conversion" : "email", base = `/${slug}/reports`, kind = sp.kind === "campaign" || sp.kind === "auto" ? sp.kind : "";
   const tabs = <EmailNav slug={slug} section="reports" current={tab === "conversion" ? "conversion" : "performance"} can={ctx.can} />;
@@ -63,23 +63,23 @@ export default async function Reports({ params, searchParams }: { params: Promis
   );
   return (
     <>
-      <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Email reports" desc="Enquiry-to-enrollment conversion: of the leads in the period, how many enrolled">
+      <PageHeader info={<ul><li><b>New leads</b>: leads added in the period. <b>Enrollments</b> and <b>Sales</b>: enrollments recorded in the period that were not refunded.</li><li><b>Conversion</b>: enrollments ÷ new leads, each counted on its own date, so it can pass 100% when old leads buy.</li><li>The charts below follow only the leads added in the period and show how many of them have enrolled so far.</li><li>Click a tile to open the matching leads or enrollments.</li></ul>} icon={<BarChart3Icon />} tone="teal" title="Email reports" desc="Enquiry-to-enrollment conversion: of the leads in the period, how many enrolled">
         <DateRange href={`/${slug}/reports`} span={span} presets={LONG_PRESETS} keep={{ tab: "conversion" }} />
               <FilterMenu bare />
       </PageHeader>
       {tabs}
       <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat icon={<UserPlus />} tone="blue" label="New leads" change={pk ? chg(Number(k.leads), Number(pk.leads)) : null} value={Number(k.leads).toLocaleString("en-IN")} />
-        <Stat icon={<GraduationCap />} tone="green" label="Enrollments" change={pk ? chg(Number(k.enr), Number(pk.enr)) : null} value={Number(k.enr).toLocaleString("en-IN")} />
+        <Stat href={`/${slug}/leads?${spanQuery(span)}`} icon={<UserPlus />} tone="blue" label="New leads" change={pk ? chg(Number(k.leads), Number(pk.leads)) : null} value={Number(k.leads).toLocaleString("en-IN")} />
+        <Stat href={`/${slug}/enrollments?${spanQuery(span)}`} icon={<GraduationCap />} tone="green" label="Enrollments" change={pk ? chg(Number(k.enr), Number(pk.enr)) : null} value={Number(k.enr).toLocaleString("en-IN")} />
         <Stat icon={<Percent />} tone="teal" label="Conversion" change={pk && conv(Number(pk.enr), Number(pk.leads)) > 0 ? chg(conv(Number(k.enr), Number(k.leads)), conv(Number(pk.enr), Number(pk.leads))) : null} value={`${conv(Number(k.enr), Number(k.leads))}%`} />
-        <Stat icon={<BadgeIndianRupee />} tone="green" label="Sales in app (net of refunds)" change={pk ? chg(Number(k.revenue), Number(pk.revenue)) : null} value={money(Number(k.revenue))} />
+        <Stat href={`/${slug}/enrollments?${spanQuery(span)}`} icon={<BadgeIndianRupee />} tone="green" label="Sales in app (net of refunds)" change={pk ? chg(Number(k.revenue), Number(pk.revenue)) : null} value={money(Number(k.revenue))} />
       </div>
       <div className="grid items-start gap-3 lg:grid-cols-2">
-        <Block wide icon={<CalendarDays />} title="By date" rows={byDate} note="Light bar: leads created. Dark bar: of those, enrolled." />
-        <Block icon={<Share2 />} title="By source" rows={bySource} note="Source comes from the form's UTM source, an import column or manual entry." />
-        <Block icon={<BookOpen />} title="By course" rows={byCourse} note="Course interest recorded on the lead." />
-        <Block icon={<Megaphone />} title="By campaign" rows={byCampaign} note="Light: emails delivered in this period. Dark: enrollments credited to the campaign in this period." />
-        <Block icon={<Gift />} title="By offer" rows={byOffer} note="All time, not only this period. Light: offers claimed. Dark: redemptions confirmed by enrollment." />
+        <Block wide icon={<CalendarDays />} title="By date" rows={byDate} note="Leads added on each day, week or month of the period (light bar) and how many of those leads have an enrollment that was not refunded (dark bar), at any time so far." />
+        <Block icon={<Share2 />} title="By source" rows={bySource} note="Leads added in the period grouped by source (a landing page's UTM source, the Appx event, an import column or manual entry), with how many of them have enrolled so far. Top 12." />
+        <Block icon={<BookOpen />} title="By course" rows={byCourse} note="Leads added in the period grouped by the course on the lead record, with how many of them have enrolled so far. Top 12. A long light bar with a short dark one is interest that is not turning into sales." />
+        <Block icon={<Megaphone />} title="By campaign" rows={byCampaign} note="Light: campaign emails delivered in this period. Dark: enrollments in this period that carry this campaign (recorded with it, not refunded). Top 10 sent or sending campaigns." />
+        <Block icon={<Gift />} title="By offer" rows={byOffer} note="All time, not only this period. Light: times the offer was claimed. Dark: times it was redeemed in a confirmed enrollment. Top 10 offers by claims." />
       </div>
     </>
   );

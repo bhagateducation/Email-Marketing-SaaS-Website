@@ -27,7 +27,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const ctx = await wsPage(slug);
   const { ws } = ctx, id = ws.id, base = `/${slug}`;
   // Everything below follows the period picked in the date bar (default: the last month). Longer than 92 days: the newest 92.
-  const span = spanOf(sp, ws.timezone, "30")!, capped = +span.to - +span.from > 92 * 864e5;
+  const span = spanOf(sp, ws.timezone, "today")!, capped = +span.to - +span.from > 92 * 864e5;
   const from = capped ? new Date(+span.to - 92 * 864e5) : span.from, to = span.to, per = spanQuery(span);
   const chartFrom = new Date(Math.min(+from, +to - 7 * 864e5)), chartDays = daysOf(chartFrom, to, ws.timezone), inPeriod = new Set(daysOf(from, to, ws.timezone));
   const canLeads = ctx.can("leads.view");
@@ -105,7 +105,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
       </div>
       {ctx.can("reports.view") && (
         <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
-          <Card title="Your app activity" sub={`${chartDays[0].slice(8)}/${chartDays[0].slice(5, 7)} – ${chartDays[chartDays.length - 1].slice(8)}/${chartDays[chartDays.length - 1].slice(5, 7)}`} icon={<ChartPie />} actions={<Link href={`${base}/appx-analytics`} className="btn btn-sm">Analytics</Link>}>
+          <Card title="Your app activity" info={<ul><li>Per day in your timezone, from your Appx webhooks: sales (purchase amounts before refunds) and new app signups.</li><li>Covers the period picked above, and at least the last 7 days.</li><li>The tiles beside it add up the same events for the period only, with the change against the period before.</li></ul>} sub={`${chartDays[0].slice(8)}/${chartDays[0].slice(5, 7)} – ${chartDays[chartDays.length - 1].slice(8)}/${chartDays[chartDays.length - 1].slice(5, 7)}`} icon={<ChartPie />} actions={<Link href={`${base}/appx-analytics`} className="btn btn-sm">Analytics</Link>}>
             {ev.length === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart height={220} per="day" labels={chartDays.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: chartDays.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#6366f1", values: chartDays.map((d) => byDay.get(d)?.signups ?? 0), axis: "right" }]} />}
           </Card>
           <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-1">
@@ -117,10 +117,10 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
       )}
       {canLeads && cohort && Number(cohort.leads) > 0 && (
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          <Card title="From new lead to student" icon={<Users />} sub={`The ${Number(cohort.leads).toLocaleString("en-IN")} leads added ${span.label.toLowerCase()}`} info={<p>Follows only the leads added in this period: how many were emailed, how many clicked a link, and how many have enrolled so far (including after the period ended).</p>}>
+          <Card title="From new lead to student" icon={<Users />} sub={`The ${Number(cohort.leads).toLocaleString("en-IN")} leads added ${span.label.toLowerCase()}`} info={<ul><li>Follows only the leads added in this period, each counted once.</li><li><b>Emailed</b>: got at least one delivered email, at any time. <b>Clicked</b>: clicked a link in one of them.</li><li><b>Enrolled</b>: has an enrollment that was not refunded, including ones made after the period ended.</li></ul>}>
             <Funnel steps={[{ label: "Leads added", value: Number(cohort.leads) }, { label: "Emailed at least once", value: Number(cohort.emailed) }, { label: "Clicked a link", value: Number(cohort.clicked) }, { label: "Enrolled", value: Number(cohort.enrolled), color: "#10b981" }]} />
           </Card>
-          <Card title="Where the leads came from" icon={<ChartPie />} sub={span.label}>
+          <Card title="Where the leads came from" icon={<ChartPie />} sub={span.label} info={<p>Leads added in this period by their source: a landing page&apos;s UTM source, the Appx event that created them, an import or manual entry. Top 12 sources.</p>}>
             <Donut data={bySource.map((r) => ({ label: sentence(r.source), value: Number(r.n) }))} sub="leads" />
           </Card>
         </div>
@@ -134,7 +134,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         ))}
       </div>
       <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
-        <Card title="Recent leads" pad={false} actions={canLeads && <Link href={`${base}/leads`} className="btn btn-sm">View all</Link>}>
+        <Card title="Recent leads" pad={false} info={<p>The 10 newest leads added in the period picked above. Click a name to open the student; View all opens the full lead list with filters.</p>} actions={canLeads && <Link href={`${base}/leads`} className="btn btn-sm">View all</Link>}>
           {!canLeads ? <Empty title="Leads are hidden for your role" desc="Ask an admin if you need access to lead records." />
           : recent.length === 0 ? <Empty title="No leads in this period" desc="Pick a longer period above, or publish a landing page or import a CSV to bring in enquiries.">{ctx.can("leads.edit") && <Link href={`${base}/leads/import`} className="btn btn-sm">Import CSV</Link>}</Empty>
           : (
@@ -150,7 +150,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         </Card>
         <div className="min-w-0 space-y-3">
           {callList.length > 0 && (
-            <Card title="Call these students today" icon={<Phone />} info={<p>Unpaid students from the last 60 days with the highest lead score: demos, cancelled payments, top test scores and recent email clicks. A call within a day converts far better than email alone.</p>} pad={false}
+            <Card title="Call these students today" icon={<Phone />} info={<ul><li>The 6 leads added in the last 60 days with a phone number and no enrollment, highest lead score first.</li><li>The score adds points for a cancelled payment, a hot status from Appx, a demo, a good test score, email opens and clicks in the last 30 days, and joining this week.</li><li>Tap the phone or WA button to reach them; All hot lists every unpaid student scoring 50 or more.</li></ul>} pad={false}
               actions={<Link href={`${base}/customers?bought=hot`} className="btn btn-sm">All hot</Link>}>
               <ul className="divide-y divide-line/70">
                 {callList.map((l) => (
@@ -163,7 +163,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
               </ul>
             </Card>
           )}
-          <Card title="Plan usage" actions={ctx.can("billing.manage") && <Link href={`${base}/billing`} className="btn btn-sm">Billing</Link>}>
+          <Card title="Plan usage" info={<p><b>Emails this month</b> counts sends since the 1st and resets on the date shown. The others count what you have now: contacts, team seats (pending invitations included), published pages, active workflows and storage. When a limit is full, adding more of that kind is blocked until you upgrade.</p>} actions={ctx.can("billing.manage") && <Link href={`${base}/billing`} className="btn btn-sm">Billing</Link>}>
             <div className="space-y-2.5">
               {(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((key) => <Meter key={key} mb={key === "storage"} label={LIMIT_LABELS[key]} used={usage[key]} limit={limits[key]} sub={key === "sends" ? `Resets ${fmtDate(resetDate(), ws.timezone)}` : undefined} />)}
             </div>

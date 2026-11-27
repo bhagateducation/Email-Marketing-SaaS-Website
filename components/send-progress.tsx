@@ -95,7 +95,7 @@ export function LiveBoard({ slug, p, act, busy, at, refresh, view, setView }: { 
           {p.batches.length === 0 && <div className="card p-6 text-center text-[13px] text-mute"><Radio className="mx-auto mb-2 h-6 w-6" />Nothing sent in the last hour. When a campaign or automation sends, it shows here with every student live.</div>}
           {p.batches.map((b) => {
             const open = view?.key === b.key;
-            return <BatchCard key={b.key} b={b} act={act} slotFull={slotFull} halted={!!p.halt} open={open} view={open ? view : null} feed={open && p.feed?.view.key === b.key ? p.feed : null} setView={setView}
+            return <BatchCard key={b.key} slug={slug} b={b} act={act} slotFull={slotFull} halted={!!p.halt} open={open} view={open ? view : null} feed={open && p.feed?.view.key === b.key ? p.feed : null} setView={setView}
               onToggle={() => setView(open ? null : { key: b.key, tab: b.pending ? "next" : b.paused ? "hold" : "sent", q: "", page: 1 })} />;
           })}
         </section>
@@ -277,9 +277,9 @@ function Tile({ icon: I, label, v, tone, sub }: { icon: typeof Clock; label: str
   return <div className="rounded-xl bg-gray-50 p-2.5"><div className={`flex items-center gap-1 text-[11.5px] ${tone}`}><I className="h-3.5 w-3.5" strokeWidth={2.2} />{label}</div><div className="text-[17px] font-bold tabular-nums text-ink">{v}</div>{sub && <div className="text-[11px] text-mute">{sub}</div>}</div>;
 }
 
-function BatchCard({ b, act, slotFull, halted, open, view, feed, setView, onToggle }: { b: Batch; act: Act; slotFull: boolean; halted: boolean; open: boolean; view: View | null; feed: Feed | null; setView: Dispatch<SetStateAction<View | null>>; onToggle: () => void }) {
+function BatchCard({ slug, b, act, slotFull, halted, open, view, feed, setView, onToggle }: { slug: string; b: Batch; act: Act; slotFull: boolean; halted: boolean; open: boolean; view: View | null; feed: Feed | null; setView: Dispatch<SetStateAction<View | null>>; onToggle: () => void }) {
   const done = b.sent + b.failed + b.skipped, pct = b.total ? Math.round((done / b.total) * 100) : 0;
-  const kind = b.kind === "campaign" ? "Campaign" : b.kind === "auto" ? "Automatic" : "Single";
+  const kind = b.kind === "campaign" ? "Campaign" : b.wid ? "Automation" : b.kind === "auto" ? "Automatic" : "Single";
   const held = b.paused > 0 && b.pending === 0, running = isRunning(b) && !slotFull && !halted, queued = b.pending - b.inflight;
   const chip = held ? ["bg-amber-50 text-amber-800", <><Pause className="h-3 w-3" />{halted ? "Held by the switch" : "On hold"}</>] as const
     : running ? ["bg-sky-50 text-sky-800", <><Loader2 className="h-3 w-3 animate-spin" />Sending</>] as const
@@ -288,7 +288,7 @@ function BatchCard({ b, act, slotFull, halted, open, view, feed, setView, onTogg
   return (
     <div className={`card p-3.5 ${running ? "ring-1 ring-sky-200" : ""}`}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <span className="min-w-0 truncate text-[14px] font-semibold text-ink">{b.name}</span>
+        {b.wid ? <Link href={`/${slug}/automations/${b.wid}`} className="min-w-0 truncate text-[14px] font-semibold text-ink hover:text-brand" title="Open this automation">{b.name}</Link> : <span className="min-w-0 truncate text-[14px] font-semibold text-ink">{b.name}</span>}
         <span className="chip bg-gray-100 text-copy">{kind}</span>
         <span className={`chip ${chip[0]}`}>{chip[1]}</span>
         {b.stuck > 0 && <span className="chip bg-red-50 text-red-800"><TriangleAlert className="h-3 w-3" />{n(b.stuck)} stuck</span>}

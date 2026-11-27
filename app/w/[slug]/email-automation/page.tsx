@@ -35,7 +35,7 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
             {live ? "Automatic emails are ON for the types switched on below." : "Automatic emails are OFF. No student receives an automatic email until you turn them on and switch on a type."}
           </p>
         </Card>
-        <Card title="Email types" pad={false}>
+        <Card title="Email types" pad={false} info={<ul><li>One switch per kind of event that can start a workflow, such as a signup or a cancelled payment. Press Save after changing switches.</li><li><b>Automations</b>: the workflows of that kind; the word beside each says if it is really sending now.</li><li><b>Sent (30 days)</b>: emails delivered by those workflows in the last 30 days, test runs left out.</li></ul>}>
           <Table head={["Send", "When it sends", "Automations", "Sent (30 days)"]}>
             {Object.entries(TRIGGERS).map(([key, t]) => {
               const mine = flows.filter((f) => f.trigger_type === key);

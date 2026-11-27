@@ -6,6 +6,8 @@ import { queueMessage, cleanHtml } from "./mail";
 import { enqueue } from "./jobs";
 import { emails as pack } from "./email-templates";
 import { REVENUE_PACK } from "./revenue-automations.ts";
+import { timerHours } from "./pure";
+export { timerHours };
 import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind } from "./pure";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
@@ -433,7 +435,7 @@ export function validateSteps(raw: unknown): Step[] {
   });
 }
 
-export type TriggerCtx = { courseId?: number | null; batchId?: number | null; offerId?: number | null; pageId?: number | null; eventAt?: Date | null; key?: string; extra?: Record<string, string> };
+export type TriggerCtx = { timerHours?: number; courseId?: number | null; batchId?: number | null; offerId?: number | null; pageId?: number | null; eventAt?: Date | null; key?: string; extra?: Record<string, string> };
 /** The product type of a course (its own setting, else from its name); null when the event names no course. */
 async function kindOfCourse(wsId: number, courseId?: number | null) {
   if (!courseId) return null;
@@ -445,12 +447,16 @@ export async function trigger(wsId: number, type: string, leadId: number, ctx: T
   // A workflow set to "send by hand" only collects the student; its emails go when someone presses Send on the workflow page.
   const auto = autoMailAllowed((await one("SELECT automail FROM workspaces WHERE id=?", [wsId]))?.automail, type);
   const flows = await q("SELECT id, trigger_config FROM workflows WHERE workspace_id=? AND trigger_type=? AND status='active'", [wsId, type]);
+  const kind = flows.length ? await kindOfCourse(wsId, ctx.courseId) : null;
+  // A product type with its own automation (say "Test series: payment recovery") gets only that one, not the "All products" one as well.
+  const ownFlow = new Set(flows.map((f) => pj<Row>(f.trigger_config, {})).filter((c) => c.kind && (c.manual || auto)).map((c) => String(c.kind)));
   for (const f of flows) {
     const cfg = pj<Row>(f.trigger_config, {});
     if (!cfg.manual && !auto) continue;
     if (cfg.course_id && Number(cfg.course_id) !== Number(ctx.courseId)) continue;
     // An automation made for one product type only runs when the course in the event is of that type.
-    if (cfg.kind && (await kindOfCourse(wsId, ctx.courseId)) !== cfg.kind) continue;
+    if (cfg.kind && kind !== cfg.kind) continue;
+    if (!cfg.kind && !cfg.course_id && kind && ownFlow.has(kind)) continue;
     try {
       const r = await run("INSERT INTO workflow_runs (workspace_id, workflow_id, lead_id, course_id, context, dedupe, status) VALUES (?,?,?,?,?,?,?)", [
         wsId, f.id, leadId, ctx.courseId ?? null, JSON.stringify(ctx), `wf${f.id}:l${leadId}:${ctx.key ?? "once"}`, cfg.manual ? "manual" : "running",
@@ -471,7 +477,9 @@ export async function mergeVars(ws: Row, lead: Row | null, ctx: TriggerCtx) {
   const offer = ctx.offerId ? await one("SELECT name, code FROM offers WHERE id=? AND workspace_id=?", [ctx.offerId, ws.id]) : null;
   const name = String(lead?.name ?? "");
   return { first_name: name.split(" ")[0], name, email: lead?.email ?? "", institute: ws.name, course: course?.name ?? "", batch: batch?.name ?? "", offer: offer?.name ?? "", offer_code: offer?.code ?? "", event_date: fmtWhen(ctx.eventAt, ws.timezone),
-    test_title: "", marks: "", total_marks: "", score_percent: "", amount: "", expiry_date: "", exam_link: "{{exam_link}}", ...ctx.extra, purchase_link: course?.purchase_url || ctx.extra?.purchase_link || "" };
+    test_title: "", marks: "", total_marks: "", score_percent: "", amount: "", expiry_date: "", exam_link: "{{exam_link}}", ...ctx.extra,
+    // The live timer in an email ends this long after the email is written (the automation's setting, else 2 hours).
+    timer_end: String(Math.floor(Date.now() / 1000) + Math.round(timerHours(ctx.timerHours) * 3600)), purchase_link: course?.purchase_url || ctx.extra?.purchase_link || "" };
 }
 
 const finish = (id: number, status: string, note = "") => run("UPDATE workflow_runs SET status=?, note=?, finished_at=UTC_TIMESTAMP() WHERE id=? AND status='running'", [status, note, id]);
@@ -520,7 +528,7 @@ export async function runStep(runId: number) {
       return later(r, at, i + 1);
     }
     if (s.type === "email") {
-      const vars = await mergeVars(ws, lead, ctx);
+      const vars = await mergeVars(ws, lead, { ...ctx, timerHours: pj<Row>(wf.trigger_config, {}).timer_hours });
       await queueMessage({
         wsId: ws.id, leadId: r.is_test ? null : lead!.id, runId, to: r.is_test ? ctx.testTo! : lead!.email,
         subject: (r.is_test ? "[Test] " : "") + personalize(s.subject, vars, false), html: personalize(s.html, vars), dedupe: `wf:${runId}:${i}`,

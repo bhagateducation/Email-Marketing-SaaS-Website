@@ -97,7 +97,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
 
       {/* Stacked, not side by side: the short announcements list left a tall empty box beside the 7-column table. */}
       <div className="space-y-3">
-        <Card title="Automation results" icon={<BarChart3 />} pad={false} info={<p>“Bought after” counts students who purchased in the app after the automation started for them. Opens are approximate because some email apps block tracking images.</p>}>
+        <Card title="Automation results" icon={<BarChart3 />} pad={false} info={<ul><li>All time, test runs left out. <b>Students</b>: different students the workflow started for.</li><li><b>Emails sent</b>, <b>Opened</b>, <b>Clicked</b>: emails from those runs; the percentages are of emails sent. Opens are approximate because some email apps block tracking images.</li><li><b>Bought after</b> and <b>Sales</b>: students with an enrollment (not refunded) made any time after the workflow started for them, and what those enrollments paid. Some would have bought anyway.</li></ul>}>
           {results.length === 0 ? <Empty title="No automations yet" desc="Turn on the app automations above to start." /> : (
             <Table head={["Automation", "Students", "Emails sent", "Opened", "Clicked", "Bought after", "Sales"]}>
               {results.map((r) => (
@@ -115,7 +115,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
           )}
 
         </Card>
-        <Card title="Ready-to-send announcements" pad={false}>
+        <Card title="Ready-to-send announcements" pad={false} info={<p>When your app reports a new course or a new test, a campaign draft announcing it is made for you and waits here. Press Review to check the text and audience; it sends only when you press Send.</p>}>
           {drafts.length === 0 ? <Empty title="None waiting" desc="When you publish a new course or upload a test in Appx, a draft email announcing it appears here." /> : (
             <ul className="divide-y divide-line">
               {drafts.map((d) => <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><span className="min-w-0 truncate text-ink">{d.name}</span><Link href={`${base}/campaigns/${d.id}`} className="btn btn-sm">Review</Link></li>)}

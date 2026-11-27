@@ -41,13 +41,13 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
 
       <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">
         <Stat icon={<HardDrive />} tone="blue" label="Used" value={fmtMb(used)} sub={unl ? "No limit" : `${pct}% of ${fmtMb(max)}`} />
-        <Stat icon={<HardDrive />} tone="green" label="Your storage" value={fmtMb(max)} sub={own != null ? "Set for you by our team" : "From your plan"} />
+        <Stat href={`/${slug}/billing`} icon={<HardDrive />} tone="green" label="Your storage" value={fmtMb(max)} sub={own != null ? "Set for you by our team" : "From your plan"} />
         <Stat icon={<ImageIcon />} tone="pink" label="Uploaded files" value={fmtBytes(use.files)} sub={`${use.fileCount.toLocaleString("en-IN")} files`} />
         <Stat icon={<Database />} tone="purple" label="Saved data" value={fmtBytes(use.data)} sub="Students, emails, events" />
       </div>
 
       <div className="grid items-start gap-3 lg:grid-cols-3">
-        <Card title="Storage used" icon={<HardDrive />}>
+        <Card title="Storage used" icon={<HardDrive />} info={<p>Uploaded files plus saved data against your storage limit, split by what takes the space. At 80% you see a warning; at 100% new uploads and new records are blocked until you free space or upgrade.</p>}>
           <Meter mb label="Storage" used={used} limit={max} sub={unl ? "Unlimited on your plan" : pct >= 100 ? "Full: uploads and new records are blocked." : pct >= 80 ? "Almost full." : "Plenty of room."} />
           {!unl && pct >= 80 && <Link href={`/${slug}/billing`} className="btn-primary btn-sm mt-3">Upgrade for more storage</Link>}
           <ul className="mt-4 space-y-2 text-[12.5px]">
@@ -60,7 +60,7 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
           </ul>
         </Card>
 
-        <Card title="Uploaded files" icon={<ImageIcon />} pad={false} className="lg:col-span-2" sub="Largest first · delete files you no longer use to free space">
+        <Card title="Uploaded files" icon={<ImageIcon />} pad={false} className="lg:col-span-2" sub="Largest first · delete files you no longer use to free space" info={<p>Every image and file uploaded to this workspace, largest first. Deleting one frees its space at once, but emails and pages that still use it will show a broken image.</p>}>
           {files.length === 0 ? <Empty title="No uploaded files" desc="Logos and images you upload for emails and pages show here." /> : (
             <Table head={["File", "Type", "Size", "Uploaded", ""]}>
               {files.map((f) => (

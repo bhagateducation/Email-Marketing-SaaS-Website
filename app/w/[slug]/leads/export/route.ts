@@ -3,7 +3,7 @@ import { q, pj } from "@/lib/db";
 import { leadWhere, type LeadFilter } from "@/lib/domain";
 import { readScope } from "@/lib/scope";
 import { toCsv } from "@/lib/csv";
-import { spanOf } from "@/lib/range";
+import { listDefault, spanOf } from "@/lib/range";
 
 // Permissioned export: requires leads.export, is workspace-scoped by leadWhere, and is always audited.
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
@@ -11,7 +11,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   if (!ctx.can("leads.export")) return new Response("You do not have permission to export leads.", { status: 403 });
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const seg = sp.segment ? await q("SELECT filter FROM segments WHERE id=? AND workspace_id=?", [Number(sp.segment), ctx.ws.id]) : [];
-  const span = spanOf(sp, ctx.ws.timezone);
+  const span = spanOf(sp, ctx.ws.timezone, listDefault(sp));
   const f: LeadFilter = { ...(seg[0] ? pj<LeadFilter>(seg[0].filter, {}) : sp), created_from: span?.from.toISOString(), created_to: span?.to.toISOString() };
   if (!seg[0]) f.kind = (await readScope()) || undefined; // exports what the list shows
   const { where, params: p } = leadWhere(ctx.ws.id, f);

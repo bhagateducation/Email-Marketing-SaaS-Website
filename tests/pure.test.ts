@@ -103,7 +103,8 @@ test("appx helpers: links, dates, score bands, range", async () => {
   const r = appxRange({ from: "2026-11-01", to: "2026-11-10" }, "Asia/Kolkata", now);
   assert.equal(r.from.toISOString(), "2026-10-31T18:30:00.000Z"); assert.equal(r.to.toISOString(), "2026-11-10T18:30:00.000Z");
   assert.equal(appxRange({ days: "7" }, "Asia/Kolkata", now).days, 7);
-  assert.equal(appxRange({ days: "999" }, "Asia/Kolkata", now).days, 30);
+  const t = appxRange({ days: "999" }, "Asia/Kolkata", now); // unknown or missing: Today, from midnight IST
+  assert.equal(t.days, 1); assert.equal(t.from.toISOString(), "2026-11-17T18:30:00.000Z");
 });
 
 test("appx stats: course filter, heatmap in IST, refunds follow transaction", () => {
@@ -179,4 +180,14 @@ test("Razorpay webhooks become the panel's own events, with rupees and the stude
   assert.equal(r.body.paymentAmount, "1000");
   assert.equal(razorpayEvent({ event: "subscription.charged", payload: {} }), null, "other events are left alone");
   assert.equal(razorpayEvent({ event: "payment.captured", payload: { payment: { entity: { ...pay, notes: [] } } } })!.body.courseName, "Foundation", "empty notes fall back to the description");
+});
+
+test("date filter: Today by default, All time on purpose, filtered links show everything", async () => {
+  const { spanOf, spanParams, listDefault } = await import("../lib/range.ts");
+  const now = new Date("2026-11-18T06:00:00Z");
+  assert.equal(spanOf({}, "Asia/Kolkata", "today", now)?.key, "today");
+  assert.equal(spanOf({ range: "all" }, "Asia/Kolkata", "today", now), null);
+  assert.deepEqual(spanParams(null), { range: "all" });
+  assert.equal(listDefault({ tab: "log", page: "2" }), "today");
+  assert.equal(listDefault({ status: "hot" }), null);
 });

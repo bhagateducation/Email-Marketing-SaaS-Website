@@ -114,7 +114,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
           </Card>
         </div>
         <div className="space-y-3">
-          <Card title="Usage">
+          <Card title="Usage" info={<p><b>Emails this month</b> counts sends since the 1st and resets on the date shown. The others count what you have now: contacts, team seats (pending invitations included), published pages, active workflows and storage. When a limit is full, adding more of that kind is blocked until you upgrade.</p>}>
             <div className="space-y-2.5">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <Meter key={k} mb={k === "storage"} label={LIMIT_LABELS[k]} used={use[k]} limit={lim[k]} sub={k === "sends" ? `Resets ${fmtDate(resetDate(), tz)}` : undefined} />)}</div>
           </Card>
           <Card title="Subscription history">

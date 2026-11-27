@@ -300,3 +300,6 @@ export function courseKind(name: string, set?: string | null): CourseKind {
 export const kindSql = (a: string) => `COALESCE(NULLIF(${a}.kind, ''), IF(${a}.name REGEXP '${TEST_RX}', 'test', IF(${a}.name REGEXP '${DIGITAL_RX}', 'digital', 'course')))`;
 /** "Only this product type" as a WHERE fragment on a leads row (kind is checked against the list, so it is safe to inline). */
 export const leadKindSql = (kind: string, leadAlias = "l") => (KINDS.some(([k]) => k === kind) ? `${leadAlias}.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = ${leadAlias}.workspace_id AND ${kindSql("kc")} = '${kind}')` : "");
+
+/** Hours a live timer in an email runs: 2 by default, between 5 minutes and 7 days. */
+export const timerHours = (v: unknown) => { const h = Number(v); return h > 0 ? Math.min(168, Math.max(1 / 12, h)) : 2; };

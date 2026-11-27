@@ -10,7 +10,7 @@ import { LinkSpinner, MoreMenu, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
 import { readScope } from "@/lib/scope";
 import { kindSql, leadKindSql } from "@/lib/pure";
-import { spanOf, spanParams } from "@/lib/range";
+import { listDefault, spanOf, spanParams } from "@/lib/range";
 import { bulkLeads } from "@/app/actions/leads";
 import { LEAD_STATUSES, SCORE_SQL } from "@/lib/domain";
 import { SegmentChips } from "@/components/segments";
@@ -32,7 +32,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
   const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}`;
   const tab = sp.tab === "emails" ? "emails" : sp.tab === "customers" ? "customers" : "all";
   const page = Math.max(1, Number(sp.page) || 1), search = (sp.q ?? "").trim().slice(0, 100), like = `%${search}%`;
-  const span = spanOf(sp, tz); // date filter: students added (or, for paid customers, purchases made) in the period; none = all time
+  const span = spanOf(sp, tz, listDefault(sp)); // date filter: students added (or, for paid customers, purchases made) in the period; none = all time
   const dateSql = (col: string) => (span ? ` AND ${col} >= ? AND ${col} < ?` : ""), dateP = span ? [span.from, span.to] : [];
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: search, status: sp.status ?? "", sort: sp.sort ?? "", bought: sp.bought ?? "", ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
 
@@ -91,7 +91,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <PageHeader title="Student database" icon={<Contact />} tone="green" desc="Every student in one place: paid or not, what they bought, and whether you can email them." info={<><p>Three views of the same students, kept up to date by your Appx webhooks.</p><ul><li><b>All students</b>: everyone, with courses bought and total paid. Tick rows to change status, tag or delete in bulk.</li><li><b>Paid customers</b>: lifetime value, repeat buyers, first and last purchase.</li><li><b>Email database</b>: who can be emailed, who unsubscribed or bounced, and opens and clicks.</li></ul><p>Click a column name to sort. Use the settings button on a table to hide columns.</p></>}>
+      <PageHeader title="Student database" icon={<Contact />} tone="green" desc="Every student in one place: paid or not, what they bought, and whether you can email them." info={<><p>Three views of the same students, kept up to date by your Appx webhooks.</p><ul><li><b>All students</b>: everyone, with courses bought and total paid. Tick rows to change status, tag or delete in bulk.</li><li><b>Paid customers</b>: lifetime value, repeat buyers, first and last purchase.</li><li><b>Email database</b>: who can be emailed, who unsubscribed or bounced, and opens and clicks.</li></ul><p>The four tiles count all time and skip refunded orders; the dates you pick filter only the table (students added, or for paid customers, purchases made). Click a tile to open its list.</p></>}>
         <DateRange href={`${base}/customers`} span={span} all keep={{ tab, q: search, status: sp.status, bought: sp.bought, sort: sp.sort }} />
         {ctx.can("leads.export") && <a href={`${base}/leads/export${tab === "customers" ? "?smart=buyers" : ""}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>

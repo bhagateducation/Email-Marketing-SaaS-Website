@@ -5,7 +5,7 @@ import { batchFilter, STUCK } from "@/lib/batch";
 import { memo } from "@/lib/memo";
 import { activeHalt, readMailPrefs, type Halt } from "@/lib/pure";
 
-export type Batch = { key: string; name: string; kind: "campaign" | "auto" | "other"; total: number; sent: number; failed: number; retryable: number; skipped: number; stopped: number; pending: number; inflight: number; stuck: number; paused: number; perMin: number; etaMin: number | null; startedAt: string; lastAt: string; active: boolean };
+export type Batch = { key: string; name: string; wid: number | null; kind: "campaign" | "auto" | "other"; total: number; sent: number; failed: number; retryable: number; skipped: number; stopped: number; pending: number; inflight: number; stuck: number; paused: number; perMin: number; etaMin: number | null; startedAt: string; lastAt: string; active: boolean };
 export type Tab = "next" | "hold" | "sent" | "failed" | "skipped";
 export type View = { key: string; tab: Tab; q: string; page: number };
 export type Person = { id: number; email: string; name: string; status: string; error: string | null; at: string; stuck: boolean };
@@ -34,19 +34,21 @@ export async function sendProgress(slug: string, view?: View): Promise<Progress 
   if (!ctx.can("campaigns.manage")) return null;
   const id = ctx.ws.id;
   const rows = await q(
-    `SELECT COALESCE(m.campaign_id,0) cid, (m.run_id IS NOT NULL) auto, MAX(c.name) cname, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.status='failed') retryable,
+    `SELECT COALESCE(m.campaign_id,0) cid, (m.run_id IS NOT NULL) auto, IF(m.campaign_id IS NULL, r.workflow_id, NULL) wid, MAX(c.name) cname, MAX(w.name) wname, MIN(r.is_test) test, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.status='failed') retryable,
             SUM(m.status='skipped') skipped, SUM(m.status='skipped' AND m.error='Stopped by you') stopped, SUM(m.status IN ('queued','sending')) pending, SUM(m.status='sending') inflight, SUM(${STUCK}) stuck, SUM(m.status='paused') paused,
             SUM(m.status='sent' AND m.sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)) recent, MIN(m.created_at) started,
             MAX(GREATEST(m.created_at, COALESCE(m.sent_at, m.created_at))) last
-     FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id
+     FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
      WHERE m.workspace_id=? AND ${WINDOW}
-     GROUP BY COALESCE(m.campaign_id,0), (m.run_id IS NOT NULL)
-     HAVING pending > 0 OR paused > 0 OR last > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR) ORDER BY pending DESC, paused DESC, last DESC LIMIT 8`, [id]);
+     GROUP BY COALESCE(m.campaign_id,0), (m.run_id IS NOT NULL), IF(m.campaign_id IS NULL, r.workflow_id, NULL)
+     HAVING pending > 0 OR paused > 0 OR last > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR) ORDER BY pending DESC, paused DESC, last DESC LIMIT 12`, [id]);
   const perHour = Math.max(1, Number(process.env.MAIL_PER_HOUR) || 150);
   const batches: Batch[] = rows.map((r) => {
     const pending = Number(r.pending), paused = Number(r.paused), perMin = Number(r.recent) / 5, rate = perMin || perHour / 60;
     const kind = r.cid ? "campaign" : r.auto ? "auto" : "other";
-    return { key: `${r.cid}-${r.auto ? 1 : 0}`, name: String(r.cname ?? (kind === "auto" ? "Automatic emails" : "Single emails")), kind, total: Number(r.total), sent: Number(r.sent), failed: Number(r.failed), retryable: Number(r.retryable), skipped: Number(r.skipped), stopped: Number(r.stopped), pending, inflight: Number(r.inflight), stuck: Number(r.stuck), paused, perMin, etaMin: pending ? Math.ceil(pending / rate) : null, startedAt: new Date(r.started).toISOString(), lastAt: new Date(r.last).toISOString(), active: pending > 0 || paused > 0 };
+    // Each automation is its own batch, named after it (test runs marked), so you can see which one is sending.
+    const name = r.cname ?? (r.wid ? `${Number(r.test) ? "Test run: " : ""}${r.wname ?? "Removed automation"}` : kind === "auto" ? "Automatic emails" : "Single emails");
+    return { key: r.wid ? `w${r.wid}` : `${r.cid}-${r.auto ? 1 : 0}`, name: String(name), wid: r.wid ? Number(r.wid) : null, kind, total: Number(r.total), sent: Number(r.sent), failed: Number(r.failed), retryable: Number(r.retryable), skipped: Number(r.skipped), stopped: Number(r.stopped), pending, inflight: Number(r.inflight), stuck: Number(r.stuck), paused, perMin, etaMin: pending ? Math.ceil(pending / rate) : null, startedAt: new Date(r.started).toISOString(), lastAt: new Date(r.last).toISOString(), active: pending > 0 || paused > 0 };
   });
   const lane = pj<{ smtp_host?: string }>(ctx.ws.sender, {}).smtp_host ? `ws${id}` : "platform";
   const now = new Date(), hour = now.toISOString().slice(0, 13);
@@ -61,7 +63,7 @@ export async function sendProgress(slug: string, view?: View): Promise<Progress 
 
   // The list on screen: one batch, one tab, optional search, one page.
   let feed: Feed | null = null;
-  if (view && /^(all|\d+-[01])$/.test(view.key) && view.tab in TABS) {
+  if (view && /^(all|\d+-[01]|w\d+)$/.test(view.key) && view.tab in TABS) {
     const v: View = { key: view.key, tab: view.tab, q: String(view.q ?? "").trim().slice(0, 80), page: Math.max(1, Math.min(500, Math.floor(Number(view.page)) || 1)) };
     const f = batchFilter(v.key), [cond, order] = TABS[v.tab];
     const find = v.q ? " AND (m.to_email LIKE ? OR l.name LIKE ?)" : "", like = v.q ? [`%${v.q}%`, `%${v.q}%`] : [];

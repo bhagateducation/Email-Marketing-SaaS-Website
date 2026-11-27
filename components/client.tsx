@@ -207,18 +207,22 @@ export function InfoTip({ title, children }: { title: string; children: ReactNod
   const open = !!at, setOpen = (v: boolean) => (v ? place() : setAt(null));
   const box = useRef<HTMLSpanElement>(null), pop = useRef<HTMLSpanElement>(null);
   // Opens right under its "i" button (or above it when there is no room), drawn on top of everything.
-  const place = () => {
+  const place = (h = 260) => {
     const r = box.current!.getBoundingClientRect(), w = Math.min(320, innerWidth - 24);
     const left = Math.min(Math.max(12, r.left - 8), innerWidth - w - 12);
-    const top = r.bottom + 8 + 260 > innerHeight && r.top > 280 ? Math.max(12, r.top - 8 - 260) : r.bottom + 8;
-    setAt({ left, top });
+    const below = innerHeight - r.bottom - 20, above = r.top - 20;
+    const top = h > below && above > below ? Math.max(12, r.top - 8 - h) : Math.min(r.bottom + 8, Math.max(12, innerHeight - h - 12));
+    setAt((o) => (o && o.left === left && o.top === top ? o : { left, top }));
   };
+  // After it is drawn, place it again with its real height so it never runs off the screen.
+  useLayoutEffect(() => { if (at && pop.current) place(pop.current.offsetHeight); }, [!!at]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node) && !pop.current?.contains(e.target as Node)) setOpen(false); };
     const off = () => setAt(null);
-    document.addEventListener("mousedown", close); document.addEventListener("keydown", close); addEventListener("resize", off);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); removeEventListener("resize", off); };
+    const scrolled = (e: Event) => { if (!pop.current?.contains(e.target as Node)) setAt(null); }; // the "i" moved away under it
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", close); addEventListener("resize", off); addEventListener("scroll", scrolled, true);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); removeEventListener("resize", off); removeEventListener("scroll", scrolled, true); };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <span ref={box} className="relative inline-flex align-middle">
@@ -229,7 +233,7 @@ export function InfoTip({ title, children }: { title: string; children: ReactNod
           <span className="mb-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-indigo-700 text-white shadow-sm"><Info className="h-3.5 w-3.5" /></span>{title}</span>
           <span className="block space-y-1.5 [&_li]:ml-4 [&_li]:list-disc">{children}</span>
           <button type="button" className="btn btn-sm mt-3 w-full sm:hidden" onClick={() => setOpen(false)}>Got it</button>
-        </span>, document.body,
+        </span>, box.current?.closest("dialog") ?? document.body, // inside a popup it must sit in that popup, or the popup covers it
       )}
     </span>
   );
@@ -345,7 +349,8 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
   if (item.children?.length) return (
     <div>
       <div className="relative">
-        <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} />
+        {/* Clicking the item itself also counts as opening it, so its pages show even while the rail is only hovered open. */}
+        <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} onPick={() => { setTouched(true); if (on) setOpen(true); }} />
         {!editing && <button type="button" aria-label={open ? `Hide ${item.label} pages` : `Show ${item.label} pages`} aria-expanded={open} onClick={() => { setOpen(!open); setTouched(true); }} className="nav-label absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink hover:bg-gray-100"><ChevronDown className={cx("h-4 w-4 transition-transform", open && "rotate-180")} /></button>}
       </div>
       {open && !editing && <SubLinks items={item.children} user={touched} />}
@@ -354,10 +359,10 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
   return <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} />;
 }
 
-function NavLinkInner({ item, on, onMove, editing }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void }) {
+function NavLinkInner({ item, on, onMove, editing, onPick }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void; onPick?: () => void }) {
   const tone = item.tone ?? "indigo";
   return (
-    <Link href={item.href} aria-current={on ? "page" : undefined} title={item.label} onClick={(e) => editing && e.preventDefault()}
+    <Link href={item.href} aria-current={on ? "page" : undefined} title={item.label} onClick={(e) => (editing ? e.preventDefault() : onPick?.())}
       className={cx("nav-link group/l relative flex h-11 items-center gap-2.5 rounded-xl px-2.5 text-[13px] font-medium transition-colors", on ? "bg-white text-ink shadow-soft ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>
       <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(tone, on))}>{item.icon}</span>
       <span className="nav-label min-w-0 flex-1 truncate">{item.label}</span>

@@ -19,7 +19,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Automations" points={["Welcome, follow-up and win-back emails", "Runs by itself on app events"]} />;
   const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [Number(id) || 0, ctx.ws.id]);
   if (!wf) notFound();
-  const cfg = pj<{ course_id?: number; kind?: string; days_before?: number; manual?: number }>(wf.trigger_config, {});
+  const cfg = pj<{ course_id?: number; kind?: string; days_before?: number; manual?: number; timer_hours?: number }>(wf.trigger_config, {});
   const manual = !!cfg.manual, tz = ctx.ws.timezone;
   // Students collected while "Send by hand" is on, per period, and how many of them already got each email.
   const periods = (["today", "yesterday", "7", "30"] as const).map((k) => spanOf({ range: k }, tz)!);
@@ -77,7 +77,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
           canPublish={ctx.access === "full"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color}
           triggers={Object.entries(TRIGGERS).map(([k, v]) => [k, v.label, v.hint] as [string, string, string])}
           courses={courses}
-          wf={{ id: wf.id, name: wf.name, trigger_type: wf.trigger_type, status: wf.status, steps: pj(wf.draft_steps, []), course_id: cfg.course_id ?? "", kind: cfg.kind ?? "", days_before: cfg.days_before ?? 7 }}
+          wf={{ id: wf.id, name: wf.name, trigger_type: wf.trigger_type, status: wf.status, steps: pj(wf.draft_steps, []), course_id: cfg.course_id ?? "", kind: cfg.kind ?? "", days_before: cfg.days_before ?? 7, timer_hours: cfg.timer_hours ?? 2 }}
         />
       </Card>
     </>

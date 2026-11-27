@@ -93,7 +93,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
           )}
           <Tabs tabs={TABS} tab={tab} qs={qs} label="Meta Ads sections" />
 
-          {tab === "overview" && <Overview r={r} m={m} vs={vs} range={range} before={before} app={app} />}
+          {tab === "overview" && <Overview r={r} m={m} vs={vs} range={range} before={before} app={app} qs={qs} />}
 
           {tab === "campaigns" && camp && <CampaignView c={camp} d={cd} r={r} app={app} m={m} vs={vs} range={range} before={before} qs={qs} />}
 
@@ -199,7 +199,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
 }
 
 type App = Awaited<ReturnType<typeof appPurchases>> | null;
-function Overview({ r, m, vs, range, before, app }: { r: NonNullable<Awaited<ReturnType<typeof liveReport>>>; m: (v: number) => string; vs: string; range: string; before: string; app: App }) {
+function Overview({ r, m, vs, range, before, app, qs }: { r: NonNullable<Awaited<ReturnType<typeof liveReport>>>; m: (v: number) => string; vs: string; range: string; before: string; app: App; qs: (x: Record<string, string>) => string }) {
   const a = r.now, b = r.before;
   const st = (label: string, icon: React.ReactNode, tone: string, k: keyof MetaNumbers, f: (v: number) => string, sub?: string, invert?: boolean) =>
     <Stat key={label} icon={icon} tone={tone} label={label} value={f(a[k])} change={pct(a[k], b[k])} invert={invert} sub={sub ?? vs} />;
@@ -211,7 +211,7 @@ function Overview({ r, m, vs, range, before, app }: { r: NonNullable<Awaited<Ret
       <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
         {st("Spend", <Wallet />, "pink", "spend", m)}
         {st("Revenue (Meta)", <BadgeIndianRupee />, "green", "value", m, a.spend && a.value ? `${(a.value / a.spend).toFixed(1)}× return` : vs)}
-        <Stat icon={<GraduationCap />} tone="green" label="App sales from ads" value={fromAds ? m(fromAds.amount) : "—"} sub={fromAds?.n ? `${n(fromAds.n)} of ${n(app!.n)} purchases · ${appRoas ? `${appRoas.toFixed(1)}×` : "—"}` : "None recorded"} />
+        <Stat href={qs({ tab: "sales" })} icon={<GraduationCap />} tone="green" label="App sales from ads" value={fromAds ? m(fromAds.amount) : "—"} sub={fromAds?.n ? `${n(fromAds.n)} of ${n(app!.n)} purchases · ${appRoas ? `${appRoas.toFixed(1)}×` : "—"}` : "None recorded"} />
         {st("Impressions (views)", <Eye />, "purple", "impressions", n, `${m(a.cpm)} per 1,000`)}
         {st("Reach (delivered to)", <Users />, "blue", "reach", n, `Seen ${a.frequency.toFixed(1)}× each`)}
         {st("Clicks", <MousePointerClick />, "orange", "clicks", n, `CTR ${pc(a.ctr)}`)}

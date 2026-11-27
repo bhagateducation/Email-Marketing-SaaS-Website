@@ -58,10 +58,10 @@ export default async function Courses({ params, searchParams }: { params: Promis
       </div>
       {shown.some((c) => Number(c.leads) || Number(c.enrolled)) && (
         <div className="mb-3 grid gap-3 lg:grid-cols-2">
-          <Card title="Students by course" icon={<CurrentIcon />} sub="Enrolled, with how many of the interested leads that is" info={<p>Active enrollments per course. The percentage beside it is enrolled students divided by leads that picked this course, so a low number means interest that is not turning into sales.</p>}>
+          <Card title="Students by course" icon={<CurrentIcon />} sub="Enrolled, with how many of the interested leads that is" info={<ul><li>Enrollments per course that were not refunded, all time, top 8.</li><li>The percentage beside it is those enrollments ÷ leads that have this course on their record. A low number means interest that is not turning into sales.</li><li>Use the tiles above to show one product type.</li></ul>}>
             <RankBars share color="#10b981" data={[...shown].sort((a, b) => Number(b.enrolled) - Number(a.enrolled)).slice(0, 8).map((c) => ({ key: String(c.id), label: String(c.name), value: Number(c.enrolled), sub: `· of ${Number(c.leads).toLocaleString("en-IN")} leads${Number(c.leads) ? ` (${((Number(c.enrolled) / Number(c.leads)) * 100).toFixed(Number(c.enrolled) / Number(c.leads) < 0.1 ? 1 : 0)}% convert)` : ""}` }))} />
           </Card>
-          <Card title="Where the interest is" icon={<CurrentIcon />} sub="Leads by course">
+          <Card title="Where the interest is" icon={<CurrentIcon />} sub="Leads by course" info={<p>All leads with each course on their record (the course they asked about or came in for), for the products shown. Compare it with Students by course to see which courses get interest but few sales.</p>}>
             <Donut sub="leads" data={[...shown].filter((c) => Number(c.leads) > 0).map((c) => ({ label: String(c.name), value: Number(c.leads) }))} />
           </Card>
         </div>

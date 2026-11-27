@@ -54,13 +54,13 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
   return (
     <>
       <PageHeader title="Ads: Meta & Google" icon={<BadgeIndianRupee />} tone="orange" desc="Bring in your ad spend automatically, so Analytics shows what each rupee of ads returns in course sales."
-        info={<><p>Spend and results from your connected ad accounts.</p><ul><li>Connect Meta and Google Ads under <b>Integrations</b>.</li><li>Each campaign is matched to a course when the campaign name contains the course name, for example “NDA Foundation - Leads”.</li></ul><p>See the results in Analytics → Ads &amp; ROI.</p></>}>
+        info={<><p>Spend and results from your connected ad accounts, plus spend you type in yourself.</p><ul><li>The tiles add up the last 30 days of spend per source, with the clicks and leads (Google: conversions) the platforms report. Click Meta or Google for its full report.</li><li>Connect Meta and Google Ads under <b>Integrations</b>; their spend then syncs by itself.</li><li>Each campaign is matched to a course when the campaign name contains the course name, for example “NDA Foundation - Leads”.</li></ul><p>See the return in Analytics → Ads &amp; ROI.</p></>}>
         <Link href={`/${slug}/appx-analytics?tab=ads`} className="btn"><ChartPie className="h-3.5 w-3.5" />See ROI in Analytics</Link>
       </PageHeader>
 
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat icon={<BadgeIndianRupee />} tone="blue" label="Meta spend (30 days)" value={money(Number(by("meta").spend))} sub={`${n(by("meta").clicks)} clicks · ${n(by("meta").leads)} leads`} />
-        <Stat icon={<BadgeIndianRupee />} tone="green" label="Google spend (30 days)" value={money(Number(by("google").spend))} sub={`${n(by("google").clicks)} clicks · ${n(by("google").leads)} conversions`} />
+        <Stat href={`/${slug}/meta-ads`} icon={<BadgeIndianRupee />} tone="blue" label="Meta spend (30 days)" value={money(Number(by("meta").spend))} sub={`${n(by("meta").clicks)} clicks · ${n(by("meta").leads)} leads`} />
+        <Stat href={`/${slug}/google-ads`} icon={<BadgeIndianRupee />} tone="green" label="Google spend (30 days)" value={money(Number(by("google").spend))} sub={`${n(by("google").clicks)} clicks · ${n(by("google").leads)} conversions`} />
         <Stat href="#manual" icon={<BadgeIndianRupee />} tone="orange" label="Entered by hand (30 days)" value={money(Number(by("manual").spend))} />
         <Stat icon={<Target />} tone="purple" label="Campaigns tracked" value={n(Number(by("meta").campaigns) + Number(by("google").campaigns))} />
       </div>
@@ -130,7 +130,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
         );
       })()}
 
-      <Card title="Track every sale exactly" icon={<TickIcon />} className="mt-3">
+      <Card title="Track every sale exactly" icon={<TickIcon />} className="mt-3" info={<p>Three steps so sales match the right campaign: a course name in the campaign name, UTM tags on each ad link, and the Pixel sending purchases back to Meta. Tagged students fill the “Tracked exactly” column above.</p>}>
         <ol className="space-y-2 text-[12.5px]">
           <Step i={1}>Name each campaign with its course, for example <b>Foundation Batch - Nov</b>. Spend and sales then match to that course on their own.</Step>
           <Step i={2}>In Ads Manager, open each ad → <b>Tracking</b> → <b>URL parameters</b> and paste:

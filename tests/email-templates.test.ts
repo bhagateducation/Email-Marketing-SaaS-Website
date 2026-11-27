@@ -73,3 +73,31 @@ test("webhook field map: custom keys and nested paths reach the names the panel 
   assert.equal(n.amount, 1499);
   assert.equal(n.phone, "9000000000"); // an unmapped key with the usual name still works
 });
+
+test("sales designs carry a price card, a Buy Now button to the student's link and no live-clock claims", () => {
+  const lib = templateLibrary("#0a7d5a");
+  for (const n of ["Flash sale with timer", "Festival / limited offer with price card", "Early-bird discount with coupon", "Last hours before price goes up", "Payment failed: comeback offer with discount", "Test series offer"]) {
+    const vs = lib.filter((t) => t.name.startsWith(n + ":"));
+    assert.equal(vs.length, 3, n);
+    for (const t of vs) {
+      assert.match(t.html, /<s>₹[\d,]+<\/s>/, `${t.name}: crossed-out price`);
+      assert.match(t.html, /<a href="\{\{purchase_link\}\}"[^>]*>[^<]+/, `${t.name}: Buy Now`);
+      assert.match(t.html, /Reply/, `${t.name}: reply for help`);
+      assert.ok(!/<style|<script|<img(?! src="\/api\/countdown\/\{\{timer_end\}\}")/i.test(t.html), `${t.name}: inline only, the live timer is the only picture`);
+    }
+  }
+  for (const t of lib.filter((x) => /^(Flash sale with timer|Last hours before price goes up):/.test(x.name))) assert.match(t.html, /\/api\/countdown\/\{\{timer_end\}\}/, `${t.name}: live timer`);
+});
+
+test("live timer GIF: HH:MM:SS frames, one per second, a single 00:00:00 frame once over", async () => {
+  const { countdownGif } = await import("../lib/countdown-gif.ts");
+  const now = Date.parse("2026-11-27T10:00:00Z");
+  const g = countdownGif(now + 2 * 3600_000, now);
+  assert.equal(g.subarray(0, 6).toString(), "GIF89a");
+  assert.equal(g[g.length - 1], 0x3b);
+  const frames = (b: Buffer) => { let n = 0; for (let i = 0; i < b.length - 3; i++) if (b[i] === 0x21 && b[i + 1] === 0xf9 && b[i + 2] === 4) n++; return n; };
+  assert.equal(frames(g), 60);
+  assert.equal(frames(countdownGif(now - 1000, now)), 1);
+  const { timerHours } = await import("../lib/pure.ts");
+  assert.deepEqual([timerHours(undefined), timerHours("0"), timerHours(5), timerHours(9999)], [2, 2, 5, 168]);
+});

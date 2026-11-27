@@ -23,7 +23,7 @@ const STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 export function WorkflowEditor({ action, wf, triggers, courses, canPublish, upload, color }: {
   upload?: Parameters<typeof EmailToolbar>[0]["upload"]; color?: string;
   action: (p: Result, fd: FormData) => Promise<Result>;
-  wf: { id: number; name: string; trigger_type: string; status: string; steps: Step[]; course_id: number | ""; kind: string; days_before: number };
+  wf: { id: number; name: string; trigger_type: string; status: string; steps: Step[]; course_id: number | ""; kind: string; days_before: number; timer_hours?: number };
   triggers: [string, string, string][]; courses: [number, string][]; canPublish: boolean;
 }) {
   const [steps, setSteps] = useState<Step[]>(wf.steps);
@@ -68,6 +68,7 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
             <label className="block"><span className="label"><LabelIcon text="Only for product type" />Only for product type</span>
               <select name="trigger_kind" defaultValue={wf.kind} className="input"><option value="">All products</option>{PRODUCT_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             </label>
+            <label className="block"><span className="label"><LabelIcon text="Live timer in emails" />Live timer in emails (hours)</span><input name="timer_hours" type="number" min={0.25} max={168} step={0.25} defaultValue={wf.timer_hours ?? 2} className="input" /><span className="hint block">Emails with a timer count down HH:MM:SS from when each one is sent. Default 2 hours.</span></label>
             {trig === "batch.launch" && <label className="block"><span className="label"><LabelIcon text="Days before batch start" />Days before batch start</span><input name="days_before" type="number" min={1} max={60} defaultValue={wf.days_before} className="input" /></label>}
           </div>
         </div>

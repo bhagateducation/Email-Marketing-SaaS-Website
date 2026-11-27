@@ -10,7 +10,7 @@ import { leadWhere, MAILABLE, SMART_SEGMENTS } from "@/lib/domain";
 import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
-import { spanOf, spanParams } from "@/lib/range";
+import { listDefault, spanOf, spanParams } from "@/lib/range";
 import { BadgeIndianRupee, Bot, CalendarClock, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert, ShoppingCart } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
@@ -21,6 +21,7 @@ import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from 
 import { AreaChart } from "@/components/charts";
 import { ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
 import { saveMailPrefs } from "@/app/actions/email";
+import { sendControl } from "@/app/actions/sendcontrol";
 import { Tick } from "@/components/tick";
 
 export const metadata = { title: "Email Marketing" };
@@ -50,7 +51,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
   if (sp.tab === "report") redirect(`/${slug}/reports?${new URLSearchParams({ ...(sp.range ? { range: sp.range } : {}), ...(sp.kind ? { kind: sp.kind } : {}) })}`);
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : sp.tab === "auto" || sp.tab === "campaign" ? "log" : "live"; // the Email Marketing menu opens on the live dashboard
   const kind = sp.kind === "campaign" || sp.kind === "auto" ? sp.kind : sp.tab === "auto" || sp.tab === "campaign" ? sp.tab : "";
-  const span = spanOf(sp, tz); // date filter for the email log tabs; none = all time
+  const span = spanOf(sp, tz, listDefault(sp)); // date filter for the email log tabs; none = all time
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", kind, ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
   const prefs = readMailPrefs(ctx.ws.mailprefs);
   const [lim, use] = [await limitsFor(id), await usageFor(id)];
@@ -168,6 +169,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
     if (kind === "auto") where.push("m.run_id IS NOT NULL");
     if (kind === "campaign") where.push("m.campaign_id IS NOT NULL");
     if (STATUS[sp.status ?? ""]) { where.push("m.status=?"); p.push(sp.status); }
+    if (sp.status === "undelivered") where.push("m.status IN ('failed','bounced')"); // failed + bounced, as the Failed tiles count them
     if (sp.status === "opened") where.push("m.opened_at IS NOT NULL");
     if (sp.status === "clicked") where.push("m.clicked_at IS NOT NULL");
     if (sp.status === "bought") where.push(`m.status='sent' AND ${BOUGHT_AFTER}`);
@@ -180,6 +182,9 @@ export default async function Emails({ params, searchParams }: { params: Promise
        FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
        WHERE ${where.join(" AND ")} ORDER BY m.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
     const pages = Math.max(1, Math.ceil(total / PER));
+    // Every failed email in this filter (not bounced: those addresses do not exist), for one-click Resend.
+    const failedIds = sp.status && !["failed", "undelivered", ""].includes(sp.status) ? [] : (await q(`SELECT m.id FROM messages m WHERE ${where.join(" AND ")} AND m.status='failed' ORDER BY m.id DESC LIMIT 5000`, p)).map((r) => Number(r.id));
+    const resend = sendControl.bind(null, slug);
     body = (
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
@@ -189,10 +194,11 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search email address or subject" className="input pl-8" /></span></label>
           <FilterMenu count={(sp.status ? 1 : 0) + (kind ? 1 : 0)} clearHref={`${base}?tab=${tab}`}>
             <label className="block"><span className="label"><LabelIcon text="Email type" />Email type</span><select name="kind" defaultValue={kind} className="input" aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaign emails</option><option value="auto">Automatic emails</option></select></label>
-            <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select></label>
+            <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="undelivered">Not delivered (failed + bounced)</option><option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select></label>
           </FilterMenu>
           <span className="ml-auto text-[12px] text-mute">{n(total)} emails{span ? ` · ${span.label}` : ""}</span>
         </form>
+        {failedIds.length > 0 && <ActionButton action={resend} fields={{ op: "resend_ids", ids: failedIds.join(",") }} className="btn-primary btn-sm" confirm={`Send ${n(failedIds.length)} failed emails again? Each one is rebuilt with today's course name and payment link, and students who have bought since are skipped.`}>Resend failed ({n(failedIds.length)}{failedIds.length === 5000 ? "+" : ""})</ActionButton>}
         </div>
         {rows.length === 0 ? <Empty title="No emails match" desc="Emails appear here as soon as they are queued." /> : (
           <Table start={(page - 1) * PER} head={["Student", "Subject", "From", "Status", "Opened", "Clicked", "Bought", "When", ""]}>
@@ -208,7 +214,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
                   <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-700" strokeWidth={2.4} aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>
                   <td>{Number(r.bought) ? <Tick className="h-4 w-4" label="Bought within 7 days" /> : <span className="text-mute">—</span>}</td>
                   <td className="whitespace-nowrap">{fmtDate((r.sent_at ?? r.created_at) as Date, tz, true)}</td>
-                  <td className="text-right">{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}</MoreMenu> : null}</td>
+                  <td className="text-right"><span className="inline-flex items-center gap-1">{r.status === "failed" && <ActionButton action={resend} fields={{ op: "resend_ids", ids: String(r.id) }} className="btn btn-sm h-7 px-2">Resend</ActionButton>}{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}</MoreMenu> : null}</span></td>
                 </tr>
               );
             })}
@@ -240,7 +246,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <Stat href={`${base}?tab=log&status=opened&range=today`} icon={<Eye />} tone="teal" label="Opened today" value={n(today.opened)} sub={`${pct(today.opened, today.sent)}% of delivered`} />
           <Stat href={`${base}?tab=log&status=clicked&range=today`} icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} sub={`${pct(today.clicked, today.sent)}% of delivered`} />
           <Stat href={`${base}?tab=log&status=queued&range=today`} icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
-          <Stat href={`${base}?tab=log&status=failed&range=today`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
+          <Stat href={`${base}?tab=log&status=undelivered&range=today`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
           <Stat href={`/${slug}/billing`} icon={<CalendarClock />} tone="purple" label="Sends left" value={nl(left)} sub={unl ? "no monthly limit" : `of ${n(lim.sends)} this month`} />
         </div>
       )}

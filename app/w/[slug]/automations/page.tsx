@@ -107,9 +107,9 @@ export default async function Automations({ params, searchParams }: { params: Pr
               <tr key={w.id}>
                 <td className="max-w-[260px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-[11px] text-amber-700">unpublished changes</span>}{pj<{ manual?: number }>(w.trigger_config as string, {}).manual ? <span className="block text-[11px] font-semibold text-amber-800">Send by hand</span> : null}</td>
                 <td>{TRIGGERS[w.trigger_type]?.label}</td>
-                <td><Badge tone="gray">{KINDS.find(([k]) => k === kindOf(w))?.[1] ?? "All products"}</Badge></td>
+                <td>{kindOf(w) ? <Badge tone="gray">{KINDS.find(([k]) => k === kindOf(w))?.[1]}</Badge> : <span title="Runs for every product: courses, test series, digital and other. Open the editor and pick one product to limit it."><Badge tone="orange">All products (incl. test series)</Badge></span>}</td>
                 <td>{(() => { const on = w.status === "active" && autoMailAllowed(ctx.ws.automail, w.trigger_type); return (
-                  <div className="flex items-center gap-2"><SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={on} label={`${w.name}: ${on ? "on" : "off"}`} confirmOn="Switch this automation on? It will email students for new events from now on." />
+                  <div className="flex items-center gap-2"><SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={on} label={`${w.name}: ${on ? "on" : "off"}`} confirmOn={kindOf(w) ? "Switch this automation on? It will email students for new events from now on." : "Switch this automation on? It runs for ALL products (courses, test series, digital, other). To email only course students, open the editor and set Product to Courses first."} />
                     <span className={`text-[12px] font-semibold ${on ? "text-emerald-700" : "text-mute"}`}>{on ? "ON" : w.status === "draft" ? "Draft" : "OFF"}</span></div>); })()}</td>
                 <td>{w.runs}</td><td>{w.running}</td>
                 <td className="text-right"><Link href={`${base}/${w.id}`} className="btn btn-sm">Open editor</Link></td>

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { one, q, run, pj } from "@/lib/db";
 import { act, audit, Fail, n, rateLimit, s, wsAction, type Result } from "@/lib/auth";
 import { withLimit, limitsFor, usageFor } from "@/lib/billing";
-import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES, type Step, type TriggerCtx } from "@/lib/domain";
+import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, timerHours, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES, type Step, type TriggerCtx } from "@/lib/domain";
 import { spanOf } from "@/lib/range";
 import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
@@ -211,6 +211,8 @@ export const saveWorkflow = act(async (slug: string, _p: Result, fd: FormData) =
   if (cid) { if (!(await one("SELECT id FROM courses WHERE id=? AND workspace_id=?", [cid, ctx.ws.id]))) throw new Fail("Course not found."); cfg.course_id = cid; }
   if (KINDS.some(([k]) => k === s(fd, "trigger_kind"))) cfg.kind = s(fd, "trigger_kind");
   if (trig === "batch.launch") cfg.days_before = Math.min(60, Math.max(1, n(fd, "days_before") ?? 7));
+  const th = Number(s(fd, "timer_hours"));
+  if (th > 0 && th !== 2) cfg.timer_hours = timerHours(th); // the live timer in this workflow's emails (2 hours when not set)
   if (pj<{ manual?: unknown }>(wf.trigger_config, {}).manual) cfg.manual = 1; // "send by hand" is set on the workflow page, not in this form
   const category = trig === "offer.expiring" ? "offer" : WELCOME_TRIGGERS.includes(trig) ? "welcome" : "admissions";
   await run("UPDATE workflows SET name=?, trigger_type=?, trigger_config=?, category=?, draft_steps=? WHERE id=?", [s(fd, "name").slice(0, 160) || wf.name, trig, JSON.stringify(cfg), category, JSON.stringify(steps), id]);
@@ -239,7 +241,11 @@ export const retryJob = act(async (slug: string, _p: Result, fd: FormData) => {
   const job = await one("SELECT type, payload FROM jobs WHERE id=? AND workspace_id=? AND status='failed'", [n(fd, "id"), ctx.ws.id]);
   if (!job) throw new Fail("That job is no longer in the failed list.");
   await run(sql, [n(fd, "id"), ctx.ws.id]);
-  if (intent !== "dismiss" && job.type === "message.send") await run("UPDATE messages SET status='queued', error=NULL WHERE id=? AND workspace_id=? AND status='failed'", [pj<{ id?: number }>(job.payload, {}).id, ctx.ws.id]);
+  if (intent !== "dismiss" && job.type === "message.send") {
+    const mid = Number(pj<{ id?: number }>(job.payload, {}).id);
+    const [fresh] = mid ? await (await import("@/lib/batch")).freshen([mid]) : [];
+    if (fresh) await run("UPDATE messages SET status='queued', error=NULL WHERE id=? AND workspace_id=? AND status='failed'", [fresh, ctx.ws.id]);
+  }
   revalidatePath(`/w/${slug}/automations`, "layout");
   return { ok: intent === "dismiss" ? "Dismissed" : "Queued to retry" };
 });
@@ -374,7 +380,7 @@ export const manualSend = act(async (slug: string, _p: Result, fd: FormData) => 
     const lead = await one("SELECT * FROM leads WHERE id=? AND workspace_id=?", [r.lead_id, ctx.ws.id]);
     if (!lead) continue;
     if (skipBought && (await one(`SELECT 1 FROM enrollments WHERE workspace_id=? AND lead_id=? AND status='active'${r.course_id ? " AND course_id=?" : ""} LIMIT 1`, [ctx.ws.id, lead.id, ...(r.course_id ? [r.course_id] : [])]))) { bought++; continue; }
-    const tctx = pj<TriggerCtx>(r.context, {});
+    const tctx: TriggerCtx = { ...pj<TriggerCtx>(r.context, {}), timerHours: pj<{ timer_hours?: number }>(wf.trigger_config, {}).timer_hours };
     if (tctx.eventAt) tctx.eventAt = new Date(tctx.eventAt);
     const vars = await mergeVars(ws, lead, tctx);
     const mid = await queueMessage({ wsId: ctx.ws.id, leadId: lead.id, runId: r.id, to: lead.email, subject: personalize(st.subject, vars, false), html: personalize(st.html, vars), dedupe: `wf:${r.id}:${idx}` });

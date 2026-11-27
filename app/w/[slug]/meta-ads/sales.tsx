@@ -50,14 +50,14 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
         </div>
       </Card>
 
-      <Card title="Sales by day" icon={<CalendarClock />} sub="Revenue each day, by where it came from">
+      <Card title="Sales by day" icon={<CalendarClock />} sub="Revenue each day, by where it came from" info={<p>Money from app purchases each day of the period, one line per origin: tracked from ads, likely from ads and general. The origins are explained under “Where purchases came from”.</p>}>
         {app.daily.length < 2 ? <Empty title="Not enough days yet" desc="Pick a longer period to see the trend." /> : (
           <AreaChart labels={labels} series={ORIGINS.map(([k, label, color]) => ({ name: label, color, values: app.daily.map((d) => d[k]) }))} />
         )}
       </Card>
 
       <div className="grid gap-3 xl:grid-cols-2">
-        <Card title="By campaign" icon={<Target />} pad={false} sub="Spend and what the app recorded. Sales are estimated by spend share when links are not tagged.">
+        <Card title="By campaign" icon={<Target />} pad={false} sub="Spend and what the app recorded. Sales are estimated by spend share when links are not tagged." info={<ul><li>The 12 campaigns with the most spend in the period.</li><li><b>App sales (est.)</b>: app purchases of the campaign&apos;s course on a day it spent money (or the day after), shared between that course&apos;s campaigns by their spend that day, so they can be fractions. Campaigns with no course in their name share the sales left over.</li><li><b>Return</b>: revenue ÷ spend. <b>Cost per sale</b>: spend ÷ sales, shown once there is at least half a sale.</li></ul>}>
           {campaigns.length === 0 ? <Empty title="No campaign spend yet" /> : (
             <Table head={["Campaign", "Spend", "App sales (est.)", "Revenue", "Return", "Cost per sale"]}>
               {campaigns.map((c) => (
@@ -70,28 +70,28 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
             </Table>
           )}
         </Card>
-        <Card title="Best-selling courses" icon={<Trophy />} sub="Revenue in this period, with how many sales came from ads">
+        <Card title="Best-selling courses" icon={<Trophy />} sub="Revenue in this period, with how many sales came from ads" info={<p>Money from app purchases per course in the period, with the number of sales and how many of them were tracked or likely from ads.</p>}>
           {app.courses.length === 0 ? <Empty title="No purchases" /> : <RankBars money data={app.courses.map((c) => ({ label: c.label, value: c.amount, sub: `${n(c.n)} sales · ${n(c.ads)} from ads` }))} />}
         </Card>
       </div>
 
       <div className="grid gap-3 xl:grid-cols-3">
-        <Card title="By product type" icon={<Package />} pad={false}>
+        <Card title="By product type" icon={<Package />} pad={false} info={<p>App purchases in the period by product type (course, test series, digital product...). <b>From ads</b> is the share of those sales that were tracked or likely from ads.</p>}>
           {app.kinds.length === 0 ? <Empty title="No purchases" /> : <Table head={["Type", "Sales", "Revenue", "From ads"]}>
             {app.kinds.map((k) => <tr key={k.label}><td className="font-semibold text-ink">{KINDS.find(([x]) => x === k.label)?.[1] ?? k.label}</td><td className="tabular-nums">{n(k.n)}</td><td className="tabular-nums">{m(k.amount)}</td><td className="tabular-nums">{pct(k.ads, k.n)}%</td></tr>)}
           </Table>}
         </Card>
-        <Card title="How fast ad students buy" icon={<Timer />} sub="Days from signup to purchase">
+        <Card title="How fast ad students buy" icon={<Timer />} sub="Days from signup to purchase" info={<p>For purchases tracked or likely from ads: the days between the student joining your list and the purchase, in five groups from same day to over 30 days. Most sales in the first days means quick follow-up emails and calls pay off.</p>}>
           {ads.n === 0 ? <Empty title="No ad purchases yet" /> : <Columns data={app.lag.map(([label, value]) => ({ label, value }))} color="#4f46e5" height={150} />}
         </Card>
-        <Card title="Your tagged links" icon={<Link2 />} pad={false} sub="Purchases from links with utm_campaign">
+        <Card title="Your tagged links" icon={<Link2 />} pad={false} sub="Purchases from links with utm_campaign" info={<p>Purchases in the period by students who arrived through a link with utm_campaign, grouped by that value. These are exact, not estimated.</p>}>
           {app.utms.length === 0 ? <Empty title="No tagged purchases" desc="Add utm_campaign to ad links to see exact results." /> : (
             <Table head={["utm_campaign", "Sales", "Revenue"]}>{app.utms.map((u) => <tr key={u.label}><td className="max-w-[160px] truncate font-semibold text-ink" title={u.label}>{u.label}</td><td className="tabular-nums">{n(u.n)}</td><td className="tabular-nums">{m(u.amount)}</td></tr>)}</Table>
           )}
         </Card>
       </div>
 
-      <Card title="Recent purchases" icon={<Receipt />} pad={false} sub="Latest 50 for this period" actions={<PillNav label="Came from" items={([["", "All", ListChecks], ["tracked", "Tracked", Link2], ["likely", "Likely", Target], ["general", "General", Users]] as const).map(([k, l, Icon]) => ({ key: k, label: l, href: href(k), on: origin === k, icon: Icon }))} />}>
+      <Card title="Recent purchases" icon={<Receipt />} pad={false} sub="Latest 50 for this period" info={<p>The 50 newest app purchases in the period, with where each one came from and when the student signed up. Use the buttons to show only tracked, likely or general sales.</p>} actions={<PillNav label="Came from" items={([["", "All", ListChecks], ["tracked", "Tracked", Link2], ["likely", "Likely", Target], ["general", "General", Users]] as const).map(([k, l, Icon]) => ({ key: k, label: l, href: href(k), on: origin === k, icon: Icon }))} />}>
         {rows.length === 0 ? <Empty title="No purchases here" /> : (
           <Table head={["When", "Student", "Course", "Type", "Amount", "Came from", "Signed up"]}>
             {rows.slice(0, 50).map((x, i) => (

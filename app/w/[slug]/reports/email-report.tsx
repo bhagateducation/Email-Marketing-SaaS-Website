@@ -8,7 +8,7 @@ import { AtSign, CalendarClock, CircleX, Clock, Eye, Mail, MailCheck, MousePoint
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { zoneOffset, KINDS, kindSql, leadKindSql, fmtDate } from "@/lib/pure";
-import { daysOf, type Span } from "@/lib/range";
+import { daysOf, spanParams, type Span } from "@/lib/range";
 import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
 import { AreaChart, Funnel, Heatmap, RankBars } from "@/components/charts";
 
@@ -72,6 +72,8 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
   const hr = (v: unknown) => { const x = Number(v); return `${((x + 11) % 12) + 1} ${x < 12 ? "AM" : "PM"}`; };
   const funnel = [["Emailed", Number(t.people), "#4f46e5"], ["Opened", Number(t.openers), "#06b6d4"], ["Clicked", Number(t.clickers), "#f59e0b"], ["Bought within 7 days", Number(s.people), "#10b981"]] as const;
   const rate = (a: unknown, b: unknown) => `${pc(a, b)}%`;
+  // The email log with the same period and email type, filtered to one status.
+  const log = (status = "") => `/${slug}/emails?${new URLSearchParams({ tab: "log", ...(status ? { status } : {}), ...(kind ? { kind } : {}), ...spanParams(span) })}`;
   const perf = (rows: Row[], key: string, href?: (r: Row) => string, action?: (r: Row) => ReactNode) => (
     <Table head={["Name", "Sent", "Opened", "Clicked", "Failed", "Bought within 7 days", ...(action ? ["Follow up"] : [])]}>
       {rows.map((r) => (
@@ -90,43 +92,43 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
       {bad.length > 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900" role="status">Some sections could not load ({bad.join(", ")}). The rest of the report is correct.</p>}
 
       <div className="stagger grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-6">
-        <Stat icon={<Mail />} tone="blue" label="Emails" value={n(t.total)} change={ch(t.total, p.total)} sub={`${n(t.people)} people${Number(t.waiting) ? ` · ${n(t.waiting)} waiting` : ""} · vs the period before`} />
-        <Stat icon={<MailCheck />} tone="green" label="Delivered" value={n(t.sent)} change={ch(t.sent, p.sent)} sub={`${pc(t.sent, t.total)}% of emails`} />
-        <Stat icon={<Eye />} tone="teal" label="Opened" value={n(t.opened)} change={ch(pc(t.opened, t.sent), pc(p.opened, p.sent))} sub={`${openRate}% of delivered`} />
-        <Stat icon={<MousePointerClick />} tone="orange" label="Clicked" value={n(t.clicked)} change={ch(pc(t.clicked, t.sent), pc(p.clicked, p.sent))} sub={`${clickRate}% of delivered`} />
-        <Stat icon={<ShoppingCart />} tone="green" label="Sales after emails" value={money(Number(s.rev))} sub={`${n(s.n)} purchases within 7 days`} />
-        <Stat icon={<CircleX />} tone="red" invert label="Failed" value={n(t.failed)} change={ch(t.failed, p.failed)} sub={`${failRate}% · ${n(t.bounced)} bounced · ${n(t.skipped)} not sent`} href={`/${slug}/emails?tab=report`} />
+        <Stat href={log()} icon={<Mail />} tone="blue" label="Emails" value={n(t.total)} change={ch(t.total, p.total)} sub={`${n(t.people)} people${Number(t.waiting) ? ` · ${n(t.waiting)} waiting` : ""} · vs the period before`} />
+        <Stat href={log("sent")} icon={<MailCheck />} tone="green" label="Delivered" value={n(t.sent)} change={ch(t.sent, p.sent)} sub={`${pc(t.sent, t.total)}% of emails`} />
+        <Stat href={log("opened")} icon={<Eye />} tone="teal" label="Opened" value={n(t.opened)} change={ch(pc(t.opened, t.sent), pc(p.opened, p.sent))} sub={`${openRate}% of delivered`} />
+        <Stat href={log("clicked")} icon={<MousePointerClick />} tone="orange" label="Clicked" value={n(t.clicked)} change={ch(pc(t.clicked, t.sent), pc(p.clicked, p.sent))} sub={`${clickRate}% of delivered`} />
+        <Stat href={log("bought")} icon={<ShoppingCart />} tone="green" label="Sales after emails" value={money(Number(s.rev))} sub={`${n(s.n)} purchases within 7 days`} />
+        <Stat icon={<CircleX />} tone="red" invert label="Failed" value={n(t.failed)} change={ch(t.failed, p.failed)} sub={`${failRate}% · ${n(t.bounced)} bounced · ${n(t.skipped)} not sent`} href={log("undelivered")} />
       </div>
 
       <div className="grid gap-3 xl:grid-cols-[1.6fr_1fr]">
-        <Card title={oneDay ? "By hour" : "By day"} icon={<CalendarClock />} sub="Delivered, opened and clicked. Hover for numbers">
+        <Card title={oneDay ? "By hour" : "By day"} icon={<CalendarClock />} sub="Delivered, opened and clicked. Hover for numbers" info={<ul><li>Each point counts the emails created on that {oneDay ? "hour" : "day"} (your timezone): delivered, opened, clicked, and failed (failed plus bounced).</li><li>Only emails to a student in your list are counted.</li><li>Opens are approximate: some email apps block the tracking image.</li></ul>}>
           {series.length === 0 ? <Empty title="No emails in this period" desc="Pick a longer period." /> : (
             <AreaChart per={oneDay ? "hour" : "day"} labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: val("sent") }, { name: "Opened", color: "#10b981", values: val("opened") }, { name: "Clicked", color: "#f59e0b", values: val("clicked") }, { name: "Failed", color: "#ef4444", values: val("failed") }]} />
           )}
         </Card>
-        <Card title="From sent to sale" icon={<Users />} sub="Distinct people">
+        <Card title="From sent to sale" icon={<Users />} sub="Distinct people" info={<ul><li>Each student is counted once, however many emails they got in this period.</li><li><b>Emailed</b>: got at least one delivered email. <b>Opened</b> and <b>Clicked</b>: did that on at least one of them.</li><li><b>Bought within 7 days</b>: has a paid enrollment (not refunded) made within 7 days after one of these emails was delivered.</li></ul>}>
           {Number(t.people) === 0 ? <Empty title="Nothing sent" /> : <Funnel steps={funnel.map(([label, v, color]) => ({ label, value: v, color }))} />}
         </Card>
       </div>
 
-      <Card title="Campaigns" pad={false} sub="Every campaign sent in this period. “Bought” counts purchases within 7 days after the email.">
+      <Card title="Campaigns" pad={false} sub="Every campaign sent in this period. “Bought” counts purchases within 7 days after the email." info={<ul><li>Campaign emails created in this period, grouped by campaign (up to 50, most delivered first).</li><li><b>Failed</b> includes bounced. <b>Bought within 7 days</b>: students who got the email and enrolled (not refunded) within 7 days after it.</li><li>Click a name for its full report. <b>Retarget</b> opens a new draft for students who, for example, opened but did not click.</li></ul>}>
         {camps.length === 0 ? <Empty title="No campaign emails in this period" /> : perf(camps, "name", (r) => `/${slug}/campaigns/${r.id}`, canAct ? (r) => (["sent", "sending"].includes(String(r.cstatus)) ? (
           <ActionForm action={retargetCampaign.bind(null, slug)} className="flex items-center gap-1.5"><input type="hidden" name="campaign_id" value={String(r.id)} />
             <select name="state" className="input" style={{ width: 175 }} aria-label={`Retarget ${r.name}`}>{Object.entries(RETARGET).map(([k, v]) => <option key={k} value={k}>{v.label[0].toUpperCase() + v.label.slice(1)}</option>)}</select><Submit className="btn btn-sm">Retarget</Submit></ActionForm>
         ) : null) : undefined)}
       </Card>
-      <Card title="Automatic emails" pad={false} sub="Each automation, all its emails together">
+      <Card title="Automatic emails" pad={false} sub="Each automation, all its emails together" info={<ul><li>Emails sent by workflows in this period, all steps of one workflow added together. Test runs are left out.</li><li>Counts work the same as for campaigns: failed includes bounced, bought means enrolled within 7 days after the email.</li><li><b>Retry failed</b> queues that workflow&apos;s failed emails again.</li></ul>}>
         {autos.length === 0 ? <Empty title="No automatic emails in this period" /> : perf(autos, "name", (r) => `/${slug}/automations/${r.id}`, canAct ? (r) => (Number(r.failed) > 0 ? (
           <ActionForm action={retryWorkflowFailed.bind(null, slug)} className="flex items-center gap-1.5"><input type="hidden" name="workflow_id" value={String(r.id)} /><Submit className="btn btn-sm">Retry {n(r.failed)} failed</Submit></ActionForm>
         ) : null) : undefined)}
       </Card>
 
       <div className="grid gap-3 xl:grid-cols-2">
-        <Card title="Best time to send" icon={<Clock />} sub={bestHour ? `Opens are highest around ${hr(bestHour.b)}${bestDay ? ` on ${DAYS[Number(bestDay.b)]}` : ""}` : "Needs at least 20 emails in an hour"}>
+        <Card title="Best time to send" icon={<Clock />} info={<ul><li>Open rate of delivered emails by the weekday and hour they went out, in your timezone.</li><li>The best hour and day are picked only from slots with at least 20 emails, so one lucky email does not decide it.</li><li>Use it to schedule your next campaign.</li></ul>} sub={bestHour ? `Opens are highest around ${hr(bestHour.b)}${bestDay ? ` on ${DAYS[Number(bestDay.b)]}` : ""}` : "Needs at least 20 emails in an hour"}>
           {heat.length === 0 ? <Empty title="Not enough data" /> : <Heatmap unit="%" min={0} fmt={(v) => String(v)} cells={heat.map((r) => ({ day: Number(r.d), hour: Number(r.h), value: Number(r.sent) >= 5 ? pc(r.opened, r.sent) : 0, hint: `${n(r.sent)} sent` }))} />}
           <p className="hint mt-2">Each square is the open rate of emails sent at that weekday and hour. Squares with fewer than 5 emails are left empty.</p>
         </Card>
-        <Card title="Inbox providers" icon={<AtSign />} pad={false} sub="Where your emails land">
+        <Card title="Inbox providers" icon={<AtSign />} pad={false} sub="Where your emails land" info={<ul><li>Emails in this period grouped by the part of the address after @ (gmail.com, yahoo.com...), the 8 largest.</li><li>Opened and clicked are shares of delivered emails. Failed counts failed and bounced.</li><li>Many failures at one provider usually means it is blocking or spam-filtering your sender: check your DNS records in Email sending.</li></ul>}>
           {domains.length === 0 ? <Empty title="No data" /> : (
             <Table head={["Domain", "Emails", "Opened", "Clicked", "Failed"]}>
               {domains.map((r) => <tr key={String(r.d)}><td className="font-semibold text-ink">{String(r.d)}</td><td className="tabular-nums">{n(r.total)}</td><td className="tabular-nums">{rate(r.opened, r.sent)}</td><td className="tabular-nums">{rate(r.clicked, r.sent)}</td><td className={`tabular-nums ${Number(r.failed) ? "font-semibold text-red-700" : ""}`}>{n(r.failed)}</td></tr>)}
@@ -136,26 +138,26 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
       </div>
 
       <div className="grid gap-3 xl:grid-cols-3">
-        <Card title="Best subject lines" pad={false} sub="Open rate, campaigns with at least 30 sent">
+        <Card title="Best subject lines" pad={false} sub="Open rate, campaigns with at least 30 sent" info={<p>Campaign subjects delivered at least 30 times in this period, ranked by open rate (opened ÷ delivered). Automatic emails are left out. Reuse the style of the top ones.</p>}>
           {subjects.length === 0 ? <Empty title="Not enough data" /> : (
             <RankBars unit="%" data={subjects.map((r) => ({ label: String(r.subject), value: pc(r.opened, r.sent), sub: `${n(r.sent)} sent · ${rate(r.clicked, r.sent)} clicked` }))} />
           )}
         </Card>
-        <Card title="By product type" pad={false} sub="Students by the type of course they follow">
+        <Card title="By product type" pad={false} sub="Students by the type of course they follow" info={<p>Delivered emails grouped by the type of the course on the student&apos;s record (course, test series, digital product...). Opened and clicked are shares of delivered. Shows which kind of student reads your emails most.</p>}>
           {kinds.length === 0 ? <Empty title="No data" /> : (
             <Table head={["Type", "Delivered", "Opened", "Clicked"]}>
               {kinds.map((r) => <tr key={String(r.k)}><td className="font-semibold text-ink">{KINDS.find(([k]) => k === r.k)?.[1] ?? String(r.k)}</td><td className="tabular-nums">{n(r.sent)}</td><td className="tabular-nums">{rate(r.opened, r.sent)}</td><td className="tabular-nums">{rate(r.clicked, r.sent)}</td></tr>)}
             </Table>
           )}
         </Card>
-        <Card title="Why emails failed" icon={<CircleX />} pad={false} actions={Number(t.failed) > 0 && <Link href={`/${slug}/emails?tab=log&status=failed&range=${span.key}`} className="btn btn-sm">Open failed</Link>}>
+        <Card title="Why emails failed" icon={<CircleX />} pad={false} info={<ul><li>Failed and bounced emails in this period, grouped by the error the mail server gave (the 6 most common).</li><li>The count is emails; “people” is different addresses.</li><li><b>Open failed</b> lists them in the email log, where you can see each one.</li></ul>} actions={Number(t.failed) > 0 && <Link href={`/${slug}/emails?tab=log&status=undelivered&range=${span.key}`} className="btn btn-sm">Open failed</Link>}>
           {reasons.length === 0 ? <Empty title="No failures" desc="Nothing failed in this period." /> : (
             <ul className="divide-y divide-line/70 text-[12.5px]">{reasons.map((r) => <li key={String(r.reason)} className="flex items-start gap-2 px-4 py-2.5"><span className="min-w-0 flex-1 break-words text-ink">{String(r.reason || "No reason given")}</span><span className="shrink-0 tabular-nums text-mute">{n(r.cnt)} · {n(r.people)} people</span></li>)}</ul>
           )}
         </Card>
       </div>
 
-      <Card title="List health" icon={<UserMinus />} sub="Your whole contact list, today">
+      <Card title="List health" icon={<UserMinus />} sub="Your whole contact list, today" info={<ul><li>Your whole student list right now, not only this period.</li><li><b>Can be emailed</b>: has consent, has not unsubscribed and the address has not bounced. Only these get campaigns.</li><li>The “in this period” number counts students who unsubscribed during the selected dates.</li></ul>}>
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
           {([["Contacts", h.leads, ""], ["Can be emailed", h.mailable, `${pc(h.mailable, h.leads)}% of contacts`], ["Unsubscribed", h.unsub, `${n(unsubs[0]?.n)} in this period`], ["Bounced addresses", h.bounced, "Their address does not work"]] as [string, unknown, string][]).map(([l, v, sub]) => (
             <div key={l} className="rounded-xl bg-gray-50 p-3"><div className="text-[11.5px] text-mute">{l}</div><div className="text-[20px] font-bold text-ink">{n(v)}</div><div className="text-[11.5px] text-mute">{sub}</div></div>

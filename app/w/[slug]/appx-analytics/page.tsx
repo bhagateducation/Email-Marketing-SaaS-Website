@@ -73,13 +73,15 @@ export default async function Analytics({ params, searchParams }: { params: Prom
     </div>
   );
 
+  const funnelInfo = <ul><li><b>Reached you</b>: different students (by email) with an app signup, demo request or contact form in the selected dates.</li><li><b>Took a demo</b> and <b>Bought a course</b>: how many of those same students also have a demo or a purchase in the dates.</li><li>Students who bought without a signup, demo or contact form in these dates are not in the funnel.</li></ul>;
+
   return (
     <>
       <PageHeader info={HELP.analytics} title="Analytics" icon={<ChartPie />} tone="purple" desc={`${fmtDate(range.from, tz)} to ${fmtDate(new Date(+range.to - 1), tz)}${A.opt.category ? ` · category “${A.opt.category}”` : ""}${A.opt.course ? ` · course “${A.opt.course}”` : ""}`}>
         <div className="filters">
           <div className="inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-gray-50 p-0.5 [scrollbar-width:none] [&>a]:shrink-0 [&>a]:whitespace-nowrap" role="group" aria-label="Date range">
             {([["Today", 0], ["Yesterday", 1]] as const).map(([l, back]) => { const d = toInput(new Date(Date.now() - back * 864e5)), on = range.custom && sp.from === d && sp.to === d; return <Link key={l} href={qs({ days: "", from: d, to: d })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
-            {RANGES.filter(([d]) => d === "7" || d === "30").map(([d, l]) => { const on = !range.custom && Number(d) === range.days; return <Link key={d} href={qs({ days: d, from: "", to: "" })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
+            {RANGES.filter(([d]) => d === "1" || d === "7" || d === "30").map(([d, l]) => { const on = !range.custom && Number(d) === range.days; return <Link key={d} href={qs({ days: d, from: "", to: "" })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
           </div>
           <form className="filters" role="group" aria-label="Custom dates">
             <input type="hidden" name="tab" value={tab} />{A.opt.course && <input type="hidden" name="course" value={A.opt.course} />}{A.opt.category && <input type="hidden" name="category" value={A.opt.category} />}
@@ -118,23 +120,23 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Stat href={`${base}/meta-ads`} icon={<Megaphone />} tone="gray" label="Ad return (ROAS)" value={A.spendTotal ? `${roas.toFixed(1)}×` : "—"} sub={A.spendTotal ? `${money(A.spendTotal)} spent` : "Add ad spend on Ads & ROI"} />
           </div>
           <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
-            <Card title="Sales and signups" icon={<TrendingUp />} sub="Sales on the left axis, people on the right; hover a day for numbers">
+            <Card title="Sales and signups" icon={<TrendingUp />} sub="Sales on the left axis, people on the right; hover a day for numbers" info={<ul><li>Per day in your timezone, from your app&apos;s webhooks: sales (purchase amounts before refunds), new signups and cancelled payments.</li><li>Shows up to the last 60 days of the selected dates.</li><li>The category and course filters apply to sales and cancelled payments, not to signups.</li></ul>}>
               {series.length === 0 ? <Empty title="No sales or signups yet" /> : <AreaChart per="day" labels={series.map((d) => short(d.label))} series={[{ name: "Sales (₹)", color: "#10b981", values: series.map((d) => d.revenue), money: true }, { name: "Signups", color: "#6366f1", values: series.map((d) => d.signups), axis: "right" }, { name: "Cancelled", color: "#f59e0b", values: series.map((d) => d.cancelled), axis: "right" }]} />}
             </Card>
-            <Card title="Sales by category" icon={<Layers />} actions={<Link href={qs({ tab: "products" })} className="btn btn-sm">Details</Link>}>
+            <Card title="Sales by category" icon={<Layers />} info={<p>Purchase amounts in the selected dates (before refunds), split by course category. The category comes from Appx when a course is published, or is guessed from the course name. Press Details for each category&apos;s orders, buyers and refunds.</p>} actions={<Link href={qs({ tab: "products" })} className="btn btn-sm">Details</Link>}>
               {s.byCategory.length === 0 ? <Empty title="No sales yet" /> : <Donut money data={s.byCategory.map((r) => ({ label: r.label, value: r.revenue }))} />}
             </Card>
           </div>
           <div className="mt-3 grid gap-3 lg:grid-cols-3">
-            <Card title="Top courses" icon={<BookOpen />}>{s.byCourse.length === 0 ? <Empty title="No course sales yet" /> : <RankBars money data={s.byCourse.filter((r) => r.revenue).slice(0, 7).map((r) => ({ key: r.label, label: <Link href={qs({ course: r.label })} className="hover:text-brand">{r.label}{isNew(r.label) && <> <NewBadge /></>}</Link>, value: r.revenue, sub: `· ${r.purchases}` }))} />}</Card>
-            <Card title="Funnel" icon={<Users />}>{funnel}</Card>
-            <Card title="Top suggestions" icon={<Lightbulb />} actions={<Link href={`${base}/growth${qs({ tab: "" })}`} className="btn btn-sm">All</Link>}>
+            <Card title="Top courses" icon={<BookOpen />} info={<p>The 7 courses with the most sales in the selected dates (purchase amounts before refunds), with the number of orders. Click a course to filter the whole page to it.</p>}>{s.byCourse.length === 0 ? <Empty title="No course sales yet" /> : <RankBars money data={s.byCourse.filter((r) => r.revenue).slice(0, 7).map((r) => ({ key: r.label, label: <Link href={qs({ course: r.label })} className="hover:text-brand">{r.label}{isNew(r.label) && <> <NewBadge /></>}</Link>, value: r.revenue, sub: `· ${r.purchases}` }))} />}</Card>
+            <Card title="Funnel" icon={<Users />} info={funnelInfo}>{funnel}</Card>
+            <Card title="Top suggestions" icon={<Lightbulb />} info={<p>The 4 Growth plan suggestions most likely to bring in money, worked out from the same dates and filters. Press All to see every suggestion, each with a button that opens a ready campaign draft.</p>} actions={<Link href={`${base}/growth${qs({ tab: "" })}`} className="btn btn-sm">All</Link>}>
               {insights.length === 0 ? <Empty title="Nothing urgent" desc="Suggestions appear as data arrives." /> : (
                 <ul className="space-y-2">{insights.slice(0, 4).map((x) => <li key={x.title} className="rounded-xl border border-line/80 bg-gray-50/60 px-3 py-2"><div className="flex items-center gap-1.5 text-[11px] font-semibold text-mute"><Badge tone={x.tone}>{x.area}</Badge></div><div className="mt-0.5 text-[12.5px] font-semibold text-ink">{x.title}</div></li>)}</ul>
               )}
             </Card>
           </div>
-          <Card title="Buyers across India" icon={<MapPin />} className="mt-3" sub="Purchases by the student's state · hover a state for sales and signups"
+          <Card title="Buyers across India" icon={<MapPin />} className="mt-3" sub="Purchases by the student's state · hover a state for sales and signups" info={<p>Purchases and signups in the selected dates, by the state your app sends with the student. Events with no state are left out. Use it to see where to aim ads or offline promotion.</p>}
             actions={<Link href={qs({ tab: "students" })} className="btn btn-sm">Students</Link>}>
             <IndiaMap data={s.byState} money={money} />
           </Card>
@@ -152,10 +154,10 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Stat href={`${base}/customers?tab=customers&sort=orders`} icon={<Repeat />} tone="orange" label="Repeat buyers" value={n(s.buyers.repeat)} sub={`${pct(s.buyers.repeat, s.buyers.count)}% of buyers`} />
           </div>
           <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
-            <Card title="Net sales by month" icon={<TrendingUp />} sub={A.goals.monthly ? "Dashed line: your monthly goal" : "Set a monthly goal to see the target line"}>
+            <Card title="Net sales by month" icon={<TrendingUp />} info={<p>Purchases minus refunds for each month in the selected dates, from your app&apos;s webhooks. Hover a column for orders and the amount refunded. The dashed line is your monthly goal.</p>} sub={A.goals.monthly ? "Dashed line: your monthly goal" : "Set a monthly goal to see the target line"}>
               {s.months.length === 0 ? <Empty title="No sales yet" /> : <Columns money target={A.goals.monthly || undefined} color="#10b981" data={s.months.map((m) => ({ label: fmtDate(new Date(m.label + "-15T12:00:00Z"), tz).replace(/^\d+ /, ""), value: m.net, hint: `${m.purchases} orders, ${money(m.refunded)} refunded` }))} />}
             </Card>
-            <Card title="This month's goal" icon={<Target />}>
+            <Card title="This month's goal" icon={<Target />} info={<ul><li><b>So far</b>: purchases minus refunds from the 1st of this calendar month until now, whatever dates are picked above.</li><li><b>Projected</b>: so far ÷ days passed × days in the month.</li><li>Type a goal and press Save; it also shows on the Growth plan.</li></ul>}>
               <div className="flex flex-wrap items-center gap-4">
                 <Ring pct={A.goals.monthly ? pct(A.month.net, A.goals.monthly) : 0} label={A.goals.monthly ? undefined : "—"} />
                 <div className="min-w-[150px] flex-1 space-y-1 text-[12.5px]">
@@ -167,9 +169,9 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             </Card>
           </div>
           <div className="mt-3 grid gap-3 lg:grid-cols-3">
-            <Card title="Payment modes" icon={<Wallet />}>{s.byMode.length === 0 ? <Empty title="Nothing reported yet" /> : <Donut money data={s.byMode.map((r) => ({ label: r.label, value: r.amt }))} />}</Card>
-            <Card title="Product types" icon={<Package />}>{s.byProduct.length === 0 ? <Empty title="Nothing reported yet" desc="Appx sends productType with purchases." /> : <Donut money data={s.byProduct.map((r) => ({ label: r.label, value: r.amt }))} />}</Card>
-            <Card title="Coupons" icon={<Percent />} pad={false}>{s.byCoupon.length === 0 ? <Empty title="No coupons used" /> : <Table head={["Coupon", "Orders", "Sales"]}>{s.byCoupon.map((r) => <tr key={r.label}><td className="font-semibold text-ink">{r.label}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{money(r.amt)}</td></tr>)}</Table>}</Card>
+            <Card title="Payment modes" icon={<Wallet />} info={<p>Purchase amounts in the selected dates by the payment mode your app reports (UPI, card...). “Not reported” means Appx did not send a mode.</p>}>{s.byMode.length === 0 ? <Empty title="Nothing reported yet" /> : <Donut money data={s.byMode.map((r) => ({ label: r.label, value: r.amt }))} />}</Card>
+            <Card title="Product types" icon={<Package />} info={<p>Purchase amounts in the selected dates by the product type Appx sends with each purchase.</p>}>{s.byProduct.length === 0 ? <Empty title="Nothing reported yet" desc="Appx sends productType with purchases." /> : <Donut money data={s.byProduct.map((r) => ({ label: r.label, value: r.amt }))} />}</Card>
+            <Card title="Coupons" icon={<Percent />} pad={false} info={<p>Coupon codes used on purchases in the selected dates, with the number of orders and the amount paid with each. Codes are counted in capitals, so “early50” and “EARLY50” are one coupon.</p>}>{s.byCoupon.length === 0 ? <Empty title="No coupons used" /> : <Table head={["Coupon", "Orders", "Sales"]}>{s.byCoupon.map((r) => <tr key={r.label}><td className="font-semibold text-ink">{r.label}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{money(r.amt)}</td></tr>)}</Table>}</Card>
           </div>
           <Card title={`Renewals due in 30 days (${n(A.renewals.length)})`} icon={<CalendarClock />} className="mt-3" pad={false}
             sub={A.renewals.length ? `${money(A.renewals.reduce((a, r) => a + r.amount, 0))} at last price · the “Renewal reminder” automation emails them before expiry` : undefined}
@@ -187,7 +189,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
               </Table>
             )}
           </Card>
-          <Card title="Revenue by course" icon={<BookOpen />} pad={false} className="mt-3">
+          <Card title="Revenue by course" icon={<BookOpen />} pad={false} className="mt-3" info={<ul><li>Every course with app activity in the selected dates.</li><li><b>Gross</b>: purchase amounts. <b>Net</b>: gross minus refunds. <b>Buyers</b>: different students.</li><li><b>Refund rate</b>: refunds ÷ orders. A high rate means the course is not what students expected.</li></ul>}>
             {s.byCourse.length === 0 ? <Empty title="No course activity yet" /> : (
               <Table head={["Course", "Category", "Orders", "Buyers", "Gross", "Refunded", "Net", "Average order", "Refund rate"]}>
                 {s.byCourse.map((r) => <tr key={r.label}><td className="max-w-[240px] truncate font-semibold text-ink" title={r.label}>{r.label}</td><td>{r.category}</td><td className="tabular-nums">{n(r.purchases)}</td><td className="tabular-nums">{n(r.buyers)}</td><td className="tabular-nums">{money(r.revenue)}</td><td className="tabular-nums">{money(r.refunded)}</td><td className="tabular-nums font-semibold text-ink">{money(r.revenue - r.refunded)}</td><td className="tabular-nums">{money(r.purchases ? Math.round(r.revenue / r.purchases) : 0)}</td><td className="tabular-nums">{pct(r.refunds, r.purchases)}%</td></tr>)}
@@ -201,7 +203,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Stat href={qs({ tab: "revenue" })} icon={<Layers />} tone="purple" label="Categories" value={n(s.byCategory.length)} sub={s.byCategory[0] ? `Top: ${s.byCategory[0].label}` : undefined} />
             <Stat href={`${base}/courses`} icon={<BookOpen />} tone="blue" label="Courses sold" value={n(s.byCourse.filter((r) => r.purchases).length)} sub={`of ${n(s.byCourse.length)} with activity`} />
             <Stat href={`${base}/enrollments`} icon={<ShoppingCart />} tone="green" label="Orders" value={n(c("purchase"))} change={change(c("purchase"), c("purchase", p))} />
-            <Stat icon={<BadgeIndianRupee />} tone="teal" label="Net sales" value={money(s.net)} change={change(s.net, p.net)} />
+            <Stat href={qs({ tab: "revenue" })} icon={<BadgeIndianRupee />} tone="teal" label="Net sales" value={money(s.net)} change={change(s.net, p.net)} />
             <Stat href={`${base}/leads?smart=refunded`} icon={<RotateCcw />} tone="red" label="Refunds" value={n(c("refund"))} sub={`${pct(c("refund"), c("purchase"))}% of orders`} invert change={change(c("refund"), c("refund", p))} />
           </div>
           {s.byCategory.length === 0 ? <Card><Empty title="No product activity yet" /></Card> : (
@@ -214,7 +216,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             </div>
           )}
           <div className="grid gap-3">
-            <Card title={A.opt.category ? `Courses in ${A.opt.category}` : "Courses"} icon={<BookOpen />} pad={false}>
+            <Card title={A.opt.category ? `Courses in ${A.opt.category}` : "Courses"} icon={<BookOpen />} pad={false} info={<ul><li>Each course with app activity in the selected dates: demo requests, orders, sales (before refunds) and cancelled payments.</li><li><b>Demo → buy</b>: orders ÷ demo leads for that course.</li><li>Click a course to filter the page to it, or use the menu to see its students.</li></ul>}>
               {s.byCourse.length === 0 ? <Empty title="No course activity yet" /> : (
                 <Table head={["Course", "Category", "Demo leads", "Orders", "Sales", "Cancelled", "Demo → buy", ""]}>
                   {s.byCourse.map((r) => (
@@ -229,7 +231,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             </Card>
             <div className="grid gap-3 lg:grid-cols-2">
             <CrossSell wsId={ctx.ws.id} slug={slug} canEdit={canEdit} />
-            <Card title="Catalogue from Appx" icon={<Package />} sub={`Courses published in this period · NEW = last ${NEW_DAYS} days`} pad={false}>
+            <Card title="Catalogue from Appx" icon={<Package />} info={<p>Courses your app reported as published in the selected dates, with the price, MRP and discount it sent. Up to 40 are listed.</p>} sub={`Courses published in this period · NEW = last ${NEW_DAYS} days`} pad={false}>
               {s.published.length === 0 ? <Empty title="No courses published in this period" desc="New courses you publish in Appx appear here with price and category." /> : (
                 <Table head={["Course", "Category", "Price", "MRP", "Off"]}>
                   {s.published.slice(0, 40).map((x, i) => <tr key={i}><td className="max-w-[200px]"><span className="flex items-center gap-1.5"><span className="truncate font-semibold text-ink" title={x.title}>{x.title}</span>{+new Date() - +x.at < NEW_DAYS * 864e5 && <NewBadge />}</span></td><td>{x.category || "—"}</td><td className="tabular-nums">{money(x.price)}</td><td className="tabular-nums">{x.mrp ? money(x.mrp) : "—"}</td><td className="tabular-nums">{x.mrp > x.price ? `${pct(x.mrp - x.price, x.mrp)}%` : "—"}</td></tr>)}
@@ -248,15 +250,15 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Stat href={`${base}/leads?smart=cancelled_not_bought`} icon={<XCircle />} tone="orange" label="Not recovered" value={n(s.recovery.cancelled - s.recovery.recovered)} sub="Cancelled payments" />
           </div>
           <div className="grid gap-3 lg:grid-cols-2">
-            <Card title="Funnel" icon={<Users />}>{funnel}</Card>
-            <Card title="When students buy" icon={<Timer />} sub="Darker means more purchases; schedule campaigns just before">{c("purchase") === 0 ? <Empty title="No purchases yet" /> : heatmap}</Card>
+            <Card title="Funnel" icon={<Users />} info={funnelInfo}>{funnel}</Card>
+            <Card title="When students buy" icon={<Timer />} info={<p>Purchases in the selected dates by weekday and hour, in your timezone. Darker squares mean more purchases. Schedule campaigns a little before the dark squares.</p>} sub="Darker means more purchases; schedule campaigns just before">{c("purchase") === 0 ? <Empty title="No purchases yet" /> : heatmap}</Card>
           </div>
           <div className="mt-3 grid gap-3 lg:grid-cols-3">
-            <Card title="Students by state or district" icon={<MapPin />}>{s.byPlace.length === 0 ? <Empty title="No location data yet" /> : <RankBars color="#6366f1" data={s.byPlace.slice(0, 10).map((r) => ({ key: r.label, label: r.label, value: r.signups + r.purchases, sub: `· ${r.purchases} bought` }))} />}</Card>
-            <Card title="Top students by spend" icon={<BadgeIndianRupee />} pad={false}>{s.topSpenders.length === 0 ? <Empty title="No purchases yet" /> : <Table head={["Student", "Orders", "Net spend"]}>{s.topSpenders.map((r) => <tr key={r.email}><td className="max-w-[180px] truncate">{who(r.email)}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{money(r.amt)}</td></tr>)}</Table>}</Card>
-            <Card title="Lead status on cancelled payments" icon={<XCircle />}>{s.byStatus.length === 0 ? <Empty title="Nothing reported yet" /> : <Donut data={s.byStatus.map((r) => ({ label: r.label, value: r.n }))} />}</Card>
+            <Card title="Students by state or district" icon={<MapPin />} info={<p>Signups plus purchases in the selected dates by the state (or district when no state is sent) on the app event, top 10. The small number is how many of them were purchases.</p>}>{s.byPlace.length === 0 ? <Empty title="No location data yet" /> : <RankBars color="#6366f1" data={s.byPlace.slice(0, 10).map((r) => ({ key: r.label, label: r.label, value: r.signups + r.purchases, sub: `· ${r.purchases} bought` }))} />}</Card>
+            <Card title="Top students by spend" icon={<BadgeIndianRupee />} pad={false} info={<p>The 10 students who paid the most in the selected dates, with their number of orders. Good people to offer the next course or ask for a review.</p>}>{s.topSpenders.length === 0 ? <Empty title="No purchases yet" /> : <Table head={["Student", "Orders", "Net spend"]}>{s.topSpenders.map((r) => <tr key={r.email}><td className="max-w-[180px] truncate">{who(r.email)}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{money(r.amt)}</td></tr>)}</Table>}</Card>
+            <Card title="Lead status on cancelled payments" icon={<XCircle />} info={<p>The lead status Appx sends with each cancelled payment in the selected dates (for example “hot”). Hot students are the ones most worth a call.</p>}>{s.byStatus.length === 0 ? <Empty title="Nothing reported yet" /> : <Donut data={s.byStatus.map((r) => ({ label: r.label, value: r.n }))} />}</Card>
           </div>
-          <Card title={`Cancelled payments not yet recovered (${n(s.recovery.cancelled - s.recovery.recovered)})`} icon={<XCircle />} pad={false} className="mt-3">
+          <Card title={`Cancelled payments not yet recovered (${n(s.recovery.cancelled - s.recovery.recovered)})`} icon={<XCircle />} pad={false} info={<ul><li>Cancelled payments in the selected dates where the same student has not bought the same course since.</li><li>Newest first, with the payment link Appx sent so you can share it again.</li><li>Payment recovery emails go out by themselves when that switch is on; a call works best for hot students.</li></ul>} className="mt-3">
             {s.recovery.open.length === 0 ? <Empty title="Every cancelled payment was recovered" /> : (
               <Table head={["When", "Student", "Phone", "Course", "Status", ""]}>
                 {s.recovery.open.map((r, i) => (
@@ -270,7 +272,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
               </Table>
             )}
           </Card>
-          <Card title="Latest purchases" icon={<ShoppingCart />} pad={false} className="mt-3">
+          <Card title="Latest purchases" icon={<ShoppingCart />} pad={false} className="mt-3" info={<p>The newest purchases your app reported in the selected dates, with amount, payment mode and coupon. Click a student to open their record.</p>}>
             {s.recentPurchases.length === 0 ? <Empty title="No purchases yet" /> : <Table head={["When", "Student", "Course", "Amount", "Mode", "Coupon"]}>{s.recentPurchases.map((r, i) => <tr key={i}><td className="whitespace-nowrap">{fmtDate(r.at, tz, true)}</td><td className="max-w-[160px] truncate">{who(r.email, r.name)}</td><td className="max-w-[200px] truncate" title={r.course}>{r.course}</td><td className="tabular-nums font-semibold text-ink">{money(r.amount)}</td><td>{r.mode || "—"}</td><td>{r.coupon || "—"}</td></tr>)}</Table>}
           </Card>
         </>
@@ -283,10 +285,10 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Stat icon={<BookOpen />} tone="purple" label="Tests uploaded" value={n(c("test-uploaded"))} />
           </div>
           <div className="grid gap-3 lg:grid-cols-[1fr_1.4fr]">
-            <Card title="Score distribution" icon={<ClipboardCheck />} sub="Low and top scorers each have their own audience in App marketing">{c("test-submitted") === 0 ? <Empty title="No test submissions yet" /> : <Columns color="#6366f1" data={["0–19%", "20–39%", "40–59%", "60–79%", "80–100%"].map((l, i) => ({ label: l, value: s.scoreBuckets[i] }))} />}</Card>
-            <Card title="Tests" icon={<BookOpen />} pad={false}>{s.byTest.length === 0 ? <Empty title="No test submissions yet" /> : <Table head={["Test", "Attempts", "Average", "Best", "Under 40%"]}>{s.byTest.map((r) => <tr key={r.label}><td className="max-w-[260px] truncate font-semibold text-ink" title={r.label}>{r.label}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{r.avg}%</td><td className="tabular-nums">{r.best}%</td><td className="tabular-nums">{n(r.low)} <span className="text-mute">({pct(r.low, r.n)}%)</span></td></tr>)}</Table>}</Card>
+            <Card title="Score distribution" icon={<ClipboardCheck />} info={<p>Test submissions in the selected dates by score (marks ÷ total). Each attempt counts once, so a student who took three tests counts three times.</p>} sub="Low and top scorers each have their own audience in App marketing">{c("test-submitted") === 0 ? <Empty title="No test submissions yet" /> : <Columns color="#6366f1" data={["0–19%", "20–39%", "40–59%", "60–79%", "80–100%"].map((l, i) => ({ label: l, value: s.scoreBuckets[i] }))} />}</Card>
+            <Card title="Tests" icon={<BookOpen />} pad={false} info={<p>Each test with submissions in the selected dates: attempts, average and best score, and attempts under 40%. A low average can mean the test is too hard or the topic needs a class.</p>}>{s.byTest.length === 0 ? <Empty title="No test submissions yet" /> : <Table head={["Test", "Attempts", "Average", "Best", "Under 40%"]}>{s.byTest.map((r) => <tr key={r.label}><td className="max-w-[260px] truncate font-semibold text-ink" title={r.label}>{r.label}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{r.avg}%</td><td className="tabular-nums">{r.best}%</td><td className="tabular-nums">{n(r.low)} <span className="text-mute">({pct(r.low, r.n)}%)</span></td></tr>)}</Table>}</Card>
           </div>
-          <Card title="Latest test results" icon={<ClipboardCheck />} pad={false} className="mt-3">
+          <Card title="Latest test results" icon={<ClipboardCheck />} pad={false} className="mt-3" info={<p>The newest test submissions your app reported in the selected dates, with marks and percentage. Click a student to open their record.</p>}>
             {s.recentTests.length === 0 ? <Empty title="No test results yet" /> : <Table head={["When", "Student", "Test", "Score", "%"]}>{s.recentTests.map((r, i) => { const sc = Number(r.total) ? Math.round((Number(r.marks) / Number(r.total)) * 100) : null; return <tr key={i}><td className="whitespace-nowrap">{fmtDate(r.at, tz, true)}</td><td className="max-w-[160px] truncate">{who(r.email, r.name)}</td><td className="max-w-[220px] truncate" title={r.test}>{r.test}</td><td className="tabular-nums">{r.marks}{r.total ? `/${r.total}` : ""}</td><td>{sc == null ? "—" : <Badge tone={sc < 40 ? "red" : sc < 70 ? "orange" : "green"}>{sc}%</Badge>}</td></tr>; })}</Table>}
           </Card>
         </>
@@ -300,10 +302,10 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Stat href={qs({ tab: "revenue" })} icon={<Wallet />} tone="teal" label="Profit after ads" value={money(s.net - A.spendTotal)} />
           </div>
           <div className="grid gap-3 lg:grid-cols-[1fr_1.3fr]">
-            <Card title="Spend by channel" icon={<Megaphone />}>
+            <Card title="Spend by channel" icon={<Megaphone />} info={<p>Ad spend dated inside the selected dates, by channel: what you added by hand plus what syncs from connected Meta and Google Ads accounts.</p>}>
               {A.spend.length === 0 ? <Empty title="No ad spend recorded" desc="Add what you spend on Meta, Google, YouTube or Telegram ads to see your real return." /> : <Donut money data={Object.entries(A.spend.reduce<Record<string, number>>((m, r) => ({ ...m, [r.channel]: (m[r.channel] ?? 0) + Number(r.amount) }), {})).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)} />}
             </Card>
-            <Card title="Return by course" icon={<BookOpen />} sub="Spend tagged to a course compared with that course's net sales" pad={false}>
+            <Card title="Return by course" icon={<BookOpen />} sub="Spend tagged to a course compared with that course's net sales" pad={false} info={<ul><li>Only spend entries with a course picked are counted.</li><li><b>Net sales</b>: that course&apos;s purchases minus refunds in the same dates. <b>ROAS</b>: net sales ÷ spend; 3× or more shows green.</li><li>Move budget to the courses with the best return.</li></ul>}>
               {(() => {
                 const byCourse = A.spend.filter((r) => r.course).reduce<Record<string, number>>((m, r) => ({ ...m, [r.course]: (m[r.course] ?? 0) + Number(r.amount) }), {});
                 const rows = Object.entries(byCourse).map(([course, spent]) => { const st = s.byCourse.find((x) => x.label === course); const net = st ? st.revenue - st.refunded : 0; return { course, spent, net, orders: st?.purchases ?? 0 }; }).sort((a, b) => b.spent - a.spent);
@@ -315,7 +317,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
           </div>
           <div className={`mt-3 grid gap-3 ${canEdit ? "lg:grid-cols-[340px_1fr]" : ""}`}>
             {canEdit && (
-              <Card title="Add ad spend" icon={<Wallet />}>
+              <Card title="Add ad spend" icon={<Wallet />} info={<p>Record spend for channels that do not sync by themselves. Pick a course to see its own return, or leave “Whole brand”. Leads is optional and is used for cost per lead.</p>}>
                 <ActionForm action={saveAdSpend.bind(null, slug)} reset className="space-y-2.5">
                   <div className="grid grid-cols-2 gap-2">
                     <Field label="Date" type="date" name="spent_on" required defaultValue={toInput(new Date())} />
@@ -331,7 +333,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
                 </ActionForm>
               </Card>
             )}
-            <Card title="Spend entries" icon={<Receipt />} pad={false}>
+            <Card title="Spend entries" icon={<Receipt />} pad={false} info={<p>Every spend entry dated inside the selected dates, newest first. Delete a wrong entry from its menu.</p>}>
               {A.spend.length === 0 ? <Empty title="No entries in this period" /> : (
                 <Table head={["Date", "Channel", "Course", "Amount", "Leads", "Note", ""]}>
                   {A.spend.map((r) => <tr key={r.id}><td className="whitespace-nowrap">{fmtDate(r.spent_on, "UTC")}</td><td>{r.channel}</td><td className="max-w-[180px] truncate">{r.course || "Whole brand"}</td><td className="tabular-nums font-semibold text-ink">{money(Number(r.amount))}</td><td className="tabular-nums">{r.leads ?? "—"}</td><td className="max-w-[160px] truncate">{r.note ?? ""}</td>
