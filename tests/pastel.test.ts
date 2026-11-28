@@ -34,4 +34,7 @@ test("tiles and helplines follow the lists", () => {
   assert.ok(html.includes('href="tel:+919000000001"') && html.includes('href="tel:+919000000002"'));
   assert.ok(!pastelHtml({ ...d, ctaSecondary: "" }).includes("{{purchase_link}}\" target=\"_blank\" class=\"ep-btn\" style=\"display:block; padding:11px"), "no empty second button");
   assert.equal(readDesign("<p>plain email</p>"), null);
+  assert.ok(!pastelHtml({ ...d, appLink: "" }).includes("App खोलें"), "a second button without a link is left out");
+  const w = pastelHtml({ ...d, appLink: "https://armystudy.in/app" });
+  assert.ok(w.includes('href="{{purchase_link|https://armystudy.in/app}}"'), "Pay falls back to the second link when a student has no payment link");
 });

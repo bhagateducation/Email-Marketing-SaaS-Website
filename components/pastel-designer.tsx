@@ -127,7 +127,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {} }: { value:
 
           {Group({ title: "Buttons", children: <>
             {F({ k: "ctaPrimary", label: "Pay button", hint: <>Link: <code>{"{{purchase_link}}"}</code> — Student के अपने Batch का payment link</> })}
-            <div className="grid grid-cols-2 gap-2">{F({ k: "ctaSecondary", label: "Second button", ph: "खाली = नहीं दिखेगा" })}{F({ k: "appLink", label: "Second button link", ph: "https://…" })}</div>
+            <div className="grid grid-cols-2 gap-2">{F({ k: "ctaSecondary", label: "Second button", ph: "खाली = नहीं दिखेगा" })}{F({ k: "appLink", label: "Second button link", ph: "https://…", hint: "खाली हो तो second button नहीं दिखेगा। जिस Student का payment link नहीं है, उसका Pay button भी यहीं जाएगा।" })}</div>
             {F({ k: "micro", label: "Small note under button" })}
           </> })}
 
