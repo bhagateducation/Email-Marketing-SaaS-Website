@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Building2, Code2, Eye, ImagePlus, Loader2, Monitor, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { LAYOUTS, SHORT_CODES, TILE_COLORS, TILE_ICONS, isDesigned, pastelDefaults, pastelHtml, readDesign, type Design, type Tile } from "@/lib/pastel";
 import { toast, type Result } from "./client";
@@ -21,6 +21,8 @@ export function PastelDesigner({ value, onChange, upload, brand = {} }: { value:
   const [view, setView] = useState<"desktop" | "mobile">("desktop"), [codes, setCodes] = useState(false), [busy, setBusy] = useState(false), [h, setH] = useState(900);
   const focused = useRef<{ el: HTMLInputElement | HTMLTextAreaElement; put: (v: string) => void } | null>(null), file = useRef<HTMLInputElement>(null);
 
+  // An empty email opened here becomes this design at once, so saving without touching a field does not save a blank email.
+  useEffect(() => { if (live && !isDesigned(value)) onChange(pastelHtml(d)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const update = (next: Design) => { setD(next); if (live) onChange(pastelHtml(next)); };
   const put = <K extends keyof Design>(k: K, v: Design[K]) => update({ ...d, [k]: v });
   const tile = (i: number, t: Partial<Tile>) => put("tiles", d.tiles.map((x, j) => (j === i ? { ...x, ...t } : x)));
