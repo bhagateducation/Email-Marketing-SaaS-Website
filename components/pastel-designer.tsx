@@ -1,0 +1,204 @@
+"use client";
+import { useRef, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Building2, Code2, Eye, ImagePlus, Loader2, Monitor, Plus, Smartphone, Trash2, X } from "lucide-react";
+import { LAYOUTS, SHORT_CODES, TILE_COLORS, TILE_ICONS, isDesigned, pastelDefaults, pastelHtml, readDesign, type Design, type Tile } from "@/lib/pastel";
+import { toast, type Result } from "./client";
+
+type Upload = (prev: Result, fd: FormData) => Promise<Result & { url?: string }>;
+export type DesignBrand = { name?: string; logo?: string; phone?: string; website?: string };
+type Str = { [K in keyof Design]: Design[K] extends string ? K : never }[keyof Design];
+
+const CODE = /\{\{\s*([a-z_]+)\s*(?:\|([^}]*))?\}\}/gi;
+const blank = (html: string) => html.replace(/<[^>]*>/g, "").replace(/\{\{[^}]*\}\}|Hi|नमस्ते|,|&nbsp;/g, "").trim().length < 3;
+
+/**
+ * Soft Pastel designer: one form of fields (text, price, tiles, helplines, logo) shown in 10 layouts with a live preview.
+ * Writes the email HTML through onChange; the fields are saved inside that HTML, so a saved email opens here again.
+ */
+export function PastelDesigner({ value, onChange, upload, brand = {} }: { value: string; onChange: (html: string) => void; upload?: Upload; brand?: DesignBrand }) {
+  const [d, setD] = useState<Design>(() => readDesign(value) ?? pastelDefaults(brand));
+  const [live, setLive] = useState(() => isDesigned(value) || blank(value));
+  const [view, setView] = useState<"desktop" | "mobile">("desktop"), [codes, setCodes] = useState(false), [busy, setBusy] = useState(false), [h, setH] = useState(900);
+  const focused = useRef<{ el: HTMLInputElement | HTMLTextAreaElement; put: (v: string) => void } | null>(null), file = useRef<HTMLInputElement>(null);
+
+  const update = (next: Design) => { setD(next); if (live) onChange(pastelHtml(next)); };
+  const put = <K extends keyof Design>(k: K, v: Design[K]) => update({ ...d, [k]: v });
+  const tile = (i: number, t: Partial<Tile>) => put("tiles", d.tiles.map((x, j) => (j === i ? { ...x, ...t } : x)));
+  const move = <T,>(list: T[], i: number, by: number) => { const l = [...list], j = i + by; if (j < 0 || j >= l.length) return l; [l[i], l[j]] = [l[j], l[i]]; return l; };
+
+  // A short code goes where the cursor was in the last field used.
+  const insert = (code: string) => {
+    const f = focused.current;
+    if (!f || !f.el.isConnected) return toast({ error: "पहले किसी field में click करें, फिर short code चुनें।" });
+    const { el } = f, a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a;
+    f.put(el.value.slice(0, a) + code + el.value.slice(b));
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + code.length, a + code.length); });
+  };
+  const track = (put: (v: string) => void) => ({ onFocus: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => { focused.current = { el: e.currentTarget, put }; } });
+  const inp = "input h-8 py-1 text-[12.5px]";
+  // Plain functions, not components: a component made inside render would remount its input on every key press.
+  const F = ({ k, label, area, hint, ph }: { k: Str; label: string; area?: boolean; hint?: ReactNode; ph?: string }) => (
+    <label key={k} className="block min-w-0">
+      <span className="mb-0.5 block text-[11.5px] font-semibold text-copy">{label}</span>
+      {area
+        ? <textarea className="input py-1.5 text-[12.5px]" rows={2} value={d[k]} placeholder={ph} onChange={(e) => put(k, e.target.value)} {...track((v) => put(k, v))} />
+        : <input className={inp} value={d[k]} placeholder={ph} onChange={(e) => put(k, e.target.value)} {...track((v) => put(k, v))} />}
+      {hint && <span className="mt-0.5 block text-[11px] text-mute">{hint}</span>}
+    </label>
+  );
+  const Group = ({ title, children, note }: { title: string; children: ReactNode; note?: string }) => (
+    <section key={title} className="space-y-2 border-t border-line pt-3 first:border-0 first:pt-0">
+      <h4 className="text-[12px] font-bold text-ink">{title}{note && <span className="ml-1.5 font-normal text-mute">{note}</span>}</h4>{children}
+    </section>
+  );
+
+  // Preview: sample values for the short codes, or the short codes themselves highlighted.
+  const html = pastelHtml(d);
+  const sample: Record<string, string> = { first_name: "रोहित", name: "रोहित शर्मा", email: "rohit@example.com", institute: brand.name ?? "", amount: "699", purchase_link: "#pay" };
+  const shown = codes
+    ? html.replace(/>([^<]+)</g, (_m, t: string) => `>${t.replace(CODE, '<mark style="background:#FEF3C7;color:#92400E;border-radius:4px;padding:0 2px">$&</mark>')}<`)
+    : html.replace(CODE, (_m, k: string, fb?: string) => sample[k.toLowerCase()] || (fb ?? "").trim() || `[${k}]`);
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}</style></head><body>${shown}</body></html>`;
+
+  return (
+    <div className="@container space-y-2.5" data-pastel-designer>
+      {!live && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
+          <span>इस email में पहले से content है। Design इस्तेमाल करने पर वो content इस design से बदल जाएगा।</span>
+          <button type="button" className="btn-primary btn-sm" onClick={() => { setLive(true); onChange(pastelHtml(d)); }}>Use this design</button>
+        </div>
+      )}
+      <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Layout">
+        {LAYOUTS.map((l, i) => (
+          <button key={l} type="button" role="tab" aria-selected={d.layout === i + 1} onClick={() => put("layout", i + 1)}
+            className={`shrink-0 rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition ${d.layout === i + 1 ? "bg-ink text-white shadow-sm" : "border border-line bg-white text-copy hover:text-ink"}`}>{i + 1}. {l}</button>
+        ))}
+      </div>
+
+      <div className="grid gap-3 @4xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+        <div className="space-y-3 rounded-2xl border border-line bg-white p-3 @4xl:max-h-[80vh] @4xl:overflow-y-auto">
+          <section className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-2.5">
+            <h4 className="mb-1 text-[12px] font-bold text-ink">Short codes <span className="font-normal text-mute">— field में click करें, फिर code चुनें</span></h4>
+            <div className="flex flex-wrap gap-1">
+              {SHORT_CODES.map(([c, l]) => (
+                <button key={c} type="button" title={l} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(c)}
+                  className="rounded-md border border-indigo-200 bg-white px-1.5 py-0.5 font-mono text-[11px] text-indigo-700 hover:bg-indigo-100">{c}</button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] text-mute">हर Student के लिए भेजते समय अपने-आप भरते हैं। <b>|</b> के बाद वाला text तब दिखता है जब value खाली हो। Pay button में <code>{"{{purchase_link}}"}</code> और Unsubscribe link अपने-आप लगते हैं।</p>
+          </section>
+
+          {Group({ title: "Logo", children: <>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="grid h-12 w-24 place-items-center overflow-hidden rounded-lg border border-line bg-gray-50">
+                {d.logo ? <img src={d.logo} alt="Logo" className="max-h-11 max-w-[88px]" /> : <span className="text-[11px] text-mute">No logo</span>}
+              </div>
+              {brand.logo && <button type="button" className="btn btn-sm" onClick={() => put("logo", brand.logo!)}><Building2 className="h-3.5 w-3.5" />Business logo</button>}
+              {upload && (
+                <>
+                  <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
+                    const f = e.target.files?.[0]; if (!f) return;
+                    setBusy(true); const fd = new FormData(); fd.set("file", f);
+                    const r = await upload(undefined, fd).catch(() => ({ error: "Upload failed. Try again." }));
+                    setBusy(false); e.target.value = "";
+                    if (r && "url" in r && r.url) put("logo", r.url); else toast(r);
+                  }} />
+                  <button type="button" className="btn btn-sm" disabled={busy} onClick={() => file.current?.click()}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}Upload</button>
+                </>
+              )}
+              {d.logo && <button type="button" className="btn btn-sm" onClick={() => put("logo", "")}><X className="h-3.5 w-3.5" />Remove</button>}
+            </div>
+          </> })}
+
+          {Group({ title: "Top", children: <>
+            <div className="grid grid-cols-2 gap-2">{F({ k: "brand", label: "Brand name" })}{F({ k: "order", label: "Tag (badge)" })}</div>
+            <div className="grid grid-cols-2 gap-2">{F({ k: "h1Plain", label: "Heading" })}{F({ k: "h1Grad", label: "Heading (colour part)" })}</div>
+            {F({ k: "sub", label: "Message", area: true })}
+          </> })}
+
+          {Group({ title: "Batch & price", children: <>
+            {F({ k: "batchTitle", label: "Batch title" })}
+            {F({ k: "batchExams", label: "Exams / sub line" })}
+            <div className="grid grid-cols-3 gap-2">{F({ k: "price", label: "Price" })}{F({ k: "mrp", label: "MRP (cut)" })}{F({ k: "off", label: "Discount" })}</div>
+            {d.layout === 4 && F({ k: "offerLabel", label: "Offer label" })}
+          </> })}
+
+          {Group({ title: "Buttons", children: <>
+            {F({ k: "ctaPrimary", label: "Pay button", hint: <>Link: <code>{"{{purchase_link}}"}</code> — Student के अपने Batch का payment link</> })}
+            <div className="grid grid-cols-2 gap-2">{F({ k: "ctaSecondary", label: "Second button", ph: "खाली = नहीं दिखेगा" })}{F({ k: "appLink", label: "Second button link", ph: "https://…" })}</div>
+            {F({ k: "micro", label: "Small note under button" })}
+          </> })}
+
+          {Group({ title: `Tiles (${d.tiles.length})`, children: <>
+            {d.tiles.map((t, i) => (
+              <div key={i} className="space-y-1.5 rounded-xl border border-line bg-gray-50/70 p-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full" style={{ background: `linear-gradient(135deg,${TILE_COLORS[t.color]?.[1]},${TILE_COLORS[t.color]?.[0]})` }}>
+                    <img src={`/email-icons/tile-${t.icon}.png`} alt="" className="h-3.5 w-3.5" />
+                  </span>
+                  <select aria-label={`Tile ${i + 1} icon`} className="input h-7 w-auto py-0 text-[12px]" value={t.icon} onChange={(e) => tile(i, { icon: e.target.value })}>{TILE_ICONS.map((x) => <option key={x}>{x}</option>)}</select>
+                  <select aria-label={`Tile ${i + 1} colour`} className="input h-7 w-auto py-0 text-[12px]" value={t.color} onChange={(e) => tile(i, { color: e.target.value })}>{Object.keys(TILE_COLORS).map((x) => <option key={x}>{x}</option>)}</select>
+                  <span className="ml-auto flex">
+                    <button type="button" className="btn btn-sm px-1.5" aria-label="Move up" disabled={!i} onClick={() => put("tiles", move(d.tiles, i, -1))}><ArrowUp className="h-3.5 w-3.5" /></button>
+                    <button type="button" className="btn btn-sm px-1.5" aria-label="Move down" disabled={i === d.tiles.length - 1} onClick={() => put("tiles", move(d.tiles, i, 1))}><ArrowDown className="h-3.5 w-3.5" /></button>
+                    <button type="button" className="btn btn-sm px-1.5 text-red-700" aria-label={`Remove tile ${i + 1}`} onClick={() => put("tiles", d.tiles.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></button>
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input className={inp} aria-label={`Tile ${i + 1} title`} placeholder="Title" value={t.title} onChange={(e) => tile(i, { title: e.target.value })} {...track((v) => tile(i, { title: v }))} />
+                  <input className={inp} aria-label={`Tile ${i + 1} sub`} placeholder="Sub line" value={t.sub} onChange={(e) => tile(i, { sub: e.target.value })} {...track((v) => tile(i, { sub: v }))} />
+                </div>
+              </div>
+            ))}
+            <button type="button" className="btn btn-sm" onClick={() => put("tiles", [...d.tiles, { icon: "star", color: Object.keys(TILE_COLORS)[d.tiles.length % 9], title: "New feature", sub: "छोटी line" }])}><Plus className="h-3.5 w-3.5" />Add tile</button>
+            {F({ k: "motivation", label: "Mint motivation bar", ph: "खाली = नहीं दिखेगा" })}
+          </> })}
+
+          {d.layout === 5 && (
+            Group({ title: "3 Steps", note: "(Layout 5)", children: <>
+              {d.steps.map(([a, b], i) => (
+                <div key={i} className="grid grid-cols-2 gap-1.5">
+                  <input className={inp} aria-label={`Step ${i + 1} title`} value={a} onChange={(e) => put("steps", d.steps.map((s, j) => (j === i ? [e.target.value, s[1]] : s)))} {...track((v) => put("steps", d.steps.map((s, j) => (j === i ? [v, s[1]] : s))))} />
+                  <input className={inp} aria-label={`Step ${i + 1} sub`} value={b} onChange={(e) => put("steps", d.steps.map((s, j) => (j === i ? [s[0], e.target.value] : s)))} {...track((v) => put("steps", d.steps.map((s, j) => (j === i ? [s[0], v] : s))))} />
+                </div>
+              ))}
+            </> })
+          )}
+          {d.layout === 10 && Group({ title: "Refund box", note: "(Layout 10)", children: <><div className="grid grid-cols-2 gap-2">{F({ k: "refundTitle", label: "Title" })}{F({ k: "refundSub", label: "Text" })}</div></> })}
+
+          {Group({ title: "Helplines & footer", children: <>
+            {F({ k: "helpLabel", label: "Helpline label" })}
+            {d.phones.map((p, i) => (
+              <div key={i} className="flex gap-1.5">
+                <input className={inp} aria-label={`Helpline ${i + 1}`} inputMode="tel" placeholder="Mobile number" value={p} onChange={(e) => put("phones", d.phones.map((x, j) => (j === i ? e.target.value : x)))} />
+                <button type="button" className="btn btn-sm px-1.5 text-red-700" aria-label={`Remove helpline ${i + 1}`} onClick={() => put("phones", d.phones.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></button>
+              </div>
+            ))}
+            {d.phones.length < 4 && <button type="button" className="btn btn-sm" onClick={() => put("phones", [...d.phones, ""])}><Plus className="h-3.5 w-3.5" />Add helpline</button>}
+            {F({ k: "footerMeta", label: "Footer line", hint: "Unsubscribe link इसके साथ अपने-आप जुड़ता है।" })}
+          </> })}
+        </div>
+
+        <div className="min-w-0 @4xl:sticky @4xl:top-2 @4xl:self-start">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-full border border-line bg-white p-0.5" role="group" aria-label="Preview size">
+              {([["desktop", "Desktop", Monitor], ["mobile", "Mobile", Smartphone]] as const).map(([k, l, I]) => (
+                <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-semibold ${view === k ? "bg-ink text-white" : "text-copy hover:text-ink"}`}><I className="h-3.5 w-3.5" />{l}</button>
+              ))}
+            </div>
+            <div className="inline-flex rounded-full border border-line bg-white p-0.5" role="group" aria-label="Preview text">
+              {([[false, "Sample student", Eye], [true, "Short codes", Code2]] as const).map(([k, l, I]) => (
+                <button key={l} type="button" aria-pressed={codes === k} onClick={() => setCodes(k)} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-semibold ${codes === k ? "bg-ink text-white" : "text-copy hover:text-ink"}`}><I className="h-3.5 w-3.5" />{l}</button>
+              ))}
+            </div>
+          </div>
+          <div className="email-canvas mx-auto overflow-hidden rounded-[20px] border border-line bg-[#F6F7FB] transition-[max-width] duration-300" style={{ maxWidth: view === "mobile" ? 375 : 640 }}>
+            <iframe title="Email preview" srcDoc={doc} sandbox="allow-same-origin" className="block w-full border-0" style={{ height: h }}
+              onLoad={(e) => { const b = e.currentTarget.contentDocument?.documentElement; if (b) setH(Math.max(300, b.scrollHeight + 8)); }} />
+          </div>
+          <p className="hint mt-1">Design view इन fields से email दोबारा बनाता है; Visual / HTML में किए गए बदलाव यहाँ edit करने पर हट जाते हैं।</p>
+        </div>
+      </div>
+    </div>
+  );
+}

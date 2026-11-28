@@ -82,7 +82,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
             <Select label="Audience" name="segment_id" blank="All leads who can be emailed" defaultValue={c.segment_id ?? ""} disabled={!draft} options={segments.map((s) => [s.id, s.name] as [number, string])}
               hint={`${audience.toLocaleString("en-IN")} recipients right now. ${excluded.toLocaleString("en-IN")} leads in this workspace are excluded for missing consent, unsubscribes or bounces. Save to refresh the count after changing the audience.`} />
             <Field label="Subject" name="subject" required defaultValue={c.subject} disabled={!draft} maxLength={190} />
-            <EmailEditor name="html" defaultValue={c.html ?? ""} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} disabled={!draft} label="Email content"
+            <EmailEditor name="html" defaultValue={c.html ?? ""} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} brand={{ name: ctx.ws.name, logo: ctx.brand.logo || ctx.brand.icon, phone: ctx.brand.phone, website: ctx.brand.website }} disabled={!draft} label="Email content"
               hint="Use Personal field for each student's name, batch and payment link. Scripts are removed; your branding and an unsubscribe link are added automatically." />
             {draft && (
               <>

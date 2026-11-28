@@ -36,7 +36,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
       {t && <input type="hidden" name="id" value={t.id} />}
       <Field label="Template name" name="name" required defaultValue={t?.name} maxLength={120} />
       <Field label="Subject" name="subject" required defaultValue={t?.subject} maxLength={190} />
-      <EmailEditor name="html" defaultValue={t?.html ?? "<p>Hi {{first_name|there}},</p>\n<p></p>"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} label="Email content" hint={HINT} />
+      <EmailEditor name="html" defaultValue={t?.html ?? "<p>Hi {{first_name|there}},</p>\n<p></p>"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} brand={{ name: ctx.ws.name, logo: ctx.brand.logo || ctx.brand.icon, phone: ctx.brand.phone, website: ctx.brand.website }} label="Email content" hint={HINT} />
       <div className="flex gap-2"><Submit>{t ? "Save template" : "Create template"}</Submit>{t && <button name="intent" value="delete" className="btn-danger">Delete</button>}</div>
     </ActionForm>
   );
@@ -46,7 +46,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
       <PageHeader info={HELP.campaigns} icon={<MailIcon />} tone="pink" title="Email campaigns" desc="Manual broadcasts: pick a course’s non-paid batch, paid students, an app audience or any saved segment.">
         {tab === "templates" && <ActionButton action={addStarterTemplates.bind(null, slug)} className="btn"><Sparkles className="h-3.5 w-3.5" />Add ready-made templates</ActionButton>}
         {tab === "templates"
-          ? <Modal label={<><Plus className="h-3.5 w-3.5" />New template</>} title="New template" className="btn-primary" wide><TemplateForm /></Modal>
+          ? <Modal label={<><Plus className="h-3.5 w-3.5" />New template</>} title="New template" className="btn-primary" wide="xl"><TemplateForm /></Modal>
           : (
             <Modal label={<><Plus className="h-3.5 w-3.5" />New campaign</>} title="New campaign" className="btn-primary">
               <ActionForm action={createCampaign.bind(null, slug)} className="space-y-3">
@@ -77,7 +77,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
         {tab === "templates" ? (
           templates.length === 0 ? <Empty title="No templates yet" desc="Save a branded layout once and reuse it for every campaign." /> : (
             <Table head={["Template", "Subject", ""]}>
-              {templates.map((t) => <tr key={t.id}><td className="max-w-[220px] truncate font-semibold text-ink" title={t.name}>{t.name}</td><td className="max-w-[320px] truncate" title={t.subject}>{t.subject}</td><td className="text-right"><Modal label="Edit" title="Edit template" wide><TemplateForm t={t} /></Modal></td></tr>)}
+              {templates.map((t) => <tr key={t.id}><td className="max-w-[220px] truncate font-semibold text-ink" title={t.name}>{t.name}</td><td className="max-w-[320px] truncate" title={t.subject}>{t.subject}</td><td className="text-right"><Modal label="Edit" title="Edit template" wide="xl"><TemplateForm t={t} /></Modal></td></tr>)}
             </Table>
           )
         ) : campaigns.length === 0 ? <Empty title="No campaigns yet" desc="Create a campaign, preview it, send yourself a test, then send or schedule." /> : (

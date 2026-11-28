@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlignCenter, AlignLeft, AlignRight, Bold, Code2, Eraser, Image as ImageIcon, Italic, Link2, List, ListOrdered, Loader2, Redo2, Smile, Trash2, Underline, Undo2, Eye } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Bold, Code2, Eraser, Image as ImageIcon, Italic, Link2, List, ListOrdered, Loader2, Palette, Redo2, Smile, Trash2, Underline, Undo2, Eye } from "lucide-react";
 import { EmailToolbar, emailBlocks } from "./email-toolbar";
 import { toast, type Result } from "./client";
+import { PastelDesigner, type DesignBrand } from "./pastel-designer";
+import { isDesigned } from "@/lib/pastel";
 
 type Upload = (prev: Result, fd: FormData) => Promise<Result & { url?: string }>;
 
@@ -18,11 +20,12 @@ const SIZES = [[220, "Small"], [360, "Medium"], [480, "Large"], [560, "Full widt
  * Full email editor: Visual (type, format, add images and icons, drag a picture's corner to stretch or shrink it) or HTML + CSS.
  * Both views edit the same HTML, which is posted in a hidden field named `name`. Pass value + onChange to control it from outside.
  */
-export function EmailEditor({ name, defaultValue = "", value, onChange, upload, color = "#4f46e5", disabled, label = "Email content", hint }: {
-  name?: string; defaultValue?: string; value?: string; onChange?: (html: string) => void; upload?: Upload; color?: string; disabled?: boolean; label?: string; hint?: ReactNode;
+export function EmailEditor({ name, defaultValue = "", value, onChange, upload, color = "#4f46e5", disabled, label = "Email content", hint, brand }: {
+  name?: string; defaultValue?: string; value?: string; onChange?: (html: string) => void; upload?: Upload; color?: string; disabled?: boolean; label?: string; hint?: ReactNode; brand?: DesignBrand;
 }) {
   const [html, setHtml] = useState(value ?? defaultValue);
-  const [mode, setMode] = useState<"visual" | "html">("visual");
+  // An email made with the Soft Pastel designer opens in the designer.
+  const [mode, setMode] = useState<"design" | "visual" | "html">(() => (isDesigned(value ?? defaultValue) ? "design" : "visual")), [resets, setResets] = useState(0);
   const [img, setImg] = useState<HTMLImageElement | null>(null), [rect, setRect] = useState<{ l: number; t: number; w: number; h: number } | null>(null), [n, tick] = useState(0);
   const [busy, setBusy] = useState(false), [icons, setIcons] = useState(false);
   const ed = useRef<HTMLDivElement>(null), wrap = useRef<HTMLDivElement>(null), file = useRef<HTMLInputElement>(null), saved = useRef<Range | null>(null);
@@ -34,7 +37,7 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
   useEffect(() => { if (value !== undefined && value !== html) { setHtml(value); if (mode === "visual" && ed.current) ed.current.innerHTML = value; } }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   // The form's reset (after creating a template) empties the editor too.
   useEffect(() => {
-    const f = wrap.current?.closest("form"), on = () => setTimeout(() => { setHtml(defaultValue); if (ed.current) ed.current.innerHTML = defaultValue; setImg(null); });
+    const f = wrap.current?.closest("form"), on = () => setTimeout(() => { setHtml(defaultValue); if (ed.current) ed.current.innerHTML = defaultValue; setImg(null); setResets((x) => x + 1); });
     f?.addEventListener("reset", on); return () => f?.removeEventListener("reset", on);
   }, [defaultValue]);
   // Where the selected picture is, for its outline and corner handle.
@@ -74,13 +77,15 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
         <span className="label mb-0">{label}</span>
         <div className="inline-flex rounded-full border border-line bg-white p-0.5" role="group" aria-label="Editor view">
-          {([["visual", "Visual", Eye], ["html", "HTML + CSS", Code2]] as const).map(([k, l, I]) => (
+          {([["design", "Designer", Palette], ["visual", "Visual", Eye], ["html", "HTML + CSS", Code2]] as const).map(([k, l, I]) => (
             <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-semibold transition ${mode === k ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}><I className="h-3.5 w-3.5" />{l}</button>
           ))}
         </div>
       </div>
 
-      {mode === "html" ? (
+      {mode === "design" ? (
+        <PastelDesigner key={resets} value={html} onChange={set} upload={upload} brand={brand} />
+      ) : mode === "html" ? (
         <div data-email-editor>
           <EmailToolbar upload={upload} color={color} />
           <textarea className="input font-mono text-[12px]" rows={16} aria-label={label} value={html} onChange={(e) => set(e.target.value)} />

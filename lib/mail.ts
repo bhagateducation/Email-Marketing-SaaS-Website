@@ -75,7 +75,7 @@ const abs = (u: string) => (u.startsWith("/") ? `${APP_URL()}${u}` : u);
  * and for marketing email the unsubscribe link and open pixel. Settings → Email design controls it.
  */
 function shell(body: string, ws: Row | null, track: string, marketing: boolean) {
-  body = body.split('src="/api/countdown/').join(`src="${APP_URL()}/api/countdown/`); // the live timer image needs the full address
+  body = body.replace(/src="\/(?!\/)/g, `src="${APP_URL()}/`); // pictures on this site (live timer, tile icons, uploads) need the full address
   body = body.split("{{exam_link}}").join(`${APP_URL()}/u/${track}/exam`); // the student's own page to pick their exam; the link is then click-tracked like any other
   const brand = pj<Row>(ws?.brand, {}), d = (brand.mail ?? {}) as MailDesign;
   const accent = hex(d.accent ?? brand.color, "#4f46e5"), bg = hex(d.bg, "#f5f6fb");
@@ -87,6 +87,8 @@ function shell(body: string, ws: Row | null, track: string, marketing: boolean) 
   const header = d.header === "band" ? `<div style="background-color:${accent};color:#ffffff;padding:16px 28px;font-weight:700;font-size:18px;border-radius:14px 14px 0 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding-right:12px">${mark}</td><td style="color:#ffffff;font-weight:700;font-size:18px">${name}</td></tr></table></div>`
     : `<div style="padding:22px 28px 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td valign="middle">${mark}</td>${d.header === "none" ? "" : `<td valign="middle" style="padding-left:12px;font-weight:700;font-size:17px;color:${accent}">${name}</td>`}</tr></table>${d.header === "logo" && brand.logo ? `<div style="margin-top:16px"><img src="${abs(brand.logo)}" alt="${name}" height="44" style="height:44px;max-width:220px"></div>` : ""}</div>`;
   const { inside, outside } = footerHtml(ws, brand, d, accent, name, marketing, track, APP_URL());
+  // A designer email (lib/pastel.ts) is a whole card with its own logo, helplines and unsubscribe link: no second frame around it.
+  if (body.includes("ep-design")) return `<div style="background-color:#F6F7FB">${tracked.replace(/href="#unsubscribe"/g, `href="${APP_URL()}/u/${track}"`)}${outside}${marketing ? `<img src="${APP_URL()}/t/o/${track}" width="1" height="1" alt="">` : ""}</div>`;
   const sign = d.signature && !body.includes("{{no_signature}}") ? `<div style="margin-top:22px">${d.signature}</div>` : "";
   return `<div style="background-color:${bg};padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6e9f2;border-radius:14px;color:#111827;font-size:15px;line-height:1.6">
     ${header}<div style="padding:20px 28px 28px">${tracked.replace("{{no_signature}}", "")}${sign}

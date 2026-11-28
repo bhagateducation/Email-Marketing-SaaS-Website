@@ -1,6 +1,7 @@
 "use client";
 import { EmailToolbar } from "./email-toolbar";
 import { EmailEditor } from "./email-editor";
+import type { DesignBrand } from "./pastel-designer";
 import { KINDS as PRODUCT_KINDS } from "@/lib/kinds";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Clock, GitBranch, Mail, Plus, Tag, Trash2, UserCheck, Zap } from "lucide-react";
@@ -20,8 +21,8 @@ const STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 /** Visual top-to-bottom builder: trigger card, then steps joined by connectors.
  *  shortcut: conditions gate the rest of the flow rather than branching; upgrade to a tree if "else" paths are needed. */
-export function WorkflowEditor({ action, wf, triggers, courses, canPublish, upload, color }: {
-  upload?: Parameters<typeof EmailToolbar>[0]["upload"]; color?: string;
+export function WorkflowEditor({ action, wf, triggers, courses, canPublish, upload, color, brand }: {
+  upload?: Parameters<typeof EmailToolbar>[0]["upload"]; color?: string; brand?: DesignBrand;
   action: (p: Result, fd: FormData) => Promise<Result>;
   wf: { id: number; name: string; trigger_type: string; status: string; steps: Step[]; course_id: number | ""; kind: string; days_before: number; timer_hours?: number };
   triggers: [string, string, string][]; courses: [number, string][]; canPublish: boolean;
@@ -90,7 +91,7 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
                 {s.type === "email" && (
                   <div className="space-y-2">
                     <input className="input" placeholder="Subject" aria-label="Email subject" value={s.subject} onChange={(e) => set(i, { subject: e.target.value })} />
-                    <EmailEditor value={s.html} onChange={(h) => set(i, { html: h })} upload={upload} color={color} label="Email content" />
+                    <EmailEditor value={s.html} onChange={(h) => set(i, { html: h })} upload={upload} color={color} brand={brand} label="Email content" />
                   </div>
                 )}
                 {s.type === "delay" && (
