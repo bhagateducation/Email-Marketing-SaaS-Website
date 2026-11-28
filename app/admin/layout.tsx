@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, HardDrive, Building2, CreditCard, Inbox, LayoutDashboard, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Tag, Ticket } from "lucide-react";
+import { Activity, HardDrive, Building2, CreditCard, Inbox, LayoutDashboard, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Tag, Ticket, LayoutTemplate } from "lucide-react";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 import { currentOwner } from "@/lib/auth";
@@ -14,7 +14,7 @@ const TONES = ["indigo", "emerald", "pink", "amber", "violet", "teal", "sky", "s
 const NAV: [string, string, typeof Inbox, PlatformPerm | null][] = [
   ["", "Overview", LayoutDashboard, null], ["/clients", "Clients", Building2, "clients.view"], ["/demo-requests", "Demo requests", Inbox, "site.manage"],
   ["/plans", "Plans", Tag, "plans.manage"], ["/coupons", "Coupons", Ticket, "billing.manage"], ["/billing", "Revenue & invoices", CreditCard, "billing.manage"], ["/storage", "Storage", HardDrive, "clients.view"],
-  ["/staff", "Staff", ShieldCheck, "staff.manage"], ["/audit", "Audit log", ScrollText, "audit.view"], ["/system", "System", Activity, "audit.view"], ["/settings", "Site settings", Settings, "site.manage"],
+  ["/staff", "Staff", ShieldCheck, "staff.manage"], ["/audit", "Audit log", ScrollText, "audit.view"], ["/system", "System", Activity, "audit.view"], ["/email-layouts", "Email layouts", LayoutTemplate, "site.manage"], ["/settings", "Site settings", Settings, "site.manage"],
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

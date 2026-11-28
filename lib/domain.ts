@@ -5,6 +5,8 @@ import { APP_URL, withLimit, money } from "./billing";
 import { queueMessage, cleanHtml } from "./mail";
 import { enqueue } from "./jobs";
 import { emails as pack } from "./email-templates";
+import { isDesigned, pastelHtml } from "./pastel";
+import { fromParagraphs, kitForTrigger, toneOf } from "./pastel-kits";
 import { REVENUE_PACK } from "./revenue-automations.ts";
 import { timerHours } from "./pure";
 export { timerHours };
@@ -322,7 +324,8 @@ export const TRIGGERS: Record<string, { label: string; hint: string }> = {
 export const WELCOME_TRIGGERS = ["enrollment.created", "course.expiring", "payment.refunded"];
 
 const p = (s: string) => `<p>${s}</p>`;
-export const WORKFLOW_TEMPLATES: { key: string; name: string; category: string; trigger_type: string; trigger_config?: Row; steps: Step[] }[] = [
+type FlowTpl = { key: string; name: string; category: string; trigger_type: string; trigger_config?: Row; steps: Step[] };
+const RAW_FLOWS: FlowTpl[] = [
   { key: "enquiry", name: "Enquiry follow-up", category: "admissions", trigger_type: "lead.created", steps: [
     { type: "email", subject: "Thanks for your interest in {{course|our courses}}", html: p("Hi {{first_name|there}},") + p("Thank you for enquiring with {{institute}}. Our admissions team will reach out shortly. Reply to this email if you have any questions.") },
     { type: "delay", mode: "for", amount: 2, unit: "days" },
@@ -408,6 +411,11 @@ export const WORKFLOW_TEMPLATES: { key: string; name: string; category: string; 
   ] },
   ...REVENUE_PACK,
 ];
+/** The ready-made workflows with every email in the Soft Pastel design that fits its trigger and product type. */
+export const WORKFLOW_TEMPLATES: FlowTpl[] = RAW_FLOWS.map((t) => {
+  const kit = kitForTrigger(t.trigger_type, String(t.trigger_config?.kind ?? ""));
+  return { ...t, steps: t.steps.map((st) => (st.type === "email" && !isDesigned(st.html) ? { ...st, html: pastelHtml(fromParagraphs(kit, st.subject, st.html, { alertTone: toneOf(kit) })) } : st)) };
+});
 /** Workflow templates that run on Appx webhook events, installed together from the Appx marketing page. */
 export const APPX_PACK = ["app-signup", "app-demo", "recovery", "welcome", "test-low", "test-high", "renewal", "refund", "enquiry"];
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, Hand, Send, Workflow as WorkflowIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { wsPage } from "@/lib/auth";
+import { layoutOverrides } from "@/lib/email-layouts";
 import { one, q, pj } from "@/lib/db";
 import { TRIGGERS, WORKFLOW_TEMPLATES, type Step } from "@/lib/domain";
 import { spanOf } from "@/lib/range";
@@ -16,6 +17,7 @@ export const metadata = { title: "Workflow editor" };
 export default async function Workflow({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
   const ctx = await wsPage(slug, "automations.manage");
+  const layouts = await layoutOverrides();
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Automations" points={["Welcome, follow-up and win-back emails", "Runs by itself on app events"]} />;
   const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [Number(id) || 0, ctx.ws.id]);
   if (!wf) notFound();
@@ -37,7 +39,11 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
       <PageHeader icon={<WorkflowIcon />} tone="purple" title={wf.name} desc={wf.category === "welcome" ? "Welcome flow: keeps running after enrollment." : "Admissions flow: stops for a lead as soon as they enroll in the course."}>
         <Badge>{on ? "active" : wf.status === "draft" ? "draft" : "paused"}</Badge>
         {wf.status !== "draft" && wf.steps !== wf.draft_steps && <Badge tone="orange">unpublished changes</Badge>}
-        {WORKFLOW_TEMPLATES.some((t) => t.name === wf.name && t.trigger_type === wf.trigger_type) && <ActionButton action={useRecommendedEmails.bind(null, slug)} fields={{ id: wf.id }} confirm="Replace this workflow's draft with the recommended steps and emails (payment link button, conversion message)? Your live version does not change until you publish." className="btn">Use recommended emails</ActionButton>}
+        {(() => {
+          // Switch: on = the draft holds the recommended steps and emails (new Soft Pastel designs); off = back to the published version.
+          const rec = WORKFLOW_TEMPLATES.find((t) => t.name === wf.name && t.trigger_type === wf.trigger_type);
+          return rec && <label className="flex items-center gap-2 text-[12.5px] font-semibold text-ink"><SwitchToggle action={useRecommendedEmails.bind(null, slug)} fields={{ id: wf.id }} on={wf.draft_steps === JSON.stringify(rec.steps)} label="Recommended emails" confirmOn="इस workflow के draft में recommended steps और emails (नया Soft Pastel design, payment link button) डालें? Publish करने तक students के लिए कुछ नहीं बदलेगा।" confirmOff="Draft को published version पर वापस ले आएँ?" />Recommended emails</label>;
+        })()}
         {(wf.status === "active" || wf.status === "paused") && <SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: wf.id }} on={on} label={`${wf.name}: ${on ? "on" : "off"}`} confirmOn="Switch this automation on? It will email students for new events." />}
         <ActionButton action={action} fields={{ id: wf.id, intent: "delete" }} confirm="Delete this workflow? Runs in progress are cancelled." className="btn-danger">Delete</ActionButton>
       </PageHeader>
@@ -74,7 +80,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
         <WorkflowEditor
           key={String(wf.draft_steps)}
           action={action}
-          canPublish={ctx.access === "full"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} brand={{ name: ctx.ws.name, logo: ctx.brand.logo || ctx.brand.icon, phone: ctx.brand.phone, website: ctx.brand.website }}
+          canPublish={ctx.access === "full"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} brand={{ name: ctx.ws.name, logo: ctx.brand.logo || ctx.brand.icon, phone: ctx.brand.phone, website: ctx.brand.website }} layouts={layouts}
           triggers={Object.entries(TRIGGERS).map(([k, v]) => [k, v.label, v.hint] as [string, string, string])}
           courses={courses}
           wf={{ id: wf.id, name: wf.name, trigger_type: wf.trigger_type, status: wf.status, steps: pj(wf.draft_steps, []), course_id: cfg.course_id ?? "", kind: cfg.kind ?? "", days_before: cfg.days_before ?? 7, timer_hours: cfg.timer_hours ?? 2 }}

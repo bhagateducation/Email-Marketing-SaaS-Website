@@ -63,6 +63,8 @@ export const trust = (joined = "10,000+") =>
   `<table ${T} style="margin:4px 0 18px"><tr>${[["🔒", "100% Secure", "Payment"], ["💳", "UPI / Card", "EMI भी"], ["👥", joined, "Students joined"]].map(([ic, a, b]) => `<td width="33%" align="center" style="padding:10px 4px;border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;font-size:12.5px;line-height:1.4;color:#374151"><div style="font-size:20px">${ic}</div><b>${a}</b><br>${b}</td>`).join("")}</tr></table>`;
 
 export type Pre = { name: string; subject: string; html: string };
+import { pastelHtml, type Design } from "./pastel.ts";
+import { kitDesign, rowsToTiles, splitTitle, toneOf } from "./pastel-kits.ts";
 
 // ---------------------------------------------------------------- one content, three designs
 type V = { subject: string; title: string; sub: string; lead: string };
@@ -81,8 +83,34 @@ function cta(i: number, c: string, label: string, href?: string) {
   return button(c, i === 2 ? `${label} &rarr;` : label, href);
 }
 
-function render(i: number, c: string, s: Spec, v: V) {
-  return head(i, c, s, v) + p("नमस्ते {{first_name|दोस्त}},") + p(v.lead) + (s.body ?? []).map((x) => p(x)).join("") + (s.extra?.(c, i) ?? "") + (s.points ? points(s.points, c) : "") + (s.callout ? callout(c, s.callout) : "") + (s.cta ? cta(i, c, s.cta[0], s.cta[1]) : "") + (s.small ? small(s.small) : "") + sign;
+/** Kit (Soft Pastel starting point) for each template, and the three layouts its three variants use. */
+const KIT_OF: Record<string, string> = { recovery1: "course_failed", recovery2: "course_failed", recovery3: "course_failed", comeback: "course_failed", test: "test_result", demo: "demo",
+  launch: "launch", offer: "offer", renew: "renewal", welcome: "welcome", faq: "enquiry", exam: "enquiry", lastday: "launch", flash: "offer", festival: "offer", earlybird: "offer",
+  priceup: "offer", testseries: "test_offer" };
+const VARIANT_LAYOUTS: Record<string, [number, number, number]> = { course_failed: [1, 5, 10], offer: [4, 8, 6], test_result: [7, 1, 2], demo: [5, 1, 9], enquiry: [1, 2, 3],
+  welcome: [5, 9, 1], renewal: [6, 1, 3], launch: [1, 2, 10], test_offer: [7, 4, 10] };
+/** What the old extra blocks (price card, coupon, timer, feature grid) become in the pastel design. Prices are samples to edit. */
+const EXTRA: Record<string, Partial<Design>> = {
+  recovery1: { batchExams: "वही Batch, वही Fee। आपकी Seat अभी reserved है।" },
+  offer: { coupon: true, timer: false },
+  flash: { timer: true, coupon: false, price: "₹2,999", mrp: "₹4,999", off: "40% OFF", offerLabel: "FLASH PRICE" },
+  festival: { timer: false, coupon: false, price: "₹3,499", mrp: "₹5,999", off: "42% OFF", offerLabel: "FESTIVAL PRICE · सीमित समय" },
+  earlybird: { timer: false, coupon: true, price: "₹3,999", mrp: "₹4,999", off: "20% OFF", offerLabel: "EARLY BIRD PRICE" },
+  priceup: { timer: true, coupon: false, price: "₹3,999", mrp: "₹5,499", off: "27% OFF", offerLabel: "आज का PRICE" },
+  comeback: { coupon: true, price: "₹3,999", mrp: "₹4,999", off: "20% OFF", offerLabel: "COMEBACK OFFER" },
+  testseries: { price: "₹699", mrp: "₹1,499", off: "53% OFF", offerLabel: "TEST SERIES OFFER" },
+};
+const plain = (h: string) => h.replace(/<(?!\/?b>)[^>]+>/g, "").replace(/\s+/g, " ").trim();
+
+function render(i: number, _c: string, s: Spec, v: V) {
+  const kit = KIT_OF[s.key] ?? "common", [h1Plain, h1Grad] = splitTitle(v.title);
+  return pastelHtml(kitDesign(kit, {
+    layout: (VARIANT_LAYOUTS[kit] ?? [1, 2, 10])[i] ?? 1, alert: plain(s.label), alertTone: toneOf(kit), h1Plain, h1Grad, sub: plain(v.sub),
+    body: ["नमस्ते {{first_name|दोस्त}},", v.lead, ...(s.body ?? []), ...(s.small ? [s.small] : [])].map(plain).join("\n"),
+    ...(s.points ? { tiles: rowsToTiles(s.points) } : {}), ...(s.callout ? { motivation: plain(s.callout).replace(/<\/?b>/g, "") } : {}),
+    ...(s.cta ? { ctaPrimary: plain(s.cta[0]), ...(s.cta[1] ? { ctaLink: s.cta[1] } : {}) } : {}),
+    ...(EXTRA[s.key] ?? {}),
+  }));
 }
 
 const SPECS: Spec[] = [

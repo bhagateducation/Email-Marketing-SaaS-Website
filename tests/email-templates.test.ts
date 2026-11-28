@@ -21,7 +21,7 @@ test("payment-failed, test and demo emails carry the student's batch purchase bu
   for (const m of [e.recovery1, e.recovery2, e.recovery3, e.test, e.demo]) {
     assert.match(m.html, /href="\{\{purchase_link\}\}"/);
     assert.match(m.html, /\{\{course\|/);
-    assert.match(m.html, /#0a7d5a/); // the institute's colour is used
+    assert.ok(m.html.includes("ep-design"), "built with the Soft Pastel designer, so it opens in the designer");
   }
 });
 
@@ -74,16 +74,15 @@ test("webhook field map: custom keys and nested paths reach the names the panel 
   assert.equal(n.phone, "9000000000"); // an unmapped key with the usual name still works
 });
 
-test("sales designs carry a price card, a Buy Now button to the student's link and no live-clock claims", () => {
+test("sales designs carry a price box, a Buy Now button to the student's link and the live timer where promised", () => {
   const lib = templateLibrary("#0a7d5a");
   for (const n of ["Flash sale with timer", "Festival / limited offer with price card", "Early-bird discount with coupon", "Last hours before price goes up", "Payment failed: comeback offer with discount", "Test series offer"]) {
     const vs = lib.filter((t) => t.name.startsWith(n + ":"));
     assert.equal(vs.length, 3, n);
     for (const t of vs) {
-      assert.match(t.html, /<s>₹[\d,]+<\/s>/, `${t.name}: crossed-out price`);
+      assert.match(t.html, /line-through[^>]*>₹[\d,]+/, `${t.name}: crossed-out price`);
       assert.match(t.html, /<a href="\{\{purchase_link\}\}"[^>]*>[^<]+/, `${t.name}: Buy Now`);
-      assert.match(t.html, /Reply/, `${t.name}: reply for help`);
-      assert.ok(!/<style|<script|<img(?! src="\/api\/countdown\/\{\{timer_end\}\}")/i.test(t.html), `${t.name}: inline only, the live timer is the only picture`);
+      assert.ok(!/<script/i.test(t.html), `${t.name}: no scripts`);
     }
   }
   for (const t of lib.filter((x) => /^(Flash sale with timer|Last hours before price goes up):/.test(x.name))) assert.match(t.html, /\/api\/countdown\/\{\{timer_end\}\}/, `${t.name}: live timer`);

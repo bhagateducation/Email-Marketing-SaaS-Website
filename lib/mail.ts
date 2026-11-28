@@ -75,6 +75,7 @@ const abs = (u: string) => (u.startsWith("/") ? `${APP_URL()}${u}` : u);
  * and for marketing email the unsubscribe link and open pixel. Settings → Email design controls it.
  */
 function shell(body: string, ws: Row | null, track: string, marketing: boolean) {
+  body = brandLogo(body, pj<Row>(ws?.brand, {}));
   body = body.replace(/src="\/(?!\/)/g, `src="${APP_URL()}/`); // pictures on this site (live timer, tile icons, uploads) need the full address
   body = body.split("{{exam_link}}").join(`${APP_URL()}/u/${track}/exam`); // the student's own page to pick their exam; the link is then click-tracked like any other
   const brand = pj<Row>(ws?.brand, {}), d = (brand.mail ?? {}) as MailDesign;
@@ -93,6 +94,12 @@ function shell(body: string, ws: Row | null, track: string, marketing: boolean) 
   return `<div style="background-color:${bg};padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6e9f2;border-radius:14px;color:#111827;font-size:15px;line-height:1.6">
     ${header}<div style="padding:20px 28px 28px">${tracked.replace("{{no_signature}}", "")}${sign}
     ${inside}</div></div>${outside}</div>`;
+}
+/** Designer emails that use "Business logo" carry /brand-logo.png: the logo from Settings goes there, or the picture is left out. */
+export function brandLogo(body: string, brand: Row) {
+  if (!body.includes("/brand-logo.png")) return body;
+  const logo = String(brand.logo || brand.icon || "");
+  return logo ? body.split('src="/brand-logo.png"').join(`src="${logo.replace(/"/g, "")}"`) : body.replace(/<div[^>]*>\s*<img[^>]*src="\/brand-logo\.png"[^>]*>\s*<\/div>/g, "").replace(/<img[^>]*src="\/brand-logo\.png"[^>]*>/g, "");
 }
 /** What a student will see, for previews in the panel (no tracking). */
 export const previewHtml = (body: string, ws: Row) => shell(body, ws, "preview", false);

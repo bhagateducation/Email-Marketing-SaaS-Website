@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Building2, Code2, Eye, ImagePlus, Loader2, Monitor, Plus, Smartphone, Trash2, X } from "lucide-react";
-import { LAYOUTS, SHORT_CODES, TILE_COLORS, TILE_ICONS, isDesigned, pastelDefaults, pastelHtml, readDesign, type Design, type Tile } from "@/lib/pastel";
+import { BRAND_LOGO, LAYOUTS, SHORT_CODES, TILE_COLORS, TILE_ICONS, TONES, isDesigned, pastelDefaults, pastelHtml, readDesign, type Design, type LayoutOverrides, type Section, type Tile, type Tone } from "@/lib/pastel";
+import { KITS } from "@/lib/pastel-kits";
 import { toast, type Result } from "./client";
 
 type Upload = (prev: Result, fd: FormData) => Promise<Result & { url?: string }>;
 export type DesignBrand = { name?: string; logo?: string; phone?: string; website?: string };
-type Str = { [K in keyof Design]: Design[K] extends string ? K : never }[keyof Design];
+type Str = { [K in keyof Design]-?: NonNullable<Design[K]> extends string ? K : never }[keyof Design];
 
 const CODE = /\{\{\s*([a-z_]+)\s*(?:\|([^}]*))?\}\}/gi;
 const blank = (html: string) => html.replace(/<[^>]*>/g, "").replace(/\{\{[^}]*\}\}|Hi|नमस्ते|,|&nbsp;/g, "").trim().length < 3;
@@ -15,16 +16,27 @@ const blank = (html: string) => html.replace(/<[^>]*>/g, "").replace(/\{\{[^}]*\
  * Soft Pastel designer: one form of fields (text, price, tiles, helplines, logo) shown in 10 layouts with a live preview.
  * Writes the email HTML through onChange; the fields are saved inside that HTML, so a saved email opens here again.
  */
-export function PastelDesigner({ value, onChange, upload, brand = {} }: { value: string; onChange: (html: string) => void; upload?: Upload; brand?: DesignBrand }) {
-  const [d, setD] = useState<Design>(() => readDesign(value) ?? pastelDefaults(brand));
+export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, kit }: { value: string; onChange: (html: string) => void; upload?: Upload; brand?: DesignBrand; layouts?: LayoutOverrides; kit?: string }) {
+  // A new email starts from the kit that fits where it is used (an automation's trigger and product type).
+  const [d, setD] = useState<Design>(() => readDesign(value) ?? { ...pastelDefaults(brand), ...(kit && KITS[kit] ? { ...KITS[kit].d, kit } : {}), logo: brand.logo ? BRAND_LOGO : "" });
   const [live, setLive] = useState(() => isDesigned(value) || blank(value));
   const [view, setView] = useState<"desktop" | "mobile">("desktop"), [codes, setCodes] = useState(false), [busy, setBusy] = useState(false), [h, setH] = useState(900);
   const focused = useRef<{ el: HTMLInputElement | HTMLTextAreaElement; put: (v: string) => void } | null>(null), file = useRef<HTMLInputElement>(null);
 
   // An empty email opened here becomes this design at once, so saving without touching a field does not save a blank email.
-  useEffect(() => { if (live && !isDesigned(value)) onChange(pastelHtml(d)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const update = (next: Design) => { setD(next); if (live) onChange(pastelHtml(next)); };
+  useEffect(() => { if (live && !isDesigned(value)) onChange(pastelHtml(d, layouts)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const update = (next: Design) => { setD(next); if (live) onChange(pastelHtml(next, layouts)); };
   const put = <K extends keyof Design>(k: K, v: Design[K]) => update({ ...d, [k]: v });
+  const hide = d.hide ?? [];
+  const showSec = (s: Section, on: boolean) => put("hide", on ? hide.filter((x) => x !== s) : [...hide, s]);
+  /** A kit replaces the text, tiles and layout; the logo, brand, phones and footer stay. */
+  const useKit = (k: string) => {
+    if (!KITS[k] || !window.confirm(`"${KITS[k].label}" का design लगाएँ? Heading, text, tiles और layout बदल जाएँगे; logo, brand, phone numbers और footer वही रहेंगे।`)) return;
+    update({ ...pastelDefaults(brand), ...KITS[k].d, kit: k, logo: d.logo, brand: d.brand, phones: d.phones, footerMeta: d.footerMeta, helpLabel: d.helpLabel, appLink: d.appLink });
+  };
+  const Switch = (label: ReactNode, on: boolean, set: (v: boolean) => void, key?: string) => (
+    <label key={key} className="flex cursor-pointer items-center gap-2 text-[12px] text-copy"><input type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => set(e.target.checked)} />{label}</label>
+  );
   const tile = (i: number, t: Partial<Tile>) => put("tiles", d.tiles.map((x, j) => (j === i ? { ...x, ...t } : x)));
   const move = <T,>(list: T[], i: number, by: number) => { const l = [...list], j = i + by; if (j < 0 || j >= l.length) return l; [l[i], l[j]] = [l[j], l[i]]; return l; };
 
@@ -43,8 +55,8 @@ export function PastelDesigner({ value, onChange, upload, brand = {} }: { value:
     <label key={k} className="block min-w-0">
       <span className="mb-0.5 block text-[11.5px] font-semibold text-copy">{label}</span>
       {area
-        ? <textarea className="input py-1.5 text-[12.5px]" rows={2} value={d[k]} placeholder={ph} onChange={(e) => put(k, e.target.value)} {...track((v) => put(k, v))} />
-        : <input className={inp} value={d[k]} placeholder={ph} onChange={(e) => put(k, e.target.value)} {...track((v) => put(k, v))} />}
+        ? <textarea className="input py-1.5 text-[12.5px]" rows={k === "body" ? 4 : 2} value={d[k] ?? ""} placeholder={ph} onChange={(e) => put(k, e.target.value)} {...track((v) => put(k, v))} />
+        : <input className={inp} value={d[k] ?? ""} placeholder={ph} onChange={(e) => put(k, e.target.value)} {...track((v) => put(k, v))} />}
       {hint && <span className="mt-0.5 block text-[11px] text-mute">{hint}</span>}
     </label>
   );
@@ -55,7 +67,8 @@ export function PastelDesigner({ value, onChange, upload, brand = {} }: { value:
   );
 
   // Preview: sample values for the short codes, or the short codes themselves highlighted.
-  const html = pastelHtml(d);
+  const logoUrl = brand.logo ?? "";
+  const html = pastelHtml(d, layouts).split('src="/brand-logo.png"').join(`src="${logoUrl.replace(/"/g, "")}"`);
   const sample: Record<string, string> = { first_name: "रोहित", name: "रोहित शर्मा", email: "rohit@example.com", institute: brand.name ?? "", amount: "699", purchase_link: "#pay" };
   const shown = codes
     ? html.replace(/>([^<]+)</g, (_m, t: string) => `>${t.replace(CODE, '<mark style="background:#FEF3C7;color:#92400E;border-radius:4px;padding:0 2px">$&</mark>')}<`)
@@ -70,6 +83,15 @@ export function PastelDesigner({ value, onChange, upload, brand = {} }: { value:
           <button type="button" className="btn-primary btn-sm" onClick={() => { setLive(true); onChange(pastelHtml(d)); }}>Use this design</button>
         </div>
       )}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-gray-50/70 p-2">
+        <label className="flex min-w-0 items-center gap-2 text-[12px] font-semibold text-ink">Template type
+          <select className="input h-8 w-auto py-0 text-[12.5px]" value="" onChange={(e) => { useKit(e.target.value); e.target.value = ""; }} aria-label="Template type">
+            <option value="">{d.kit && KITS[d.kit] ? KITS[d.kit].label : "चुनें…"}</option>
+            {[...new Set(Object.values(KITS).map((x) => x.group))].map((g) => <optgroup key={g} label={g}>{Object.entries(KITS).filter(([, x]) => x.group === g).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}</optgroup>)}
+          </select>
+        </label>
+        <span className="text-[11px] text-mute">Automation / product के हिसाब से design, tiles और text एक click में।</span>
+      </div>
       <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Layout">
         {LAYOUTS.map((l, i) => (
           <button key={l} type="button" role="tab" aria-selected={d.layout === i + 1} onClick={() => put("layout", i + 1)}
@@ -90,12 +112,18 @@ export function PastelDesigner({ value, onChange, upload, brand = {} }: { value:
             <p className="mt-1.5 text-[11px] text-mute">हर Student के लिए भेजते समय अपने-आप भरते हैं। <b>|</b> के बाद वाला text तब दिखता है जब value खाली हो। Pay button में <code>{"{{purchase_link}}"}</code> और Unsubscribe link अपने-आप लगते हैं।</p>
           </section>
 
+          {Group({ title: "दिखाएँ / छिपाएँ", children: <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+            {([["logo", "Logo"], ["badge", "Brand badge"], ["alert", "Alert badge"], ["price", "Batch & price box"], ["pay_note", "UPI / QR note"], ["tiles", "Tiles"], ["motivation", "Motivation bar"], ["steps", "3 Steps"], ["helplines", "Helplines"]] as [Section, string][]).map(([s, l]) => Switch(l, !hide.includes(s), (on) => showSec(s, on), s))}
+            {Switch("Coupon box ({{offer_code}})", !!d.coupon, (on) => put("coupon", on), "coupon")}
+            {Switch("Live timer", !!d.timer, (on) => put("timer", on), "timer")}
+          </div> })}
+
           {Group({ title: "Logo", children: <>
             <div className="flex flex-wrap items-center gap-2">
               <div className="grid h-12 w-24 place-items-center overflow-hidden rounded-lg border border-line bg-gray-50">
-                {d.logo ? <img src={d.logo} alt="Logo" className="max-h-11 max-w-[88px]" /> : <span className="text-[11px] text-mute">No logo</span>}
+                {d.logo && (d.logo !== BRAND_LOGO || logoUrl) ? <img src={d.logo === BRAND_LOGO ? logoUrl : d.logo} alt="Logo" className="max-h-11 max-w-[88px]" /> : <span className="text-[11px] text-mute">No logo</span>}
               </div>
-              {brand.logo && <button type="button" className="btn btn-sm" onClick={() => put("logo", brand.logo!)}><Building2 className="h-3.5 w-3.5" />Business logo</button>}
+              <button type="button" className="btn btn-sm" aria-pressed={d.logo === BRAND_LOGO} onClick={() => put("logo", BRAND_LOGO)} title="Settings वाला logo, भेजते समय अपने-आप"><Building2 className="h-3.5 w-3.5" />Business logo</button>
               {upload && (
                 <>
                   <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
@@ -114,9 +142,11 @@ export function PastelDesigner({ value, onChange, upload, brand = {} }: { value:
 
           {Group({ title: "Top", children: <>
             <div className="grid grid-cols-2 gap-2">{F({ k: "brand", label: "Brand name" })}{F({ k: "order", label: "Tag (badge)" })}</div>
-            {F({ k: "alert", label: "Red alert badge (icon ke saath)", ph: "खाली = नहीं दिखेगा", hint: "जैसे Payment Failed, Offer Ending, Last Chance" })}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">{F({ k: "alert", label: "Alert badge (icon ke saath)", ph: "खाली = नहीं दिखेगा", hint: "जैसे Payment Failed, Demo Booked, Offer Ending" })}
+              <div className="flex gap-1 pb-5" role="radiogroup" aria-label="Badge colour">{(Object.keys(TONES) as Tone[]).map((t) => <button key={t} type="button" role="radio" aria-checked={(d.alertTone ?? "red") === t} aria-label={t} title={t} onClick={() => put("alertTone", t)} className={`h-6 w-6 rounded-full border-2 ${(d.alertTone ?? "red") === t ? "border-ink" : "border-white"}`} style={{ background: TONES[t][2] }} />)}</div></div>
             <div className="grid grid-cols-2 gap-2">{F({ k: "h1Plain", label: "Heading" })}{F({ k: "h1Grad", label: "Heading (colour part)" })}</div>
             {F({ k: "sub", label: "Message", area: true })}
+            {F({ k: "body", label: "Body paragraphs (हर line एक paragraph)", area: true, hint: "<b>bold</b> लिख सकते हैं।" })}
           </> })}
 
           {Group({ title: "Batch & price", children: <>
@@ -127,9 +157,10 @@ export function PastelDesigner({ value, onChange, upload, brand = {} }: { value:
           </> })}
 
           {Group({ title: "Buttons", children: <>
-            {F({ k: "ctaPrimary", label: "Pay button", hint: <>Link: <code>{"{{purchase_link}}"}</code> — Student के अपने Batch का payment link</> })}
+            {F({ k: "ctaPrimary", label: "Pay button" })}
+            {F({ k: "ctaLink", label: "Pay button link", ph: "खाली = {{purchase_link}}", hint: <>खाली छोड़ें तो Student के अपने Batch का payment link (<code>{"{{purchase_link}}"}</code>)। या <code>{"{{exam_link}}"}</code> / https://… लिखें।</> })}
             <div className="grid grid-cols-2 gap-2">{F({ k: "ctaSecondary", label: "Second button", ph: "खाली = नहीं दिखेगा" })}{F({ k: "appLink", label: "Second button link", ph: "https://…", hint: "खाली हो तो second button नहीं दिखेगा। जिस Student का payment link नहीं है, उसका Pay button भी यहीं जाएगा।" })}</div>
-            <label className="flex items-center gap-2 text-[12px] text-copy"><input type="checkbox" checked={d.playIcon} onChange={(e) => put("playIcon", e.target.checked)} /><img src="/email-icons/play.png" alt="" className="h-4 w-4" />Second button पर Google Play icon</label>
+            {Switch(<><img src="/email-icons/play.png" alt="" className="h-4 w-4" />Second button पर Google Play icon</>, d.playIcon, (on) => put("playIcon", on), "play")}
             {F({ k: "micro", label: "Payment note (• से अलग करें, हर हिस्से को icon मिलेगा)", hint: "UPI, QR, PhonePe/GPay/Paytm, Card और तुरंत वाले हिस्सों को अपने-आप icon मिलता है।" })}
           </> })}
 

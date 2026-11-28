@@ -1,16 +1,18 @@
 // Revenue pack: ready-made automations that bring in sales (enquiries, app signups, demos, tests, abandoned payments, buyers, renewals).
 // Plain data. Each is created as a DRAFT; nothing runs until the owner switches it on. Only fields the send step fills are used.
 import type { Step } from "./domain.ts";
-import { button, callout, hero, p, points, sign } from "./email-templates.ts";
+import { callout, points } from "./email-templates.ts";
+import { pastelHtml } from "./pastel.ts";
+import { fromParagraphs, kitForTrigger, toneOf } from "./pastel-kits.ts";
 
 const C = "#4f46e5";
 type Tpl = { key: string; name: string; category: string; trigger_type: string; trigger_config?: Record<string, unknown>; steps: Step[] };
 
 /** One email: coloured banner, short paragraphs, optional big button (default: the student's own batch purchase link). */
-const mail = (subject: string, icon: string, head: string, sub: string, paras: string[], cta?: [string, string?], extra = ""): Step => ({
-  type: "email", subject,
-  html: hero(C, icon, head, sub) + p("Hi {{first_name|there}},") + paras.map((x) => p(x)).join("") + extra + (cta ? button(C, cta[0], cta[1]) : "") + sign,
-});
+/** One email. The text is kept here; the Soft Pastel design that fits the automation (its trigger and product type) is built below. */
+type Draft = Step & { draft?: { head: string; sub: string; paras: string[]; cta?: [string, string?]; extra: string } };
+const mail = (subject: string, _icon: string, head: string, sub: string, paras: string[], cta?: [string, string?], extra = ""): Step =>
+  ({ type: "email", subject, html: "", draft: { head, sub, paras, cta, extra } }) as Draft;
 const wait = (amount: number, unit: "minutes" | "hours" | "days" = "days"): Step => ({ type: "delay", mode: "for", amount, unit });
 const before = (hours: number): Step => ({ type: "delay", mode: "before_event", hours });
 const notBought: Step = { type: "condition", field: "enrolled", op: "is_not", value: "yes" };
@@ -19,7 +21,7 @@ const has = (t: string): Step => ({ type: "condition", field: "tag", op: "is", v
 
 const B = "{{purchase_link}}", EX = "{{exam_link}}";
 
-export const REVENUE_PACK: Tpl[] = [
+const RAW: Tpl[] = [
   // ---- New enquiries
   { key: "rev-enquiry-5", name: "Enquiry: 5-step conversion sequence", category: "revenue", trigger_type: "lead.created", steps: [
     mail("Thanks {{first_name|for asking}}: here is your next step", "👋", "Thanks for your interest", "Your batch is one tap away", ["Thank you for asking about <b>{{course|our batches}}</b>. Here is the fastest way to start."], ["See the batch and join", B]),
@@ -216,5 +218,17 @@ export const REVENUE_PACK: Tpl[] = [
     mail("Finish your order, {{first_name|there}}", "🛒", "Your order is waiting", "Complete your payment", ["You left <b>{{course|your order}}</b> before paying. It is still available."], ["Complete my payment", B]),
   ] },
 ];
+
+/** Every email in the pack as a pastel design: the kit follows the trigger and product type (a test series recovery gets test series tiles). */
+export const REVENUE_PACK: Tpl[] = RAW.map((t) => {
+  const kit = kitForTrigger(t.trigger_type, String(t.trigger_config?.kind ?? ""));
+  return { ...t, steps: t.steps.map((st) => {
+    const m = (st as Draft).draft;
+    if (!m || st.type !== "email") return st;
+    const paras = `<p>Hi {{first_name|there}},</p>` + m.paras.map((x) => `<p>${x}</p>`).join("") + m.extra + (m.cta ? `<p><a href="${m.cta[1] ?? "{{purchase_link}}"}">${m.cta[0]}</a></p>` : "");
+    const d = fromParagraphs(kit, m.head, paras, { sub: m.sub, alertTone: toneOf(kit) });
+    return { type: "email", subject: st.subject, html: pastelHtml(d) } as Step;
+  }) };
+});
 
 export const REVENUE_PACK_KEYS = REVENUE_PACK.map((t) => t.key);

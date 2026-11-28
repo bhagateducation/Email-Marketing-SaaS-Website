@@ -369,3 +369,26 @@ export const saveMetaApp = act(async (_p: Result, fd: FormData) => {
   revalidatePath("/admin/settings");
   return { ok: "Saved. Institutes now see Continue with Facebook on their Ads page." };
 });
+
+/** Admin → Email layouts: replace one Soft Pastel layout's code or the shared CSS for every client's designer, or put the built-in code back. */
+export const saveEmailLayouts = act(async (_p: Result, fd: FormData) => {
+  const { user } = await adminCtx("site.manage");
+  const { LAYOUT_CODE } = await import("@/lib/pastel");
+  const cur = await getSetting<{ css?: string; layouts?: Record<string, string> }>("email_layouts", {});
+  const n = Math.round(Number(s(fd, "layout")) || 0), intent = s(fd, "intent");
+  const clean = (v: string) => v.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+\s*=/gi, " data-x=").slice(0, 60000);
+  const layouts = { ...(cur.layouts ?? {}) };
+  if (intent === "reset_css") cur.css = "";
+  else if (intent === "reset") { if (!LAYOUT_CODE[n - 1]) throw new Fail("Pick a layout."); delete layouts[String(n)]; }
+  else if (intent === "css") cur.css = clean(s(fd, "css")).replace(/<\/?style[^>]*>/gi, "");
+  else {
+    if (!LAYOUT_CODE[n - 1]) throw new Fail("Pick a layout.");
+    const code = clean(s(fd, "code"));
+    if (!code.trim()) throw new Fail("The layout code is empty. Use Reset to go back to the built-in layout.");
+    layouts[String(n)] = code;
+  }
+  await setSetting("email_layouts", { css: cur.css ?? "", layouts });
+  await audit({ actor: user.id, type: "platform", action: "email_layouts.saved", target: intent || `layout ${n}` });
+  revalidatePath("/", "layout");
+  return { ok: intent?.startsWith("reset") ? "Built-in code is back." : "Saved. New and re-saved designer emails use it." };
+});

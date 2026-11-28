@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { one, q, run, pj, updateWsJson } from "@/lib/db";
+import { one, q, run, pj, updateWsJson, type Row } from "@/lib/db";
 import { act, audit, Fail, n, rateLimit, s, wsAction, type Result } from "@/lib/auth";
 import { withLimit, limitsFor, usageFor } from "@/lib/billing";
 import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, timerHours, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES, type ManualSend, type Step, type TriggerCtx } from "@/lib/domain";
@@ -342,6 +342,11 @@ export const useRecommendedEmails = act(async (slug: string, _p: Result, fd: For
   const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [n(fd, "id"), ctx.ws.id]);
   const tpl = wf && WORKFLOW_TEMPLATES.find((t) => t.name === wf.name && t.trigger_type === wf.trigger_type);
   if (!wf || !tpl) throw new Fail("There is no recommended version of this workflow.");
+  if (s(fd, "on") === "0") { // the switch turned off: the draft goes back to what is published
+    await run("UPDATE workflows SET draft_steps=steps WHERE id=?", [wf.id]);
+    revalidatePath(`/w/${slug}/automations`, "layout");
+    return { ok: "Draft is back to the published version." };
+  }
   await run("UPDATE workflows SET draft_steps=? WHERE id=?", [JSON.stringify(tpl.steps), wf.id]);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.recommended_applied", target: String(wf.id) });
   revalidatePath(`/w/${slug}/automations`, "layout");
@@ -407,4 +412,43 @@ export const toggleWorkflow = act(async (slug: string, _p: Result, fd: FormData)
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.switched_on", target: String(id), meta: { paused_silent: silent.map((f) => f.id) } });
   revalidatePath(path, "layout");
   return { ok: "Switched on. It runs for new events from now." };
+});
+
+/**
+ * "Apply new designs": every template and automation email of this workspace in the Soft Pastel design.
+ * Built-in templates take their new version; older emails are rebuilt from their text (heading, paragraphs, button, points) with the design
+ * that fits their automation or name; designer emails are rebuilt with the current layout code. Emails with your own uploaded pictures are left as they are.
+ */
+export const applyNewDesigns = act(async (slug: string, _p: Result) => {
+  const ctx = await wsAction(slug, "campaigns.manage", "template.redesign");
+  const over = await (await import("@/lib/email-layouts")).layoutOverrides();
+  const { isDesigned, readDesign, pastelHtml } = await import("@/lib/pastel");
+  const { fromHtml, guessKit, kitForTrigger } = await import("@/lib/pastel-kits");
+  const ownPictures = (h: string) => !isDesigned(h) && /<img[^>]+src="[^"]*\/(uploads|a)\//i.test(h);
+  const redo = (html: string, kit: string, subject: string) => cleanHtml(pastelHtml(isDesigned(html) ? readDesign(html)! : fromHtml(kit, subject, html), over));
+  const lib = new Map(templateLibrary().map((t) => [t.name, t.html]));
+  let templates = 0, emails = 0, kept = 0;
+  for (const t of await q("SELECT id, name, subject, html FROM templates WHERE workspace_id=?", [ctx.ws.id])) {
+    const html = String(t.html ?? "");
+    if (ownPictures(html)) { kept++; continue; }
+    const built = lib.get(String(t.name));
+    const fresh = built && !isDesigned(html) ? cleanHtml(pastelHtml(readDesign(built)!, over)) : redo(html, guessKit(`${t.name} ${t.subject}`), String(t.subject));
+    await run("UPDATE templates SET html=? WHERE id=? AND workspace_id=?", [fresh, t.id, ctx.ws.id]);
+    templates++;
+  }
+  if (ctx.can("automations.manage")) {
+    for (const w of await q("SELECT id, trigger_type, trigger_config, steps, draft_steps FROM workflows WHERE workspace_id=?", [ctx.ws.id])) {
+      const kit = kitForTrigger(String(w.trigger_type), String(pj<Row>(w.trigger_config, {}).kind ?? ""));
+      const conv = (raw: unknown) => pj<Row[]>(raw, []).map((st) => {
+        if (st.type !== "email" || ownPictures(String(st.html ?? ""))) { if (st.type === "email") kept++; return st; }
+        emails++;
+        return { ...st, html: redo(String(st.html ?? ""), kit, String(st.subject ?? "")) };
+      });
+      const same = w.steps === w.draft_steps, steps = JSON.stringify(conv(w.steps)), draft = same ? steps : JSON.stringify(conv(w.draft_steps));
+      await run("UPDATE workflows SET steps=?, draft_steps=? WHERE id=? AND workspace_id=?", [steps, draft, w.id, ctx.ws.id]);
+    }
+  }
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "templates.redesigned", target: `${templates}/${emails}` });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: `${templates} templates and ${emails} automation emails now use the new design.${kept ? ` ${kept} with your own pictures were left as they are.` : ""}` };
 });

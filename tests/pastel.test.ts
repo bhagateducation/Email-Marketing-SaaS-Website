@@ -43,3 +43,32 @@ test("tiles and helplines follow the lists", () => {
   const w = pastelHtml({ ...d, appLink: "https://armystudy.in/app" });
   assert.ok(w.includes('href="{{purchase_link|https://armystudy.in/app}}"'), "Pay falls back to the second link when a student has no payment link");
 });
+
+test("every built-in automation email is a pastel design that fits its trigger and product", async () => {
+  const { REVENUE_PACK } = await import("../lib/revenue-automations.ts"); // lib/domain.ts needs the database, so its list is checked by the build
+  for (const t of REVENUE_PACK) for (const st of t.steps) if (st.type === "email") {
+    assert.ok(st.html.includes("ep-design"), `${t.name}: designed`);
+    for (const [, f] of st.html.matchAll(/\{\{\s*(\w+)/g)) assert.ok(MERGE_FIELDS.includes(f), `${t.name}: ${f}`);
+  }
+  const ts = REVENUE_PACK.find((t) => t.key === "rev-ts-recovery")!, mail = ts.steps.find((s) => s.type === "email") as { html: string };
+  assert.equal(readDesign(mail.html)?.kit, "test_failed");
+  assert.ok(mail.html.includes("All India Rank"), "test series tiles");
+});
+
+test("kits, sections, layout code overrides", async () => {
+  const { KITS, kitForTrigger, guessKit, kitHtml, splitTitle } = await import("../lib/pastel-kits.ts");
+  assert.equal(kitForTrigger("payment.cancelled", "test"), "test_failed");
+  assert.equal(kitForTrigger("payment.cancelled", "digital"), "other_failed");
+  assert.equal(kitForTrigger("enrollment.created", ""), "welcome");
+  assert.equal(guessKit("Payment failed: seat on hold"), "course_failed");
+  assert.equal(guessKit("Test series offer"), "test_offer");
+  assert.deepEqual(splitTitle("Your demo of {{course|our course}}"), ["Your demo of", "{{course|our course}}"]);
+  for (const k of Object.keys(KITS)) assert.ok(kitHtml(k).includes("#unsubscribe"), `${k} keeps the unsubscribe link`);
+  const d = pastelDefaults();
+  assert.ok(!pastelHtml({ ...d, hide: ["tiles"] }).includes("Live + Recorded"), "tiles hidden");
+  assert.ok(!pastelHtml({ ...d, hide: ["price"] }).includes("₹1099"), "price box hidden");
+  assert.ok(pastelHtml({ ...d, coupon: true }).includes("{{offer_code}}") && pastelHtml({ ...d, timer: true }).includes("/api/countdown/{{timer_end}}"));
+  assert.ok(pastelHtml({ ...d, layout: 3 }, { layouts: { "3": "<p>[[heading]] [[price]]</p>" }, css: ".x{color:red}" }).includes("₹699/-</p>"), "layout code override");
+  assert.ok(pastelHtml({ ...d, logo: "brand" }).includes('src="/brand-logo.png"'), "business logo placeholder");
+  assert.ok(pastelHtml({ ...d, ctaLink: "{{exam_link}}" }).includes('href="{{exam_link}}"'), "own button link");
+});
