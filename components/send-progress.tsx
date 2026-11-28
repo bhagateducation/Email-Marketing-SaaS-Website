@@ -12,23 +12,28 @@ const n = (v: number) => v.toLocaleString("en-IN");
 /** Going out right now: emails wait AND something was delivered in the last 5 minutes (or the batch is brand new). Only labels use this; controls show whenever emails wait. */
 const isRunning = (b: Batch) => b.pending > 0 && (b.perMin > 0 || Date.now() - Date.parse(b.lastAt) < 3 * 60_000);
 const dur = (min: number) => (min < 1 ? "under a minute" : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${Math.round(min / 1440)} days`);
-const clockOf = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const hm = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+// Times show in the business's own time zone (set from the workspace), like every other page, not the viewer's device zone.
+let TZ: string | undefined;
+const clockOf = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: TZ });
+const hm = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const ago = (iso: string) => { const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000)); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : hm(iso); };
 /** One set of totals for every batch that still has emails waiting or on hold. */
 const sum = (live: Batch[]) => live.reduce((a, b) => ({ done: a.done + b.sent + b.failed + b.skipped, total: a.total + b.total, failed: a.failed + b.failed, left: a.left + b.pending, queued: a.queued + b.pending - b.inflight, inflight: a.inflight + b.inflight, held: a.held + b.paused, stuck: a.stuck + b.stuck, eta: Math.max(a.eta, b.etaMin ?? 0), running: a.running || isRunning(b) }), { done: 0, total: 0, failed: 0, left: 0, queued: 0, inflight: 0, held: 0, stuck: 0, eta: 0, running: false });
 const pctOf = (t: ReturnType<typeof sum>) => (t.total ? (t.left ? Math.min(99, Math.floor((t.done / t.total) * 100)) : Math.floor((t.done / t.total) * 100)) : 0); // never 100% while something still waits
 /** How long the account-wide switch stays off. 0 = until switched on by hand. */
 const durations = (): [string, number][] => {
-  const morning = new Date(); morning.setDate(morning.getDate() + 1); morning.setHours(9, 0, 0, 0);
-  return [["15 minutes", 15], ["1 hour", 60], ["3 hours", 180], ["Until 9 AM tomorrow", Math.round((+morning - Date.now()) / 60_000)], ["Until I switch it on", 0]];
+  // Minutes until the next 9:00 AM in the business's zone.
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()).split(":").map(Number);
+  const toNine = ((9 * 60 - (h % 24) * 60 - m) % 1440 + 1440) % 1440 || 1440;
+  return [["15 minutes", 15], ["1 hour", 60], ["3 hours", 180], ["Until 9 AM tomorrow", toNine], ["Until I switch it on", 0]];
 };
 
 /**
  * Live sending report. Polls every 2.5 s while emails wait, slowly when idle, and right after every button press.
  * compact = one thin strip on the email pages; full = the Live sending page with every control.
  */
-export function SendProgress({ slug, compact = false }: { slug: string; compact?: boolean }) {
+export function SendProgress({ slug, compact = false, tz }: { slug: string; compact?: boolean; tz?: string }) {
+  TZ = tz;
   const [p, setP] = useState<Progress | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [at, setAt] = useState(0);
@@ -292,7 +297,7 @@ function BatchCard({ slug, b, act, slotFull, halted, open, view, feed, setView, 
         <span className="chip bg-gray-100 text-copy">{kind}</span>
         <span className={`chip ${chip[0]}`}>{chip[1]}</span>
         {b.stuck > 0 && <span className="chip bg-red-50 text-red-800"><TriangleAlert className="h-3 w-3" />{n(b.stuck)} stuck</span>}
-        <span className="ml-auto text-[12px] text-mute">Started {new Date(b.startedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+        <span className="ml-auto text-[12px] text-mute">Started {new Date(b.startedAt).toLocaleString("en-IN", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
       </div>
       <div className="mb-1 flex items-center gap-2">
         {/* Delivered, not delivered and not sent side by side, so a few failures show as a sliver instead of colouring the whole bar */}

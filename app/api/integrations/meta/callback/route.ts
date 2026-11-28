@@ -22,7 +22,7 @@ export async function GET(req: Request) {
   try { got = await exchangeCode(app, sp.get("code") ?? ""); } catch (e) { console.error("[meta oauth]", e); back("Facebook login failed. Try connecting again."); }
   const cfg = readAds(ctx.ws.ads);
   cfg.metaPending = { token: encrypt(got!.token), expires: got!.expires };
-  await saveAds(ctx.ws.id, cfg);
+  await saveAds(ctx.ws.id, cfg, ["metaPending"]);
   await audit({ actor: user.id, ws: ctx.ws.id, action: "ads.meta_login" });
   back();
 }

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { one, q, run, pj } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { withLimit } from "@/lib/billing";
-import { activity, enroll, LEAD_STATUSES, trigger, upsertLead, type LeadFilter } from "@/lib/domain";
+import { activity, deleteLeads, enroll, LEAD_STATUSES, trigger, upsertLead, type LeadFilter } from "@/lib/domain";
 import { isEmail } from "@/lib/pure";
 import { parseCsv } from "@/lib/csv";
 
@@ -45,9 +45,7 @@ export const deleteLead = act(async (slug: string, _p: Result, fd: FormData) => 
   const id = n(fd, "id");
   const lead = await one("SELECT email FROM leads WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
   if (!lead) throw new Fail("Lead not found.");
-  // Opt-outs and bounces stay in `suppressions`, so deleting and re-importing cannot resubscribe anyone.
-  await run("DELETE FROM lead_activities WHERE lead_id=? AND workspace_id=?", [id, ctx.ws.id]);
-  await run("DELETE FROM leads WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
+  await deleteLeads(ctx.ws.id, [id!]); // with enrollments, emails and history; opt-outs stay in suppressions
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "lead.deleted", target: `lead:${id}` });
   redirect(`/${slug}/leads`);
 });
@@ -154,9 +152,7 @@ export const bulkLeads = act(async (slug: string, _p: Result, fd: FormData) => {
     else await run("UPDATE leads SET tags = TRIM(BOTH ',' FROM REPLACE(CONCAT(',', tags, ','), CONCAT(',', ?, ','), ',')) WHERE workspace_id=? AND id IN (?)", [text, ctx.ws.id, mine]);
     msg = `${op === "tag" ? "Tagged" : "Removed tag from"} ${mine.length}`;
   } else if (op === "delete") {
-    // Opt-outs and bounces stay in `suppressions`, so deleting cannot resubscribe anyone.
-    await run("DELETE FROM lead_activities WHERE workspace_id=? AND lead_id IN (?)", [ctx.ws.id, mine]);
-    await run("DELETE FROM leads WHERE workspace_id=? AND id IN (?)", [ctx.ws.id, mine]);
+    await deleteLeads(ctx.ws.id, mine.map(Number)); // with enrollments, emails and history; opt-outs stay in suppressions
     msg = `Deleted ${mine.length}`;
   } else throw new Fail("Choose an action.");
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `lead.bulk_${op.split(":")[0]}`, target: `${mine.length} leads` });

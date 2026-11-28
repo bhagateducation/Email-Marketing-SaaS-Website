@@ -312,3 +312,10 @@ export async function checkMailbox(verify: () => Promise<unknown>, ms = 20_000):
   catch (e) { return String((e as Error)?.message || e).slice(0, 300); }
   finally { clearTimeout(timer); }
 }
+
+/** Picks the visitor IP from request headers by IP_FROM mode (see clientIp in auth.ts). */
+export function ipFrom(h: { get(k: string): string | null }, mode = "first") {
+  const xff = (h.get("x-forwarded-for") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const pick = mode === "last" ? xff[xff.length - 1] : mode === "real" ? h.get("x-real-ip")?.trim() : mode === "cf" ? h.get("cf-connecting-ip")?.trim() : xff[0];
+  return pick || xff[0] || h.get("x-real-ip") || "unknown";
+}

@@ -1,4 +1,5 @@
-import { adminCtx } from "@/lib/auth";
+import { headers } from "next/headers";
+import { adminCtx, ipFrom } from "@/lib/auth";
 import { Activity as ActivityIcon } from "lucide-react";
 import { one, q } from "@/lib/db";
 import { providerName } from "@/lib/billing";
@@ -16,6 +17,8 @@ export default async function System() {
   const failed = await q("SELECT j.*, w.name ws FROM jobs j LEFT JOIN workspaces w ON w.id=j.workspace_id WHERE j.status='failed' ORDER BY j.id DESC LIMIT 50");
   const lastTick = tick ? new Date(+new Date(tick.reset_at) - 55000) : null;
   const stale = !lastTick || Date.now() - +lastTick > 5 * 60000;
+  // What the host's proxy sends about the visitor, so IP_FROM (login rate limits) can be set to the header the proxy controls.
+  const h = await headers(), ipHeads = ["x-forwarded-for", "x-real-ip", "cf-connecting-ip", "forwarded", "x-client-ip"].map((k) => [k, h.get(k) ?? "—"] as const);
   return (
     <>
       <PageHeader icon={<ActivityIcon />} tone="teal" title="System health" desc="Background jobs, email delivery and integrations." />
@@ -25,6 +28,12 @@ export default async function System() {
         <Stat label="Emails in 24h" value={Number(m.sent ?? 0)} sub={`${m.queued ?? 0} queued · ${m.bounced ?? 0} bounced · ${m.failed ?? 0} failed`} />
         <Stat label="Failed jobs" value={Number(j.failed ?? 0)} sub={`${j.done24 ?? 0} completed in 24h`} />
       </div>
+      <Card title="Visitor IP check (login rate limits)" className="mb-3" info={<ul><li>Login, sign-up and form limits count tries per visitor IP. Only a header that the hosting proxy sets itself can be trusted; anything else a visitor can fake.</li><li>Open this page from two different networks (Wi-Fi and phone data). The header that shows your real IP each time is the one to use.</li><li>Set the server variable <b>IP_FROM</b> to <b>last</b>, <b>real</b> or <b>cf</b> to match, then restart. Now: <b>{process.env.IP_FROM || "first"}</b>.</li></ul>}>
+        <div className="grid gap-1 text-[12.5px] sm:grid-cols-[180px_minmax(0,1fr)]">
+          {ipHeads.map(([k, v]) => <div key={k} className="contents"><span className="text-mute">{k}</span><code className="break-all text-ink">{v}</code></div>)}
+          {(["first", "last", "real", "cf"] as const).map((m) => <div key={m} className="contents"><span className="text-mute">IP_FROM={m}{m === (process.env.IP_FROM || "first") ? " (in use)" : ""}</span><code className="break-all text-ink">{ipFrom(h, m)}</code></div>)}
+        </div>
+      </Card>
       <Card title="Integrations" className="mb-3">
         <div className="flex flex-wrap gap-2 text-[12.5px]">
           <span>Payments: <Badge tone={providerName() === "razorpay" ? "green" : "orange"}>{{ razorpay: "Razorpay connected", sandbox: "sandbox (test only)", none: "off: add Razorpay keys" }[providerName()]}</Badge></span>

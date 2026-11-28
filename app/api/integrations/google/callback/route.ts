@@ -22,7 +22,7 @@ export async function GET(req: Request) {
   try { refresh = await exchangeCode(app, sp.get("code") ?? ""); } catch (e) { console.error("[google oauth]", e); back("Google login failed. Try connecting again."); }
   const cfg = readAds(ctx.ws.ads);
   cfg.googlePending = { refresh: encrypt(refresh) };
-  await saveAds(ctx.ws.id, cfg);
+  await saveAds(ctx.ws.id, cfg, ["googlePending"]);
   await audit({ actor: user.id, ws: ctx.ws.id, action: "ads.google_login" });
   back();
 }

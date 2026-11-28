@@ -110,7 +110,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
       </>
     );
   } else if (tab === "live") {
-    body = <SendProgress slug={slug} />;
+    body = <SendProgress slug={slug} tz={ctx.ws.timezone} />;
   } else if (tab === "target") {
     // Expected sales from one email = students who can be emailed × how likely that audience is to buy × average order.
     const LIKELY: Record<string, number> = { cancelled_not_bought: 0.2, hot_score_not_bought: 0.15, hot_not_bought: 0.15, demo_not_bought: 0.1, high_score_not_bought: 0.08,

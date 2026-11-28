@@ -1,4 +1,4 @@
-import { one, q, run, pj, isDup, type Row } from "./db";
+import { one, q, run, pj, isDup, updateWsJson, type Row } from "./db";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
 import { APPX_EVENTS, applyMap, normalize, parseBody, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
@@ -6,11 +6,9 @@ import { escapeHtml, hmac, isEmail, randomToken, safeEqual, sha256 } from "./pur
 import { cleanHtml } from "./mail";
 
 export type Integration = { token: string; secret: string; consent: boolean };
-/** Sets (or, with undefined, removes) one key of the workspace's integration settings. Read, change, write: it never depends on how the database treats JSON functions. */
+/** Sets (or, with undefined, removes) one key of the workspace's integration settings; keys saved at the same moment by another request are kept. */
 export async function setIntegrationKey(wsId: number, key: string, value: unknown) {
-  const cur = pj<Record<string, unknown>>((await one("SELECT integration FROM workspaces WHERE id=?", [wsId]))?.integration, {});
-  if (value === undefined) delete cur[key]; else cur[key] = value;
-  await run("UPDATE workspaces SET integration=? WHERE id=?", [JSON.stringify(cur), wsId]);
+  await updateWsJson(wsId, "integration", (cur) => { if (value === undefined) delete cur[key]; else cur[key] = value; });
 }
 /** A second receiver for any other tool (forms, payment gateways, CRMs...): its own URL and secret, plus a map from that tool's keys to ours. */
 export type Hook = Integration & { map: Record<string, string> };

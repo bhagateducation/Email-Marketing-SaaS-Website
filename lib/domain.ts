@@ -1,5 +1,5 @@
 import type { PoolConnection } from "mysql2/promise";
-import { one, q, run, pj, isDup, type Row } from "./db";
+import { one, q, run, pj, isDup, tx, type Row } from "./db";
 import { Fail } from "./auth";
 import { APP_URL, withLimit, money } from "./billing";
 import { queueMessage, cleanHtml } from "./mail";
@@ -444,7 +444,22 @@ async function kindOfCourse(wsId: number, courseId?: number | null) {
   const c = await one("SELECT name, kind FROM courses WHERE id=? AND workspace_id=?", [courseId, wsId]);
   return c ? courseKind(String(c.name), c.kind) : null;
 }
-export async function trigger(wsId: number, type: string, leadId: number, ctx: TriggerCtx = {}) {
+/**
+ * Deletes students completely: their enrollments (so revenue and reports no longer count them), offer claims, scholarship applications,
+ * automation runs, emails (waiting ones never go out), app events and activity. All or nothing. Opt-outs and bounces stay in
+ * `suppressions`, so deleting and re-importing cannot email someone who said no.
+ */
+export async function deleteLeads(wsId: number, ids: number[]) {
+  if (!ids.length) return 0;
+  return tx(async (c) => {
+    for (const t of ["enrollments", "offer_claims", "scholarship_applications", "workflow_runs", "messages", "inbound_events", "lead_activities"])
+      await run(`DELETE FROM ${t} WHERE workspace_id=? AND lead_id IN (?)`, [wsId, ids], c);
+    return (await run("DELETE FROM leads WHERE workspace_id=? AND id IN (?)", [wsId, ids], c)).affectedRows;
+  });
+}
+
+/** Starts the matching automations for an event. `onlyFlow` starts just that one (a batch launch tells each automation at its own time). */
+export async function trigger(wsId: number, type: string, leadId: number, ctx: TriggerCtx = {}, onlyFlow?: number) {
   // Nothing automatic starts until your business switches this email type on (Email automation page).
   // A workflow set to "send by hand" only collects the student; its emails go when someone presses Send on the workflow page.
   const auto = autoMailAllowed((await one("SELECT automail FROM workspaces WHERE id=?", [wsId]))?.automail, type);
@@ -453,6 +468,7 @@ export async function trigger(wsId: number, type: string, leadId: number, ctx: T
   // A product type with its own automation (say "Test series: payment recovery") gets only that one, not the "All products" one as well.
   const ownFlow = new Set(flows.map((f) => pj<Row>(f.trigger_config, {})).filter((c) => c.kind && (c.manual || auto)).map((c) => String(c.kind)));
   for (const f of flows) {
+    if (onlyFlow && Number(f.id) !== onlyFlow) continue;
     const cfg = pj<Row>(f.trigger_config, {});
     if (!cfg.manual && !auto) continue;
     if (cfg.course_id && Number(cfg.course_id) !== Number(ctx.courseId)) continue;
@@ -486,6 +502,34 @@ export async function mergeVars(ws: Row, lead: Row | null, ctx: TriggerCtx) {
 
 const finish = (id: number, status: string, note = "") => run("UPDATE workflow_runs SET status=?, note=?, finished_at=UTC_TIMESTAMP() WHERE id=? AND status='running'", [status, note, id]);
 const later = (run_: Row, at: Date, idx: number, salt = "") => enqueue("workflow.step", { runId: run_.id }, { wsId: run_.workspace_id, runAt: at, dedupe: `run:${run_.id}:${idx}${salt}` });
+
+export type ManualSend = { wsId: number; wfId: number; idx: number; from: string; to: string; skipBought: boolean; after?: number };
+/**
+ * Job: one email of a "send by hand" workflow to the students it collected in a period, 200 at a time; each chunk queues the next.
+ * Everything is re-read here (the workflow may have been edited since the click). Each student gets each email once (message dedupe).
+ */
+export async function manualSendChunk(p: ManualSend) {
+  const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [p.wfId, p.wsId]);
+  const st = wf ? pj<Step[]>(wf.steps, [])[p.idx] : null;
+  const ws = await one("SELECT * FROM workspaces WHERE id=?", [p.wsId]);
+  if (!wf || !ws || !st || st.type !== "email") return;
+  const runs = await q("SELECT id, lead_id, course_id, context FROM workflow_runs WHERE workspace_id=? AND workflow_id=? AND status='manual' AND created_at >= ? AND created_at < ? AND id > ? ORDER BY id LIMIT 200",
+    [p.wsId, wf.id, new Date(p.from), new Date(p.to), p.after ?? 0]);
+  for (const r of runs) {
+    const lead = await one("SELECT * FROM leads WHERE id=? AND workspace_id=?", [r.lead_id, p.wsId]);
+    if (!lead) continue;
+    if (p.skipBought && (await one(`SELECT 1 FROM enrollments WHERE workspace_id=? AND lead_id=? AND status='active'${r.course_id ? " AND course_id=?" : ""} LIMIT 1`, [p.wsId, lead.id, ...(r.course_id ? [r.course_id] : [])]))) continue;
+    const tctx: TriggerCtx = { ...pj<TriggerCtx>(r.context, {}), timerHours: pj<Row>(wf.trigger_config, {}).timer_hours };
+    if (tctx.eventAt) tctx.eventAt = new Date(tctx.eventAt);
+    const vars = await mergeVars(ws, lead, tctx);
+    const mid = await queueMessage({ wsId: p.wsId, leadId: lead.id, runId: r.id, to: lead.email, subject: personalize(st.subject, vars, false), html: personalize(st.html, vars), dedupe: `wf:${r.id}:${p.idx}` });
+    if (mid) await run("UPDATE workflow_runs SET step_index=GREATEST(step_index, ?) WHERE id=?", [p.idx + 1, r.id]);
+  }
+  if (runs.length === 200) {
+    const last = Number(runs[runs.length - 1].id);
+    await enqueue("workflow.manual_send", { ...p, after: last }, { wsId: p.wsId, dedupe: `manual:${wf.id}:${p.idx}:${p.from}:${last}` });
+  }
+}
 
 /** Job handler: advances one run until it hits a delay or the end. State is re-read on every wake-up. */
 export async function runStep(runId: number) {
@@ -611,15 +655,19 @@ export async function scheduledScan() {
     // The schedule time is part of the key: a campaign moved back to draft and scheduled again must start again.
     await enqueue("campaign.send", { id: c.id }, { wsId: c.workspace_id, dedupe: `camp:${c.id}:${+new Date(c.scheduled_at)}` });
   }
-  const flows = await q("SELECT workspace_id, trigger_config FROM workflows WHERE trigger_type='batch.launch' AND status='active'");
+  // Each batch-launch automation tells each batch once, at its own "days before" (one says 7 days, another 2 days: each at its time).
+  // The marker includes the start date; each student is still told about a batch once per automation (the run key).
+  const flows = await q("SELECT id, workspace_id, trigger_config FROM workflows WHERE trigger_type='batch.launch' AND status='active'");
   for (const f of flows) {
     const days = Number(pj<Row>(f.trigger_config, {}).days_before) || 7;
-    const batches = await q("SELECT * FROM batches WHERE workspace_id=? AND launch_notified=0 AND start_date > UTC_TIMESTAMP() AND start_date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY)", [f.workspace_id, days]);
+    const batches = await q("SELECT * FROM batches WHERE workspace_id=? AND start_date > UTC_TIMESTAMP() AND start_date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY)", [f.workspace_id, days]);
     for (const b of batches) {
-      const claimed = await run("UPDATE batches SET launch_notified=1 WHERE id=? AND launch_notified=0", [b.id]);
+      const at = +new Date(b.start_date);
+      const claimed = await run("INSERT IGNORE INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(?, INTERVAL 3 DAY))", [`launch:${f.id}:${b.id}:${at}`, b.start_date]);
       if (!claimed.affectedRows) continue;
+      await run("UPDATE batches SET launch_notified=1 WHERE id=?", [b.id]);
       const leads = await q("SELECT id FROM leads l WHERE l.workspace_id=? AND l.course_id=? AND l.status<>'enrolled'", [b.workspace_id, b.course_id]);
-      for (const l of leads) await trigger(b.workspace_id, "batch.launch", l.id, { courseId: b.course_id, batchId: b.id, eventAt: b.start_date, key: `b${b.id}` });
+      for (const l of leads) await trigger(b.workspace_id, "batch.launch", l.id, { courseId: b.course_id, batchId: b.id, eventAt: b.start_date, key: `b${b.id}` }, Number(f.id)); // same key as before, so students told before this change are not told twice
     }
   }
   const offers = await q(

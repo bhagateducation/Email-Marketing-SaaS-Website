@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { resolveTxt } from "node:dns/promises";
-import { one, pj, run, type Row } from "@/lib/db";
+import { one, pj, run, updateWsJson, type Row } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { APP_URL, logSub, provider, reconcile, startLifetimeCheckout, startSubscriptionCheckout, startTrial, withLimit } from "@/lib/billing";
 import { button, canSend, decrypt, encrypt, mailConnection, sendSystem } from "@/lib/mail";
@@ -315,12 +315,15 @@ export const saveIntegration = act(async (slug: string, _p: Result, fd: FormData
   const { integrationFor } = await import("@/lib/appx");
   const cur = await integrationFor(ctx.ws);
   const intent = s(fd, "intent");
-  const next = { ...pj<Record<string, unknown>>(ctx.ws.integration, {}), ...cur } as typeof cur; // keeps the webhook settings stored beside it
-  if (intent === "rotate_url") next.token = randomToken(16);
-  else if (intent === "rotate_secret") next.secret = randomToken(16);
-  else if (intent === "no_secret") next.secret = "";
-  else next.consent = fd.get("consent") === "on";
-  await run("UPDATE workspaces SET integration=? WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  // Only the Appx keys change; the webhook and Razorpay settings stored beside them stay as they are now in the database.
+  const consent = fd.get("consent") === "on", token = randomToken(16), secret = randomToken(16);
+  await updateWsJson(ctx.ws.id, "integration", (next) => {
+    Object.assign(next, { token: next.token ?? cur.token, secret: next.secret ?? cur.secret, consent: next.consent ?? cur.consent });
+    if (intent === "rotate_url") next.token = token;
+    else if (intent === "rotate_secret") next.secret = secret;
+    else if (intent === "no_secret") next.secret = "";
+    else next.consent = consent;
+  });
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.${intent || "settings"}` });
   revalidatePath(`/w/${slug}/integrations`);
   return { ok: intent === "rotate_url" ? "New URLs created. Update every webhook in Appx: the old URLs stop working now." : intent === "rotate_secret" ? "New secret created. Update the header in every Appx webhook." : "Saved" };

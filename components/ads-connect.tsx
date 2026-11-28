@@ -313,7 +313,7 @@ export function GoogleGuide({ ready }: { ready: boolean }) {
             <li><b>Refresh now</b> for the latest numbers whenever you open the report.</li>
             <li><b>Pause and start</b> campaigns, ad groups and ads (login connection only).</li>
             <li><b>Change a campaign&apos;s daily budget</b> (login connection only).</li>
-            <li>Spend and conversions also feed Ads ROI and Analytics, so you see what each rupee of ads returned in sales.</li>
+            <li>Spend and conversions also feed Ad spend & ROI and Analytics, so you see what each rupee of ads returned in sales.</li>
           </ul>
         </div>
         <div>

@@ -61,3 +61,18 @@ export async function platformBrand(): Promise<PlatformBrand> {
   const b = await getSetting<Partial<PlatformBrand>>("brand", {}).catch(() => ({} as Partial<PlatformBrand>));
   return { name: b.name || process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow", logo: b.logo ?? "", icon: b.icon ?? "", company: b.company ?? "", email: b.email ?? "", phone: b.phone ?? "", address: b.address ?? "", website: b.website ?? "", profiles: b.profiles ?? "" };
 }
+
+const WS_JSON = ["mailprefs", "integration", "ads", "sender", "brand", "automail"] as const;
+/**
+ * Changes one JSON settings column of a workspace without losing a change saved at the same moment by someone else (a background sync,
+ * another tab): the write only lands if the column still holds what was read; otherwise it reads again and re-applies `change` (up to 6 tries).
+ */
+export async function updateWsJson<T extends Record<string, unknown>>(wsId: number, col: (typeof WS_JSON)[number], change: (cur: T) => T | void): Promise<T> {
+  if (!WS_JSON.includes(col)) throw new Error(`Not a settings column: ${col}`);
+  for (let i = 0; i < 6; i++) {
+    const raw = ((await one(`SELECT ${col} v FROM workspaces WHERE id=?`, [wsId]))?.v ?? null) as string | null;
+    const cur = pj<T>(raw, {} as T), next = change(cur) ?? cur;
+    if ((await run(`UPDATE workspaces SET ${col}=? WHERE id=? AND ${col} <=> ?`, [JSON.stringify(next), wsId, raw])).affectedRows) return next;
+  }
+  throw new Error(`Could not save ${col}: it kept changing. Try again.`);
+}

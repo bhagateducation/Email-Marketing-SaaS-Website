@@ -17,6 +17,7 @@ async function handle(job: Row) {
     case "message.send": return (await import("./mail")).deliver(p.id);
     case "campaign.send": return (await import("./domain")).sendCampaignChunk(p.id, Number(p.after) || 0);
     case "workflow.step": return (await import("./domain")).runStep(p.runId);
+    case "workflow.manual_send": return (await import("./domain")).manualSendChunk(p as never);
     case "meta.event": return (await import("./ads")).sendMetaEvent(p);
     default: throw new Error(`Unknown job type ${job.type}`);
   }
@@ -76,4 +77,6 @@ async function periodic() {
   if ((await run("UPDATE rate_limits SET n = n + 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 DAY) WHERE k='billing-sweep' AND reset_at <= UTC_TIMESTAMP()")).affectedRows)
     await safe("billing", async () => (await import("./billing")).billingSweep());
   await safe("sessions", () => run("DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()"));
+  // Old counters and markers (hourly send counts, finished batch-launch markers) are no longer read.
+  await safe("limits", () => run("DELETE FROM rate_limits WHERE reset_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY) LIMIT 5000"));
 }

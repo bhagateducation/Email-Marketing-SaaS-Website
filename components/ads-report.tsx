@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { ArrowLeftRight, CircleStop, ListChecks, Pause, Play, TrendingDown, TrendingUp } from "lucide-react";
 import { AD_PERIODS, type AdPeriod } from "@/lib/pure";
 import { Badge, Card, Table } from "@/components/ui";
-import { CustomDates, LinkSpinner } from "@/components/client";
+import { CustomDates, LinkSpinner, PhonePeriod } from "@/components/client";
 
 /** Builds a link that keeps the current query and changes some keys ("" removes one). */
 export const qsFor = (base: string, sp: Record<string, string | undefined>) => (ch: Record<string, string>) => {
@@ -27,14 +27,18 @@ export function PeriodTabs({ period, qs }: { period: AdPeriod; qs: (c: Record<st
   const custom = period.startsWith("c:"), [, from = "", to = ""] = custom ? period.split(":") : [];
   const url = new URL(qs({}), "http://x"), keep = [...url.searchParams].filter(([k]) => !["p", "from", "to"].includes(k));
   const pill = (on: boolean) => `rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`;
+  const items = AD_PERIODS.map(([k, l]) => ({ label: l, href: qs({ p: k, from: "", to: "" }), on: period === k }));
   return (
-    <form method="get" action={url.pathname} className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Period">
-      {keep.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <div className="inline-flex max-w-full flex-wrap rounded-full border border-line bg-white p-0.5">
-        {AD_PERIODS.filter(([k]) => k !== "last_14d").map(([k, l]) => <Link key={k} href={qs({ p: k, from: "", to: "" })} aria-current={period === k ? "true" : undefined} className={pill(period === k)}>{l}</Link>)}
-      </div>
-      <CustomDates from={from} to={to} on={custom} apply />
-    </form>
+    <>
+      <PhonePeriod items={items} from={from} to={to} custom={custom} action={url.pathname} keep={keep} />
+      <form method="get" action={url.pathname} className="hidden flex-wrap items-center gap-1.5 sm:flex" role="group" aria-label="Period">
+        {keep.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+        <div className="inline-flex max-w-full flex-wrap rounded-full border border-line bg-white p-0.5">
+          {items.map((i) => <Link key={i.href} href={i.href} aria-current={i.on ? "true" : undefined} className={pill(i.on)}>{i.label}</Link>)}
+        </div>
+        <CustomDates from={from} to={to} on={custom} apply />
+      </form>
+    </>
   );
 }
 

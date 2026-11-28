@@ -2,7 +2,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { one, q, run, pj, type Row } from "./db";
-import { accessFor, randomToken, sha256, type Access } from "./pure";
+import { accessFor, ipFrom, randomToken, sha256, type Access } from "./pure";
 import { ROLES, supportPerms, type Perm, type PlatformPerm } from "./perm";
 import { platformFlag, sessionCookie } from "./auth-rules";
 
@@ -21,10 +21,15 @@ export function act<A extends unknown[]>(fn: (...a: A) => Promise<Result | void>
   };
 }
 
+/**
+ * The visitor's IP, used by login and form rate limits. Which header can be trusted depends on the host's proxy, so IP_FROM picks it:
+ * "first" (default): first X-Forwarded-For entry · "last": the entry our proxy appended · "real": X-Real-IP · "cf": CF-Connecting-IP.
+ * Admin → System shows what this server receives, to choose the right one.
+ */
 export async function clientIp() {
-  const h = await headers();
-  return (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
+  return ipFrom(await headers(), process.env.IP_FROM);
 }
+export { ipFrom };
 
 export async function rateLimit(key: string, max: number, windowSec: number) {
   await run(

@@ -240,59 +240,25 @@ export function InfoTip({ title, children }: { title: string; children: ReactNod
   );
 }
 
-/** Phone navigation: four main pages in a bottom tab bar, everything else in a "More" bottom sheet. */
-function MobileTabs({ nav, footer }: { nav: NavItem[]; footer?: ReactNode }) {
-  const [more, setMore] = useState(false);
+/** Phone navigation: the four most used pages in a bottom tab bar. Everything else is in the menu (☰) that slides in from the left. */
+const PHONE_TABS = ["Dashboard", "Student database", "Email Marketing", "Analytics"];
+function MobileTabs({ nav }: { nav: NavItem[] }) {
   const path = usePathname();
-  useEffect(() => setMore(false), [path]);
-  useBackClose(more, () => setMore(false));
-  const main = nav.slice(0, 4);
-  const isOn = (i: NavItem) => navOn(i, path);
-  const groups = [...new Set(nav.map((n) => n.group ?? ""))];
+  const picked = PHONE_TABS.map((l) => nav.find((n) => n.label === l)).filter(Boolean) as NavItem[];
+  const main = [...picked, ...nav.filter((n) => !picked.includes(n))].slice(0, 4); // pages this person cannot open are replaced by the next ones
   return (
-    <>
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
-        {main.map((i) => (
-          <Link key={i.href} href={i.href} aria-current={isOn(i) ? "page" : undefined} className="relative flex h-[60px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute active:scale-95 aria-[current]:text-brand">
-            <span className={cx("flex h-8 w-8 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, isOn(i)))}>{i.icon}</span>
-            <span className="max-w-full truncate px-1">{i.label.replace(/ database$/, "")}</span>
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(0_0_0/.18)] backdrop-blur-md lg:hidden">
+      {main.map((i) => {
+        const on = navOn(i, path);
+        return (
+          <Link key={i.href} href={i.href} aria-current={on ? "page" : undefined} className="relative flex h-[58px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute transition active:scale-95 aria-[current]:text-brand">
+            <span className={cx("flex h-8 w-8 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, on))}>{i.icon}</span>
+            <span className="max-w-full truncate px-1">{i.label.replace(/ database$/, "").replace(/ Marketing$/, "")}</span>
             {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
           </Link>
-        ))}
-        <button type="button" onClick={() => setMore(true)} className={cx("flex h-[60px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium active:scale-95", more ? "text-brand" : "text-mute")}>
-          <span className={cx("flex h-8 w-8 items-center justify-center rounded-[10px] transition", tile("slate", more))}><LayoutGrid className="h-[18px] w-[18px]" /></span>More
-        </button>
-      </nav>
-      {more && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-label="All pages">
-          <button aria-label="Close" className="absolute inset-0 bg-gray-900/40 backdrop-blur-[2px]" onClick={() => setMore(false)} />
-          <div className="sheet-in absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-[24px] bg-white px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2 shadow-2xl">
-            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-gray-200" />
-            {groups.map((g) => (
-              <div key={g} className="mb-3">
-                {g && <div className="mb-1.5 px-1 text-[11px] font-semibold text-mute">{g}</div>}
-                <div className="grid grid-cols-4 gap-1.5">
-                  {nav.filter((n) => (n.group ?? "") === g).map((i) => (
-                    <Link key={i.href} href={i.href} className={cx("relative flex flex-col items-center gap-1.5 rounded-2xl px-1 py-2.5 text-center text-[11px] leading-tight active:scale-95", isOn(i) ? "bg-indigo-50 text-brand" : "text-ink")}>
-                      <span className={cx("flex h-11 w-11 items-center justify-center rounded-2xl [&>svg]:h-5 [&>svg]:w-5", tile(i.tone, false))}>{i.icon}</span>
-                      <span className="line-clamp-2">{i.label}</span>
-                      {i.isNew && <span className="absolute right-2 top-1.5 rounded-full bg-pink-500 px-1 text-[8.5px] font-bold text-white">NEW</span>}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            ))}
-            {nav.filter((i) => (i.children?.length ?? 0) > 1).map((i) => (
-              <div key={i.href} className="mb-3">
-                <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[11px] font-semibold text-mute"><span className={cx("flex h-4 w-4 items-center justify-center rounded [&>svg]:h-2.5 [&>svg]:w-2.5", tile(i.tone, false))}>{i.icon}</span>{i.label}</div>
-                <div className="flex flex-wrap gap-1.5">{i.children!.map((c) => <Link key={c.href} href={c.href} className="chip border border-line bg-white px-3 py-1.5 text-[12px] text-ink active:scale-95">{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link>)}</div>
-              </div>
-            ))}
-            {footer && <div className="border-t border-line pt-3">{footer}</div>}
-          </div>
-        </div>
-      )}
-    </>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -624,7 +590,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
           {footer}
         </div>
       </aside>
-      <MobileTabs nav={flat} footer={footer} />
+      <MobileTabs nav={flat} />
       <div ref={content} className="min-w-0">
       <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-line bg-white/85 px-3 backdrop-blur-md sm:px-5">
         <MobileDrawer nav={flat} brand={brand} footer={footer} />
@@ -958,6 +924,50 @@ export function AutoRefresh({ minutes = 5 }: { minutes?: number }) {
 
 /** "Custom" pill that shows From / To date boxes only when pressed, so preset ranges take less room.
  *  While closed the boxes are not in the form, so applying other filters keeps the preset range (sent as `days`). */
+/**
+ * Phones: the date filter as one button ("Today ▾"). Tapping it opens a small list of periods plus custom dates, so the whole filter takes the space
+ * of one button. Bigger screens keep the row of pills (each date filter renders those with "hidden sm:flex").
+ */
+export function PhonePeriod({ items, from, to, custom, action, keep = [] }: { items: { label: string; href: string; on: boolean }[]; from: string; to: string; custom: boolean; action: string; keep?: [string, string][] }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const path = usePathname(), sp = useSearchParams();
+  useEffect(() => setOpen(false), [path, sp]);
+  useBackClose(open, () => setOpen(false));
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", close); document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  const label = custom ? (from && to ? (from === to ? from : `${from} → ${to}`) : "Custom dates") : items.find((i) => i.on)?.label ?? "Period";
+  return (
+    <div ref={box} className="relative sm:hidden">
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-full border border-field bg-surface px-3 text-[12.5px] font-semibold text-ink shadow-sm">
+        <CalendarRange className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{label}</span><ChevronDown className={cx("h-3.5 w-3.5 shrink-0 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div role="dialog" aria-label="Choose a period" className="pop-in absolute left-0 top-full z-40 mt-1.5 w-[min(272px,calc(100vw-24px))] rounded-2xl border border-line bg-surface p-1.5 shadow-xl" style={{ transformOrigin: "top left" }}>
+          <div className="grid grid-cols-2 gap-1">
+            {items.map((i) => (
+              <Link key={i.href} href={i.href} aria-current={i.on ? "true" : undefined} onClick={() => setOpen(false)}
+                className={cx("rounded-xl px-3 py-2 text-[12.5px] font-semibold transition", i.on ? "bg-ink text-white" : "text-copy hover:bg-gray-50 hover:text-ink")}>{i.label}</Link>
+            ))}
+          </div>
+          <form method="get" action={action} className="mt-1.5 grid grid-cols-2 gap-1.5 border-t border-line px-1 pb-1 pt-2" aria-label="Custom dates">
+            {keep.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+            <div className="col-span-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-mute"><CalendarRange className="h-3.5 w-3.5 text-ink" />Custom dates</div>
+            <label className="text-[11px] text-mute">From<input type="date" name="from" defaultValue={from} className="input mt-0.5" required /></label>
+            <label className="text-[11px] text-mute">To<input type="date" name="to" defaultValue={to} className="input mt-0.5" required /></label>
+            <button className="btn-primary btn-sm col-span-2">Apply</button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CustomDates({ from, to, on, days, apply }: { from: string; to: string; on: boolean; days?: string; apply?: boolean }) {
   const [open, setOpen] = useState(on);
   return (

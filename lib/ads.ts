@@ -1,7 +1,7 @@
 // Ad platform sync: Meta (pulled with a System User token) and Google Ads (pushed by a Google Ads Script).
 // Every row lands in ad_spend, one per day and campaign, so Analytics → Ads & ROI shows the real return.
 import { createHash } from "node:crypto";
-import { one, pj, q, run, setSetting, type Row } from "./db";
+import { one, pj, q, run, setSetting, updateWsJson, type Row } from "./db";
 import { decrypt, encrypt } from "./mail";
 import { attributeSales, randomToken, zoneOffset } from "./pure";
 
@@ -22,8 +22,9 @@ const GRAPH = () => `https://graph.facebook.com/${process.env.META_GRAPH_VERSION
 const META_SALE_ACTIONS = ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase", "app_custom_event.fb_mobile_purchase", "onsite_web_purchase", "onsite_conversion.purchase"];
 const META_LEAD_ACTIONS = ["lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead", "complete_registration", "offsite_conversion.fb_pixel_complete_registration"];
 
-export async function saveAds(wsId: number, cfg: AdsConfig) {
-  await run("UPDATE workspaces SET ads=? WHERE id=?", [JSON.stringify(cfg), wsId]);
+/** Saves the named parts of the ads settings (removing those that are now unset). Parts not named keep what is in the database right now, so a sync and a settings change at the same moment do not undo each other. */
+export async function saveAds(wsId: number, cfg: AdsConfig, keys: (keyof AdsConfig)[]) {
+  await updateWsJson<Record<string, unknown>>(wsId, "ads", (cur) => { for (const k of keys) { if (cfg[k] === undefined) delete cur[k]; else cur[k] = cfg[k]; } });
 }
 
 /** The course an ad campaign promotes: the longest course name that appears inside the campaign name. */
@@ -132,7 +133,7 @@ export async function metaSync(wsId: number) {
   } catch (e) {
     cfg.meta = { ...cfg.meta, lastSync: new Date().toISOString(), lastError: String((e as Error).message).slice(0, 300) };
   }
-  await saveAds(wsId, cfg);
+  await saveAds(wsId, cfg, ["meta"]);
   if (cfg.meta.lastError) throw new Error(cfg.meta.lastError);
   return rows.length;
 }
@@ -175,7 +176,7 @@ async function googleApply(wsId: number, cfg: AdsConfig, body: Row) {
     const { cleanReport } = await import("./google-report");
     await setSetting(`gads:${ws.id}`, cleanReport(body.report as Row, cfg.google.account ?? "", cfg.google.currency ?? ""));
   }
-  await saveAds(ws.id, cfg);
+  await saveAds(ws.id, cfg, ["google"]);
   return rows.length;
 }
 
@@ -192,7 +193,7 @@ export async function googleApiSync(wsId: number) {
     return rows;
   } catch (e) {
     cfg.google = { ...g, lastError: (e as Error).message.slice(0, 300) };
-    await saveAds(wsId, cfg);
+    await saveAds(wsId, cfg, ["google"]);
     throw e;
   }
 }
@@ -300,8 +301,7 @@ export async function metaAudienceSync(wsId: number) {
       aud[key] = { ...aud[key], error: String((e as Error).message).slice(0, 300), at: new Date().toISOString() };
     }
   }
-  const fresh = readAds((await one("SELECT ads FROM workspaces WHERE id=?", [wsId]))?.ads);
-  if (fresh.meta) { fresh.meta.aud = aud; fresh.meta.audSync = new Date().toISOString(); await saveAds(wsId, fresh); }
+  await updateWsJson<AdsConfig>(wsId, "ads", (cur) => { if (cur.meta) { cur.meta.aud = aud; cur.meta.audSync = new Date().toISOString(); } });
   return aud;
 }
 

@@ -1,4 +1,4 @@
-import { one, pj, q, run } from "./db";
+import { one, q, run, updateWsJson } from "./db";
 import { activeHalt, readMailPrefs, type Halt } from "./pure";
 import { requeue, STUCK } from "./batch";
 import { enqueue } from "./jobs";
@@ -7,9 +7,8 @@ import { enqueue } from "./jobs";
 export const HALT_NOTE = "Paused: all sending is paused";
 
 async function writeHalt(wsId: number, halt: Halt | null) {
-  const raw = pj<Record<string, unknown>>((await one("SELECT mailprefs FROM workspaces WHERE id=?", [wsId]))?.mailprefs, {});
-  if (halt) raw.halt = halt; else delete raw.halt;
-  await run("UPDATE workspaces SET mailprefs=? WHERE id=?", [JSON.stringify(raw), wsId]);
+  // Only the switch changes; report settings saved at the same moment are kept.
+  await updateWsJson(wsId, "mailprefs", (raw) => { if (halt) raw.halt = halt; else delete raw.halt; });
 }
 
 /**

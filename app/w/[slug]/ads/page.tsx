@@ -53,7 +53,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
   );
   return (
     <>
-      <PageHeader title="Ads: Meta & Google" icon={<BadgeIndianRupee />} tone="orange" desc="Bring in your ad spend automatically, so Analytics shows what each rupee of ads returns in course sales."
+      <PageHeader title="Ad spend & ROI" icon={<BadgeIndianRupee />} tone="orange" desc="Bring in your ad spend automatically, so Analytics shows what each rupee of ads returns in course sales."
         info={<><p>Spend and results from your connected ad accounts, plus spend you type in yourself.</p><ul><li>The tiles add up the last 30 days of spend per source, with the clicks and leads (Google: conversions) the platforms report. Click Meta or Google for its full report.</li><li>Connect Meta and Google Ads under <b>Integrations</b>; their spend then syncs by itself.</li><li>Each campaign is matched to a course when the campaign name contains the course name, for example “NDA Foundation - Leads”.</li></ul><p>See the return in Analytics → Ads &amp; ROI.</p></>}>
         <Link href={`/${slug}/appx-analytics?tab=ads`} className="btn"><ChartPie className="h-3.5 w-3.5" />See ROI in Analytics</Link>
       </PageHeader>

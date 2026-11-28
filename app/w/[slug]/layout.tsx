@@ -31,7 +31,7 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/pages", "Landing pages", LayoutTemplate, "pages.manage", "indigo", "Marketing"],
   ["/meta-ads", "Meta Ads", MetaMono as unknown as typeof Users, "settings.manage", "meta", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adsets", "Ad sets"], ["?tab=ads", "Ads"], ["?tab=creatives", "Creatives"], ["?tab=audience", "Audience & placements"], ["?tab=sales", "Sales from ads"]]],
   ["/google-ads", "Google Ads", GoogleAdsLogo as unknown as typeof Users, "settings.manage", "gads", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adgroups", "Ad groups"], ["?tab=ads", "Ads"], ["?tab=keywords", "Keywords & searches"], ["?tab=assets", "Images, videos & text"], ["?tab=audience", "Networks, devices & places"], ["?tab=conversions", "Conversions"]]],
-  ["/ads", "Ads ROI", BadgeIndianRupee, "settings.manage", "amber", "Ads"],
+  ["/ads", "Ad spend & ROI", BadgeIndianRupee, "settings.manage", "amber", "Ads"],
   ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],
   ["/integrations", "Integrations", Plug, "settings.manage", "teal", "Workspace", [["", "All integrations"], ["/appx", "Appx app"], ["/webhooks", "Webhooks"], ["/razorpay", "Razorpay"], ["/email", "Email sending"], ["/meta", "Meta Ads"], ["/google", "Google Ads"]]],
   ["/billing", "Billing", CreditCard, "billing.manage", "amber", "Workspace"],
@@ -131,7 +131,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
             </div>
           )}
           {scopeLabel && <ScopeBanner label={scopeLabel} />}
-          {ctx.can("campaigns.manage") && <SendProgress slug={slug} compact />}
+          {ctx.can("campaigns.manage") && <SendProgress slug={slug} compact tz={ws.timezone} />}
           {failedNow >= 10 && (
             <div className="flex flex-wrap items-center gap-2 bg-red-50 px-3 py-1.5 text-[12.5px] text-red-800" role="alert">
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" /><span><b>{failedNow} emails failed in the last hour.</b> Your email account may be blocked or out of limit. Check the reason, then retarget the students who missed out.</span>

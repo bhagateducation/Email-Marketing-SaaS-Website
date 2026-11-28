@@ -108,7 +108,7 @@ export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
     let info;
     try { info = await metaTest(account, token); } catch (e) { throw new Fail(`Meta did not accept this: ${(e as Error).message}`); }
     cfg.meta = { account, token: encrypt(token), name: info.name, currency: info.currency, via: "token" };
-    await saveAds(ctx.ws.id, cfg);
+    await saveAds(ctx.ws.id, cfg, ["meta", "metaPending"]);
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "ads.meta_connected", target: account });
     let rows = 0;
     try { rows = await metaSync(ctx.ws.id); } catch (e) { throw new Fail(`Connected to ${info.name}, but the first sync failed: ${(e as Error).message}`); }
@@ -130,7 +130,7 @@ export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
     const { META_AUDIENCES } = await import("@/lib/ads");
     const sync = Object.keys(META_AUDIENCES).filter((k) => fd.get(`aud:${k}`) === "1");
     cfg.meta = { ...cfg.meta, pixel, capi, sync };
-    await saveAds(ctx.ws.id, cfg);
+    await saveAds(ctx.ws.id, cfg, ["meta", "metaPending"]);
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "ads.meta_boost_saved", target: `capi:${capi} audiences:${sync.length}` });
     revalidatePath(`/w/${slug}`, "layout");
     return { ok: `Saved. ${capi ? "New purchases and leads go to Meta. " : ""}${sync.length ? `${sync.length} audience${sync.length > 1 ? "s" : ""} sync daily; press Sync audiences now for the first copy.` : ""}`.trim() };
@@ -156,15 +156,15 @@ export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
     cfg.meta = { ...cfg.meta, account, token: cfg.metaPending.token, name: info.name, currency: info.currency, via: "facebook", expires: cfg.metaPending.expires, lastError: undefined,
       pixel: pixel || cfg.meta?.pixel, capi: pixel ? true : cfg.meta?.capi };
     delete cfg.metaPending;
-    await saveAds(ctx.ws.id, cfg);
+    await saveAds(ctx.ws.id, cfg, ["meta", "metaPending"]);
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "ads.meta_connected", target: account });
     let rows = 0;
     try { rows = await metaSync(ctx.ws.id); } catch (e) { throw new Fail(`Connected to ${info.name}, but the first sync failed: ${(e as Error).message}`); }
     revalidatePath(`/w/${slug}`, "layout");
     return { ok: `Connected to ${info.name}. Imported ${rows} days of campaign spend.${pixel ? " Purchases from your app now go to your Pixel." : ""}` };
   }
-  if (intent === "meta_cancel") { delete cfg.metaPending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Cancelled." }; }
-  if (intent === "meta_disconnect") { delete cfg.meta; delete cfg.metaPending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Meta disconnected. Imported spend is kept." }; }
+  if (intent === "meta_cancel") { delete cfg.metaPending; await saveAds(ctx.ws.id, cfg, ["meta", "metaPending"]); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Cancelled." }; }
+  if (intent === "meta_disconnect") { delete cfg.meta; delete cfg.metaPending; await saveAds(ctx.ws.id, cfg, ["meta", "metaPending"]); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Meta disconnected. Imported spend is kept." }; }
   if ((intent === "google_pick" || intent === "google_link") && cfg.google) throw new Fail(`Google Ads is already connected with ${cfg.google.via === "api" ? "Google login" : "a script"}. Only one connection works at a time: disconnect it first to use another way.`);
   if (intent === "google_pick") {
     // Second half of "Continue with Google": the business chose an ad account from the list.
@@ -181,7 +181,7 @@ export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
     if (!found) throw new Fail("Google did not allow this account for your login.");
     cfg.google = { via: "api", refresh: cfg.googlePending.refresh, customer, login: login || found.login, name: found.name, currency: found.currency, account: customer };
     delete cfg.googlePending;
-    await saveAds(ctx.ws.id, cfg);
+    await saveAds(ctx.ws.id, cfg, ["google", "googlePending"]);
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "ads.google_connected", target: customer });
     let rows = 0;
     try { rows = await googleApiSync(ctx.ws.id); } catch (e) { throw new Fail(`Connected to ${found.name}, but the first sync failed: ${(e as Error).message}`); }
@@ -196,8 +196,8 @@ export const adsAction = act(async (slug: string, _p: Result, fd: FormData) => {
     revalidatePath(`/w/${slug}`, "layout");
     return { ok: `Google Ads report refreshed (${rows} campaign-days).` };
   }
-  if (intent === "google_cancel") { delete cfg.googlePending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Cancelled." }; }
-  if (intent === "google_link") { cfg.google = { token: newGoogleToken() }; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Your Google Ads script is ready to copy." }; }
-  if (intent === "google_disconnect") { delete cfg.google; delete cfg.googlePending; await saveAds(ctx.ws.id, cfg); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Google Ads link removed. The old script will stop working." }; }
+  if (intent === "google_cancel") { delete cfg.googlePending; await saveAds(ctx.ws.id, cfg, ["google", "googlePending"]); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Cancelled." }; }
+  if (intent === "google_link") { cfg.google = { token: newGoogleToken() }; await saveAds(ctx.ws.id, cfg, ["google", "googlePending"]); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Your Google Ads script is ready to copy." }; }
+  if (intent === "google_disconnect") { delete cfg.google; delete cfg.googlePending; await saveAds(ctx.ws.id, cfg, ["google", "googlePending"]); revalidatePath(`/w/${slug}`, "layout"); return { ok: "Google Ads link removed. The old script will stop working." }; }
   throw new Fail("Unknown action.");
 });

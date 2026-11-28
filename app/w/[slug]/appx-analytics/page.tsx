@@ -11,7 +11,7 @@ import { AD_CHANNELS, growthInsights } from "@/lib/insights";
 import { fmtDate, hour12 } from "@/lib/pure";
 import { Badge, Card, change, Empty, Field, NewBadge, PageHeader, Select, Stat, Table, Tile } from "@/components/ui";
 import { AreaChart, Columns, Donut, IndiaMap, RankBars, Ring, Spark } from "@/components/charts";
-import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit, FilterMenu } from "@/components/client";
+import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit, FilterMenu, PhonePeriod } from "@/components/client";
 import { refreshAnalytics, saveAdSpend, saveGoal } from "@/app/actions/growth";
 import { draftFor } from "@/app/actions/email";
 import { CalendarClock, ListChecks, MapPin, RefreshCw, Shuffle } from "lucide-react";
@@ -44,6 +44,9 @@ export default async function Analytics({ params, searchParams }: { params: Prom
   const keep = { days: range.custom ? "" : String(range.days), from: range.custom ? sp.from ?? "" : "", to: range.custom ? sp.to ?? "" : "", course: A.opt.course, category: A.opt.category, tab };
   const qs = (extra: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ ...keep, ...extra }).filter(([, v]) => v)).toString();
   const toInput = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
+  // One list of periods for the pills (bigger screens) and the one-button picker (phones). Today = since midnight; Yesterday = that calendar day.
+  const yDay = toInput(new Date(Date.now() - 864e5));
+  const periods = ([["1", "Today"], ["y", "Yesterday"], ["7", "Weekly"], ["30", "Monthly"]] as const).map(([d, l]) => [d, l, qs(d === "y" ? { days: "", from: yDay, to: yDay } : { days: d, from: "", to: "" }), d === "y" ? range.custom && sp.from === yDay && sp.to === yDay : !range.custom && Number(d) === range.days] as const);
   const short = (day: string) => fmtDate(new Date(day + "T12:00:00Z"), tz).replace(/,? \d{4}$/, "");
   const series = s.series.slice(-60);
   const aov = c("purchase") ? Math.round(s.gross / c("purchase")) : 0, aovP = c("purchase", p) ? Math.round(p.gross / c("purchase", p)) : 0;
@@ -78,11 +81,13 @@ export default async function Analytics({ params, searchParams }: { params: Prom
     <>
       <PageHeader info={HELP.analytics} title="Analytics" icon={<ChartPie />} tone="purple" desc={`${fmtDate(range.from, tz)} to ${fmtDate(new Date(+range.to - 1), tz)}${A.opt.category ? ` · category “${A.opt.category}”` : ""}${A.opt.course ? ` · course “${A.opt.course}”` : ""}`}>
         <div className="filters">
-          <div className="inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-gray-50 p-0.5 [scrollbar-width:none] [&>a]:shrink-0 [&>a]:whitespace-nowrap" role="group" aria-label="Date range">
+          <PhonePeriod items={periods.map(([, l, href, on]) => ({ label: l, href, on }))} from={range.custom ? toInput(range.from) : ""} to={range.custom ? toInput(new Date(+range.to - 1)) : ""} custom={range.custom && !periods.some(([, , , on]) => on)}
+            action={`${base}/appx-analytics`} keep={Object.entries({ tab, course: A.opt.course, category: A.opt.category }).filter(([, v]) => v) as [string, string][]} />
+          <div className="hidden max-w-full overflow-x-auto rounded-full border border-line bg-gray-50 p-0.5 [scrollbar-width:none] sm:inline-flex [&>a]:shrink-0 [&>a]:whitespace-nowrap" role="group" aria-label="Date range">
             {/* One row: Today · Yesterday · Weekly · Monthly. Today is the "since midnight" preset; Yesterday is that one calendar day. */}
-            {([["1", "Today"], ["y", "Yesterday"], ["7", "Weekly"], ["30", "Monthly"]] as const).map(([d, l]) => { const y = toInput(new Date(Date.now() - 864e5)), on = d === "y" ? range.custom && sp.from === y && sp.to === y : !range.custom && Number(d) === range.days; return <Link key={d} href={qs(d === "y" ? { days: "", from: y, to: y } : { days: d, from: "", to: "" })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
+            {periods.map(([d, l, href, on]) => <Link key={d} href={href} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>)}
           </div>
-          <form className="filters" role="group" aria-label="Custom dates">
+          <form className="filters max-sm:!hidden" role="group" aria-label="Custom dates">
             <input type="hidden" name="tab" value={tab} />{A.opt.course && <input type="hidden" name="course" value={A.opt.course} />}{A.opt.category && <input type="hidden" name="category" value={A.opt.category} />}
             <CustomDates from={toInput(range.from)} to={toInput(new Date(+range.to - 1))} on={range.custom} days={range.custom ? undefined : String(range.days)} apply />
           </form>

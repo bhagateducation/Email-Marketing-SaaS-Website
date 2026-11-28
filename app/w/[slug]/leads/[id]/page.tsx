@@ -48,7 +48,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
             </ActionForm>
           </Modal>
         )}
-        {canEdit && <ActionButton action={deleteLead.bind(null, slug)} fields={{ id: lead.id }} confirm="Delete this lead and its history? Opt-out records are kept." className="btn-danger"><Trash2 className="h-3.5 w-3.5" />Delete</ActionButton>}
+        {canEdit && <ActionButton action={deleteLead.bind(null, slug)} fields={{ id: lead.id }} confirm="Delete this student completely: enrollments (revenue), emails and history are removed too. This cannot be undone. Opt-out records are kept." className="btn-danger"><Trash2 className="h-3.5 w-3.5" />Delete</ActionButton>}
       </PageHeader>
       <div className="grid gap-3 lg:grid-cols-[340px_1fr]">
         <div className="space-y-3">

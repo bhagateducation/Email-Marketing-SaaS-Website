@@ -1,10 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { one, q, run, pj } from "@/lib/db";
+import { one, q, run, pj, updateWsJson } from "@/lib/db";
 import { act, audit, Fail, n, rateLimit, s, wsAction, type Result } from "@/lib/auth";
 import { withLimit, limitsFor, usageFor } from "@/lib/billing";
-import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, timerHours, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES, type Step, type TriggerCtx } from "@/lib/domain";
+import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, timerHours, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES, type ManualSend, type Step, type TriggerCtx } from "@/lib/domain";
 import { spanOf } from "@/lib/range";
 import { cleanHtml, queueMessage } from "@/lib/mail";
 import { enqueue } from "@/lib/jobs";
@@ -262,7 +262,8 @@ export const saveMailPrefs = act(async (slug: string, _p: Result, fd: FormData) 
   const on = fd.get("daily") === "1";
   if (on && !to.length) throw new Fail("Add at least one email address for the daily report.");
   const reserve = Math.max(0, Math.min(1e7, n(fd, "reserve") ?? 0));
-  await run("UPDATE workspaces SET mailprefs=? WHERE id=?", [JSON.stringify({ ...prev, reserve, daily: { on, time, to: to.join(", ") } }), ctx.ws.id]);
+  // Only these settings change: a pause switched on at the same moment (mailprefs.halt) is kept.
+  await updateWsJson(ctx.ws.id, "mailprefs", (cur) => ({ ...cur, reserve, daily: { ...(cur.daily as object), on, time, to: to.join(", ") } }));
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "mail.prefs_saved" });
   revalidatePath(`/w/${slug}/emails`);
   return { ok: "Delivery settings saved" };
@@ -373,26 +374,13 @@ export const manualSend = act(async (slug: string, _p: Result, fd: FormData) => 
   const steps = pj<Step[]>(wf.steps, []), idx = n(fd, "step") ?? -1, st = steps[idx];
   if (!st || st.type !== "email") throw new Fail("Pick which email to send. Publish the workflow first if no email is listed.");
   const span = spanOf({ range: s(fd, "range"), from: s(fd, "from"), to: s(fd, "to") }, ctx.ws.timezone, "today")!;
-  const runs = await q("SELECT id, lead_id, course_id, context FROM workflow_runs WHERE workspace_id=? AND workflow_id=? AND status='manual' AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 5000", [ctx.ws.id, wf.id, span.from, span.to]);
-  if (!runs.length) throw new Fail(`Nobody was collected ${span.label.toLowerCase().startsWith("last") ? "in the " : "on "}${span.label.toLowerCase()}. Pick a longer period.`);
-  const ws = (await one("SELECT * FROM workspaces WHERE id=?", [ctx.ws.id]))!, skipBought = fd.get("skip_bought") === "on";
-  let sent = 0, bought = 0, had = 0;
-  for (const r of runs) {
-    const lead = await one("SELECT * FROM leads WHERE id=? AND workspace_id=?", [r.lead_id, ctx.ws.id]);
-    if (!lead) continue;
-    if (skipBought && (await one(`SELECT 1 FROM enrollments WHERE workspace_id=? AND lead_id=? AND status='active'${r.course_id ? " AND course_id=?" : ""} LIMIT 1`, [ctx.ws.id, lead.id, ...(r.course_id ? [r.course_id] : [])]))) { bought++; continue; }
-    const tctx: TriggerCtx = { ...pj<TriggerCtx>(r.context, {}), timerHours: pj<{ timer_hours?: number }>(wf.trigger_config, {}).timer_hours };
-    if (tctx.eventAt) tctx.eventAt = new Date(tctx.eventAt);
-    const vars = await mergeVars(ws, lead, tctx);
-    const mid = await queueMessage({ wsId: ctx.ws.id, leadId: lead.id, runId: r.id, to: lead.email, subject: personalize(st.subject, vars, false), html: personalize(st.html, vars), dedupe: `wf:${r.id}:${idx}` });
-    if (!mid) { had++; continue; } // this student already got this email
-    sent++;
-    await run("UPDATE workflow_runs SET step_index=GREATEST(step_index, ?) WHERE id=?", [idx + 1, r.id]);
-  }
-  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.manual_send", target: String(wf.id), meta: { step: idx, sent, period: span.label } });
+  const count = Number((await one("SELECT COUNT(*) n FROM workflow_runs WHERE workspace_id=? AND workflow_id=? AND status='manual' AND created_at >= ? AND created_at < ?", [ctx.ws.id, wf.id, span.from, span.to]))?.n ?? 0);
+  if (!count) throw new Fail(`Nobody was collected ${span.label.toLowerCase().startsWith("last") ? "in the " : "on "}${span.label.toLowerCase()}. Pick a longer period.`);
+  // The emails are built in the background, 200 students at a time, so a big period never times out halfway. Each student gets this email once.
+  await enqueue("workflow.manual_send", { wsId: ctx.ws.id, wfId: wf.id, idx, from: span.from.toISOString(), to: span.to.toISOString(), skipBought: fd.get("skip_bought") === "on" } satisfies ManualSend, { wsId: ctx.ws.id, dedupe: `manual:${wf.id}:${idx}:${Date.now()}` });
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.manual_send", target: String(wf.id), meta: { step: idx, students: count, period: span.label } });
   revalidatePath(`/w/${slug}`, "layout");
-  const skipped = [bought && `${bought} already bought`, had && `${had} already had this email`].filter(Boolean).join(", ");
-  return { ok: `${sent} emails are going out now (${span.label}).${skipped ? ` Skipped: ${skipped}.` : ""} Follow them on Live sending.` };
+  return { ok: `Sending to ${count.toLocaleString("en-IN")} student${count === 1 ? "" : "s"} (${span.label}). Emails are being prepared now; students who already had this email${fd.get("skip_bought") === "on" ? " or have bought" : ""} are skipped. Follow them on Live sending.` };
 });
 
 export const toggleWorkflow = act(async (slug: string, _p: Result, fd: FormData) => {
