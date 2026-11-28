@@ -150,7 +150,8 @@ export const saveSettings = act(async (slug: string, _p: Result, fd: FormData) =
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Fail("Enter a valid support email.");
   if (website && !/^https?:\/\/\S+$/.test(website)) throw new Fail("Website must start with https://");
   const brand = { color, logo, icon, tagline: s(fd, "tagline").slice(0, 120), phone: s(fd, "phone").slice(0, 30), email: email.slice(0, 190), website: website.slice(0, 200), address: s(fd, "address").slice(0, 300), about: s(fd, "about").slice(0, 600) };
-  await run("UPDATE workspaces SET name=?, timezone=?, brand=?, onboarding_step=GREATEST(onboarding_step, 1) WHERE id=?", [name, tz, JSON.stringify({ ...ctx.brand, ...brand }), ctx.ws.id]);
+  await updateWsJson(ctx.ws.id, "brand", (cur) => ({ ...cur, ...brand })); // the email design and footer saved beside it stay
+  await run("UPDATE workspaces SET name=?, timezone=?, onboarding_step=GREATEST(onboarding_step, 1) WHERE id=?", [name, tz, ctx.ws.id]);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.branding_saved" });
   revalidatePath(`/w/${slug}`, "layout");
 });
@@ -183,7 +184,9 @@ export const saveSender = act(async (slug: string, _p: Result, fd: FormData) => 
       throw new Fail(/auth|535|credentials|password/i.test(m) ? `The mailbox refused the username or password. Use the full email address as username and that mailbox's password. (${m.slice(0, 120)})` : `Could not reach ${next.smtp_host} on port ${port}. Check the host and port. (${m.slice(0, 120)})`);
     } finally { t.close(); }
   }
-  await run("UPDATE workspaces SET sender=?, onboarding_step=GREATEST(onboarding_step, 3) WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  // Only the form's keys change; platform_ok (set by the platform owner) and anything else saved since stay as they are.
+  await updateWsJson(ctx.ws.id, "sender", (cur) => ({ ...cur, ...next, platform_ok: cur.platform_ok }));
+  await run("UPDATE workspaces SET onboarding_step=GREATEST(onboarding_step, 3) WHERE id=?", [ctx.ws.id]);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.sender_saved", meta: { from: fromEmail, ownSmtp: !!next.smtp_host } });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: "Sender saved" };
@@ -223,7 +226,7 @@ export const verifyDomain = act(async (slug: string) => {
   const host = String(ctx.sender.smtp_host || process.env.SMTP_HOST || "");
   const spfOk = !!spf && (!host.includes("hostinger") || spf.includes("hostinger"));
   const checks = { spf: spfOk, dmarc: !!dmarc, checkedAt: new Date().toISOString(), domain };
-  await run("UPDATE workspaces SET sender=? WHERE id=?", [JSON.stringify({ ...ctx.sender, verified: spfOk && !!dmarc, checks }), ctx.ws.id]);
+  await updateWsJson(ctx.ws.id, "sender", (cur) => ({ ...cur, verified: spfOk && !!dmarc, checks }));
   revalidatePath(`/w/${slug}`, "layout");
   if (!spfOk) throw new Fail(spf ? `SPF for ${domain} does not include your mail service yet.` : `No SPF record found for ${domain}. Add the TXT record shown below.`);
   if (!dmarc) throw new Fail(`SPF is fine, but ${domain} has no DMARC record. Add the _dmarc TXT record shown below.`);
@@ -381,8 +384,7 @@ export const saveRazorpay = act(async (slug: string, _p: Result, fd: FormData) =
 /** Removes the business's own mailbox, so emails go through the platform mailbox again (or are held when the platform does not allow it). */
 export const disconnectMailbox = act(async (slug: string) => {
   const ctx = await wsAction(slug, "settings.manage", "settings.mailbox_removed");
-  const next = { ...ctx.sender, smtp_host: "", smtp_user: "", smtp_pass: "" };
-  await run("UPDATE workspaces SET sender=? WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  await updateWsJson(ctx.ws.id, "sender", (cur) => ({ ...cur, smtp_host: "", smtp_user: "", smtp_pass: "" }));
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.mailbox_removed" });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: "Mailbox disconnected." };

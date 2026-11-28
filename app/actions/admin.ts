@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getSetting, one, pj, q, run, setSetting, isDup, tx } from "@/lib/db";
+import { getSetting, one, pj, q, run, setSetting, isDup, tx, updateWsJson } from "@/lib/db";
 import { act, adminCtx, audit, Fail, n, d, s, type Result } from "@/lib/auth";
 import { APP_URL, LIFETIME_YEARS, logSub, provider, providerName, reconcile, sandboxCharge } from "@/lib/billing";
 import { button, sendSystem } from "@/lib/mail";
@@ -163,8 +163,8 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     const { saveImage, imageRef } = await import("@/lib/assets");
     const logo = (await saveImage(fd.get("logo_file"), wsId)) ?? (fd.get("logo_clear") ? "" : imageRef(s(fd, "logo")));
     if (logo === null) throw new Fail("The logo must be an uploaded image or an https:// link.");
-    const brand = { ...JSON.parse(String(ws.brand || "{}")), logo };
-    try { await run("UPDATE workspaces SET name=?, slug=?, brand=? WHERE id=?", [name, slug, JSON.stringify(brand), wsId]); } catch (e) { if (isDup(e)) throw new Fail("Another client already uses that address."); throw e; }
+    try { await run("UPDATE workspaces SET name=?, slug=? WHERE id=?", [name, slug, wsId]); } catch (e) { if (isDup(e)) throw new Fail("Another client already uses that address."); throw e; }
+    await updateWsJson(wsId, "brand", (cur) => ({ ...cur, logo })); // only the logo changes; the client's own brand settings stay
     msg = `Saved. The panel is now at /${slug}.`;
   } else if (intent === "mark_paid") {
     // Payment received outside the gateway (UPI, bank transfer, cash): full access for the months paid, and an invoice record.

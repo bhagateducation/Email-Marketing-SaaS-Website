@@ -116,7 +116,7 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
 export const saveAutoMail = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "automations.manage", "automail.save");
   const next = { on: fd.get("on") === "1", types: Object.fromEntries(Object.keys(TRIGGERS).map((t) => [t, fd.get(`t:${t}`) === "1"])) };
-  await run("UPDATE workspaces SET automail=? WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  await updateWsJson(ctx.ws.id, "automail", () => next); // the whole switch board is this form
   const off = Object.keys(TRIGGERS).filter((t) => !next.on || !next.types[t]);
   if (off.length) {
     await run(`UPDATE messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id
@@ -299,7 +299,8 @@ export const saveEmailDesign = act(async (slug: string, _p: Result, fd: FormData
   const header = ["logo", "band", "name", "none"].includes(s(fd, "header")) ? s(fd, "header") : "name";
   const color = (k: string, d: string) => (/^#[0-9a-f]{6}$/i.test(s(fd, k)) ? s(fd, k) : d);
   const mail = { header, accent: color("accent", ctx.brand.color ?? "#4f46e5"), bg: color("bg", "#f5f6fb"), signature: cleanHtml(s(fd, "signature")).slice(0, 4000), footer: cleanHtml(s(fd, "footer")).slice(0, 4000) };
-  await run("UPDATE workspaces SET brand=? WHERE id=?", [JSON.stringify({ ...ctx.brand, mail }), ctx.ws.id]);
+  // Merged into brand.mail: replacing it used to drop the footer (brand.mail.foot) saved by the footer form.
+  await updateWsJson(ctx.ws.id, "brand", (cur) => ({ ...cur, mail: { ...((cur.mail as object) ?? {}), ...mail } }));
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "email.design_saved" });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: "Email design saved. Every email from now on uses it." };
@@ -316,8 +317,7 @@ export const saveEmailFooter = act(async (slug: string, _p: Result, fd: FormData
   const email = s(fd, "email");
   if (email && !isEmail(email)) throw new Fail("Enter a valid contact email.");
   const foot = { tagline: s(fd, "tagline").slice(0, 120), copy: s(fd, "copy").slice(0, 160), note: s(fd, "note").slice(0, 500), contact: fd.get("contact") === "1", links, socials };
-  const brand = { ...ctx.brand, phone: s(fd, "phone").slice(0, 30), email, website: url(s(fd, "website")), mail: { ...(ctx.brand.mail ?? {}), foot } };
-  await run("UPDATE workspaces SET brand=? WHERE id=?", [JSON.stringify(brand), ctx.ws.id]);
+  await updateWsJson(ctx.ws.id, "brand", (cur) => ({ ...cur, phone: s(fd, "phone").slice(0, 30), email, website: url(s(fd, "website")), mail: { ...((cur.mail as object) ?? {}), foot } }));
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "email.footer_saved" });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: "Email footer saved. Every email from now on carries it." };
@@ -403,8 +403,7 @@ export const toggleWorkflow = act(async (slug: string, _p: Result, fd: FormData)
   const silent = (await q("SELECT id, trigger_type FROM workflows WHERE workspace_id=? AND status='active' AND id<>?", [ctx.ws.id, id])).filter((f) => !autoMailAllowed(ctx.ws.automail, f.trigger_type));
   if (silent.length) await run("UPDATE workflows SET status='paused' WHERE workspace_id=? AND id IN (?)", [ctx.ws.id, silent.map((f) => f.id)]);
   if (wf.status !== "active") await withLimit(ctx.ws.id, "workflows", 1, (c) => run(wf.status === "draft" ? "UPDATE workflows SET steps=COALESCE(steps, draft_steps), status='active' WHERE id=?" : "UPDATE workflows SET status='active' WHERE id=?", [id], c));
-  const am = readAutoMail(ctx.ws.automail);
-  await run("UPDATE workspaces SET automail=? WHERE id=?", [JSON.stringify({ on: true, types: { ...am.types, [wf.trigger_type]: true } }), ctx.ws.id]);
+  await updateWsJson(ctx.ws.id, "automail", (cur) => ({ on: true, types: { ...readAutoMail(JSON.stringify(cur)).types, [wf.trigger_type]: true } }));
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.switched_on", target: String(id), meta: { paused_silent: silent.map((f) => f.id) } });
   revalidatePath(path, "layout");
   return { ok: "Switched on. It runs for new events from now." };

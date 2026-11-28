@@ -27,7 +27,7 @@ export async function freshen(ids: number[]) {
   const { personalize, sourceText } = await import("./pure");
   const keep: number[] = [], wsCache = new Map<number, Row>(), camps = new Map<number, Row | null>();
   const skip = (id: number, why: string) => run("UPDATE messages SET status='skipped', error=? WHERE id=?", [why, id]);
-  for (const m of await q("SELECT id, workspace_id, lead_id, campaign_id, run_id, dedupe FROM messages WHERE id IN (?)", [ids])) {
+  for (const m of await q("SELECT id, workspace_id, lead_id, campaign_id, run_id, step_id, dedupe FROM messages WHERE id IN (?)", [ids])) {
     const id = Number(m.id);
     if (!m.lead_id) { keep.push(id); continue; } // tests and internal emails: no student, no source to rebuild from
     const ws = wsCache.get(m.workspace_id) ?? (await one("SELECT * FROM workspaces WHERE id=?", [m.workspace_id]))!;
@@ -48,7 +48,10 @@ export async function freshen(ids: number[]) {
           await skip(id, "Already bought, not resent"); continue;
         }
       }
-      src = { kind: "step", run: !!r, step: r ? pj<Row[]>(r.is_test ? r.draft_steps : r.steps, [])[idx] as never : null };
+      // The step is found by its own id, so moving steps in the editor does not change which email this is.
+      // Emails queued before steps had ids fall back to their position.
+      const steps = r ? pj<Row[]>(r.is_test ? r.draft_steps : r.steps, []) : [];
+      src = { kind: "step", run: !!r, step: (m.step_id ? steps.find((x) => x.id === m.step_id) : steps[idx]) as never };
     }
     const t = sourceText(src);
     if ("skip" in t) { await skip(id, t.skip); continue; }

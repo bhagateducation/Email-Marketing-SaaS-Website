@@ -8,7 +8,7 @@ import { emails as pack } from "./email-templates";
 import { REVENUE_PACK } from "./revenue-automations.ts";
 import { timerHours } from "./pure";
 export { timerHours };
-import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind } from "./pure";
+import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind, randomToken } from "./pure";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
@@ -297,7 +297,7 @@ export async function enrollFromCheckout(cs: Row, paymentRef: string) {
 
 // ---------------------------------------------------------------- workflows
 export type Step =
-  | { type: "email"; subject: string; html: string }
+  | { type: "email"; subject: string; html: string; id?: string } // id: stays the same when steps are moved, so a queued email finds its own step
   | { type: "delay"; mode: "for"; amount: number; unit: "minutes" | "hours" | "days" }
   | { type: "delay"; mode: "until_time"; time: string }
   | { type: "delay"; mode: "day_at"; days: number; time: string } // day N after the event (0 = same day) at HH:MM
@@ -417,7 +417,7 @@ export function validateSteps(raw: unknown): Step[] {
     const bad = (m: string) => new Fail(`Step ${i + 1}: ${m}`);
     if (s.type === "email") {
       if (!String(s.subject ?? "").trim()) throw bad("email needs a subject.");
-      return { type: "email", subject: String(s.subject).slice(0, 190), html: cleanHtml(String(s.html ?? "")) };
+      return { type: "email", subject: String(s.subject).slice(0, 190), html: cleanHtml(String(s.html ?? "")), id: /^[a-z0-9]{6,16}$/.test(String(s.id ?? "")) ? String(s.id) : randomToken(5) };
     }
     if (s.type === "delay") {
       if (s.mode === "until_time") { if (!/^\d\d:\d\d$/.test(s.time)) throw bad("pick a time."); return { type: "delay", mode: "until_time", time: s.time }; }
@@ -522,7 +522,7 @@ export async function manualSendChunk(p: ManualSend) {
     const tctx: TriggerCtx = { ...pj<TriggerCtx>(r.context, {}), timerHours: pj<Row>(wf.trigger_config, {}).timer_hours };
     if (tctx.eventAt) tctx.eventAt = new Date(tctx.eventAt);
     const vars = await mergeVars(ws, lead, tctx);
-    const mid = await queueMessage({ wsId: p.wsId, leadId: lead.id, runId: r.id, to: lead.email, subject: personalize(st.subject, vars, false), html: personalize(st.html, vars), dedupe: `wf:${r.id}:${p.idx}` });
+    const mid = await queueMessage({ wsId: p.wsId, leadId: lead.id, runId: r.id, to: lead.email, subject: personalize(st.subject, vars, false), html: personalize(st.html, vars), dedupe: `wf:${r.id}:${p.idx}`, stepId: st.id });
     if (mid) await run("UPDATE workflow_runs SET step_index=GREATEST(step_index, ?) WHERE id=?", [p.idx + 1, r.id]);
   }
   if (runs.length === 200) {
@@ -577,7 +577,7 @@ export async function runStep(runId: number) {
       const vars = await mergeVars(ws, lead, { ...ctx, timerHours: pj<Row>(wf.trigger_config, {}).timer_hours });
       await queueMessage({
         wsId: ws.id, leadId: r.is_test ? null : lead!.id, runId, to: r.is_test ? ctx.testTo! : lead!.email,
-        subject: (r.is_test ? "[Test] " : "") + personalize(s.subject, vars, false), html: personalize(s.html, vars), dedupe: `wf:${runId}:${i}`,
+        subject: (r.is_test ? "[Test] " : "") + personalize(s.subject, vars, false), html: personalize(s.html, vars), dedupe: `wf:${runId}:${i}`, stepId: s.id,
       });
     } else if (s.type === "condition" && lead) {
       const actual = s.field === "status" ? lead.status === s.value

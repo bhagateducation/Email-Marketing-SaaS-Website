@@ -4,7 +4,7 @@ import { hashPassword, randomToken } from "./pure";
 import { ALL_PLATFORM } from "./perm";
 import { WORKFLOW_TEMPLATES, defaultPage } from "./domain";
 
-const SCHEMA_VERSION = 21;
+const SCHEMA_VERSION = 22;
 const g = globalThis as unknown as { __booted?: boolean };
 
 export async function boot() {
@@ -52,7 +52,12 @@ async function user(email: string, name: string, extra: Record<string, unknown> 
 }
 
 async function seedBase() {
-  if (await one("SELECT id FROM plans LIMIT 1")) return;
+  // The admin account is checked on its own: on a new database it must exist even when the plans below are already there.
+  if (process.env.SEED_ADMIN_EMAIL && process.env.SEED_PASSWORD && !(await one("SELECT id FROM users WHERE email=?", [process.env.SEED_ADMIN_EMAIL.toLowerCase()]))) {
+    await user(process.env.SEED_ADMIN_EMAIL.toLowerCase(), "Platform Admin", { is_platform: 1, platform_perms: JSON.stringify(ALL_PLATFORM) });
+  }
+  // Sale plans exist already: done. (A migration adds the "lifetime" plan first, so "any plan" is not the right test.)
+  if (await one("SELECT id FROM plans WHERE code IN ('starter','growth','pro') LIMIT 1")) return;
   const plan = (code: string, name: string, description: string, m: number, a: number, trial: number, limits: object, features: string[], sort: number) =>
     run("INSERT INTO plans (code, name, description, price_monthly, price_annual, trial_days, limits, features, sort) VALUES (?,?,?,?,?,?,?,?,?)", [code, name, description, m, a, trial, JSON.stringify(limits), JSON.stringify(features), sort]);
   // Placeholder prices: edit in Super Admin > Plans before launch.
@@ -62,9 +67,6 @@ async function seedBase() {
   await run("INSERT INTO saas_coupons (code, percent_off, max_redemptions) VALUES ('WELCOME20', 20, 100)");
   await setSetting("grace_days", 5);
   await setSetting("seo", { title: "Admissions and email marketing for coaching institutes", description: "Capture enquiries, nurture them with automated email and convert them into enrollments, all in one workspace per institute.", ogImage: "" });
-  if (process.env.SEED_ADMIN_EMAIL && process.env.SEED_PASSWORD) {
-    await user(process.env.SEED_ADMIN_EMAIL.toLowerCase(), "Platform Admin", { is_platform: 1, platform_perms: JSON.stringify(ALL_PLATFORM) });
-  }
 }
 
 /** Demo institute gets every workflow template active, including ones added after it was first seeded. */

@@ -95,10 +95,10 @@ function shell(body: string, ws: Row | null, track: string, marketing: boolean) 
 /** What a student will see, for previews in the panel (no tracking). */
 export const previewHtml = (body: string, ws: Row) => shell(body, ws, "preview", false);
 
-export async function queueMessage(m: { wsId: number; leadId?: number | null; campaignId?: number | null; runId?: number | null; to: string; subject: string; html: string; dedupe?: string }) {
+export async function queueMessage(m: { wsId: number; leadId?: number | null; campaignId?: number | null; runId?: number | null; to: string; subject: string; html: string; dedupe?: string; stepId?: string }) {
   try {
-    const r = await run("INSERT INTO messages (workspace_id, lead_id, campaign_id, run_id, to_email, subject, html, track, dedupe) VALUES (?,?,?,?,?,?,?,?,?)", [
-      m.wsId, m.leadId ?? null, m.campaignId ?? null, m.runId ?? null, m.to, m.subject.slice(0, 250), m.html, randomToken(16), m.dedupe ?? null,
+    const r = await run("INSERT INTO messages (workspace_id, lead_id, campaign_id, run_id, step_id, to_email, subject, html, track, dedupe) VALUES (?,?,?,?,?,?,?,?,?,?)", [
+      m.wsId, m.leadId ?? null, m.campaignId ?? null, m.runId ?? null, m.stepId ?? null, m.to, m.subject.slice(0, 250), m.html, randomToken(16), m.dedupe ?? null,
     ]);
     const { enqueue } = await import("./jobs");
     await enqueue("message.send", { id: r.insertId }, { wsId: m.wsId, dedupe: `msg:${r.insertId}` });

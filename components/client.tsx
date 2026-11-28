@@ -928,7 +928,7 @@ export function AutoRefresh({ minutes = 5 }: { minutes?: number }) {
  * Phones: the date filter as one button ("Today ▾"). Tapping it opens a small list of periods plus custom dates, so the whole filter takes the space
  * of one button. Bigger screens keep the row of pills (each date filter renders those with "hidden sm:flex").
  */
-export function PhonePeriod({ items, from, to, custom, action, keep = [] }: { items: { label: string; href: string; on: boolean }[]; from: string; to: string; custom: boolean; action: string; keep?: [string, string][] }) {
+export function PhonePeriod({ items, from, to, custom, action, keep = [], current }: { items: { label: string; href: string; on: boolean }[]; from: string; to: string; custom: boolean; action: string; keep?: [string, string][]; current?: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const path = usePathname(), sp = useSearchParams();
@@ -940,7 +940,7 @@ export function PhonePeriod({ items, from, to, custom, action, keep = [] }: { it
     document.addEventListener("pointerdown", close); document.addEventListener("keydown", close);
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
   }, [open]);
-  const label = custom ? (from && to ? (from === to ? from : `${from} → ${to}`) : "Custom dates") : items.find((i) => i.on)?.label ?? "Period";
+  const label = custom ? (from && to ? (from === to ? from : `${from} → ${to}`) : "Custom dates") : items.find((i) => i.on)?.label ?? current ?? "Period"; // a period from a link (say 90 days) shows its own name
   return (
     <div ref={box} className="relative sm:hidden">
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
