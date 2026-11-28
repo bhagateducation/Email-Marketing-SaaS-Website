@@ -5,15 +5,15 @@
 
 export type Tile = { icon: string; color: string; title: string; sub: string };
 export type Design = {
-  layout: number; logo: string; brand: string; order: string; h1Plain: string; h1Grad: string; sub: string;
+  layout: number; logo: string; brand: string; order: string; alert: string; h1Plain: string; h1Grad: string; sub: string;
   batchTitle: string; batchExams: string; price: string; mrp: string; off: string; offerLabel: string;
-  ctaPrimary: string; ctaSecondary: string; appLink: string; micro: string;
+  ctaPrimary: string; ctaSecondary: string; appLink: string; playIcon: boolean; micro: string;
   tiles: Tile[]; motivation: string; steps: [string, string][]; refundTitle: string; refundSub: string;
   helpLabel: string; phones: string[]; footerMeta: string;
 };
 
 export const LAYOUTS = ["Classic Centered", "Split Ticket", "Ultra Compact", "Offer Coupon", "3-Step Flow", "Urgency Strip", "Feature Grid", "Order Receipt", "App Sheet", "Pastel Bento"];
-export const TILE_ICONS = ["video", "check", "chat", "zap", "grad", "shield", "book", "trophy", "clock", "star", "users", "gift", "target", "award", "file", "pdf", "percent", "headset", "calendar", "rupee", "mobile", "rocket", "live", "phone"];
+export const TILE_ICONS = ["x", "video", "check", "chat", "zap", "grad", "shield", "book", "trophy", "clock", "star", "users", "gift", "target", "award", "file", "pdf", "percent", "headset", "calendar", "rupee", "mobile", "rocket", "live", "phone"];
 /** name: [solid, light end of the gradient, glow] */
 export const TILE_COLORS: Record<string, [string, string, string]> = {
   blue: ["#2563EB", "#3B82F6", "rgba(37,99,235,0.40)"], green: ["#16A34A", "#22C55E", "rgba(22,163,74,0.40)"], purple: ["#6D28D9", "#8B5CF6", "rgba(109,40,217,0.40)"],
@@ -31,10 +31,10 @@ export const SHORT_CODES: [string, string][] = [
 export function pastelDefaults(b: { name?: string; logo?: string; phone?: string; website?: string } = {}): Design {
   const site = b.website ? (/^https?:\/\//i.test(b.website) ? b.website : `https://${b.website}`) : "";
   return {
-    layout: 1, logo: b.logo ?? "", brand: "{{institute}}", order: "Payment Pending", h1Plain: "पेमेंट पूरा", h1Grad: "नहीं हो पाया!",
+    layout: 1, logo: b.logo ?? "", brand: "{{institute}}", order: "", alert: "Payment Failed", h1Plain: "पेमेंट पूरा", h1Grad: "नहीं हो पाया!",
     sub: "नमस्ते {{first_name|दोस्त}}, चिंता न करें — अगर पैसे कट गए हैं, तो 24–48 घंटे में आपके अकाउंट में Refund हो जाएंगे।",
     batchTitle: "{{course|आपका Batch}}", batchExams: "Army GD • TDN • WMP • Nursing • Tech • Clerk", price: "₹699/-", mrp: "₹1099/-", off: "36% OFF", offerLabel: "LOCKED OFFER PRICE",
-    ctaPrimary: "पेमेंट दोबारा पूरा करें — ₹699/-", ctaSecondary: "App खोलें", appLink: site, micro: "UPI • PhonePe • GPay • Paytm • QR से तुरंत एक्टिवेट",
+    ctaPrimary: "पेमेंट दोबारा पूरा करें — ₹699/-", ctaSecondary: "App Download करें", appLink: site, playIcon: true, micro: "UPI • PhonePe • GPay • Paytm • QR से तुरंत एक्टिवेट",
     tiles: [
       { icon: "video", color: "blue", title: "Live + Recorded", sub: "जीरो से क्लासेस" }, { icon: "check", color: "green", title: "Free Test & PDF", sub: "Ranking + Mock" },
       { icon: "chat", color: "purple", title: "24×7 Support", sub: "Doubt Group" }, { icon: "zap", color: "orange", title: "Instant Active", sub: "UPI & QR Payment" },
@@ -70,11 +70,11 @@ const href = (u: string) => esc(site(u));
 const pay = (d: D) => `{{purchase_link${site(d.appLink) ? `|${esc(site(d.appLink))}` : ""}}}`;
 const T = `role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"`;
 const CARD_BG = "background-color:#FFFFFF; background-image:radial-gradient(circle at 4% 6%, rgba(186,230,253,0.62) 0%, rgba(219,234,254,0.22) 28%, rgba(255,255,255,0) 52%), radial-gradient(circle at 96% 92%, rgba(245,208,254,0.52) 0%, rgba(252,231,243,0.32) 26%, rgba(255,255,255,0) 54%), linear-gradient(to right, rgba(99,102,241,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(99,102,241,0.04) 1px, transparent 1px); background-size:100% 100%, 100% 100%, 26px 26px, 26px 26px;";
-type D = Record<Exclude<keyof Design, "layout" | "tiles" | "steps" | "phones">, string> & { tiles: Tile[]; steps: [string, string][]; phones: string[] };
+type D = Record<Exclude<keyof Design, "layout" | "tiles" | "steps" | "phones" | "playIcon">, string> & { tiles: Tile[]; steps: [string, string][]; phones: string[]; playIcon: boolean };
 
 function pillTile(t: Tile) {
   const [bg, light, glow] = tone(t.color);
-  return `<table ${T} style="background-color:#FFFFFF; border:1px solid #F1F5F9; border-radius:999px; box-shadow:0 6px 16px -6px rgba(15,23,42,0.08), 0 1px 3px rgba(15,23,42,0.03);"><tr>
+  return `<table ${T} style="background-color:#FFFFFF; border:1px solid #D5DEEA; border-radius:999px; box-shadow:0 10px 22px -8px rgba(15,23,42,0.20), 0 2px 5px rgba(15,23,42,0.07);"><tr>
 <td width="44" valign="middle" style="padding:7px 0 7px 7px;"><table role="presentation" width="34" height="34" cellpadding="0" cellspacing="0" border="0" bgcolor="${bg}" style="width:34px; height:34px; border-radius:999px; background-color:${bg}; background-image:linear-gradient(135deg,${light},${bg}); box-shadow:0 4px 10px -2px ${glow};"><tr><td align="center" valign="middle" style="line-height:0;">${icon(t.icon)}</td></tr></table></td>
 <td valign="middle" style="padding:7px 12px 7px 8px; text-align:left;"><div style="font-family:${FONT}; font-size:12px; line-height:15px; font-weight:700; color:#0F172A;">${esc(t.title)}</div><div style="font-family:${FONT}; font-size:10.5px; line-height:14px; font-weight:500; color:#64748B;">${esc(t.sub)}</div></td></tr></table>`;
 }
@@ -109,17 +109,27 @@ function helplines(d: D, compact = false) {
 }
 
 const primary = (d: D) => `<table ${T} align="center" style="margin:0 auto 10px auto;"><tr><td align="center" bgcolor="#2563EB" style="border-radius:999px; background-color:#2563EB; background-image:linear-gradient(135deg, #4F46E5 0%, #2563EB 100%); box-shadow:0 10px 22px -6px rgba(37,99,235,0.42);"><a href="${pay(d)}" target="_blank" class="ep-btn" style="display:block; padding:13px 18px; font-family:${FONT}; font-size:14px; line-height:20px; font-weight:700; color:#FFFFFF; text-decoration:none; border-radius:999px; text-align:center;">${esc(d.ctaPrimary)} &nbsp;&rarr;</a></td></tr></table>`;
+const play = (d: D) => (d.playIcon ? `<img src="/email-icons/play.png" width="16" height="16" alt="Google Play" style="display:inline-block; width:16px; height:16px; border:0; vertical-align:middle; margin:-3px 7px 0 0;">` : "");
 const secondaryOn = (d: D) => !!d.ctaSecondary.trim() && !!site(d.appLink); // a second button with no link is left out
 function dual(d: D) {
   if (!secondaryOn(d)) return primary(d);
-  return `<table ${T} align="center" style="margin:0 auto 10px auto;"><tr>
+  return `<table ${T} align="center" style="margin:0 auto 12px auto;"><tr>
 <td width="58%" align="center" valign="middle" class="ep-stack" style="padding-right:6px;"><table ${T}><tr><td align="center" bgcolor="#2563EB" style="border-radius:999px; background-color:#2563EB; background-image:linear-gradient(135deg, #4F46E5 0%, #2563EB 100%); box-shadow:0 10px 22px -6px rgba(37,99,235,0.42);"><a href="${pay(d)}" target="_blank" class="ep-btn" style="display:block; padding:12px 16px; font-family:${FONT}; font-size:13.5px; line-height:19px; font-weight:700; color:#FFFFFF; text-decoration:none; border-radius:999px; text-align:center;">${esc(d.ctaPrimary)} &rarr;</a></td></tr></table></td>
-<td width="42%" align="center" valign="middle" class="ep-stack ep-last" style="padding-left:6px;"><table ${T}><tr><td align="center" style="border-radius:999px; background-color:#FFFFFF; border:1px solid #CBD5E1; box-shadow:0 4px 12px -4px rgba(15,23,42,0.08);"><a href="${href(d.appLink)}" target="_blank" class="ep-btn" style="display:block; padding:11px 14px; font-family:${FONT}; font-size:13px; line-height:19px; font-weight:700; color:#0F172A; text-decoration:none; border-radius:999px; text-align:center;">${esc(d.ctaSecondary)} &rarr;</a></td></tr></table></td></tr></table>`;
+<td width="42%" align="center" valign="middle" class="ep-stack ep-last" style="padding-left:6px;"><table ${T}><tr><td align="center" style="border-radius:999px; background-color:#FFFFFF; border:1px solid #CBD5E1; box-shadow:0 4px 12px -4px rgba(15,23,42,0.08);"><a href="${href(d.appLink)}" target="_blank" class="ep-btn" style="display:block; padding:11px 14px; font-family:${FONT}; font-size:13px; line-height:19px; font-weight:700; color:#0F172A; text-decoration:none; border-radius:999px; text-align:center;">${play(d)}${esc(d.ctaSecondary)} &rarr;</a></td></tr></table></td></tr></table>`;
 }
-const micro = (d: D, style: string) => (d.micro.trim() ? `<p style="${style}">${esc(d.micro)}</p>` : "");
+/** Picks a small icon for one part of the payment note ("UPI", "QR से…", "Card"…). */
+const payIcon = (t: string) => (/qr/i.test(t) ? "qr" : /upi/i.test(t) ? "upi" : /card|debit|credit|emi/i.test(t) ? "card" : /phonepe|pay|wallet/i.test(t) ? "wallet" : /तुरंत|instant|active/i.test(t) ? "zap" : "");
+/** The payment note as small pills with icons: "UPI • PhonePe • QR" becomes three pills. */
+const micro = (d: D, style: string) => {
+  const parts = d.micro.split(/\s*[•|]\s*/).map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return "";
+  return `<div style="${style} line-height:26px; text-align:center;">${parts.map((t) => { const i = payIcon(t); return `<span style="display:inline-block; white-space:nowrap; margin:2px 3px; padding:2px 9px 2px ${i ? 6 : 9}px; background-color:#FFFFFF; border:1px solid #E2E8F0; border-radius:999px; font-size:11px; line-height:18px; font-weight:600; color:#475569; vertical-align:middle;">${i ? `<img src="/email-icons/pay-${i}.png" width="12" height="12" alt="" style="display:inline-block; width:12px; height:12px; border:0; vertical-align:middle; margin:-2px 4px 0 0;">` : ""}${esc(t)}</span>`; }).join("")}</div>`;
+};
 const offPill = (d: D, size = "11px", pad = "3px 10px", ml = "8px") => (d.off.trim() ? `<span style="display:inline-block; background-color:#ECFDF5; border:1px solid #A7F3D0; color:#059669; font-size:${size}; font-weight:700; padding:${pad}; border-radius:999px; margin-left:${ml}; vertical-align:middle;">${esc(d.off)}</span>` : "");
 const mrp = (d: D, size = "13px", ml = "8px") => (d.mrp.trim() ? `<span style="font-size:${size}; color:#94A3B8; text-decoration:line-through; margin-left:${ml}; vertical-align:middle;">${esc(d.mrp)}</span>` : "");
-const h1 = (d: D, size: string, line: string, extra = "") => `<h1 class="ep-h1" style="margin:0 auto 6px auto; font-family:${FONT}; font-size:${size}; line-height:${line}; font-weight:800; color:#0F172A; text-align:center;${extra}">${esc(d.h1Plain)} <span class="ep-grad" style="color:#4F46E5;">${esc(d.h1Grad)}</span></h1>`;
+/** Red badge with a cross icon above the heading ("Payment Failed"), so the reason for the email is clear at a glance. */
+const alertPill = (d: D) => (d.alert.trim() ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 10px auto;"><tr><td bgcolor="#FEF2F2" style="background-color:#FEF2F2; border:1px solid #FECACA; border-radius:999px; padding:4px 14px 4px 5px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="22" height="22" bgcolor="#DC2626" style="width:22px; height:22px; border-radius:999px; background-color:#DC2626; background-image:linear-gradient(135deg,#F87171,#DC2626); text-align:center; line-height:0;">${icon("x", 14, "display:inline-block; margin-top:4px;")}</td><td style="padding-left:7px; font-family:${FONT}; font-size:12px; line-height:16px; font-weight:800; color:#B91C1C; letter-spacing:0.2px;">${esc(d.alert)}</td></tr></table></td></tr></table>` : "");
+const h1 = (d: D, size: string, line: string, extra = "") => alertPill(d) + `<h1 class="ep-h1" style="margin:0 auto 8px auto; font-family:${FONT}; font-size:${size}; line-height:${line}; font-weight:800; color:#0F172A; text-align:center;${extra}">${esc(d.h1Plain)} <span class="ep-grad" style="color:#4F46E5;">${esc(d.h1Grad)}</span></h1>`;
 const subP = (d: D, size: string, line: string, max: number, mb = "16px") => `<p class="ep-sub" style="margin:0 auto ${mb} auto; max-width:${max}px; font-size:${size}; line-height:${line}; color:#475569; text-align:center;">${esc(d.sub)}</p>`;
 const badge = (d: D) => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 12px auto;"><tr><td style="background-color:#FFFFFF; border:1px solid #F0ABFC; border-radius:999px; padding:5px 14px; box-shadow:0 4px 12px -4px rgba(192,132,252,0.25);"><span style="display:inline-block; width:8px; height:8px; border-radius:999px; background-color:#F43F5E; vertical-align:middle; margin-right:7px;"></span><span style="font-size:11.5px; font-weight:700; color:#4338CA; vertical-align:middle;">${[d.brand, d.order].map((x) => x.trim()).filter(Boolean).map(esc).join(" &bull; ")}</span></td></tr></table>`;
 const logo = (d: D) => (d.logo.trim() ? `<div style="text-align:center; margin:0 0 12px 0;"><img src="${esc(d.logo.trim())}" alt="${esc(d.brand)}" height="44" style="display:inline-block; height:44px; width:auto; max-width:200px; border:0;"></div>` : "");
@@ -155,7 +165,7 @@ export function pastelHtml(design: Design): string {
         `<table ${T} style="background-color:#FFFFFF; border:1px solid #BFDBFE; border-radius:20px; margin-bottom:16px; box-shadow:0 10px 26px -12px rgba(37,99,235,0.16);"><tr><td style="padding:16px 18px;"><table ${T}><tr>
 <td width="64%" valign="middle" class="ep-stack ep-center" style="padding-right:10px; text-align:left;"><div style="font-size:16.5px; font-weight:800; color:#0F172A; margin-bottom:3px;">${esc(d.batchTitle)}</div><div style="font-size:11.5px; color:#64748B;">${esc(d.batchExams)}</div></td>
 <td width="36%" valign="middle" align="right" class="ep-stack ep-last ep-center ep-split" style="padding-left:10px; border-left:1px dashed #CBD5E1;">${d.mrp.trim() ? `<div style="font-size:12px; color:#94A3B8; text-decoration:line-through; font-weight:600;">${esc(d.mrp)}</div>` : ""}<div style="font-size:26px; line-height:30px; font-weight:800; color:#0F172A; margin:2px 0;">${esc(d.price)}</div>${offPill(d, "10.5px", "2px 9px", "0")}</td></tr></table></td></tr></table>` +
-        primary(d) + (secondaryOn(d) ? `<div style="text-align:center; margin-bottom:16px;"><a href="${href(d.appLink)}" target="_blank" style="font-size:12.5px; font-weight:700; color:#4F46E5; text-decoration:none;">${esc(d.ctaSecondary)} &rarr;</a></div>` : "") +
+        primary(d) + (secondaryOn(d) ? `<div style="text-align:center; margin-bottom:16px;"><a href="${href(d.appLink)}" target="_blank" style="font-size:12.5px; font-weight:700; color:#4F46E5; text-decoration:none;">${play(d)}${esc(d.ctaSecondary)} &rarr;</a></div>` : "") +
         tiles(d) + helplines(d), "24px 24px 20px 24px", false));
       break;
     case 3: body = card(560, 24, pad(logo(d) + badge(d) + h1(d, "23px", "30px") + subP(d, "12.5px", "19px", 440, "14px") +
@@ -177,7 +187,7 @@ export function pastelHtml(design: Design): string {
       break;
     }
     case 6: body = card(580, 26, `<tr><td align="center" bgcolor="#4F46E5" style="background-color:#4F46E5; background-image:linear-gradient(90deg, #2563EB 0%, #7C3AED 55%, #DB2777 100%); padding:9px 16px; font-size:11.5px; font-weight:700; color:#FFFFFF; text-align:center;">${[d.brand, d.off.trim() ? `${esc(d.off)} Offer Locked` : "", d.order.trim() ? `(${esc(d.order)})` : ""].filter(Boolean).map((x, i) => (i ? x : esc(x))).join(" &bull; ")}</td></tr>` +
-      pad(logo(d) + `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 12px auto;"><tr><td align="center" valign="middle" width="52" height="52" style="width:52px; height:52px; background-color:#FFFFFF; border-radius:18px; border:1px solid #FECDD3; box-shadow:0 8px 20px -6px rgba(244,63,94,0.28); padding:6px;"><table role="presentation" width="40" height="40" cellpadding="0" cellspacing="0" border="0" bgcolor="#F43F5E" style="width:40px; height:40px; border-radius:12px; background-color:#F43F5E; background-image:linear-gradient(135deg,#FB7185,#E11D48);"><tr><td align="center" valign="middle" style="font-size:20px; font-weight:800; color:#FFFFFF;">!</td></tr></table></td></tr></table>` +
+      pad(logo(d) + (d.alert.trim() ? "" : `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 12px auto;"><tr><td align="center" valign="middle" width="52" height="52" style="width:52px; height:52px; background-color:#FFFFFF; border-radius:18px; border:1px solid #FECDD3; box-shadow:0 8px 20px -6px rgba(244,63,94,0.28); padding:6px;"><table role="presentation" width="40" height="40" cellpadding="0" cellspacing="0" border="0" bgcolor="#F43F5E" style="width:40px; height:40px; border-radius:12px; background-color:#F43F5E; background-image:linear-gradient(135deg,#FB7185,#E11D48);"><tr><td align="center" valign="middle" style="line-height:0;">${icon("x", 22, "display:inline-block;")}</td></tr></table></td></tr></table>`) +
         h1(d, "24px", "32px") + subP(d, "13px", "20px", 450) +
         `<table ${T} style="background-color:#FFFFFF; border:1px solid #E2E8F0; border-radius:20px; margin-bottom:16px; box-shadow:0 10px 24px -10px rgba(15,23,42,0.08);"><tr><td align="center" style="padding:16px;"><div style="font-size:16px; font-weight:800; color:#0F172A; margin-bottom:2px;">${esc(d.batchTitle)}</div><div style="font-size:11.5px; color:#64748B; margin-bottom:10px;">${esc(d.batchExams)}</div><div style="margin-bottom:12px;"><span style="font-size:28px; font-weight:800; color:#0F172A; vertical-align:middle;">${esc(d.price)}</span>${mrp(d, "13.5px", "6px")}${offPill(d, "11px", "3px 10px", "6px")}</div>${primary(d)}${micro(d, "margin:0; font-size:11px; color:#64748B;")}</td></tr></table>` +
         tiles(d) + helplines(d, true)));
@@ -200,7 +210,7 @@ export function pastelHtml(design: Design): string {
     case 9: body = card(540, 28, pad((d.logo.trim() ? logo(d) : `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 12px auto;"><tr><td align="center" valign="middle" width="52" height="52" bgcolor="#4F46E5" style="width:52px; height:52px; border-radius:18px; background-color:#4F46E5; background-image:linear-gradient(135deg,#4F46E5,#2563EB); box-shadow:0 10px 22px -6px rgba(37,99,235,0.45); line-height:0;">${icon("grad", 22, "display:inline-block;")}</td></tr></table>`) +
       `<div style="font-size:11.5px; font-weight:800; color:#4338CA; letter-spacing:0.5px; margin-bottom:6px; text-transform:uppercase;">${[d.brand, d.order].map((x) => x.trim()).filter(Boolean).map(esc).join(" &bull; ")}</div>` + h1(d, "23px", "30px") + subP(d, "12.5px", "19px", 420, "14px") +
       `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 16px auto; background-color:#FFFFFF; border:1px solid #BFDBFE; border-radius:999px; box-shadow:0 8px 20px -8px rgba(37,99,235,0.2);"><tr><td style="padding:8px 20px;"><span style="font-size:13px; font-weight:700; color:#0F172A; vertical-align:middle;">${esc(d.batchTitle)}:</span><span style="font-size:20px; font-weight:800; color:#2563EB; margin-left:6px; vertical-align:middle;">${esc(d.price)}</span>${mrp(d, "12px", "4px")}</td></tr></table>` +
-      primary(d) + (secondaryOn(d) ? `<table ${T} style="margin-bottom:16px;"><tr><td align="center" style="border-radius:999px; background-color:#FFFFFF; border:1px solid #CBD5E1;"><a href="${href(d.appLink)}" target="_blank" class="ep-btn" style="display:block; padding:11px 16px; font-size:13px; font-weight:700; color:#0F172A; text-decoration:none; border-radius:999px; text-align:center;">${esc(d.ctaSecondary)} &rarr;</a></td></tr></table>` : "") +
+      primary(d) + (secondaryOn(d) ? `<table ${T} style="margin-bottom:16px;"><tr><td align="center" style="border-radius:999px; background-color:#FFFFFF; border:1px solid #CBD5E1;"><a href="${href(d.appLink)}" target="_blank" class="ep-btn" style="display:block; padding:11px 16px; font-size:13px; font-weight:700; color:#0F172A; text-decoration:none; border-radius:999px; text-align:center;">${play(d)}${esc(d.ctaSecondary)} &rarr;</a></td></tr></table>` : "") +
       tiles(d) + helplines(d, true), "24px 22px 20px 22px"));
       break;
     case 10: body = card(600, 26, pad(logo(d) + badge(d) + h1(d, "25px", "33px") + subP(d, "13px", "20px", 460) +

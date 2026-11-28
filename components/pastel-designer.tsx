@@ -114,6 +114,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {} }: { value:
 
           {Group({ title: "Top", children: <>
             <div className="grid grid-cols-2 gap-2">{F({ k: "brand", label: "Brand name" })}{F({ k: "order", label: "Tag (badge)" })}</div>
+            {F({ k: "alert", label: "Red alert badge (icon ke saath)", ph: "खाली = नहीं दिखेगा", hint: "जैसे Payment Failed, Offer Ending, Last Chance" })}
             <div className="grid grid-cols-2 gap-2">{F({ k: "h1Plain", label: "Heading" })}{F({ k: "h1Grad", label: "Heading (colour part)" })}</div>
             {F({ k: "sub", label: "Message", area: true })}
           </> })}
@@ -128,7 +129,8 @@ export function PastelDesigner({ value, onChange, upload, brand = {} }: { value:
           {Group({ title: "Buttons", children: <>
             {F({ k: "ctaPrimary", label: "Pay button", hint: <>Link: <code>{"{{purchase_link}}"}</code> — Student के अपने Batch का payment link</> })}
             <div className="grid grid-cols-2 gap-2">{F({ k: "ctaSecondary", label: "Second button", ph: "खाली = नहीं दिखेगा" })}{F({ k: "appLink", label: "Second button link", ph: "https://…", hint: "खाली हो तो second button नहीं दिखेगा। जिस Student का payment link नहीं है, उसका Pay button भी यहीं जाएगा।" })}</div>
-            {F({ k: "micro", label: "Small note under button" })}
+            <label className="flex items-center gap-2 text-[12px] text-copy"><input type="checkbox" checked={d.playIcon} onChange={(e) => put("playIcon", e.target.checked)} /><img src="/email-icons/play.png" alt="" className="h-4 w-4" />Second button पर Google Play icon</label>
+            {F({ k: "micro", label: "Payment note (• से अलग करें, हर हिस्से को icon मिलेगा)", hint: "UPI, QR, PhonePe/GPay/Paytm, Card और तुरंत वाले हिस्सों को अपने-आप icon मिलता है।" })}
           </> })}
 
           {Group({ title: `Tiles (${d.tiles.length})`, children: <>

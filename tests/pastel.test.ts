@@ -34,6 +34,11 @@ test("tiles and helplines follow the lists", () => {
   assert.ok(html.includes('href="tel:+919000000001"') && html.includes('href="tel:+919000000002"'));
   assert.ok(!pastelHtml({ ...d, ctaSecondary: "" }).includes("{{purchase_link}}\" target=\"_blank\" class=\"ep-btn\" style=\"display:block; padding:11px"), "no empty second button");
   assert.equal(readDesign("<p>plain email</p>"), null);
+  const full = pastelHtml({ ...d, appLink: "https://armystudy.in" });
+  assert.ok(full.includes("Payment Failed") && full.includes("tile-x.png"), "red alert badge with its icon");
+  assert.ok(full.includes("play.png") && !pastelHtml({ ...d, appLink: "https://armystudy.in", playIcon: false }).includes("play.png"), "Google Play icon can be switched off");
+  assert.ok(full.includes("pay-upi.png") && full.includes("pay-qr.png"), "payment note parts get icons");
+  assert.ok(!pastelHtml({ ...d, alert: "" }).includes("Payment Failed"), "an empty badge is left out");
   assert.ok(!pastelHtml({ ...d, appLink: "" }).includes("App खोलें"), "a second button without a link is left out");
   const w = pastelHtml({ ...d, appLink: "https://armystudy.in/app" });
   assert.ok(w.includes('href="{{purchase_link|https://armystudy.in/app}}"'), "Pay falls back to the second link when a student has no payment link");
