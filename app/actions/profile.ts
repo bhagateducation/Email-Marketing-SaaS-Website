@@ -1,6 +1,7 @@
 "use server";
 // Your own account: name and mobile, email change with a code sent to the new address, set or change password.
 import { randomInt } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { one, run } from "@/lib/db";
 import { act, audit, Fail, rateLimit, requireUser, s, type Result } from "@/lib/auth";
 import { escapeHtml, hashPassword, isEmail, sha256, verifyPassword } from "@/lib/pure";
@@ -27,6 +28,7 @@ export const saveProfile = act(async (_p: Result, fd: FormData) => {
   if (!name) throw new Fail("Enter your name.");
   await run("UPDATE users SET name=?, phone=? WHERE id=?", [name, await cleanPhone(s(fd, "phone")), u.id]);
   await audit({ actor: u.id, action: "account.profile_saved" });
+  revalidatePath("/", "layout"); // the header shows the new name at once
   return { ok: "Profile saved." };
 });
 
@@ -71,6 +73,7 @@ export const emailChangeVerify = act(async (_p: Result, fd: FormData) => {
   await run("UPDATE users SET email=?, email_verified_at=UTC_TIMESTAMP() WHERE id=?", [to, u.id]);
   await audit({ actor: u.id, action: "account.email_changed", meta: { from: u.email, to } });
   await sendSystem(u.email, "Your sign-in email was changed", `<p>Hi ${escapeHtml(u.name || "there")},</p><p>Your account now signs in with <b>${escapeHtml(to)}</b> instead of this address. If this was not you, contact support right away.</p>`).catch(() => {});
+  revalidatePath("/", "layout");
   return { ok: `Email changed. Sign in with ${to} from now on.` };
 });
 

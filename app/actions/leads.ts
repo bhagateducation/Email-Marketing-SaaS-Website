@@ -119,6 +119,8 @@ export const importLeads = act(async (slug: string, _p: Result, fd: FormData) =>
 export const recordEnrollment = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "enrollments.manage", "enrollment.record");
   const email = s(fd, "email").toLowerCase(), courseId = n(fd, "course_id"), offerId = n(fd, "offer_id");
+  // The course is checked first, so a wrong course never leaves a new half-made student behind.
+  if (!courseId || !(await one("SELECT id FROM courses WHERE id=? AND workspace_id=?", [courseId, ctx.ws.id]))) throw new Fail("Choose a course.");
   let lead = n(fd, "lead_id") ? await one("SELECT id FROM leads WHERE id=? AND workspace_id=?", [n(fd, "lead_id"), ctx.ws.id]) : await one("SELECT id FROM leads WHERE email=? AND workspace_id=?", [email, ctx.ws.id]);
   if (!lead) {
     if (!isEmail(email)) throw new Fail("Enter the student's email address.");

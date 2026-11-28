@@ -26,7 +26,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const sp = await searchParams;
   const ctx = await wsPage(slug);
   const { ws } = ctx, id = ws.id, base = `/${slug}`;
-  // Everything below follows the period picked in the date bar (default: the last month). Longer than 92 days: the newest 92.
+  // Everything below follows the period picked in the date bar (default: today). Longer than 92 days: the newest 92.
   const span = spanOf(sp, ws.timezone, "today")!, capped = +span.to - +span.from > 92 * 864e5;
   const from = capped ? new Date(+span.to - 92 * 864e5) : span.from, to = span.to, per = spanQuery(span);
   const chartFrom = new Date(Math.min(+from, +to - 7 * 864e5)), chartDays = daysOf(chartFrom, to, ws.timezone), inPeriod = new Set(daysOf(from, to, ws.timezone));
@@ -48,7 +48,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   // Who to call today: unpaid students most likely to buy, with a phone number.
   canLeads ? q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
-      ORDER BY score DESC, l.id DESC LIMIT 6`, [id]) : [],
+      HAVING score >= 50 ORDER BY score DESC, l.id DESC LIMIT 6`, [id]) : [], // "hot" everywhere = lead score 50+
   one(`SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
@@ -69,7 +69,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const attention: [string, string, string][] = [];
   if (failed24 > 0) attention.push([`${failed24.toLocaleString("en-IN")} emails failed in 24 hours`, `${base}/reports?range=today`, "Why and retarget"]);
   if (k.pendingApps > 0 && ctx.can("scholarships.review")) attention.push([`${k.pendingApps} scholarship application${k.pendingApps > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);
-  if (callList.length > 0) attention.push([`${callList.length}+ hot students are waiting for a call`, `${base}/leads?smart=hot_not_bought`, "Open list"]);
+  if (callList.length > 0) attention.push([`${callList.length}+ hot students are waiting for a call`, `${base}/leads?smart=hot_score_not_bought`, "Open list"]);
   const st = appxStats(ev, { tz: ws.timezone });
   const pSt = appxStats(pEv, { tz: ws.timezone }), pSum = (k: "revenue" | "purchases" | "signups" | "cancelled") => pSt.series.reduce((a, d) => a + (d[k] ?? 0), 0);
   const pk = pRow;
@@ -151,7 +151,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         <div className="min-w-0 space-y-3">
           {callList.length > 0 && (
             <Card title="Call these students today" icon={<Phone />} info={<ul><li>The 6 leads added in the last 60 days with a phone number and no enrollment, highest lead score first.</li><li>The score adds points for a cancelled payment, a hot status from Appx, a demo, a good test score, email opens and clicks in the last 30 days, and joining this week.</li><li>Tap the phone or WA button to reach them; All hot lists every unpaid student scoring 50 or more.</li></ul>} pad={false}
-              actions={<Link href={`${base}/customers?bought=hot`} className="btn btn-sm">All hot</Link>}>
+              actions={<Link href={`${base}/leads?smart=hot_score_not_bought`} className="btn btn-sm">All hot</Link>}>
               <ul className="divide-y divide-line/70">
                 {callList.map((l) => (
                   <li key={l.id} className="flex items-center gap-2 px-4 py-2.5">

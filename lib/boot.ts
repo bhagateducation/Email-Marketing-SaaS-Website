@@ -11,9 +11,19 @@ export async function boot() {
   if (g.__booted) return;
   g.__booted = true;
   if (!process.env.DATABASE_URL) return console.warn("[boot] DATABASE_URL not set; skipping database setup");
+  await setupDb();
+  // In-process ticker. The hosting cron hitting /api/cron is the backstop if the process sleeps.
+  // DISABLE_JOBS=1 keeps a local copy that shares the live database from sending live emails.
+  if (process.env.DISABLE_JOBS === "1") return;
+  const { tick } = await import("./jobs");
+  setInterval(() => tick().catch((e) => console.error("[jobs]", e)), 30000).unref();
+}
+
+/** Tables, migrations and base data. If the database is down at start, it tries again every minute instead of never. */
+async function setupDb(): Promise<void> {
   try {
-    // A schema change left waiting by an earlier start queues every query on its table behind it: stop our own.
-    const stuck = await q("SELECT ID FROM information_schema.PROCESSLIST WHERE USER = SUBSTRING_INDEX(CURRENT_USER(), '@', 1) AND ID <> CONNECTION_ID() AND INFO LIKE 'ALTER TABLE%'").catch(() => []);
+    // A schema change left waiting by an earlier start queues every query on its table behind it: stop our own (only old ones, not another instance's live migration).
+    const stuck = await q("SELECT ID FROM information_schema.PROCESSLIST WHERE USER = SUBSTRING_INDEX(CURRENT_USER(), '@', 1) AND ID <> CONNECTION_ID() AND INFO LIKE 'ALTER TABLE%' AND TIME > 120").catch(() => []);
     for (const p of stuck) await run(`KILL QUERY ${Number(p.ID)}`).catch(() => {});
     if (stuck.length) console.warn(`[boot] stopped ${stuck.length} waiting schema change(s)`);
     const v = await getSetting("schema_version", 0).catch(() => 0);
@@ -29,13 +39,9 @@ export async function boot() {
     // Fictional institutes are for local development only, never a live database.
     if (process.env.SEED_DEMO === "1" && process.env.NODE_ENV !== "production") { await seedDemo(); await demoWorkflows(); }
   } catch (e) {
-    console.error("[boot] database setup failed", e);
+    console.error("[boot] database setup failed; trying again in a minute", e);
+    setTimeout(() => void setupDb(), 60_000).unref();
   }
-  // In-process ticker. The hosting cron hitting /api/cron is the backstop if the process sleeps.
-  // DISABLE_JOBS=1 keeps a local copy that shares the live database from sending live emails.
-  if (process.env.DISABLE_JOBS === "1") return;
-  const { tick } = await import("./jobs");
-  setInterval(() => tick().catch((e) => console.error("[jobs]", e)), 30000).unref();
 }
 
 async function user(email: string, name: string, extra: Record<string, unknown> = {}) {

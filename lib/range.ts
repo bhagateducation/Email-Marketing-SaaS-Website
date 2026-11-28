@@ -35,7 +35,7 @@ export function spanOf(sp: Record<string, string | undefined>, tz: string, def: 
 }
 
 /** Default period of a list page: Today when opened plainly; a link that already filters the list (status, search...) shows all of it. */
-export const listDefault = (sp: Record<string, string | undefined>, ignore: string[] = []) => (Object.entries(sp).some(([k, v]) => v && !["page", "tab", ...ignore].includes(k)) ? null : "today");
+export const listDefault = (sp: Record<string, string | undefined>, ignore: string[] = []) => (Object.entries(sp).some(([k, v]) => v && !["page", "tab", "new", ...ignore].includes(k)) ? null : "today");
 
 /** Day keys (YYYY-MM-DD) from the start of the span to its end, newest `cap` days at most. */
 export function daysOf(from: Date, to: Date, tz: string, cap = 92): string[] {

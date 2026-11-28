@@ -148,8 +148,11 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     const email = s(fd, "email").toLowerCase();
     const m = await one("SELECT m.id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=? AND u.email=? AND u.is_platform=0 AND m.status='active'", [wsId, email]);
     if (!m) throw new Fail("That person is not an active member of this client. Invite them first.");
-    await run("UPDATE memberships SET role='admin' WHERE workspace_id=? AND role='owner'", [wsId]);
-    await run("UPDATE memberships SET role='owner', group_id=NULL WHERE id=?", [m.id]);
+    // Both or neither: a failure between them must not leave the client without an owner.
+    await tx(async (c) => {
+      await run("UPDATE memberships SET role='admin' WHERE workspace_id=? AND role='owner'", [wsId], c);
+      await run("UPDATE memberships SET role='owner', group_id=NULL WHERE id=?", [m.id], c);
+    });
     msg = `${email} is now the owner. The previous owner became an admin.`;
   } else if (intent === "rename") {
     const name = s(fd, "name").slice(0, 120), slug = slugify(s(fd, "slug"));

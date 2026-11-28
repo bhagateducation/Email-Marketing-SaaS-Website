@@ -63,7 +63,8 @@ export async function freshen(ids: number[]) {
 
 /** Puts emails back in the send queue and schedules one send job each. `fresh` rebuilds them first (see freshen). Returns how many were put back. */
 export async function requeue(where: string, params: unknown[], fresh = false) {
-  let ids = (await q(`SELECT m.id FROM messages m WHERE ${where} LIMIT 20000`, params)).map((r) => Number(r.id));
+  // Rebuilding with fresh data costs a few queries per email, so one click handles 2,000 of them; clicking again does the rest.
+  let ids = (await q(`SELECT m.id FROM messages m WHERE ${where} LIMIT ${fresh ? 2000 : 20000}`, params)).map((r) => Number(r.id));
   if (fresh) ids = await freshen(ids);
   const stamp = Date.now();
   for (let i = 0; i < ids.length; i += 1000) {

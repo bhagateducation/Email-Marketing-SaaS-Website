@@ -158,7 +158,7 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
               onFocus={() => { document.execCommand("defaultParagraphSeparator", false, "p"); }}
               onInput={() => { remember(); sync(); }} onKeyUp={remember} onMouseUp={remember} onLoadCapture={() => tick((x) => x + 1)}
               onClick={(e) => { const t = e.target as HTMLElement; setImg(t.tagName === "IMG" ? (t as HTMLImageElement) : null); }}
-              className="mx-auto min-h-[340px] w-full max-w-[640px] rounded-xl border border-line bg-white p-4 text-[15px] leading-relaxed text-gray-800 outline-none focus:border-brand [&_a]:text-brand [&_a]:underline [&_h1]:mb-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mb-1.5 [&_h3]:text-lg [&_h3]:font-bold [&_img]:cursor-pointer [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6"
+              className="email-canvas mx-auto min-h-[340px] w-full max-w-[640px] rounded-xl border border-line bg-white p-4 text-[15px] leading-relaxed text-gray-800 outline-none focus:border-brand [&_a]:text-brand [&_a]:underline [&_h1]:mb-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mb-1.5 [&_h3]:text-lg [&_h3]:font-bold [&_img]:cursor-pointer [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6"
             />
             {rect && img && (
               <div className="pointer-events-none absolute border-2 border-brand" style={{ left: rect.l, top: rect.t, width: rect.w, height: rect.h }}>

@@ -62,6 +62,8 @@ export const adsManage = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "ads.manage", { premium: true });
   const intent = s(fd, "intent"), id = s(fd, "id"), label = s(fd, "name").slice(0, 120);
   const amount = Number(s(fd, "amount"));
+  // A blank, negative or mistyped budget must never reach Meta or Google (real money is spent from it).
+  if (intent.endsWith("_budget") && !(amount >= 1 && amount <= 1_000_000)) throw new Fail("Enter a daily budget between ₹1 and ₹10,00,000.");
   const done = async (what: string) => {
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `ads.${intent}`, target: `${label || id}: ${what}` });
     revalidatePath(`/w/${slug}`, "layout");

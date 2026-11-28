@@ -150,7 +150,7 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
             </Table>
           )}
         </Card>
-        <Card title="Why emails failed" icon={<CircleX />} pad={false} info={<ul><li>Failed and bounced emails in this period, grouped by the error the mail server gave (the 6 most common).</li><li>The count is emails; “people” is different addresses.</li><li><b>Open failed</b> lists them in the email log, where you can see each one.</li></ul>} actions={Number(t.failed) > 0 && <Link href={`/${slug}/emails?tab=log&status=undelivered&range=${span.key}`} className="btn btn-sm">Open failed</Link>}>
+        <Card title="Why emails failed" icon={<CircleX />} pad={false} info={<ul><li>Failed and bounced emails in this period, grouped by the error the mail server gave (the 6 most common).</li><li>The count is emails; “people” is different addresses.</li><li><b>Open failed</b> lists them in the email log, where you can see each one.</li></ul>} actions={Number(t.failed) > 0 && <Link href={log("undelivered")} className="btn btn-sm">Open failed</Link>}>
           {reasons.length === 0 ? <Empty title="No failures" desc="Nothing failed in this period." /> : (
             <ul className="divide-y divide-line/70 text-[12.5px]">{reasons.map((r) => <li key={String(r.reason)} className="flex items-start gap-2 px-4 py-2.5"><span className="min-w-0 flex-1 break-words text-ink">{String(r.reason || "No reason given")}</span><span className="shrink-0 tabular-nums text-mute">{n(r.cnt)} · {n(r.people)} people</span></li>)}</ul>
           )}

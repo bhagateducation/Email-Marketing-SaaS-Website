@@ -169,6 +169,8 @@ export const saveSender = act(async (slug: string, _p: Result, fd: FormData) => 
     verified: prev.from_email === fromEmail ? prev.verified : false, checks: prev.from_email === fromEmail ? prev.checks : undefined,
   };
   if (fd.get("clear_smtp") === "on") Object.assign(next, { smtp_host: "", smtp_user: "", smtp_pass: "" });
+  // The saved password is only ever sent to the server it was typed for: a new host, username or port needs it typed again.
+  if (next.smtp_host && !pass && prev.smtp_pass && (next.smtp_host !== prev.smtp_host || next.smtp_user !== prev.smtp_user || Number(next.smtp_port) !== Number(prev.smtp_port))) throw new Fail("You changed the mail server, username or port: type the mailbox password again.");
   // Log in to the mailbox once before saving, so a wrong host, port or password shows now instead of as failed emails later.
   if (next.smtp_host && next.smtp_user && next.smtp_pass && (pass || next.smtp_host !== prev.smtp_host || next.smtp_user !== prev.smtp_user || next.smtp_port !== prev.smtp_port)) {
     const port = Number(next.smtp_port) || 465;

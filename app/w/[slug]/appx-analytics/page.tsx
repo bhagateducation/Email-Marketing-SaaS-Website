@@ -7,7 +7,6 @@ import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { readScope } from "@/lib/scope";
 import { loadAnalytics } from "@/lib/analytics";
-import { RANGES } from "@/lib/appx-range";
 import { AD_CHANNELS, growthInsights } from "@/lib/insights";
 import { fmtDate, hour12 } from "@/lib/pure";
 import { Badge, Card, change, Empty, Field, NewBadge, PageHeader, Select, Stat, Table, Tile } from "@/components/ui";
@@ -80,8 +79,8 @@ export default async function Analytics({ params, searchParams }: { params: Prom
       <PageHeader info={HELP.analytics} title="Analytics" icon={<ChartPie />} tone="purple" desc={`${fmtDate(range.from, tz)} to ${fmtDate(new Date(+range.to - 1), tz)}${A.opt.category ? ` · category “${A.opt.category}”` : ""}${A.opt.course ? ` · course “${A.opt.course}”` : ""}`}>
         <div className="filters">
           <div className="inline-flex max-w-full overflow-x-auto rounded-full border border-line bg-gray-50 p-0.5 [scrollbar-width:none] [&>a]:shrink-0 [&>a]:whitespace-nowrap" role="group" aria-label="Date range">
-            {([["Today", 0], ["Yesterday", 1]] as const).map(([l, back]) => { const d = toInput(new Date(Date.now() - back * 864e5)), on = range.custom && sp.from === d && sp.to === d; return <Link key={l} href={qs({ days: "", from: d, to: d })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
-            {RANGES.filter(([d]) => d === "1" || d === "7" || d === "30").map(([d, l]) => { const on = !range.custom && Number(d) === range.days; return <Link key={d} href={qs({ days: d, from: "", to: "" })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
+            {/* One row: Today · Yesterday · Weekly · Monthly. Today is the "since midnight" preset; Yesterday is that one calendar day. */}
+            {([["1", "Today"], ["y", "Yesterday"], ["7", "Weekly"], ["30", "Monthly"]] as const).map(([d, l]) => { const y = toInput(new Date(Date.now() - 864e5)), on = d === "y" ? range.custom && sp.from === y && sp.to === y : !range.custom && Number(d) === range.days; return <Link key={d} href={qs(d === "y" ? { days: "", from: y, to: y } : { days: d, from: "", to: "" })} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>; })}
           </div>
           <form className="filters" role="group" aria-label="Custom dates">
             <input type="hidden" name="tab" value={tab} />{A.opt.course && <input type="hidden" name="course" value={A.opt.course} />}{A.opt.category && <input type="hidden" name="category" value={A.opt.category} />}
@@ -90,7 +89,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
           <form className="filters" role="search">
             <input type="hidden" name="tab" value={tab} />
             {range.custom ? <><input type="hidden" name="from" value={toInput(range.from)} /><input type="hidden" name="to" value={toInput(new Date(+range.to - 1))} /></> : <input type="hidden" name="days" value={String(range.days)} />}
-            <FilterMenu count={[A.opt.course, A.opt.category].filter(Boolean).length} clearHref={`${base}/appx-analytics?tab=${tab}`}>
+            <FilterMenu count={[A.opt.course, A.opt.category].filter(Boolean).length} clearHref={qs({ course: "", category: "" })}>
               {A.categories.length > 0 && <label className="block"><span className="label"><LabelIcon text="Category" />Category</span><select name="category" defaultValue={A.opt.category} className="input"><option value="">All categories</option>{A.categories.map((x) => <option key={x}>{x}</option>)}</select></label>}
               <label className="block"><span className="label"><LabelIcon text="Course" />Course</span><select name="course" defaultValue={A.opt.course} className="input"><option value="">All courses</option>{A.courses.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
             </FilterMenu>
@@ -117,7 +116,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Stat href={qs({ tab: "revenue" })} icon={<Receipt />} tone="teal" label="Average order" value={money(aov)} change={change(aov, aovP)} />
             <Stat href={`${base}/leads?smart=demo_not_bought`} icon={<MousePointerClick />} tone="orange" label="Demo leads" value={n(c("demo-lead"))} change={change(c("demo-lead"), c("demo-lead", p))} sub={`${n(c("contact"))} contact forms`} />
             <Stat href={`${base}/leads?smart=cancelled_not_bought`} icon={<XCircle />} tone="red" label="Cancelled payments" value={n(s.recovery.cancelled)} sub={`${pct(s.recovery.recovered, s.recovery.cancelled)}% recovered`} />
-            <Stat href={`${base}/meta-ads`} icon={<Megaphone />} tone="gray" label="Ad return (ROAS)" value={A.spendTotal ? `${roas.toFixed(1)}×` : "—"} sub={A.spendTotal ? `${money(A.spendTotal)} spent` : "Add ad spend on Ads & ROI"} />
+            <Stat href={qs({ tab: "ads" })} icon={<Megaphone />} tone="gray" label="Ad return (ROAS)" value={A.spendTotal ? `${roas.toFixed(1)}×` : "—"} sub={A.spendTotal ? `${money(A.spendTotal)} spent` : "Add ad spend on Ads & ROI"} />
           </div>
           <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
             <Card title="Sales and signups" icon={<TrendingUp />} sub="Sales on the left axis, people on the right; hover a day for numbers" info={<ul><li>Per day in your timezone, from your app&apos;s webhooks: sales (purchase amounts before refunds), new signups and cancelled payments.</li><li>Shows up to the last 60 days of the selected dates.</li><li>The category and course filters apply to sales and cancelled payments, not to signups.</li></ul>}>
@@ -296,8 +295,8 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         <>
           <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-5">
             <Stat href={`${base}/ads`} icon={<Megaphone />} tone="pink" label="Ad spend" value={money(A.spendTotal)} change={change(A.spendTotal, A.prevSpend)} />
-            <Stat href={`${base}/meta-ads`} icon={<TrendingUp />} tone="green" label="Return on ad spend" value={A.spendTotal ? `${roas.toFixed(2)}×` : "—"} sub="Net sales ÷ spend" />
-            <Stat href={`${base}/meta-ads`} icon={<UserPlus />} tone="blue" label="Cost per lead" value={A.spendTotal && reachedLeads ? money(Math.round(A.spendTotal / reachedLeads)) : "—"} sub={`${n(reachedLeads)} leads`} />
+            <Stat href={qs({ tab: "ads" })} icon={<TrendingUp />} tone="green" label="Return on ad spend" value={A.spendTotal ? `${roas.toFixed(2)}×` : "—"} sub="Net sales ÷ spend" />
+            <Stat href={qs({ tab: "ads" })} icon={<UserPlus />} tone="blue" label="Cost per lead" value={A.spendTotal && reachedLeads ? money(Math.round(A.spendTotal / reachedLeads)) : "—"} sub={`${n(reachedLeads)} leads`} />
             <Stat href={`${base}/customers?tab=customers`} icon={<ShoppingCart />} tone="purple" label="Cost per buyer" value={A.spendTotal && s.buyers.count ? money(Math.round(A.spendTotal / s.buyers.count)) : "—"} sub={`${n(s.buyers.count)} buyers`} />
             <Stat href={qs({ tab: "revenue" })} icon={<Wallet />} tone="teal" label="Profit after ads" value={money(s.net - A.spendTotal)} />
           </div>

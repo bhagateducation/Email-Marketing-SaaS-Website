@@ -157,14 +157,17 @@ export async function deliver(id: number) {
   }
   const hour = new Date().toISOString().slice(0, 13);
   await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 0, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) ON DUPLICATE KEY UPDATE k=k", [`mailrate:${lane}:${hour}`]);
-  const slot = await run("UPDATE rate_limits SET n = n + 1 WHERE k=? AND n < ?", [`mailrate:${lane}:${hour}`, PER_HOUR()]);
-  if (!slot.affectedRows) return later(id, ws.id, new Date(Date.parse(hour + ":00:00Z") + 3_600_000 + Math.random() * 3_000_000));
-  // Claim before sending so a retry after a crash cannot send a second copy.
+  // Claim before taking an hourly slot and before sending: a copy that lost the race uses no slot, and a retry after a crash cannot send twice.
   const claim = await run("UPDATE messages SET status='sending' WHERE id=? AND status='queued'", [id]);
   if (!claim.affectedRows) return;
+  const slot = await run("UPDATE rate_limits SET n = n + 1 WHERE k=? AND n < ?", [`mailrate:${lane}:${hour}`, PER_HOUR()]);
+  if (!slot.affectedRows) return later(id, ws.id, new Date(Date.parse(hour + ":00:00Z") + 3_600_000 + Math.random() * 3_000_000));
   // Priority when the monthly limit runs low: automatic emails may use the reserve, campaigns may not.
   const reserve = m.campaign_id ? readMailPrefs(ws.mailprefs).reserve : 0;
-  if (!(await takeSend(ws.id, reserve))) return run("UPDATE messages SET status='skipped', error=? WHERE id=?", [reserve ? `Held back: the last ${reserve} sends this month are kept for automatic emails` : "Monthly send limit reached", id]);
+  if (!(await takeSend(ws.id, reserve))) {
+    await run("UPDATE rate_limits SET n = GREATEST(n - 1, 0) WHERE k=?", [`mailrate:${lane}:${hour}`]); // nothing was sent: the hourly slot goes back
+    return run("UPDATE messages SET status='skipped', error=? WHERE id=?", [reserve ? `Held back: the last ${reserve} sends this month are kept for automatic emails` : "Monthly send limit reached", id]);
+  }
 
   const sender = pj<Row>(ws.sender, {});
   const t = transportFor(sender);
@@ -205,9 +208,9 @@ export async function deliver(id: number) {
  * workspace has no send job left at all get one too. Sending twice is impossible: deliver() claims an email before it sends.
  */
 export async function rescueSends() {
-  const stale = "m.status='sending' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)";
-  await run(`INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT m.workspace_id, 'message.send', JSON_OBJECT('id', m.id), UTC_TIMESTAMP(), CONCAT('msg:', m.id, ':s', FLOOR(UNIX_TIMESTAMP() / 600)) FROM messages m WHERE ${stale} LIMIT 500`);
-  await run("UPDATE messages m SET m.status='queued' WHERE " + stale + " LIMIT 500");
+  // Stuck in "sending" for 10+ minutes: the worker stopped during the send, so the mail server may already have delivered it.
+  // Sending it again could mail the student twice, so it is marked failed with the reason; "Resend failed" sends it on purpose.
+  await run("UPDATE messages m SET m.status='failed', m.error='Not sure it was sent: sending was interrupted. Resend if the student did not get it.' WHERE m.status='sending' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE) LIMIT 500");
   await run(`INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT m.workspace_id, 'message.send', JSON_OBJECT('id', m.id), UTC_TIMESTAMP(), CONCAT('msg:', m.id, ':o', FLOOR(UNIX_TIMESTAMP() / 900))
     FROM messages m WHERE m.status='queued' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 15 MINUTE)
       AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.workspace_id=m.workspace_id AND j.type='message.send' AND j.status IN ('pending','running')) LIMIT 500`);

@@ -146,7 +146,7 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
 export function leadWhere(wsId: number, f: LeadFilter = {}) {
   const w = ["l.workspace_id = ?"], p: unknown[] = [wsId];
   if (f.smart && SMART_SEGMENTS[f.smart]) w.push(`(${SMART_SEGMENTS[f.smart].sql})`);
-  if (f.q) { w.push("(l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)"); const s = `%${f.q}%`; p.push(s, s, s); }
+  if (f.q) { w.push("(l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)"); const s = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`; p.push(s, s, s); } // typed % and _ are plain characters
   if (f.status) { w.push("l.status = ?"); p.push(f.status); }
   if (f.source) { w.push("l.source = ?"); p.push(f.source); }
   if (f.course_id) { w.push("l.course_id = ?"); p.push(Number(f.course_id)); }
@@ -175,7 +175,7 @@ export const MAILABLE = "l.consent = 1 AND l.unsubscribed_at IS NULL AND l.bounc
 export const activity = (wsId: number, leadId: number, type: string, detail = "", c?: PoolConnection) =>
   run("INSERT INTO lead_activities (workspace_id, lead_id, type, detail) VALUES (?,?,?,?)", [wsId, leadId, type, detail.slice(0, 480)], c);
 
-export type LeadInput = { email: string; name?: string; phone?: string; source?: string; utm?: Row; consent?: boolean; consentText?: string; courseId?: number | null; tags?: string; status?: string };
+export type LeadInput = { email: string; name?: string; phone?: string; source?: string; utm?: Row; consent?: boolean; consentText?: string; courseId?: number | null; tags?: string; status?: string; fillOnly?: boolean };
 /** Insert-or-update by (workspace, email). New contacts count against the plan limit; updates never do. */
 export async function upsertLead(wsId: number, d: LeadInput): Promise<{ id: number; created: boolean }> {
   const email = d.email.trim().toLowerCase();
@@ -184,9 +184,11 @@ export async function upsertLead(wsId: number, d: LeadInput): Promise<{ id: numb
   const tags = (t: string) => [...new Set(t.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))].join(",").slice(0, 490);
   if (existing) {
     await run(
-      `UPDATE leads SET name = IF(?='', name, ?), phone = COALESCE(?, phone), course_id = COALESCE(?, course_id), tags = ?,
-         consent = IF(?, 1, consent), consent_at = IF(? AND consent = 0, UTC_TIMESTAMP(), consent_at), consent_text = IF(? AND consent = 0, ?, consent_text) WHERE id=?`,
-      [d.name ?? "", d.name ?? "", d.phone || null, d.courseId ?? null, tags(`${existing.tags},${d.tags ?? ""}`), d.consent ? 1 : 0, d.consent ? 1 : 0, d.consent ? 1 : 0, d.consentText ?? null, existing.id],
+      // From a public form anyone can type any email, so there the saved name, phone and course are only filled in, never replaced.
+      `UPDATE leads SET ${d.fillOnly ? "name = IF(name IS NULL OR name='', ?, name), phone = IF(phone IS NULL OR phone='', ?, phone), course_id = COALESCE(course_id, ?)" : "name = IF(?='', name, ?), phone = COALESCE(?, phone), course_id = COALESCE(?, course_id)"}, tags = ?,
+         consent_at = IF(? AND consent = 0, UTC_TIMESTAMP(), consent_at), consent_text = IF(? AND consent = 0, ?, consent_text), consent = IF(?, 1, consent) WHERE id=?`,
+      // consent last: MariaDB applies assignments left to right, so the proof columns must see the old consent value
+      [...(d.fillOnly ? [d.name || null, d.phone || null, d.courseId ?? null] : [d.name ?? "", d.name ?? "", d.phone || null, d.courseId ?? null]), tags(`${existing.tags},${d.tags ?? ""}`), d.consent ? 1 : 0, d.consent ? 1 : 0, d.consentText ?? null, d.consent ? 1 : 0, existing.id],
     );
     return { id: existing.id, created: false };
   }
@@ -279,7 +281,7 @@ export async function enroll(wsId: number, e: { leadId: number; courseId: number
   if (stopped.length) {
     const ids = stopped.map((r) => r.id);
     await run("UPDATE workflow_runs SET status='cancelled', note='Lead enrolled in this course', finished_at=UTC_TIMESTAMP() WHERE id IN (?)", [ids]);
-    await run("UPDATE messages SET status='skipped', error='Lead enrolled' WHERE run_id IN (?) AND status='queued'", [ids]);
+    await run("UPDATE messages SET status='skipped', error='Lead enrolled' WHERE run_id IN (?) AND status IN ('queued','paused')", [ids]);
   }
   await trigger(wsId, "enrollment.created", e.leadId, { courseId: e.courseId, key: `enr${id}` });
   return id;
@@ -289,7 +291,7 @@ export async function enrollFromCheckout(cs: Row, paymentRef: string) {
   const d = pj<Row>(cs.data, {});
   if (!d.leadId || !d.courseId) return;
   await enroll(cs.workspace_id, { leadId: d.leadId, courseId: d.courseId, batchId: d.batchId, offerId: d.offerId, amount: cs.amount, source: "checkout", paymentRef }).catch((e) => {
-    if (!(e instanceof Fail)) throw e; // already enrolled: a repeated provider event, nothing to do
+    if (!(e instanceof Fail) || !/already enrolled/i.test(e.message)) throw e; // only a repeated provider event is ignored; anything else must show up
   });
 }
 
@@ -536,7 +538,7 @@ export async function runStep(runId: number) {
     } else if (s.type === "condition" && lead) {
       const actual = s.field === "status" ? lead.status === s.value
         : s.field === "tag" ? String(lead.tags).split(",").includes(s.value.toLowerCase())
-        : !!(await one("SELECT 1 FROM enrollments WHERE workspace_id=? AND lead_id=?", [ws.id, lead.id]));
+        : !!(await one("SELECT 1 FROM enrollments WHERE workspace_id=? AND lead_id=? AND status='active'", [ws.id, lead.id])); // a refund is not a purchase
       if (actual !== (s.op === "is")) return finish(runId, "completed", `Stopped at step ${i + 1}: condition not met`);
     } else if (s.type === "tag" && lead && !r.is_test) {
       await run("UPDATE leads SET tags = TRIM(BOTH ',' FROM CONCAT_WS(',', NULLIF(tags,''), ?)) WHERE id=? AND NOT FIND_IN_SET(?, tags)", [s.tag, lead.id, s.tag]);
@@ -586,26 +588,28 @@ export async function campaignAudience(wsId: number, segmentId: number | null) {
   return { where: `${where} AND ${MAILABLE}`, params };
 }
 /** Sends in chunks and reschedules itself, so a restart resumes where it stopped and nobody is mailed twice. */
-export async function sendCampaignChunk(id: number) {
+export async function sendCampaignChunk(id: number, after = 0) {
   const c = await one("SELECT * FROM campaigns WHERE id=?", [id]);
   if (!c || !["scheduled", "sending"].includes(c.status)) return;
   const ws = await one("SELECT * FROM workspaces WHERE id=?", [c.workspace_id]);
   if (!ws || accessFor(ws as never) === "blocked") return run("UPDATE campaigns SET status='draft' WHERE id=?", [id]);
   await run("UPDATE campaigns SET status='sending' WHERE id=?", [id]);
   const { where, params } = await campaignAudience(ws.id, c.segment_id);
-  const leads = await q(`SELECT l.* FROM leads l WHERE ${where} AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.campaign_id = ? AND m.lead_id = l.id) ORDER BY l.id LIMIT 100`, [...params, id]);
+  // Pages forward from the last lead id, so each chunk does not rescan the audience from the start.
+  const leads = await q(`SELECT l.* FROM leads l WHERE ${where} AND l.id > ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.campaign_id = ? AND m.lead_id = l.id) ORDER BY l.id LIMIT 100`, [...params, after, id]);
   for (const lead of leads) {
     const vars = await mergeVars(ws, lead, {});
     await queueMessage({ wsId: ws.id, leadId: lead.id, campaignId: id, to: lead.email, subject: personalize(c.subject, vars, false), html: personalize(c.html ?? "", vars), dedupe: `c:${id}:${lead.id}` });
   }
-  if (leads.length === 100) return enqueue("campaign.send", { id }, { wsId: ws.id, dedupe: `camp:${id}:${Date.now()}` });
+  if (leads.length === 100) return enqueue("campaign.send", { id, after: leads[leads.length - 1].id }, { wsId: ws.id, dedupe: `camp:${id}:${Date.now()}` });
   await run("UPDATE campaigns SET status='sent', sent_at=UTC_TIMESTAMP() WHERE id=?", [id]);
 }
 
 // ---------------------------------------------------------------- time-based triggers (called once a minute)
 export async function scheduledScan() {
-  for (const c of await q("SELECT id, workspace_id FROM campaigns WHERE status='scheduled' AND scheduled_at <= UTC_TIMESTAMP()")) {
-    await enqueue("campaign.send", { id: c.id }, { wsId: c.workspace_id, dedupe: `camp:${c.id}` });
+  for (const c of await q("SELECT id, workspace_id, scheduled_at FROM campaigns WHERE status='scheduled' AND scheduled_at <= UTC_TIMESTAMP()")) {
+    // The schedule time is part of the key: a campaign moved back to draft and scheduled again must start again.
+    await enqueue("campaign.send", { id: c.id }, { wsId: c.workspace_id, dedupe: `camp:${c.id}:${+new Date(c.scheduled_at)}` });
   }
   const flows = await q("SELECT workspace_id, trigger_config FROM workflows WHERE trigger_type='batch.launch' AND status='active'");
   for (const f of flows) {

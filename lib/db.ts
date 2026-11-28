@@ -7,6 +7,8 @@ export function pool(): Pool {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL is not set");
     g.__pool = mysql.createPool({ uri: url, connectionLimit: 8, enableKeepAlive: true, maxIdle: 2, idleTimeout: 60000, timezone: "Z", charset: "utf8mb4", dateStrings: false, decimalNumbers: true });
+    // created_at defaults (CURRENT_TIMESTAMP) must be UTC like the UTC_TIMESTAMP() every query compares them with, whatever zone the DB server runs in.
+    g.__pool.pool.on("connection", (c) => { c.query("SET time_zone = '+00:00'"); });
   }
   return g.__pool;
 }

@@ -70,7 +70,7 @@ export default async function PublicPage({ params, searchParams }: P) {
     const utm: Row = {};
     for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"]) if (s(fd, k)) utm[k] = s(fd, k).slice(0, 120);
     const consent = fd.get("consent") === "on";
-    const lead = await upsertLead(wsId, { email, name, phone: s(fd, "phone").slice(0, 30), source: utm.utm_source ? String(utm.utm_source).toLowerCase() : "landing_page", utm, consent, consentText: now.content.consent, courseId: p.course_id });
+    const lead = await upsertLead(wsId, { email, name, phone: s(fd, "phone").slice(0, 30), source: utm.utm_source ? String(utm.utm_source).toLowerCase() : "landing_page", utm, consent, consentText: now.content.consent, courseId: p.course_id, fillOnly: true });
     await activity(wsId, lead.id, "form.submitted", `Page: ${p.title}`);
     const eventAt = now.content.eventAt ? new Date(now.content.eventAt) : null;
     const ctx = { courseId: p.course_id, batchId: p.batch_id, offerId: p.offer_id, pageId: p.id, eventAt };

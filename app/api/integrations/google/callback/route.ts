@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   if (!ctx.can("settings.manage") || ctx.access !== "full") back("You do not have permission to connect ads.");
   if (sp.get("error")) back(sp.get("error") === "access_denied" ? "Google login was cancelled." : "Google did not allow the connection. Try again.");
   let refresh = "";
-  try { refresh = await exchangeCode(app, sp.get("code") ?? ""); } catch (e) { back(`Google login failed: ${(e as Error).message}`); }
+  try { refresh = await exchangeCode(app, sp.get("code") ?? ""); } catch (e) { console.error("[google oauth]", e); back("Google login failed. Try connecting again."); }
   const cfg = readAds(ctx.ws.ads);
   cfg.googlePending = { refresh: encrypt(refresh) };
   await saveAds(ctx.ws.id, cfg);

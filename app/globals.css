@@ -324,3 +324,8 @@ html[data-theme="dark"] .tbl tbody tr:hover td { background-color: color-mix(in 
 html[data-theme="dark"] iframe[title="Email preview"] { background: #fff; color-scheme: light; }
 /* iPhones zoom the page when a field under 16px is tapped; only there do fields get 16px text (everyone keeps pinch-zoom). */
 @supports (-webkit-touch-callout: none) { @media (max-width: 639px) { .input, input, select, textarea { font-size: 16px !important; } } }
+/* Dark mode: dark "selected" pills and buttons (bg-ink, gray-800/900) turn light, so their text turns dark; popup backdrops stay dark. */
+html[data-theme="dark"] :is(.bg-ink, .bg-gray-900, .bg-gray-800, .bg-slate-900, .bg-slate-800) { color: var(--color-page); }
+html[data-theme="dark"] :is([class*="bg-gray-900/"], [class*="bg-slate-900/"], [class*="bg-black/"]) { background-color: rgb(0 0 0 / .55); }
+/* What-you-see email areas (visual editor, design preview) stay light in dark mode, like the email the student gets. */
+html[data-theme="dark"] .email-canvas { color-scheme: light; background-color: #fff !important; color: #1f2937; --color-ink: #111827; --color-copy: #4b5563; --color-mute: #6b7280; --color-line: #e6e9f2; --color-surface: #fff; --color-gray-800: #1f2937; --color-gray-50: #f9fafb; --color-gray-100: #f3f4f6; --color-gray-200: #e5e7eb; }

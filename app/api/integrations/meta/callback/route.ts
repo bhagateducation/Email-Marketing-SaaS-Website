@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   if (!ctx.can("settings.manage") || ctx.access !== "full") back("You do not have permission to connect ads.");
   if (sp.get("error")) back(sp.get("error_reason") === "user_denied" ? "Facebook login was cancelled." : "Facebook did not allow the connection. Try again.");
   let got;
-  try { got = await exchangeCode(app, sp.get("code") ?? ""); } catch (e) { back(`Facebook login failed: ${(e as Error).message}`); }
+  try { got = await exchangeCode(app, sp.get("code") ?? ""); } catch (e) { console.error("[meta oauth]", e); back("Facebook login failed. Try connecting again."); }
   const cfg = readAds(ctx.ws.ads);
   cfg.metaPending = { token: encrypt(got!.token), expires: got!.expires };
   await saveAds(ctx.ws.id, cfg);

@@ -63,7 +63,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
   );
   return (
     <>
-      <PageHeader info={<ul><li><b>New leads</b>: leads added in the period. <b>Enrollments</b> and <b>Sales</b>: enrollments recorded in the period that were not refunded.</li><li><b>Conversion</b>: enrollments ÷ new leads, each counted on its own date, so it can pass 100% when old leads buy.</li><li>The charts below follow only the leads added in the period and show how many of them have enrolled so far.</li><li>Click a tile to open the matching leads or enrollments.</li></ul>} icon={<BarChart3Icon />} tone="teal" title="Email reports" desc="Enquiry-to-enrollment conversion: of the leads in the period, how many enrolled">
+      <PageHeader info={<ul><li><b>New leads</b>: leads added in the period. <b>Enrollments</b> and <b>Sales</b>: enrollments recorded in the period that were not refunded.</li><li><b>Conversion</b>: enrollments ÷ new leads, each counted on its own date, so it can pass 100% when old leads buy.</li><li>The charts below follow only the leads added in the period and show how many of them have enrolled so far.</li><li>Click a tile to open the matching leads or enrollments.</li></ul>} icon={<BarChart3Icon />} tone="teal" title="Enquiry to enrollment" desc="Enquiry-to-enrollment conversion: of the leads in the period, how many enrolled">
         <DateRange href={`/${slug}/reports`} span={span} presets={LONG_PRESETS} keep={{ tab: "conversion" }} />
               <FilterMenu bare />
       </PageHeader>

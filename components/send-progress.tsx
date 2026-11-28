@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Activity, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, Loader2, MailX, Pause, Play, Power, Radio, RefreshCw, RotateCw, Search, Send, SkipForward, Square, TriangleAlert, Users, Wrench } from "lucide-react";
 import { sendProgress, type Batch, type Feed, type Item, type Person, type Progress, type Tab, type View } from "@/app/actions/progress";
 import { sendControl } from "@/app/actions/sendcontrol";
@@ -33,9 +33,9 @@ export function SendProgress({ slug, compact = false }: { slug: string; compact?
   const [view, setView] = useState<View | null>(null);
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const path = usePathname();
-  // The thin strip belongs to the email pages only; elsewhere it is just noise.
-  const here = !compact || /\/(emails|campaigns|automations|email-automation|reports|appx-marketing)(\/|$)/.test(path);
+  const path = usePathname(), tab = useSearchParams().get("tab");
+  // The thin strip belongs to the email pages only; elsewhere it is just noise. The live dashboard shows the full board, so no strip there.
+  const here = !compact || (/\/(emails|campaigns|automations|email-automation|reports|appx-marketing)(\/|$)/.test(path) && !(/\/emails$/.test(path) && (!tab || tab === "live")));
   const viewRef = useRef<View | null>(null), nudge = useRef<() => void>(() => {});
   viewRef.current = view;
   useEffect(() => {

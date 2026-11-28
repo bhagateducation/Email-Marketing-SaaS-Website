@@ -125,12 +125,13 @@ function useBackClose(open: boolean, close: () => void) {
   }, [open]);
 }
 
-export function Modal({ label, title, children, className = "btn btn-sm", wide }: { label: ReactNode; title: string; children: ReactNode; className?: string; wide?: boolean }) {
+export function Modal({ label, title, children, className = "btn btn-sm", wide, autoOpen }: { label: ReactNode; title: string; children: ReactNode; className?: string; wide?: boolean; autoOpen?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   // The form inside is built on first open, so a table with 50 Edit buttons does not put 50 forms (and editors) on the page.
   const [built, setBuilt] = useState(false), [shown, setShown] = useState(false);
   useBackClose(shown, () => ref.current?.close());
   const open = () => { setBuilt(true); setShown(true); requestAnimationFrame(() => ref.current?.showModal()); };
+  useEffect(() => { if (autoOpen) open(); }, [autoOpen]); // eslint-disable-line react-hooks/exhaustive-deps -- a link like ?new=1 opens the form
   return (
     <>
       <button type="button" className={className} aria-haspopup="dialog" onClick={open}>{label}</button>
@@ -922,7 +923,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
           </thead>
           <tbody className="rows-in">{body}</tbody>
         </table>
-        {empty}
+        {empty ?? (rows.length === 0 && <p className="px-4 py-8 text-center text-[12.5px] text-mute">Nothing here yet.</p>)}
       </div>
     </div>
   );

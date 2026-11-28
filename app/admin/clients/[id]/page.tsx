@@ -67,7 +67,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
       <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
         <div className="space-y-3">
           <Card title="Subscription">
-            <dl className="grid grid-cols-[140px_1fr] gap-y-1 text-[12.5px]">
+            <dl className="grid grid-cols-[minmax(90px,140px)_minmax(0,1fr)] gap-y-1 text-[12.5px] [&_dd]:min-w-0 [&_dd]:break-words">
               <dt className="text-mute">Plan</dt><dd>{ws.plan ?? "None"} · {ws.billing_interval}</dd>
               <dt className="text-mute">Provider ref</dt><dd className="font-mono text-[11.5px]">{ws.provider_subscription_id ?? "—"} ({providerName()})</dd>
               <dt className="text-mute">Period ends</dt><dd>{fmtDate(ws.current_period_end, "Asia/Kolkata", true)}{ws.cancel_at_period_end ? " (cancels)" : ""}</dd>

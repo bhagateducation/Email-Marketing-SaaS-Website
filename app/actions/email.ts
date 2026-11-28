@@ -17,7 +17,7 @@ import { KINDS, activeHalt, autoMailAllowed, escapeHtml, isEmail, personalize, r
 export const saveTemplate = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "campaigns.manage", "template.save");
   const id = n(fd, "id"), name = s(fd, "name").slice(0, 120), subject = s(fd, "subject").slice(0, 190);
-  if (!name || !subject) throw new Fail("Enter a name and subject.");
+  if (s(fd, "intent") !== "delete" && (!name || !subject)) throw new Fail("Enter a name and subject.");
   if (s(fd, "intent") === "delete") await run("DELETE FROM templates WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
   else if (id) await run("UPDATE templates SET name=?, subject=?, html=? WHERE id=? AND workspace_id=?", [name, subject, cleanHtml(s(fd, "html")), id, ctx.ws.id]);
   else await run("INSERT INTO templates (workspace_id, name, subject, html) VALUES (?,?,?,?)", [ctx.ws.id, name, subject, cleanHtml(s(fd, "html"))]);
@@ -71,6 +71,7 @@ async function draftCampaign(wsId: number, id: number | null) {
 
 export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) => {
   const intent = s(fd, "intent") || "save";
+  if (!["save", "test", "send", "schedule", "cancel"].includes(intent)) throw new Fail("Unknown action.");
   const ctx = await wsAction(slug, intent === "save" || intent === "test" ? "campaigns.manage" : "campaigns.send", `campaign.${intent}`);
   const id = n(fd, "id");
   const c = await draftCampaign(ctx.ws.id, id);
@@ -106,7 +107,7 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
   if (!at || (intent === "schedule" && at <= new Date())) throw new Fail("Pick a future date and time.");
   const r = await run("UPDATE campaigns SET status='scheduled', scheduled_at=? WHERE id=? AND workspace_id=? AND status='draft'", [at, id, ctx.ws.id]);
   if (!r.affectedRows) throw new Fail("This campaign was already scheduled.");
-  if (intent === "send") await enqueue("campaign.send", { id }, { wsId: ctx.ws.id, dedupe: `camp:${id}` });
+  if (intent === "send") await enqueue("campaign.send", { id }, { wsId: ctx.ws.id, dedupe: `camp:${id}:${+at}` });
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `campaign.${intent === "send" ? "sent" : "scheduled"}`, target: `campaign:${id}`, meta: { recipients: count } });
   return { ok: intent === "send" ? `Sending to ${count.toLocaleString("en-IN")} recipients now.` : `Scheduled for ${count.toLocaleString("en-IN")} recipients.` };
 });
@@ -193,8 +194,8 @@ export const saveWorkflow = act(async (slug: string, _p: Result, fd: FormData) =
   if (!wf) throw new Fail("Workflow not found.");
   const path = `/w/${slug}/automations`;
   if (intent === "pause" || intent === "resume") {
-    if (intent === "resume" && wf.status === "paused") await withLimit(ctx.ws.id, "workflows", 1, (c) => run("UPDATE workflows SET status='active' WHERE id=?", [id], c));
-    else await run("UPDATE workflows SET status='paused' WHERE id=? AND status='active'", [id]);
+    if (intent === "resume" && wf.status === "paused") await withLimit(ctx.ws.id, "workflows", 1, (c) => run("UPDATE workflows SET status='active' WHERE id=? AND workspace_id=? AND status='paused'", [id, ctx.ws.id], c));
+    else await run("UPDATE workflows SET status='paused' WHERE id=? AND workspace_id=? AND status='active'", [id, ctx.ws.id]);
     revalidatePath(path, "layout");
     return { ok: intent === "pause" ? "Paused. Runs in progress wait and continue when you resume." : "Resumed" };
   }

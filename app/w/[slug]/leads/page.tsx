@@ -64,7 +64,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         {ctx.can("leads.export") && <a href={`${base}/export${qs({})}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
         {canEdit && <Link href={`${base}/import`} className="btn"><Upload className="h-3.5 w-3.5" />Import</Link>}
         {canEdit && (
-          <Modal label={<><UserPlus className="h-3.5 w-3.5" />Add lead</>} title="Add lead" className="btn-primary">
+          <Modal label={<><UserPlus className="h-3.5 w-3.5" />Add lead</>} title="Add lead" className="btn-primary" autoOpen={sp.new === "1"}>
             <ActionForm action={saveLead.bind(null, slug)} reset className="grid gap-3 sm:grid-cols-2">
               <Field label="Email" name="email" type="email" required wrap="sm:col-span-2" />
               <Field label="Name" name="name" maxLength={120} />

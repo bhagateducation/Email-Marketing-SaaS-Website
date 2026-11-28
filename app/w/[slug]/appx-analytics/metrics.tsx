@@ -42,7 +42,7 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
 
   const groups: [string, typeof Users, M[]][] = [
     ["Acquisition", UserPlus, [
-      { label: "App signups", value: n(c("signup")), now: c("signup"), before: c("signup", p), hint: "New installs that signed up.", href: `${base}/customers` },
+      { label: "App signups", value: n(c("signup")), now: c("signup"), before: c("signup", p), hint: "New installs that signed up.", href: `${base}/leads?source=appx_signup` },
       { label: "Signups per day", value: (c("signup") / days).toFixed(1), now: c("signup"), before: c("signup", p), hint: "Average across the period." },
       { label: "Demo leads", value: n(c("demo-lead")), now: c("demo-lead"), before: c("demo-lead", p), hint: "Asked for a demo class." },
       { label: "Website contact forms", value: n(c("contact")), now: c("contact"), before: c("contact", p), hint: "Enquiries from your site." },

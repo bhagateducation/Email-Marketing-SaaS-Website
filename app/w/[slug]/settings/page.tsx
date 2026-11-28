@@ -89,7 +89,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             </ActionForm>
             <div>
               <span className="label"><LabelIcon text="Preview (saved design)" />Preview (saved design)</span>
-              <div className="overflow-hidden rounded-xl border border-line" dangerouslySetInnerHTML={{ __html: previewHtml(`<h2 style="color:${brand.mail?.accent ?? brand.color ?? "#4f46e5"};font-size:22px;margin:0 0 8px">A new batch starts Monday</h2><p>Hi there,</p><p>This is how your emails look to students, with your header, signature and footer.</p>`, ws) }} />
+              <div className="email-canvas overflow-hidden rounded-xl border border-line" dangerouslySetInnerHTML={{ __html: previewHtml(`<h2 style="color:${brand.mail?.accent ?? brand.color ?? "#4f46e5"};font-size:22px;margin:0 0 8px">A new batch starts Monday</h2><p>Hi there,</p><p>This is how your emails look to students, with your header, signature and footer.</p>`, ws) }} />
             </div>
           </div>
         </Card>
@@ -110,7 +110,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             </ActionForm>
             <div>
               <span className="label"><LabelIcon text="Preview (saved footer)" />Preview (saved footer)</span>
-              <div className="overflow-hidden rounded-xl border border-line" dangerouslySetInnerHTML={{ __html: previewHtml(`<p>Hi there,</p><p>This is how the bottom of every email looks.</p>`, ws) }} />
+              <div className="email-canvas overflow-hidden rounded-xl border border-line" dangerouslySetInnerHTML={{ __html: previewHtml(`<p>Hi there,</p><p>This is how the bottom of every email looks.</p>`, ws) }} />
             </div>
           </div>
         </Card>

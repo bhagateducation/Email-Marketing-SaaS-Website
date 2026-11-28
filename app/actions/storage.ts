@@ -14,7 +14,7 @@ export const deleteFile = act(async (slug: string, _p: Result, fd: FormData) => 
   if (!r.affectedRows) throw new Fail("File not found.");
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "storage.file_deleted", target: hash });
   await storageAll(true);
-  revalidatePath(`/${slug}/storage`);
+  revalidatePath(`/w/${slug}/storage`);
   return { ok: "File deleted. Emails or pages that used it now show no image." };
 });
 
@@ -64,6 +64,6 @@ export const cleanData = act(async (slug: string, _p: Result, fd: FormData) => {
   }
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "storage.cleaned", target: kind, meta: { days, rows } });
   await storageAll(true);
-  revalidatePath(`/${slug}/storage`);
+  revalidatePath(`/w/${slug}/storage`);
   return { ok: rows ? `Cleared ${rows.toLocaleString("en-IN")} ${c.what} older than ${days} days.${last === 5000 ? " More remain: run it again." : ""}` : `Nothing older than ${days} days to clear.` };
 });

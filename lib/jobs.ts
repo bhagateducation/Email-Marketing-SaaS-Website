@@ -15,7 +15,7 @@ async function handle(job: Row) {
   const p = pj<Row>(job.payload, {});
   switch (job.type) {
     case "message.send": return (await import("./mail")).deliver(p.id);
-    case "campaign.send": return (await import("./domain")).sendCampaignChunk(p.id);
+    case "campaign.send": return (await import("./domain")).sendCampaignChunk(p.id, Number(p.after) || 0);
     case "workflow.step": return (await import("./domain")).runStep(p.runId);
     case "meta.event": return (await import("./ads")).sendMetaEvent(p);
     default: throw new Error(`Unknown job type ${job.type}`);
@@ -30,7 +30,8 @@ export async function tick(max = 25) {
   try { return await tickOnce(max); } finally { ticking = false; }
 }
 async function tickOnce(max: number) {
-  await run("UPDATE jobs SET status='pending', lock_id=NULL WHERE status='running' AND locked_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)");
+  // A job "running" for 10+ minutes lost its worker. It gets another try only while it has tries left, so a job that kills the process cannot loop forever.
+  await run("UPDATE jobs SET status=IF(attempts >= max_attempts, 'failed', 'pending'), last_error=IF(attempts >= max_attempts, 'Stopped: the worker running it went away', last_error), lock_id=NULL WHERE status='running' AND locked_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)");
   const lock = randomToken(8);
   await run("UPDATE jobs SET status='running', lock_id=?, locked_at=UTC_TIMESTAMP(), attempts=attempts+1 WHERE status='pending' AND run_at <= UTC_TIMESTAMP() ORDER BY run_at LIMIT ?", [lock, max]);
   const jobs = await q("SELECT * FROM jobs WHERE lock_id=? AND status='running'", [lock]);
@@ -58,19 +59,21 @@ async function tickOnce(max: number) {
 
 // Time-based scans. The rate_limits row doubles as a cross-process "ran this minute" marker.
 async function periodic() {
-  const r = await run(
-    `INSERT INTO rate_limits (k, n, reset_at) VALUES ('periodic', 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 55 SECOND))
-     ON DUPLICATE KEY UPDATE n = IF(reset_at < UTC_TIMESTAMP(), n + 1, n), reset_at = IF(reset_at < UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 55 SECOND), reset_at)`,
-  );
-  if (!r.affectedRows) return; // unchanged row: another tick already ran this minute
-  const { scheduledScan } = await import("./domain");
-  await scheduledScan();
-  await (await import("./mail")).rescueSends();
-  await (await import("./halt")).haltSweep();
-  await (await import("./bounce")).bounceSweep().catch((e) => console.error("[bounces]", e));
-  await (await import("./reports")).dailyReports();
-  await (await import("./ads")).adsSync();
-  const sweep = await one("SELECT n FROM rate_limits WHERE k='periodic'");
-  if (sweep && sweep.n % 30 === 1) await (await import("./billing")).billingSweep();
-  await run("DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()");
+  // Claimed with a WHERE on the time, not by "did ON DUPLICATE change the row": the DB driver reports matched rows, so that check always passed.
+  await run("INSERT IGNORE INTO rate_limits (k, n, reset_at) VALUES ('periodic', 0, UTC_TIMESTAMP())");
+  const r = await run("UPDATE rate_limits SET n = n + 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 55 SECOND) WHERE k='periodic' AND reset_at <= UTC_TIMESTAMP()");
+  if (!r.affectedRows) return; // another tick already ran this minute
+  // Each sweep on its own: one failing (a bad ads token, say) must not stop the others.
+  const safe = async (name: string, f: () => Promise<unknown>) => { try { await f(); } catch (e) { console.error(`[${name}]`, e); } };
+  await safe("campaigns", async () => (await import("./domain")).scheduledScan());
+  await safe("rescue", async () => (await import("./mail")).rescueSends());
+  await safe("halt", async () => (await import("./halt")).haltSweep());
+  await safe("bounces", async () => (await import("./bounce")).bounceSweep());
+  await safe("reports", async () => (await import("./reports")).dailyReports());
+  await safe("ads", async () => (await import("./ads")).adsSync());
+  // Daily housekeeping, once a day across all processes.
+  await run("INSERT IGNORE INTO rate_limits (k, n, reset_at) VALUES ('billing-sweep', 0, UTC_TIMESTAMP())");
+  if ((await run("UPDATE rate_limits SET n = n + 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 DAY) WHERE k='billing-sweep' AND reset_at <= UTC_TIMESTAMP()")).affectedRows)
+    await safe("billing", async () => (await import("./billing")).billingSweep());
+  await safe("sessions", () => run("DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()"));
 }

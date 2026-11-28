@@ -274,8 +274,10 @@ export async function handleWebhook(raw: string, signature: string | null, event
   try {
     await run("INSERT INTO webhook_events (provider, event_id, type, payload) VALUES (?,?,?,?)", [providerName(), eventId, type, raw.slice(0, 60000)]);
   } catch (e) {
-    if (isDup(e)) return { code: 200, note: "duplicate" };
-    throw e;
+    if (!isDup(e)) throw e;
+    // Seen before. Only an event whose first try never finished (still "received" after 2 minutes: it crashed) is taken again.
+    const retry = await run("UPDATE webhook_events SET status='received', created_at=UTC_TIMESTAMP() WHERE provider=? AND event_id=? AND status='received' AND created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)", [providerName(), eventId]);
+    if (!retry.affectedRows) return { code: 200, note: "duplicate" };
   }
   const done = (status: string, note: string, wsId: number | null = null) =>
     run("UPDATE webhook_events SET status=?, note=?, workspace_id=? WHERE provider=? AND event_id=?", [status, note, wsId, providerName(), eventId]).then(() => ({ code: 200, note }));

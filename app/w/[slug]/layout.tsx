@@ -118,7 +118,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
       banner={
         <>
           {ctx.support && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-amber-400 px-3 py-1.5 text-[12.5px] font-medium text-amber-950" role="status">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-amber-400 px-3 py-1.5 text-[12.5px] font-medium text-[#451a03]" role="status">
               <LifeBuoy className="h-4 w-4 shrink-0" />
               <span><b>Support view</b> by {user.name} ({user.email}). Reason: {ctx.support.reason}. Every action here is logged. Ends {fmtDate(ctx.support.expires_at, tz, true)}.</span>
               <form action={endSupport.bind(null, ws.id)} className="ml-auto"><button className="btn btn-sm">End support view</button></form>

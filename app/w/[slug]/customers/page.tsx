@@ -93,7 +93,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
     <>
       <PageHeader title="Student database" icon={<Contact />} tone="green" desc="Every student in one place: paid or not, what they bought, and whether you can email them." info={<><p>Three views of the same students, kept up to date by your Appx webhooks.</p><ul><li><b>All students</b>: everyone, with courses bought and total paid. Tick rows to change status, tag or delete in bulk.</li><li><b>Paid customers</b>: lifetime value, repeat buyers, first and last purchase.</li><li><b>Email database</b>: who can be emailed, who unsubscribed or bounced, and opens and clicks.</li></ul><p>The four tiles count all time and skip refunded orders; the dates you pick filter only the table (students added, or for paid customers, purchases made). Click a tile to open its list.</p></>}>
         <DateRange href={`${base}/customers`} span={span} all keep={{ tab, q: search, status: sp.status, bought: sp.bought, sort: sp.sort }} />
-        {ctx.can("leads.export") && <a href={`${base}/leads/export${tab === "customers" ? "?smart=buyers" : ""}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
+        {ctx.can("leads.export") && <a href={`${base}/leads/export?${new URLSearchParams(Object.entries({ q: search, ...spanParams(span), smart: tab === "customers" ? "buyers" : "" }).filter(([, v]) => v))}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>
 
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -111,9 +111,9 @@ export default async function Customers({ params, searchParams }: { params: Prom
       </div>
 
       <nav className="seg-tabs" aria-label="Sections">
-        <Link href={`${base}/customers`} aria-current={tab === "all" ? "page" : undefined} className="seg-tab"><Users />All students<LinkSpinner /></Link>
-        <Link href={`${base}/customers?tab=customers`} aria-current={tab === "customers" ? "page" : undefined} className="seg-tab"><Crown />Paid customers<LinkSpinner /></Link>
-        <Link href={`${base}/customers?tab=emails`} aria-current={tab === "emails" ? "page" : undefined} className="seg-tab"><MailOpen />Email database<LinkSpinner /></Link>
+        <Link href={`${base}/customers${qs({ tab: "" })}`} aria-current={tab === "all" ? "page" : undefined} className="seg-tab"><Users />All students<LinkSpinner /></Link>
+        <Link href={`${base}/customers${qs({ tab: "customers" })}`} aria-current={tab === "customers" ? "page" : undefined} className="seg-tab"><Crown />Paid customers<LinkSpinner /></Link>
+        <Link href={`${base}/customers${qs({ tab: "emails" })}`} aria-current={tab === "emails" ? "page" : undefined} className="seg-tab"><MailOpen />Email database<LinkSpinner /></Link>
       </nav>
       <SegmentChips href={(k) => `${base}/leads?smart=${k}`} />
 

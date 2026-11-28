@@ -51,15 +51,17 @@ export async function handleAppx(token: string, event: string, raw: string, cont
   if (await one("SELECT id FROM inbound_events WHERE workspace_id=? AND body_hash=? AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)", [ws.id, sha256(event + raw)])) {
     return { code: 200, status: "duplicate", note: "already processed" };
   }
-  try {
-    const body = source === "webhook" ? applyMap(parseBody(raw, contentType), (integ as Hook).map) : parseBody(raw, contentType);
-    // Analytics reads the stored payload, so a webhook's payload is kept under the panel's own field names.
-    return await log(await apply(ws, integ, event as AppxEvent, normalize(body)), source === "webhook" ? JSON.stringify(body) : raw);
-  } catch (e) {
-    // Expected refusals (plan limit, bad email) are answered 200 so Appx does not retry forever; they show in the log.
-    if (e instanceof Fail) return log({ code: 200, status: "rejected", note: e.message });
-    throw e;
-  }
+  return oneAtATime(`hook:${ws.id}:${sha256(event + raw)}`, async () => {
+    try {
+      const body = source === "webhook" ? applyMap(parseBody(raw, contentType), (integ as Hook).map) : parseBody(raw, contentType);
+      // Analytics reads the stored payload, so a webhook's payload is kept under the panel's own field names.
+      return await log(await apply(ws, integ, event as AppxEvent, normalize(body)), source === "webhook" ? JSON.stringify(body) : raw);
+    } catch (e) {
+      // Expected refusals (plan limit, bad email) are answered 200 so Appx does not retry forever; they show in the log.
+      if (e instanceof Fail) return log({ code: 200, status: "rejected", note: e.message });
+      throw e;
+    }
+  });
 }
 
 async function courseFor(wsId: number, d: ReturnType<typeof normalize>, create: boolean) {
@@ -259,11 +261,25 @@ export async function handleRazorpay(token: string, raw: string, signature: stri
   if (!m) return { code: 200, status: "ignored", note: "event not used" }; // other Razorpay events are acknowledged and left alone
   event = m.event;
   if (await one("SELECT id FROM inbound_events WHERE workspace_id=? AND body_hash=? AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)", [ws.id, sha256(event + raw)])) return { code: 200, status: "duplicate", note: "already processed" };
-  try {
-    // Analytics reads the stored payload, so it is kept under the panel's own field names.
-    return await log(await apply(ws, integ, m.event, normalize(m.body)), JSON.stringify(m.body));
-  } catch (e) {
-    if (e instanceof Fail) return log({ code: 200, status: "rejected", note: e.message });
-    throw e;
-  }
+  const ev = m;
+  return oneAtATime(`hook:${ws.id}:${sha256(event + raw)}`, async () => {
+    try {
+      // Analytics reads the stored payload, so it is kept under the panel's own field names.
+      return await log(await apply(ws, integ, ev.event, normalize(ev.body)), JSON.stringify(ev.body));
+    } catch (e) {
+      if (e instanceof Fail) return log({ code: 200, status: "rejected", note: e.message });
+      throw e;
+    }
+  });
+}
+
+/**
+ * Runs one copy of the same webhook at a time. A retry that arrives while the first copy is still working (the sender timed out)
+ * is told to try later (409), so the student is not enrolled or emailed twice. A lock left by a crash expires after 2 minutes.
+ */
+async function oneAtATime(key: string, f: () => Promise<Out>): Promise<Out> {
+  const got = await run("INSERT IGNORE INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 MINUTE))", [key]);
+  if (!got.affectedRows && !(await run("UPDATE rate_limits SET reset_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 MINUTE) WHERE k=? AND reset_at < UTC_TIMESTAMP()", [key])).affectedRows)
+    return { code: 409, status: "duplicate", note: "the same event is being processed right now; retry later" };
+  try { return await f(); } finally { await run("DELETE FROM rate_limits WHERE k=?", [key]).catch(() => undefined); }
 }
