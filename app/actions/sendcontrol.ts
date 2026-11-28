@@ -1,5 +1,5 @@
 "use server";
-import { run, q } from "@/lib/db";
+import { run, q, one } from "@/lib/db";
 import { act, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { batchFilter, requeue, STUCK } from "@/lib/batch";
 import { enqueue } from "@/lib/jobs";
@@ -79,6 +79,17 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
     const id = n(fd, "id");
     if (!id || !(await requeue("m.workspace_id=? AND m.id=? AND m.status='failed'", [ctx.ws.id, id], true))) throw new Fail("This email cannot be resent. Bounced addresses are not retried.");
     return { ok: "Queued to send again." };
+  }
+  // "Send now" on one waiting or on-hold email: it goes at once instead of waiting its turn. Consent, unsubscribes and the mailbox check still apply.
+  if (op === "send_now") {
+    const id = n(fd, "id");
+    const r = id ? await run("UPDATE messages SET status='queued', error=NULL WHERE id=? AND workspace_id=? AND status IN ('queued','paused')", [id, ctx.ws.id]) : null;
+    if (!r?.affectedRows) throw new Fail("Only a waiting or on-hold email can be sent now.");
+    const { deliver } = await import("@/lib/mail");
+    await deliver(id!, true);
+    const m = await one("SELECT status, error FROM messages WHERE id=?", [id]);
+    if (m?.status === "sent") return { ok: "Sent." };
+    throw new Fail(`Not sent: ${m?.error || "it is back in the queue"}.`);
   }
   // A chosen set of failed emails (the Email logs list, a campaign page): rebuilt with today's data and sent again.
   if (op === "resend_ids") {

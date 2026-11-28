@@ -114,7 +114,8 @@ export async function queueMessage(m: { wsId: number; leadId?: number | null; ca
 const skip = (id: number, why: string) => run("UPDATE messages SET status='skipped', error=? WHERE id=?", [why, id]);
 
 /** Job handler. Everything that decides whether an email may go out is re-read here, at send time. */
-export async function deliver(id: number) {
+/** byHand: "Send now" on one email by hand: it skips the queue, the hourly spacing and the sending switch, but every other check still applies. */
+export async function deliver(id: number, byHand = false) {
   const m = await one("SELECT * FROM messages WHERE id=?", [id]);
   if (!m || m.status !== "queued") return;
   const ws = await one("SELECT * FROM workspaces WHERE id=?", [m.workspace_id]);
@@ -141,7 +142,7 @@ export async function deliver(id: number) {
   if (!String(m.subject ?? "").trim() || !/<img|[^\s<>]/.test(String(m.html ?? "").replace(/<[^>]*>/g, (t) => (/^<img/i.test(t) ? "<img" : "")))) return skip(id, "Empty email: no subject or text");
   if (!canSend(ws)) return skip(id, "Connect your own email in Settings → Email sender to send emails");
   // The account-wide switch (Live sending page). Emails to students wait or are cancelled; tests and internal emails without a student still go.
-  const halt = m.lead_id ? activeHalt(readMailPrefs(ws.mailprefs).halt) : null;
+  const halt = m.lead_id && !byHand ? activeHalt(readMailPrefs(ws.mailprefs).halt) : null;
   if (halt) return halt.mode === "pause"
     ? run("UPDATE messages SET status='paused', error=? WHERE id=? AND status='queued'", [(await import("./halt")).HALT_NOTE, id])
     : run("UPDATE messages SET status='skipped', error='Stopped by you' WHERE id=? AND status='queued'", [id]);
@@ -154,9 +155,9 @@ export async function deliver(id: number) {
   // Sending is paused after the provider refused our account, and spread out so bursts do not get the mailbox blocked.
   const lane = sender_lane(ws);
   const hold = await one("SELECT reset_at FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailblock:${lane}`]);
-  if (hold) return later(id, ws.id, new Date(+new Date(hold.reset_at) + Math.random() * 600_000));
+  if (hold && !byHand) return later(id, ws.id, new Date(+new Date(hold.reset_at) + Math.random() * 600_000));
   // The mail connection is checked (server reachable, login accepted) before emails go; a failure holds them, nothing is lost.
-  const bad = await mailConnection(ws);
+  const bad = await mailConnection(ws, byHand); // by hand: a fresh login check, which also lifts an old hold when it works
   if (bad) {
     await run("UPDATE messages SET error=? WHERE id=?", [`Waiting: mail connection check failed (${bad})`.slice(0, 480), id]);
     return later(id, ws.id, new Date(Date.now() + 600_000 + Math.random() * 300_000));
@@ -166,7 +167,7 @@ export async function deliver(id: number) {
   // Claim before taking an hourly slot and before sending: a copy that lost the race uses no slot, and a retry after a crash cannot send twice.
   const claim = await run("UPDATE messages SET status='sending' WHERE id=? AND status='queued'", [id]);
   if (!claim.affectedRows) return;
-  const slot = await run("UPDATE rate_limits SET n = n + 1 WHERE k=? AND n < ?", [`mailrate:${lane}:${hour}`, PER_HOUR()]);
+  const slot = await run(`UPDATE rate_limits SET n = n + 1 WHERE k=?${byHand ? "" : " AND n < ?"}`, [`mailrate:${lane}:${hour}`, PER_HOUR()]); // one by hand still counts in this hour
   if (!slot.affectedRows) return later(id, ws.id, new Date(Date.parse(hour + ":00:00Z") + 3_600_000 + Math.random() * 3_000_000));
   // Priority when the monthly limit runs low: automatic emails may use the reserve, campaigns may not.
   const reserve = m.campaign_id ? readMailPrefs(ws.mailprefs).reserve : 0;
