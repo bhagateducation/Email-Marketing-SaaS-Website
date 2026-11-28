@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Activity, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, Loader2, MailX, Pause, Play, Power, Radio, RefreshCw, RotateCw, Search, Send, SkipForward, Square, TriangleAlert, Users, Wrench } from "lucide-react";
 import { sendProgress, type Batch, type Feed, type Item, type Person, type Progress, type Tab, type View } from "@/app/actions/progress";
 import { sendControl } from "@/app/actions/sendcontrol";
-import { ActionButton } from "@/components/client";
+import { ActionButton, reloadIfStale } from "@/components/client";
 
 type Act = React.ComponentProps<typeof ActionButton>["action"];
 const n = (v: number) => v.toLocaleString("en-IN");
@@ -50,7 +50,8 @@ export function SendProgress({ slug, compact = false, tz }: { slug: string; comp
       clearTimeout(t);
       setBusy(true);
       let next: Progress | null = null;
-      try { next = await sendProgress(slug, viewRef.current ?? undefined); } catch { /* offline or signed out: try again later */ }
+      // After a new deploy this open page still calls the old build: reload once onto the new one. Offline or signed out: try again later.
+      try { next = await sendProgress(slug, viewRef.current ?? undefined); } catch (e) { if (reloadIfStale(e)) return; }
       if (stop) return;
       setBusy(false);
       if (next) { setP(next); setAt(Date.now()); }
