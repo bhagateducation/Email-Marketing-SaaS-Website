@@ -218,6 +218,8 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
       await trigger(wsId, "payment.refunded", L, { courseId: enr?.course_id ?? course?.id, key: `refund-${d.txn || key || Date.now()}`, extra });
       if (!enr) return { code: 200, status: "logged", note: "Refund logged; no matching enrollment found", leadId: L };
       await run("UPDATE enrollments SET status='refunded', refunded_at=UTC_TIMESTAMP() WHERE id=?", [enr.id]);
+      // With nothing bought any more, the pipeline label goes back from "enrolled" (a label changed by hand stays as it is).
+      await run("UPDATE leads l SET l.status='qualified' WHERE l.id=? AND l.status='enrolled' AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.status='active')", [L]);
       // Their renewal reminders no longer apply.
       await run(`UPDATE workflow_runs r JOIN workflows w ON w.id=r.workflow_id SET r.status='cancelled', r.note='Refunded', r.finished_at=UTC_TIMESTAMP()
         WHERE r.workspace_id=? AND r.lead_id=? AND r.course_id=? AND r.status='running' AND w.trigger_type='course.expiring'`, [wsId, L, enr.course_id]);

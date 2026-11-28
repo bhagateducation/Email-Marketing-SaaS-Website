@@ -666,7 +666,8 @@ export async function scheduledScan() {
       const claimed = await run("INSERT IGNORE INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(?, INTERVAL 3 DAY))", [`launch:${f.id}:${b.id}:${at}`, b.start_date]);
       if (!claimed.affectedRows) continue;
       await run("UPDATE batches SET launch_notified=1 WHERE id=?", [b.id]);
-      const leads = await q("SELECT id FROM leads l WHERE l.workspace_id=? AND l.course_id=? AND l.status<>'enrolled'", [b.workspace_id, b.course_id]);
+      // Who already bought is read from enrollments (the truth), not from the lead's pipeline label, which a refund does not change.
+      const leads = await q("SELECT id FROM leads l WHERE l.workspace_id=? AND l.course_id=? AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.course_id=l.course_id AND e.status='active')", [b.workspace_id, b.course_id]);
       for (const l of leads) await trigger(b.workspace_id, "batch.launch", l.id, { courseId: b.course_id, batchId: b.id, eventAt: b.start_date, key: `b${b.id}` }, Number(f.id)); // same key as before, so students told before this change are not told twice
     }
   }

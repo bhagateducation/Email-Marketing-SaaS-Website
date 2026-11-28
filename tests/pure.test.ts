@@ -204,3 +204,35 @@ test("visitor IP: each IP_FROM mode reads its header, and falls back instead of 
   assert.equal(ipFrom(h({ "x-forwarded-for": "5.5.5.5" }), "cf"), "5.5.5.5");
   assert.equal(ipFrom(h({}), "last"), "unknown");
 });
+
+test("email text before sending: rebuilt from its source, skipped when the source is gone, never the old saved text", async () => {
+  const { sourceText } = await import("../lib/pure.ts");
+  assert.deepEqual(sourceText({ kind: "none" }), { keep: true }); // tests and single emails keep their own text
+  assert.deepEqual(sourceText({ kind: "campaign", row: { subject: "New link", html: "<p>{{purchase_link}}</p>" } }), { subject: "New link", html: "<p>{{purchase_link}}</p>" });
+  assert.deepEqual(sourceText({ kind: "campaign", row: null }), { skip: "Campaign deleted" });
+  assert.deepEqual(sourceText({ kind: "step", run: false, step: null }), { skip: "Automation run removed" });
+  assert.deepEqual(sourceText({ kind: "step", run: true, step: undefined }), { skip: "This email was removed from the automation" });
+  assert.deepEqual(sourceText({ kind: "step", run: true, step: { type: "delay" } }), { skip: "This email was removed from the automation" });
+  assert.deepEqual(sourceText({ kind: "step", run: true, step: { type: "email", subject: "Hi", html: "x" } }), { subject: "Hi", html: "x" });
+});
+
+test("settings writes refuse unreadable saved JSON instead of treating it as empty (which would wipe it)", async () => {
+  process.env.DATABASE_URL ??= "mysql://x:y@127.0.0.1:1/none"; // importing db.ts creates no connection until a query runs
+  const { readJsonStrict } = await import("../lib/db.ts");
+  assert.deepEqual(readJsonStrict(null), {});
+  assert.deepEqual(readJsonStrict(""), {});
+  assert.deepEqual(readJsonStrict('{"halt":{"mode":"pause"}}'), { halt: { mode: "pause" } });
+  assert.throws(() => readJsonStrict('{"halt": broken', "mailprefs"), /could not be read/);
+  assert.throws(() => readJsonStrict("[1,2]"), /could not be read/);
+});
+
+test("no mail server, no sending: the platform mailbox counts only when it is set up; pretend-sending never in production", async () => {
+  const { canSendWith } = await import("../lib/pure.ts");
+  const smtp = { SMTP_HOST: "smtp.x", SMTP_USER: "u", SMTP_PASS: "p" };
+  assert.equal(canSendWith(true, false, {}), true); // own mailbox
+  assert.equal(canSendWith(false, true, smtp), true); // platform mailbox, set up
+  assert.equal(canSendWith(false, true, {}), false); // allowed but not set up: was the fake "sent" before
+  assert.equal(canSendWith(false, false, smtp), false); // not allowed to use the platform mailbox
+  assert.equal(canSendWith(false, true, { MAIL_SIMULATE: "1", NODE_ENV: "development" }), true);
+  assert.equal(canSendWith(false, true, { MAIL_SIMULATE: "1", NODE_ENV: "production" }), false);
+});

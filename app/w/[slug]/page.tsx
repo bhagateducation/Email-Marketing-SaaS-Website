@@ -53,7 +53,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND clicked_at >= ? AND clicked_at < ?) clicks`,
-    [id, pFrom, from, id, pFrom, from, id, pFrom, from, id, pFrom, from]).catch(() => null),
+    [id, pFrom, from, id, pFrom, from, id, pFrom, from, id, pFrom, from]), // a failing query shows the error page (with Retry), never made-up zeros
   ctx.can("reports.view") ? (memo(`dashp|${id}|${+pFrom}|${+from}`, 60_000, () => q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 50000", [id, pFrom, from])) as Promise<EventRow[]>).catch(() => [] as EventRow[]) : [] as EventRow[],
   ]);
   const k = kRow!;
@@ -62,10 +62,10 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
     `SELECT COUNT(*) leads, COALESCE(SUM(EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id AND m.status='sent')),0) emailed,
             COALESCE(SUM(EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id AND m.clicked_at IS NOT NULL)),0) clicked,
             COALESCE(SUM(EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.status='active')),0) enrolled
-     FROM leads l WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ?`, [id, from, to]).catch(() => null)) : null;
+     FROM leads l WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ?`, [id, from, to])) : null;
   const bySource = canLeads ? await memo(`ds|${id}|${+from}|${+to}`, 60_000, () => q("SELECT source, COUNT(*) n FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ? GROUP BY source ORDER BY n DESC LIMIT 12", [id, from, to]).catch(() => [])) : [];
   // Things that need a person today: failed emails (last 24 h), cancelled payments with no recovery draft, hot leads waiting for a call.
-  const failed24 = ctx.can("campaigns.manage") ? Number((await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)", [id]).catch(() => null))?.n ?? 0) : 0;
+  const failed24 = ctx.can("campaigns.manage") ? Number((await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)", [id]))?.n ?? 0) : 0;
   const attention: [string, string, string][] = [];
   if (failed24 > 0) attention.push([`${failed24.toLocaleString("en-IN")} emails failed in 24 hours`, `${base}/reports?range=today`, "Why and retarget"]);
   if (k.pendingApps > 0 && ctx.can("scholarships.review")) attention.push([`${k.pendingApps} scholarship application${k.pendingApps > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);

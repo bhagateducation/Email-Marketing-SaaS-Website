@@ -16,47 +16,47 @@ export function batchFilter(key: string): { sql: string; params: number[]; cid: 
 export const STUCK = "m.status='sending' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)";
 
 /**
- * Before a failed email is sent again: rebuilds its subject and text from the campaign or automation step with today's data
- * (course name, the latest payment link...), and drops it when the student has bought since (for sales follow-ups).
- * Returns the ids still worth sending. Emails without a source (tests, single emails) keep their text.
+ * Before an email is sent (and before a failed one is sent again): rebuilds its subject and text from its campaign or automation step with
+ * today's data (course name, the latest payment link...), and drops it when the student has bought since (sales follow-ups) or its source
+ * is gone. Returns the ids still worth sending. Emails without a source (tests, single emails) keep their text.
+ * Errors are not hidden: a failure here stops the send, so the job retries and finally marks the email failed with the reason.
  */
 export async function freshen(ids: number[]) {
   if (!ids.length) return ids;
   const { mergeVars, WELCOME_TRIGGERS } = await import("./domain");
-  const { personalize } = await import("./pure");
-  const keep: number[] = [], wsCache = new Map<number, Row>(), src = new Map<string, Row | null>();
-  const cached = async (k: string, f: () => Promise<Row | null>) => { if (!src.has(k)) src.set(k, await f()); return src.get(k)!; };
+  const { personalize, sourceText } = await import("./pure");
+  const keep: number[] = [], wsCache = new Map<number, Row>(), camps = new Map<number, Row | null>();
+  const skip = (id: number, why: string) => run("UPDATE messages SET status='skipped', error=? WHERE id=?", [why, id]);
   for (const m of await q("SELECT id, workspace_id, lead_id, campaign_id, run_id, dedupe FROM messages WHERE id IN (?)", [ids])) {
     const id = Number(m.id);
-    try {
-      if (!m.lead_id) { keep.push(id); continue; }
-      const ws = wsCache.get(m.workspace_id) ?? (await one("SELECT * FROM workspaces WHERE id=?", [m.workspace_id]))!;
-      wsCache.set(m.workspace_id, ws);
-      const lead = await one("SELECT * FROM leads WHERE id=? AND workspace_id=?", [m.lead_id, ws.id]);
-      if (!lead) { await run("UPDATE messages SET status='skipped', error='Lead removed' WHERE id=?", [id]); continue; }
-      let subject: string | null = null, html: string | null = null, ctx: Record<string, unknown> = {};
-      if (m.campaign_id) {
-        const c = await cached(`c${m.campaign_id}`, () => one("SELECT subject, html FROM campaigns WHERE id=?", [m.campaign_id]));
-        if (c) { subject = c.subject; html = c.html ?? ""; }
-      } else if (m.run_id) {
-        const r = await one("SELECT r.context, r.course_id, r.is_test, w.steps, w.draft_steps, w.trigger_type, w.trigger_config FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.id=?", [m.run_id]);
-        const idx = Number(/^wf:\d+:(\d+)$/.exec(String(m.dedupe ?? ""))?.[1] ?? -1);
-        if (r) {
-          ctx = { ...pj<Record<string, unknown>>(r.context, {}), timerHours: pj<Row>(r.trigger_config, {}).timer_hours };
-          // A sales follow-up is pointless once the student bought that course.
-          if (!WELCOME_TRIGGERS.includes(r.trigger_type) && (await one("SELECT 1 FROM enrollments WHERE workspace_id=? AND lead_id=? AND status='active'" + (r.course_id ? " AND course_id=?" : ""), [ws.id, lead.id, ...(r.course_id ? [r.course_id] : [])]))) {
-            await run("UPDATE messages SET status='skipped', error='Already bought, not resent' WHERE id=?", [id]); continue;
-          }
-          const step = pj<Row[]>(r.is_test ? r.draft_steps : r.steps, [])[idx];
-          if (step?.type === "email") { subject = step.subject; html = step.html; }
+    if (!m.lead_id) { keep.push(id); continue; } // tests and internal emails: no student, no source to rebuild from
+    const ws = wsCache.get(m.workspace_id) ?? (await one("SELECT * FROM workspaces WHERE id=?", [m.workspace_id]))!;
+    wsCache.set(m.workspace_id, ws);
+    const lead = await one("SELECT * FROM leads WHERE id=? AND workspace_id=?", [m.lead_id, ws.id]);
+    if (!lead) { await skip(id, "Lead removed"); continue; }
+    let ctx: Record<string, unknown> = {}, src: import("./pure").EmailSource = { kind: "none" };
+    if (m.campaign_id) {
+      if (!camps.has(m.campaign_id)) camps.set(m.campaign_id, await one("SELECT subject, html FROM campaigns WHERE id=?", [m.campaign_id]));
+      src = { kind: "campaign", row: camps.get(m.campaign_id) as never };
+    } else if (m.run_id) {
+      const r = await one("SELECT r.context, r.course_id, r.is_test, w.steps, w.draft_steps, w.trigger_type, w.trigger_config FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.id=?", [m.run_id]);
+      const idx = Number(/^wf:\d+:(\d+)$/.exec(String(m.dedupe ?? ""))?.[1] ?? -1);
+      if (r) {
+        ctx = { ...pj<Record<string, unknown>>(r.context, {}), timerHours: pj<Row>(r.trigger_config, {}).timer_hours };
+        // A sales follow-up is pointless once the student bought that course.
+        if (!WELCOME_TRIGGERS.includes(r.trigger_type) && (await one("SELECT 1 FROM enrollments WHERE workspace_id=? AND lead_id=? AND status='active'" + (r.course_id ? " AND course_id=?" : ""), [ws.id, lead.id, ...(r.course_id ? [r.course_id] : [])]))) {
+          await skip(id, "Already bought, not resent"); continue;
         }
       }
-      if (subject != null && html != null) {
-        const vars = await mergeVars(ws, lead, ctx as never);
-        await run("UPDATE messages SET subject=?, html=?, to_email=? WHERE id=?", [personalize(subject, vars, false).slice(0, 250), personalize(html, vars), lead.email, id]);
-      }
-      keep.push(id);
-    } catch { keep.push(id); } // could not rebuild: send the saved text rather than nothing
+      src = { kind: "step", run: !!r, step: r ? pj<Row[]>(r.is_test ? r.draft_steps : r.steps, [])[idx] as never : null };
+    }
+    const t = sourceText(src);
+    if ("skip" in t) { await skip(id, t.skip); continue; }
+    if ("subject" in t) {
+      const vars = await mergeVars(ws, lead, ctx as never);
+      await run("UPDATE messages SET subject=?, html=?, to_email=? WHERE id=?", [personalize(t.subject, vars, false).slice(0, 250), personalize(t.html, vars), lead.email, id]);
+    }
+    keep.push(id);
   }
   return keep;
 }

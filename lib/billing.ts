@@ -364,6 +364,10 @@ export async function billingSweep() {
     await audit({ type: "system", ws: w.id, action: "billing.expired", meta: { from: w.status } });
   }
   for (const w of await q("SELECT id FROM workspaces WHERE provider_subscription_id IS NOT NULL AND status IN ('active','past_due') AND current_period_end < UTC_TIMESTAMP()")) {
-    await reconcile(w.id).catch(() => {});
+    // One client's check failing must not stop the others, but it is recorded (client history, Admin → System) and tried again next sweep.
+    await reconcile(w.id).catch(async (e) => {
+      console.error("[billing] reconcile", w.id, e);
+      await logSub(w.id, "reconcile.failed", { error: String((e as Error)?.message ?? e).slice(0, 300) });
+    });
   }
 }

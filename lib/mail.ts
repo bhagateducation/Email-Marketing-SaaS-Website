@@ -5,7 +5,7 @@ import { APP_URL, takeSend } from "./billing";
 import type { Foot } from "./kinds";
 import { footerHtml } from "./email-footer";
 import { appSecret, decrypt, secrets } from "./secret-box";
-import { accessFor, activeHalt, escapeHtml, fmtDate, hmac, randomToken, readMailPrefs, cleanCss, safeEqual, checkMailbox } from "./pure";
+import { accessFor, activeHalt, escapeHtml, fmtDate, hmac, randomToken, readMailPrefs, cleanCss, safeEqual, checkMailbox, canSendWith } from "./pure";
 
 export { decrypt, encrypt, onCurrentKey } from "./secret-box";
 
@@ -39,8 +39,12 @@ export function emailDocument(fragment: string) {
 /** Workspaces allowed to send through the platform mailbox (the owner's own business). Everyone else must connect their own email. */
 export const platformMailAllowed = (slug: unknown, sender?: unknown) => [true, "true"].includes(pj<Row>(sender as string, {}).platform_ok) || (process.env.PLATFORM_MAIL_SLUGS || "").split(",").map((x) => x.trim()).filter(Boolean).includes(String(slug));
 /** True when this workspace can send emails right now: its own mailbox, or the owner's workspace on the platform mailbox. */
-export const canSend = (ws: { slug?: unknown; sender?: unknown }) => { const s = pj<Row>(ws.sender, {}); return !!(s.smtp_host && s.smtp_user && s.smtp_pass) || platformMailAllowed(ws.slug, ws.sender); };
+// The platform mailbox counts only when it is really set up (or, on a developer's computer, when pretend-sending is switched on).
+export const canSend = (ws: { slug?: unknown; sender?: unknown }) => { const s = pj<Row>(ws.sender, {}); return canSendWith(!!(s.smtp_host && s.smtp_user && s.smtp_pass), platformMailAllowed(ws.slug, ws.sender), process.env); };
 export const smtpConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+/** Pretend-sending for local development only: MAIL_SIMULATE=1, never in production. Without it, no mail server means the email is not sent and says why. */
+export const mailSimulated = () => process.env.MAIL_SIMULATE === "1" && process.env.NODE_ENV !== "production";
+const noMailServer = (): never => { throw new Error("No mail server is set up: connect a mailbox in Integrations → Email sending."); };
 const platformFrom = () => process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@example.test";
 
 type Transport = { send: (m: { from: string; to: string; replyTo?: string; subject: string; html: string; headers?: Record<string, string> }) => Promise<string>; from: string; verify: () => Promise<unknown> };
@@ -178,7 +182,7 @@ export async function deliver(id: number) {
           from: `"${String(sender.from_name || ws.name).replace(/"/g, "")}" <${t.from}>`, to: m.to_email, replyTo: sender.reply_to || undefined, subject: m.subject, html,
           headers: { "List-Unsubscribe": `<${APP_URL()}/api/unsub/${m.track}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
         })
-      : "simulated";
+      : mailSimulated() ? "simulated" : noMailServer();
     await run("UPDATE messages SET status='sent', error=NULL, provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, id]);
     if (m.lead_id) await run("INSERT INTO lead_activities (workspace_id, lead_id, type, detail) VALUES (?,?, 'email.sent', ?)", [ws.id, m.lead_id, m.subject]);
   } catch (e) {
@@ -260,7 +264,7 @@ export async function sendSystem(to: string, subject: string, body: string) {
   const r = await run("INSERT INTO messages (to_email, subject, html, track) VALUES (?,?,?,?)", [to, subject, body, track]);
   const t = transportFor(null);
   try {
-    const pid = t ? await t.send({ from: `"${process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow"}" <${t.from}>`, to, subject, html: emailDocument(shell(body, null, track, false)) }) : "simulated";
+    const pid = t ? await t.send({ from: `"${process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow"}" <${t.from}>`, to, subject, html: emailDocument(shell(body, null, track, false)) }) : mailSimulated() ? "simulated" : noMailServer();
     await run("UPDATE messages SET status='sent', provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, r.insertId]);
   } catch (e) {
     await run("UPDATE messages SET status='failed', error=? WHERE id=?", [String((e as Error).message).slice(0, 480), r.insertId]);

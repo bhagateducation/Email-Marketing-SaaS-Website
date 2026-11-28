@@ -319,3 +319,24 @@ export function ipFrom(h: { get(k: string): string | null }, mode = "real") {
   const pick = mode === "last" ? xff[xff.length - 1] : mode === "real" ? h.get("x-real-ip")?.trim() : mode === "cf" ? h.get("cf-connecting-ip")?.trim() : xff[0];
   return pick || xff[0] || h.get("x-real-ip") || "unknown";
 }
+
+/**
+ * Where a queued email's text comes from right before it is sent. Emails made from a campaign or an automation step are always rebuilt
+ * from that source; if the source is gone, the email is skipped with the reason instead of sending old text. Emails without a source
+ * (tests, single and system emails) keep their own text.
+ */
+export type EmailSource =
+  | { kind: "none" }
+  | { kind: "campaign"; row: { subject: string; html: string | null } | null }
+  | { kind: "step"; run: boolean; step: { type: string; subject?: string; html?: string } | null | undefined };
+export function sourceText(s: EmailSource): { keep: true } | { skip: string } | { subject: string; html: string } {
+  if (s.kind === "none") return { keep: true };
+  if (s.kind === "campaign") return s.row ? { subject: s.row.subject, html: s.row.html ?? "" } : { skip: "Campaign deleted" };
+  if (!s.run) return { skip: "Automation run removed" };
+  return s.step?.type === "email" && s.step.subject != null && s.step.html != null ? { subject: s.step.subject, html: s.step.html } : { skip: "This email was removed from the automation" };
+}
+
+/** Can this workspace send? With its own mailbox, or on the platform mailbox when allowed AND that mailbox is really set up
+ *  (or pretend-sending is switched on for local development; never in production). */
+export const canSendWith = (own: boolean, platformAllowed: boolean, env: Record<string, string | undefined>) =>
+  own || (platformAllowed && (!!(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) || (env.MAIL_SIMULATE === "1" && env.NODE_ENV !== "production")));

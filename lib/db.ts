@@ -71,8 +71,18 @@ export async function updateWsJson<T extends Record<string, unknown>>(wsId: numb
   if (!WS_JSON.includes(col)) throw new Error(`Not a settings column: ${col}`);
   for (let i = 0; i < 6; i++) {
     const raw = ((await one(`SELECT ${col} v FROM workspaces WHERE id=?`, [wsId]))?.v ?? null) as string | null;
-    const cur = pj<T>(raw, {} as T), next = change(cur) ?? cur;
+    // Strict: unreadable saved JSON is never treated as empty, or this save would write over (and lose) everything stored there.
+    const cur = readJsonStrict<T>(raw, col), next = change(cur) ?? cur;
     if ((await run(`UPDATE workspaces SET ${col}=? WHERE id=? AND ${col} <=> ?`, [JSON.stringify(next), wsId, raw])).affectedRows) return next;
   }
   throw new Error(`Could not save ${col}: it kept changing. Try again.`);
+}
+
+/** Parses a stored JSON object for a write. Empty means {}; anything unreadable or not an object stops the write with a clear error. */
+export function readJsonStrict<T extends Record<string, unknown>>(raw: unknown, what = "settings"): T {
+  if (raw == null || raw === "") return {} as T;
+  let v: unknown;
+  try { v = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { v = undefined; }
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error(`Saved ${what} could not be read, so nothing was changed. Ask support to check this workspace's ${what}.`);
+  return v as T;
 }

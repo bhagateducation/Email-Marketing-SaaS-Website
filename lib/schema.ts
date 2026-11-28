@@ -167,6 +167,8 @@ export const MIGRATIONS: Record<number, string[]> = {
   // set one with client Forgot password or the owner sets it), and the memberships move to it. Safe to run again.
   // Indexes for the report and chart queries (students by enrollment, emails by campaign, automation and status).
   // The platform mailbox is for the platform owner's own business only: every client sends through its own mailbox.
+  // Students refunded before the label was kept in step: "enrolled" with no active enrollment becomes "qualified".
+  21: ["UPDATE leads l SET l.status='qualified' WHERE l.status='enrolled' AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.status='active')"],
   20: ["UPDATE workspaces SET sender = REPLACE(sender, '\"platform_ok\":true', '\"platform_ok\":false') WHERE slug <> 'army-study' AND sender LIKE '%\"platform_ok\":true%'"],
   // Bounce notices find the email they return by its provider id.
   19: ["SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE messages ADD INDEX IF NOT EXISTS provider (provider_id), ALGORITHM=INPLACE, LOCK=NONE"],

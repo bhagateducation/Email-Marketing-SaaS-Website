@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { adminCtx, ipFrom } from "@/lib/auth";
 import { Activity as ActivityIcon } from "lucide-react";
-import { one, q } from "@/lib/db";
+import { one, pj, q, type Row } from "@/lib/db";
 import { providerName } from "@/lib/billing";
 import { smtpConfigured } from "@/lib/mail";
 import { fmtDate } from "@/lib/pure";
@@ -14,6 +14,9 @@ export default async function System() {
   const j = (await one("SELECT SUM(status='pending') pending, SUM(status='running') running, SUM(status='failed') failed, SUM(status='done' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)) done24, MIN(IF(status='pending', run_at, NULL)) oldest FROM jobs"))!;
   const m = (await one("SELECT SUM(status='sent') sent, SUM(status='queued') queued, SUM(status='failed') failed, SUM(status='bounced') bounced FROM messages WHERE created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)"))!;
   const tick = await one("SELECT reset_at FROM rate_limits WHERE k='periodic'");
+  // Failed subscription checks in the last day, newest first, one line per client.
+  const subRows = await q("SELECT e.workspace_id, w.name, e.created_at at, e.detail FROM subscription_events e LEFT JOIN workspaces w ON w.id=e.workspace_id WHERE e.type='reconcile.failed' AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY) ORDER BY e.id DESC LIMIT 200");
+  const subFails = [...new Map(subRows.map((r) => [r.workspace_id, { ...(r as Row), n: subRows.filter((x) => x.workspace_id === r.workspace_id).length, last: String(pj<{ error?: string }>(r.detail, {}).error ?? "") }])).values()].slice(0, 20) as Row[];
   const failed = await q("SELECT j.*, w.name ws FROM jobs j LEFT JOIN workspaces w ON w.id=j.workspace_id WHERE j.status='failed' ORDER BY j.id DESC LIMIT 50");
   const lastTick = tick ? new Date(+new Date(tick.reset_at) - 55000) : null;
   const stale = !lastTick || Date.now() - +lastTick > 5 * 60000;
@@ -34,6 +37,11 @@ export default async function System() {
           {(["first", "last", "real", "cf"] as const).map((m) => <div key={m} className="contents"><span className="text-mute">IP_FROM={m}{m === (process.env.IP_FROM || "real") ? " (in use)" : ""}</span><code className="break-all text-ink">{ipFrom(h, m)}</code></div>)}
         </div>
       </Card>
+      {subFails.length > 0 && (
+        <Card title={`Subscription checks failing (${subFails.length} client${subFails.length > 1 ? "s" : ""}, last 24 h)`} className="mb-3" info="The daily check that asks Razorpay for each client's subscription failed. The client keeps its current status until a check succeeds; it is tried again on every sweep.">
+          <ul className="divide-y divide-line text-[12.5px]">{subFails.map((f) => <li key={f.workspace_id} className="py-1.5"><b className="text-ink">{f.name ?? `Client ${f.workspace_id}`}</b> · {Number(f.n)}× · last {fmtDate(f.at, "Asia/Kolkata", true)}<div className="break-all text-mute">{String(f.last ?? "").slice(0, 300)}</div></li>)}</ul>
+        </Card>
+      )}
       <Card title="Integrations" className="mb-3">
         <div className="flex flex-wrap gap-2 text-[12.5px]">
           <span>Payments: <Badge tone={providerName() === "razorpay" ? "green" : "orange"}>{{ razorpay: "Razorpay connected", sandbox: "sandbox (test only)", none: "off: add Razorpay keys" }[providerName()]}</Badge></span>

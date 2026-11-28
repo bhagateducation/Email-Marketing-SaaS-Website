@@ -63,7 +63,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const base = `/${slug}`;
   const others = await myWorkspaces(user.id);
   // One-time alert after the platform owner reset this person's password: shown once, then cleared.
-  const pwNotice = ctx.support ? null : (await one("SELECT password_notice FROM users WHERE id=? AND password_notice IS NOT NULL", [user.id]).catch(() => null))?.password_notice as string | undefined;
+  const pwNotice = ctx.support ? null : (await one("SELECT password_notice FROM users WHERE id=? AND password_notice IS NOT NULL", [user.id]).catch((e) => { console.error("[layout] password notice", e); return null; }))?.password_notice as string | undefined; // a one-time notice; its check failing must not close the panel
   if (pwNotice) await run("UPDATE users SET password_notice=NULL WHERE id=?", [user.id]);
   const tz = ws.timezone;
   // Scholarship reviewers without offers.manage still need the Offers page.
@@ -77,7 +77,9 @@ export default async function WorkspaceLayout({ children, params }: { children: 
 
   // Alert when the mail account starts rejecting emails, so a stopped sender is noticed within the hour, not days later.
   const scope = await readScope(), scopeLabel = KINDS.find(([k]) => k === scope)?.[1];
-  const failedNow = ctx.can("campaigns.manage") ? Number((await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)", [ws.id]).catch(() => null))?.n ?? 0) : 0;
+  // The banner must never take the whole panel down, but a failed check is shown (and logged), not read as "no failures": -1 = could not check.
+  const failedNow = ctx.can("campaigns.manage") ? await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)", [ws.id])
+    .then((r) => Number(r?.n ?? 0), (e) => { console.error("[layout] failed-email check", e); return -1; }) : 0;
   const billingNote =
     ws.status === "pending" ? "Choose a plan to activate this workspace."
     : ws.status === "trialing" && ctx.access === "full" ? `Free trial ends ${fmtDate(ws.trial_ends_at, tz)}.`
@@ -132,6 +134,9 @@ export default async function WorkspaceLayout({ children, params }: { children: 
           )}
           {scopeLabel && <ScopeBanner label={scopeLabel} />}
           {ctx.can("campaigns.manage") && <SendProgress slug={slug} compact tz={ws.timezone} />}
+          {failedNow === -1 && (
+            <div className="flex items-center gap-2 bg-amber-50 px-3 py-1.5 text-[12.5px] text-amber-800" role="status"><TriangleAlert className="h-3.5 w-3.5 shrink-0" />Could not check for failed emails just now. Reload the page in a minute.</div>
+          )}
           {failedNow >= 10 && (
             <div className="flex flex-wrap items-center gap-2 bg-red-50 px-3 py-1.5 text-[12.5px] text-red-800" role="alert">
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" /><span><b>{failedNow} emails failed in the last hour.</b> Your email account may be blocked or out of limit. Check the reason, then retarget the students who missed out.</span>
