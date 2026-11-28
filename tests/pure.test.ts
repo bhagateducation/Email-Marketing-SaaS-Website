@@ -196,7 +196,8 @@ test("visitor IP: each IP_FROM mode reads its header, and falls back instead of 
   const { ipFrom } = await import("../lib/pure.ts");
   const h = (o: Record<string, string>) => ({ get: (k: string) => o[k] ?? null });
   const req = h({ "x-forwarded-for": "6.6.6.6, 1.2.3.4", "x-real-ip": "1.2.3.4", "cf-connecting-ip": "9.9.9.9" });
-  assert.equal(ipFrom(req), "6.6.6.6");
+  assert.equal(ipFrom(req), "1.2.3.4"); // default: X-Real-IP, set by the host's proxy
+  assert.equal(ipFrom(req, "first"), "6.6.6.6");
   assert.equal(ipFrom(req, "last"), "1.2.3.4");
   assert.equal(ipFrom(req, "real"), "1.2.3.4");
   assert.equal(ipFrom(req, "cf"), "9.9.9.9");

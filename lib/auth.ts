@@ -23,7 +23,7 @@ export function act<A extends unknown[]>(fn: (...a: A) => Promise<Result | void>
 
 /**
  * The visitor's IP, used by login and form rate limits. Which header can be trusted depends on the host's proxy, so IP_FROM picks it:
- * "first" (default): first X-Forwarded-For entry · "last": the entry our proxy appended · "real": X-Real-IP · "cf": CF-Connecting-IP.
+ * "real" (default): X-Real-IP, which Hostinger's proxy overwrites (checked 28 Nov 2026: a faked header was replaced) · "first": first X-Forwarded-For entry (a visitor can fake it) · "last": the entry our proxy appended · "cf": CF-Connecting-IP.
  * Admin → System shows what this server receives, to choose the right one.
  */
 export async function clientIp() {

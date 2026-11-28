@@ -28,10 +28,10 @@ export default async function System() {
         <Stat label="Emails in 24h" value={Number(m.sent ?? 0)} sub={`${m.queued ?? 0} queued · ${m.bounced ?? 0} bounced · ${m.failed ?? 0} failed`} />
         <Stat label="Failed jobs" value={Number(j.failed ?? 0)} sub={`${j.done24 ?? 0} completed in 24h`} />
       </div>
-      <Card title="Visitor IP check (login rate limits)" className="mb-3" info={<ul><li>Login, sign-up and form limits count tries per visitor IP. Only a header that the hosting proxy sets itself can be trusted; anything else a visitor can fake.</li><li>Open this page from two different networks (Wi-Fi and phone data). The header that shows your real IP each time is the one to use.</li><li>Set the server variable <b>IP_FROM</b> to <b>last</b>, <b>real</b> or <b>cf</b> to match, then restart. Now: <b>{process.env.IP_FROM || "first"}</b>.</li></ul>}>
+      <Card title="Visitor IP check (login rate limits)" className="mb-3" info={<ul><li>Login, sign-up and form limits count tries per visitor IP. Only a header that the hosting proxy sets itself can be trusted; anything else a visitor can fake.</li><li>Open this page from two different networks (Wi-Fi and phone data). The header that shows your real IP each time is the one to use.</li><li>Set the server variable <b>IP_FROM</b> to <b>last</b>, <b>real</b> or <b>cf</b> to match, then restart. Now: <b>{process.env.IP_FROM || "real"}</b>.</li></ul>}>
         <div className="grid gap-1 text-[12.5px] sm:grid-cols-[180px_minmax(0,1fr)]">
           {ipHeads.map(([k, v]) => <div key={k} className="contents"><span className="text-mute">{k}</span><code className="break-all text-ink">{v}</code></div>)}
-          {(["first", "last", "real", "cf"] as const).map((m) => <div key={m} className="contents"><span className="text-mute">IP_FROM={m}{m === (process.env.IP_FROM || "first") ? " (in use)" : ""}</span><code className="break-all text-ink">{ipFrom(h, m)}</code></div>)}
+          {(["first", "last", "real", "cf"] as const).map((m) => <div key={m} className="contents"><span className="text-mute">IP_FROM={m}{m === (process.env.IP_FROM || "real") ? " (in use)" : ""}</span><code className="break-all text-ink">{ipFrom(h, m)}</code></div>)}
         </div>
       </Card>
       <Card title="Integrations" className="mb-3">
