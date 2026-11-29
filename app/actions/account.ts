@@ -28,12 +28,18 @@ export const inviteMember = act(async (slug: string, _p: Result, fd: FormData) =
   if (!isEmail(email)) throw new Fail("Enter a valid email address.");
   await assertRole(ctx, role, groupId);
   const user = await one("SELECT id FROM users WHERE email=? AND is_platform=0", [email]); // members are always client accounts
-  if (await one("SELECT id FROM memberships WHERE workspace_id=? AND status IN ('active','invited') AND (invited_email=? OR user_id=?)", [ctx.ws.id, email, user?.id ?? 0])) throw new Fail("This person is already a member or has a pending invitation.");
-  const id = await withLimit(ctx.ws.id, "seats", 1, async (c) => {
+  const existing = await one("SELECT id, status FROM memberships WHERE workspace_id=? AND status IN ('active','invited') AND (invited_email=? OR user_id=?)", [ctx.ws.id, email, user?.id ?? 0]);
+  if (existing?.status === "active") throw new Fail("This person is already a member.");
+  // A failed email leaves the seat reserved. Reuse it so the owner can retry the invitation.
+  const id = existing ? Number(existing.id) : await withLimit(ctx.ws.id, "seats", 1, async (c) => {
     // A revoked membership for the same user is reused, because (workspace, user) is unique.
     await c.query("DELETE FROM memberships WHERE workspace_id=? AND status='revoked' AND (invited_email=? OR user_id=?)", [ctx.ws.id, email, user?.id ?? 0]);
     return (await run("INSERT INTO memberships (workspace_id, user_id, invited_email, role, group_id, status) VALUES (?,?,?,?,?, 'invited')", [ctx.ws.id, user?.id ?? null, email, role, groupId], c)).insertId;
   });
+  if (existing) {
+    await run("UPDATE memberships SET role=?, group_id=? WHERE id=? AND workspace_id=? AND status='invited'", [role, groupId, id, ctx.ws.id]);
+    if (!(await one("SELECT id FROM memberships WHERE id=? AND workspace_id=? AND status='invited'", [id, ctx.ws.id]))) throw new Fail("This invitation is no longer pending.");
+  }
   const token = await issueToken("invite", email, { membershipId: id, slug, wsName: ctx.ws.name, role }, 24 * 7);
   await sendSystem(email, `You are invited to ${ctx.ws.name}`, `<p>${escapeHtml(ctx.user.name)} invited you to join <b>${escapeHtml(ctx.ws.name)}</b> as ${ROLES[role].label}.</p>${button(`${APP_URL()}/invite/${token}`, "Accept invitation")}<p>This invitation expires in 7 days.</p>`);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "team.invited", target: email, meta: { role } });
