@@ -2,7 +2,7 @@
 import { decrypt } from "./mail";
 import { campaignResults, readAds } from "./ads";
 import { q } from "./db";
-import { courseKind, purchaseOrigin, zoneOffset, type PurchaseOrigin } from "./pure";
+import { courseKind, purchaseOrigin, toLocalInput, zoneOffsetSql, type PurchaseOrigin } from "./pure";
 import { metaNumbers, periodRange, todayIn, type AdPeriod, type MetaNumbers } from "./pure";
 
 const GRAPH = () => `https://graph.facebook.com/${process.env.META_GRAPH_VERSION || "v23.0"}`;
@@ -146,11 +146,11 @@ function sumRows(rows: Row[]): Row {
  *  campaign's share of them (credited by course and day, see attributeSales). */
 export async function appPurchases(wsId: number, tz: string, period: Period, onlyKind = "") {
   const pr = periodRange(period, todayIn(tz)), from = pr.since, to = pr.until;
-  const off = zoneOffset(tz);
+  const buyOffset = zoneOffsetSql(tz, "e.created_at", new Date(+new Date(from) - 86400000), new Date(+new Date(to) + 86400000));
   const rows = await q(`SELECT e.amount, l.source, JSON_UNQUOTE(JSON_EXTRACT(l.utm, '$.utm_source')) utm, JSON_UNQUOTE(JSON_EXTRACT(l.utm, '$.utm_campaign')) utmc, l.email, c.name course, c.kind ckind,
-      DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ?), '%Y-%m-%d') signup, DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ?), '%Y-%m-%d') buy, e.created_at at
+      l.created_at signup_at, DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ${buyOffset}), '%Y-%m-%d') buy, e.created_at at
     FROM enrollments e JOIN leads l ON l.id=e.lead_id LEFT JOIN courses c ON c.id=e.course_id
-    WHERE e.workspace_id=? AND e.amount > 0 AND DATE(CONVERT_TZ(e.created_at, '+00:00', ?)) BETWEEN ? AND ? ORDER BY e.created_at DESC`, [off, off, wsId, off, from, to]);
+    WHERE e.workspace_id=? AND e.amount > 0 AND DATE(CONVERT_TZ(e.created_at, '+00:00', ${buyOffset})) BETWEEN ? AND ? ORDER BY e.created_at DESC`, [wsId, from, to]);
   // Days any Meta or Google ad spent money, back far enough to cover a 30-day signup-to-purchase gap.
   // A day counts only when ads really ran (₹100+ that day), so a few rupees of leftover spend doesn't claim organic signups.
   const adDays = new Set((await q(`SELECT DATE_FORMAT(spent_on, '%Y-%m-%d') d FROM ad_spend WHERE workspace_id=? AND source IN ('meta','google')
@@ -160,15 +160,16 @@ export async function appPurchases(wsId: number, tz: string, period: Period, onl
   const kinds = new Map<string, { n: number; amount: number; ads: number }>(), utms = new Map<string, { n: number; amount: number }>(), lag = [0, 0, 0, 0, 0];
   const dayNo = (d: string) => Math.floor(Date.parse(`${d}T00:00:00Z`) / 86_400_000);
   const list = rows.filter((x) => !onlyKind || courseKind(String(x.course ?? ""), x.ckind) === onlyKind).map((x) => {
-    const origin = purchaseOrigin({ source: String(x.source ?? ""), utmSource: x.utm ? String(x.utm) : "", signupDay: String(x.signup), buyDay: String(x.buy) }, adDays);
+    const signup = toLocalInput(x.signup_at as Date, tz).slice(0, 10);
+    const origin = purchaseOrigin({ source: String(x.source ?? ""), utmSource: x.utm ? String(x.utm) : "", signupDay: signup, buyDay: String(x.buy) }, adDays);
     const amount = Number(x.amount), fromAds = origin !== "general", course = String(x.course ?? "") || "Not set", kind = courseKind(String(x.course ?? ""), x.ckind);
     split[origin].n++; split[origin].amount += amount;
     const d = daily.get(String(x.buy)) ?? { tracked: 0, likely: 0, general: 0 }; d[origin] += amount; daily.set(String(x.buy), d);
     const c = courses.get(course) ?? { n: 0, amount: 0, ads: 0 }; c.n++; c.amount += amount; if (fromAds) c.ads++; courses.set(course, c);
     const k = kinds.get(kind) ?? { n: 0, amount: 0, ads: 0 }; k.n++; k.amount += amount; if (fromAds) k.ads++; kinds.set(kind, k);
     if (origin === "tracked" && x.utmc) { const u = utms.get(String(x.utmc)) ?? { n: 0, amount: 0 }; u.n++; u.amount += amount; utms.set(String(x.utmc), u); }
-    if (fromAds) { const gap = Math.max(0, dayNo(String(x.buy)) - dayNo(String(x.signup))); lag[gap === 0 ? 0 : gap <= 2 ? 1 : gap <= 7 ? 2 : gap <= 30 ? 3 : 4]++; }
-    return { origin, amount, email: String(x.email ?? ""), course: String(x.course ?? ""), kind, at: x.at as Date, signup: String(x.signup) };
+    if (fromAds) { const gap = Math.max(0, dayNo(String(x.buy)) - dayNo(signup)); lag[gap === 0 ? 0 : gap <= 2 ? 1 : gap <= 7 ? 2 : gap <= 30 ? 3 : 4]++; }
+    return { origin, amount, email: String(x.email ?? ""), course: String(x.course ?? ""), kind, at: x.at as Date, signup };
   });
   const r = { n: list.length, amount: list.reduce((a, x) => a + x.amount, 0) };
   const days = Math.round((Date.now() - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;

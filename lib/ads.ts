@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { one, pj, q, run, setSetting, updateWsJson, type Row } from "./db";
 import { decrypt, encrypt } from "./mail";
-import { attributeSales, randomToken, zoneOffset } from "./pure";
+import { attributeSales, randomToken, zoneOffsetSql } from "./pure";
 
 export type AdsConfig = {
   meta?: { account: string; token: string; name?: string; currency?: string; lastSync?: string; lastError?: string; rows?: number;
@@ -309,8 +309,8 @@ export async function metaAudienceSync(wsId: number) {
 export async function campaignResults(wsId: number, tz: string, days = 30) {
   const runs = await q(`SELECT source, channel, campaign, course, DATE_FORMAT(spent_on, '%Y-%m-%d') day, amount, clicks, leads, platform_sales, platform_value
     FROM ad_spend WHERE workspace_id=? AND source IN ('meta','google') AND spent_on > DATE_SUB(CURDATE(), INTERVAL ? DAY)`, [wsId, days]);
-  const sales = await q(`SELECT c.name course, DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ?), '%Y-%m-%d') day, COUNT(*) n, COALESCE(SUM(e.amount),0) amount
-    FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.workspace_id=? AND e.amount > 0 AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY) GROUP BY course, day`, [zoneOffset(tz), wsId, days + 2]);
+  const sales = await q(`SELECT c.name course, DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ${zoneOffsetSql(tz, "e.created_at", new Date(Date.now() - (days + 3) * 86400000), new Date())}), '%Y-%m-%d') day, COUNT(*) n, COALESCE(SUM(e.amount),0) amount
+    FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.workspace_id=? AND e.amount > 0 AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY) GROUP BY course, day`, [wsId, days + 2]);
   const key = (r: Row) => `${r.source}|${r.campaign}`;
   const credit = attributeSales(runs.map((r) => ({ key: key(r), course: String(r.course ?? ""), day: String(r.day), spend: Number(r.amount) })), sales.map((r) => ({ course: String(r.course), day: String(r.day), n: Number(r.n), amount: Number(r.amount) })));
   // Exact: students who arrived through a link tagged utm_campaign=<campaign name>, and what they bought afterwards.

@@ -6,7 +6,7 @@ import { Download, Layers, Search, Upload, UserPlus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj } from "@/lib/db";
 import { LEAD_STATUSES, leadWhere, SMART_SEGMENTS, type LeadFilter } from "@/lib/domain";
-import { fmtDate, zoneOffset } from "@/lib/pure";
+import { fmtDate, zoneOffsetSql } from "@/lib/pure";
 import { AreaChart, Donut, RankBars } from "@/components/charts";
 import { TrendingUp } from "lucide-react";
 import { Badge, Card, Check, Empty, Field, NewBadge, PageHeader, Select, Table } from "@/components/ui";
@@ -54,9 +54,9 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   // Charts follow the same filters as the table. Period: the one picked, or the last 30 days when showing all time.
   const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), len = +cTo - +cFrom, pFrom = new Date(+cFrom - len);
   const win = (a: Date, b: Date) => leadWhere(id, { ...f, created_from: a.toISOString(), created_to: b.toISOString() });
-  const perDay = async (w: ReturnType<typeof win>) => new Map((await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ?), '%Y-%m-%d') d, COUNT(*) n FROM leads l WHERE ${w.where} GROUP BY d`, [zoneOffset(tz), ...w.params])).map((r) => [String(r.d), Number(r.n)] as const));
+  const perDay = async (w: ReturnType<typeof win>, a: Date, b: Date) => new Map((await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ${zoneOffsetSql(tz, "l.created_at", a, b)}), '%Y-%m-%d') d, COUNT(*) n FROM leads l WHERE ${w.where} GROUP BY d`, w.params)).map((r) => [String(r.d), Number(r.n)] as const));
   const [now, before, bySource, byStatus] = await memo(`lc|${id}|${where}|${JSON.stringify(p)}|${+cFrom}|${+cTo}`, 60_000, () => Promise.all([
-    perDay(win(cFrom, cTo)), perDay(win(pFrom, cFrom)),
+    perDay(win(cFrom, cTo), cFrom, cTo), perDay(win(pFrom, cFrom), pFrom, cFrom),
     q(`SELECT l.source label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.source ORDER BY n DESC LIMIT 12`, p),
     q(`SELECT l.status label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.status ORDER BY n DESC`, p),
   ]));

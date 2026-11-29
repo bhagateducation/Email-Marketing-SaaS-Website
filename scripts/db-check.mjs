@@ -86,6 +86,18 @@ await check("local day starts at the correct midnight across DST", async () => {
   assert.equal(startOfDay("America/New_York", new Date("2026-11-01T17:00:00Z")).toISOString(), "2026-11-01T04:00:00.000Z");
 });
 
+await check("historical chart SQL buckets both DST offsets by event timestamp", async () => {
+  const { zoneOffsetSql } = await L("pure");
+  const expr = zoneOffsetSql("America/New_York", "v.at", new Date("2026-03-07T00:00:00Z"), new Date("2026-03-10T00:00:00Z"));
+  const rows = await q(`SELECT DATE_FORMAT(CONVERT_TZ(v.at,'+00:00',${expr}), '%Y-%m-%d %H:%i') local_time FROM
+    (SELECT CAST('2026-03-08 04:30:00' AS DATETIME) at UNION ALL SELECT CAST('2026-03-08 05:30:00' AS DATETIME) UNION ALL SELECT CAST('2026-03-08 07:30:00' AS DATETIME)) v`);
+  assert.deepEqual(rows.map((r) => r.local_time), ["2026-03-07 23:30", "2026-03-08 00:30", "2026-03-08 03:30"]);
+  const fall = zoneOffsetSql("America/New_York", "v.at", new Date("2026-10-31T00:00:00Z"), new Date("2026-11-03T00:00:00Z"));
+  const repeated = await q(`SELECT DATE_FORMAT(CONVERT_TZ(v.at,'+00:00',${fall}), '%Y-%m-%d %H:%i') local_time FROM
+    (SELECT CAST('2026-11-01 05:30:00' AS DATETIME) at UNION ALL SELECT CAST('2026-11-01 06:30:00' AS DATETIME)) v`);
+  assert.deepEqual(repeated.map((r) => r.local_time), ["2026-11-01 01:30", "2026-11-01 01:30"]);
+});
+
 await check("failed daily report is not marked sent and can retry", async () => {
   const wid = (await run("INSERT INTO workspaces(name,slug,timezone,status,mailprefs) VALUES ('Report','report-test','UTC','active',?)", [JSON.stringify({ daily: { on: true, to: "report@x.test", time: "00:00" } })])).insertId;
   const { dailyReports } = await L("reports");

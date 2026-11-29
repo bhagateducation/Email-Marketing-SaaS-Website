@@ -7,7 +7,7 @@ import { retargetCampaign, retryWorkflowFailed } from "@/app/actions/email";
 import { AtSign, CalendarClock, CircleX, Clock, Eye, Mail, MailCheck, MousePointerClick, ShoppingCart, UserMinus, Users } from "lucide-react";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
-import { zoneOffset, KINDS, kindSql, leadKindSql, fmtDate } from "@/lib/pure";
+import { zoneOffsetSql, KINDS, kindSql, leadKindSql, fmtDate } from "@/lib/pure";
 import { daysOf, spanParams, type Span } from "@/lib/range";
 import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
 import { AreaChart, Funnel, Heatmap, RankBars } from "@/components/charts";
@@ -23,7 +23,9 @@ const safe = async (label: string, p: Promise<Row[]>, bad: string[]) => p.catch(
 
 /** Full email report: totals with change vs the period before, trend, every campaign and automation with sales, best send time, inbox providers, list health, funnel and failures. */
 export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = false }: { ws: { id: number; timezone: string }; span: Span; scope: string; slug: string; kind?: string; canAct?: boolean }) {
-  const id = ws.id, tz = ws.timezone, off = zoneOffset(tz);
+  const id = ws.id, tz = ws.timezone;
+  const createdOffset = zoneOffsetSql(tz, "m.created_at", span.from, span.to);
+  const sentOffset = zoneOffsetSql(tz, "m.sent_at", span.from, span.to);
   const len = +span.to - +span.from, prevFrom = new Date(+span.from - len);
   const sc = scope && leadKindSql(scope, "kl") ? ` AND EXISTS (SELECT 1 FROM leads kl WHERE kl.id=m.lead_id AND kl.workspace_id=m.workspace_id AND ${leadKindSql(scope, "kl")})` : "";
   const kc = kind === "campaign" ? " AND m.campaign_id IS NOT NULL" : kind === "auto" ? " AND m.run_id IS NOT NULL" : "";
@@ -37,17 +39,17 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
   const [now, prev, series, camps, autos, byHour, byDay, heat, domains, subjects, kinds, health, unsubs, bought, reasons] = await memo(`er|${id}|${+span.from}|${+span.to}|${scope}|${kind}`, 60_000, () => Promise.all([
     safe("totals", q(`SELECT ${NUM} FROM messages m WHERE ${W}`, P), bad),
     safe("previous", q(`SELECT ${NUM} FROM messages m WHERE m.workspace_id=? AND m.lead_id IS NOT NULL AND m.created_at >= ? AND m.created_at < ?${sc}${kc}`, [id, prevFrom, span.from]), bad),
-    safe("trend", q(`SELECT ${oneDay ? "HOUR" : "DATE"}(CONVERT_TZ(m.created_at, '+00:00', ?)) b, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status IN ('failed','bounced')) failed
-      FROM messages m WHERE ${W} GROUP BY b ORDER BY b`, [off, ...P]), bad),
+    safe("trend", q(`SELECT ${oneDay ? "HOUR" : "DATE"}(CONVERT_TZ(m.created_at, '+00:00', ${createdOffset})) b, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status IN ('failed','bounced')) failed
+      FROM messages m WHERE ${W} GROUP BY b ORDER BY b`, P), bad),
     safe("campaigns", q(`SELECT c.id, c.name, MAX(c.status) cstatus, MAX(m.sent_at) last_at, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked,
         COUNT(DISTINCT IF(m.status='sent' AND ${BOUGHT()}, m.lead_id, NULL)) buyers
       FROM messages m JOIN campaigns c ON c.id=m.campaign_id WHERE ${W} GROUP BY c.id, c.name ORDER BY sent DESC LIMIT 50`, P), bad),
     safe("automations", q(`SELECT w.id, w.name, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked,
         COUNT(DISTINCT IF(m.status='sent' AND ${BOUGHT()}, m.lead_id, NULL)) buyers
       FROM messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id WHERE ${W} AND r.is_test=0 GROUP BY w.id, w.name ORDER BY sent DESC LIMIT 15`, P), bad),
-    safe("hours", q(`SELECT HOUR(CONVERT_TZ(m.sent_at, '+00:00', ?)) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, [off, ...P]), bad),
-    safe("weekdays", q(`SELECT WEEKDAY(CONVERT_TZ(m.sent_at, '+00:00', ?)) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, [off, ...P]), bad),
-    safe("heat", q(`SELECT WEEKDAY(CONVERT_TZ(m.sent_at, '+00:00', ?)) d, HOUR(CONVERT_TZ(m.sent_at, '+00:00', ?)) h, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY d, h`, [off, off, ...P]), bad),
+    safe("hours", q(`SELECT HOUR(CONVERT_TZ(m.sent_at, '+00:00', ${sentOffset})) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, P), bad),
+    safe("weekdays", q(`SELECT WEEKDAY(CONVERT_TZ(m.sent_at, '+00:00', ${sentOffset})) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, P), bad),
+    safe("heat", q(`SELECT WEEKDAY(CONVERT_TZ(m.sent_at, '+00:00', ${sentOffset})) d, HOUR(CONVERT_TZ(m.sent_at, '+00:00', ${sentOffset})) h, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY d, h`, P), bad),
     safe("domains", q(`SELECT SUBSTRING_INDEX(m.to_email, '@', -1) d, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} GROUP BY d ORDER BY total DESC LIMIT 8`, P), bad),
     safe("subjects", q(`SELECT m.subject, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.campaign_id IS NOT NULL GROUP BY m.subject HAVING COUNT(*) >= 30 ORDER BY SUM(m.opened_at IS NOT NULL) / COUNT(*) DESC LIMIT 8`, P), bad),
     safe("types", q(`SELECT ${kindSql("c")} k, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m JOIN leads l ON l.id=m.lead_id LEFT JOIN courses c ON c.id=l.course_id WHERE ${W} AND m.status='sent' GROUP BY k`, P), bad),

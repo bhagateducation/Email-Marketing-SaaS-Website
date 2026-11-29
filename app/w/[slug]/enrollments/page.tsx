@@ -5,7 +5,7 @@ import { BadgeIndianRupee, Plus, Receipt, XCircle } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
-import { fmtDate, zoneOffset } from "@/lib/pure";
+import { fmtDate, zoneOffsetSql } from "@/lib/pure";
 import { Chart, RankBars } from "@/components/charts";
 import { TrendingUp, BookOpen } from "lucide-react";
 import { Badge, Card, Empty, Field, PageHeader, Select, Stat, Table } from "@/components/ui";
@@ -45,8 +45,8 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
   const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), cDays = daysOf(cFrom, cTo, tz);
   const sc = scope ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = e.workspace_id AND ${kindSql("kc")} = '${scope}')` : "";
   const [daily, byCourse] = await memo(`ec|${id}|${where}|${JSON.stringify(wp)}|${+cFrom}|${+cTo}`, 60_000, () => Promise.all([
-    q(`SELECT DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ?), '%Y-%m-%d') d, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)),0) rev, COALESCE(SUM(e.status<>'refunded'),0) orders, COALESCE(SUM(e.status='refunded'),0) refunds
-       FROM enrollments e WHERE e.workspace_id=? AND e.created_at >= ? AND e.created_at < ?${sc} GROUP BY d`, [zoneOffset(tz), id, cFrom, cTo]),
+    q(`SELECT DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ${zoneOffsetSql(tz, "e.created_at", cFrom, cTo)}), '%Y-%m-%d') d, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)),0) rev, COALESCE(SUM(e.status<>'refunded'),0) orders, COALESCE(SUM(e.status='refunded'),0) refunds
+       FROM enrollments e WHERE e.workspace_id=? AND e.created_at >= ? AND e.created_at < ?${sc} GROUP BY d`, [id, cFrom, cTo]),
     q(`SELECT c.name label, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)),0) rev, COALESCE(SUM(e.status<>'refunded'),0) orders FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE ${where} GROUP BY c.id, c.name ORDER BY rev DESC, orders DESC LIMIT 8`, wp),
   ]));
   const dm = new Map(daily.map((r) => [String(r.d), r]));

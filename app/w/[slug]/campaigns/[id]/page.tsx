@@ -2,7 +2,7 @@ import Link from "next/link";
 import { EmailEditor } from "@/components/email-editor";
 import { emailDocument, previewHtml } from "@/lib/mail";
 import { uploadEmailImage } from "@/app/actions/email";
-import { zoneOffset, hour12 } from "@/lib/pure";
+import { zoneOffsetSql, hour12 } from "@/lib/pure";
 import { ArrowLeft, CircleX, Clock, Eye, Mail as MailIcon, MailCheck, MousePointerClick, PenLine, UserMinus } from "lucide-react";
 import { notFound } from "next/navigation";
 import { wsPage } from "@/lib/auth";
@@ -31,8 +31,9 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
   const audience = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p))!.n);
   const excluded = Number((await one("SELECT COUNT(*) n FROM leads l WHERE l.workspace_id=? AND (l.consent=0 OR l.unsubscribed_at IS NOT NULL OR l.bounced_at IS NOT NULL)", [ws.id]))!.n);
   // Best time to send: the weekday and hour your students bought most in the last 90 days; schedule about an hour before it.
-  const peak = await one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ?)) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ?)) h, COUNT(*) n FROM inbound_events
-    WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [zoneOffset(tz), zoneOffset(tz), ws.id]);
+  const offset = zoneOffsetSql(tz, "created_at", new Date(Date.now() - 91 * 86400000), new Date());
+  const peak = await one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ${offset})) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ${offset})) h, COUNT(*) n FROM inbound_events
+    WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [ws.id]);
   const bestTime = peak ? `${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][Number(peak.wd) - 1]} around ${hour12(Number(peak.h) + 23)}` : "";
   const sample = await one(`SELECT l.* FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT 1`, p);
   const vars = await mergeVars(ws, sample ?? { name: ctx.user.name, email: ctx.user.email }, {});

@@ -159,6 +159,33 @@ export function zoneOffset(tz: string) {
   const m = String(p.timeZoneName ?? "").match(/([+-])(\d\d):?(\d\d)?/);
   return m ? `${m[1]}${m[2]}:${m[3] ?? "00"}` : "+00:00";
 }
+/** SQL offset expression for historical UTC rows; avoids relying on MySQL timezone tables. */
+export function zoneOffsetSql(tz: string, column: string, from: Date, to: Date) {
+  if (!/^[a-z_][a-z_0-9.]*$/i.test(column)) throw new Error("Invalid date column");
+  const fmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" });
+  const offset = (at: number) => {
+    const name = fmt.formatToParts(new Date(at)).find((p) => p.type === "timeZoneName")?.value ?? "GMT";
+    const m = name.match(/^GMT([+-])(\d{1,2})(?::(\d{2}))?$/);
+    return m ? `${m[1]}${m[2].padStart(2, "0")}:${m[3] ?? "00"}` : "+00:00";
+  };
+  const day = 86400000, start = Math.floor(+from / day) * day - day, end = Math.ceil(+to / day) * day + day;
+  let previous = offset(start);
+  const changes: { at: number; value: string }[] = [];
+  for (let at = start + day; at <= end; at += day) {
+    const next = offset(at);
+    if (next === previous) continue;
+    let low = at - day, high = at;
+    while (high - low > 60000) {
+      const mid = Math.floor((low + high) / 120000) * 60000;
+      if (offset(mid) === previous) low = mid; else high = mid;
+    }
+    changes.push({ at: high, value: next });
+    previous = next;
+  }
+  if (!changes.length) return `'${previous}'`;
+  const initial = offset(start);
+  return `(CASE ${changes.map((c) => `WHEN ${column} >= '${new Date(c.at).toISOString().slice(0, 19).replace("T", " ")}' THEN '${c.value}'`).reverse().join(" ")} ELSE '${initial}' END)`;
+}
 export const fmtDate = (d: Date | string | null | undefined, timeZone = "Asia/Kolkata", time = false) =>
   d ? new Intl.DateTimeFormat("en-IN", { timeZone, dateStyle: "medium", ...(time ? { timeStyle: "short", hour12: true } : {}) }).format(new Date(d)).replace(/\b(am|pm)\b/, (x) => x.toUpperCase()) : "—";
 /** Hour of the day (0-23) as "9 AM" / "12 PM" / "11 PM". */

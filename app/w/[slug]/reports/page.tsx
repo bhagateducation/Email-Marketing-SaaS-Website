@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { BadgeIndianRupee, BarChart3 as BarChart3Icon, BookOpen, CalendarDays, Filter, Gift, GraduationCap, Mail, Megaphone, Percent, Share2, UserPlus } from "lucide-react";
 import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
-import { zoneOffset } from "@/lib/pure";
+import { zoneOffsetSql } from "@/lib/pure";
 import { Bars, Card, Empty, PageHeader, Stat } from "@/components/ui";
 import { LinkSpinner, FilterMenu } from "@/components/client";
 import { EmailReport } from "./email-report";
@@ -50,7 +50,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const bySource = await by("l.source", "", "l.source");
   const byCourse = await by("c.name", "LEFT JOIN courses c ON c.id=l.course_id", "c.id, c.name");
   const bucket = days <= 30 ? "%d %b" : days <= 90 ? "Week %v" : "%b %Y";
-  const byDate = (await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ?), ?) label, MIN(l.created_at) t, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? GROUP BY label ORDER BY t`, [zoneOffset(ctx.ws.timezone), bucket, id, since, until])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
+  const byDate = (await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ${zoneOffsetSql(ctx.ws.timezone, "l.created_at", since, until)}), ?) label, MIN(l.created_at) t, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? GROUP BY label ORDER BY t`, [bucket, id, since, until])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
   const byCampaign = (await q(`SELECT c.name label, (SELECT COUNT(*) FROM messages m WHERE m.workspace_id=c.workspace_id AND m.campaign_id=c.id AND m.status='sent' AND m.sent_at >= ? AND m.sent_at < ?) a, (SELECT COUNT(*) FROM enrollments e WHERE e.workspace_id=c.workspace_id AND e.campaign_id=c.id AND e.status='active' AND e.created_at >= ? AND e.created_at < ?) b FROM campaigns c WHERE c.workspace_id=? AND c.status IN ('sent','sending') HAVING a > 0 OR b > 0 ORDER BY a DESC LIMIT 10`, [since, until, since, until, id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
   const byOffer = (await q("SELECT name label, claimed_count a, redeemed_count b FROM offers WHERE workspace_id=? AND claimed_count > 0 ORDER BY claimed_count DESC LIMIT 10", [id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
   const k = (await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') revenue", [id, since, until, id, since, until, id, since, until]))!;
