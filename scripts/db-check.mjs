@@ -61,6 +61,15 @@ await check("daily quota is atomic across workers; sleeping jobs retain retries;
   assert.equal(tomorrow.used, 0); assert.equal(tomorrow.allowed, true);
 });
 
+await check("orphaned queued email is rescued even when another email has a pending job", async () => {
+  const wid = (await run("INSERT INTO workspaces(name,slug,timezone,status) VALUES ('Rescue','rescue-test','UTC','active')")).insertId;
+  const ids = [];
+  for (let i = 0; i < 2; i++) ids.push((await run("INSERT INTO messages(workspace_id,to_email,subject,html,track,status,updated_at) VALUES (?,'rescue@x.test','Rescue','<p>Hi</p>',?,'queued',DATE_SUB(UTC_TIMESTAMP(),INTERVAL 20 MINUTE))", [wid, `${i}r`.padEnd(32, "r")])).insertId);
+  await (await L("jobs")).enqueue("message.send", { id: ids[0] }, { wsId: wid, dedupe: `msg:${ids[0]}` });
+  await (await L("mail")).rescueSends();
+  for (const id of ids) assert.equal(Number((await one("SELECT COUNT(*) n FROM jobs WHERE workspace_id=? AND type='message.send' AND status='pending' AND JSON_VALUE(payload, '$.id')=?", [wid, id])).n), 1);
+});
+
 await check("a missing campaign segment blocks sending instead of selecting everyone", async () => {
   const { campaignAudience } = await L("domain");
   await assert.rejects(() => campaignAudience(ws, 999999999), /audience was removed/);

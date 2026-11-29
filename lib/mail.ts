@@ -239,7 +239,8 @@ export async function rescueSends() {
   await run(`INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT m.workspace_id, 'message.send', JSON_OBJECT('id', m.id), UTC_TIMESTAMP(), CONCAT('msg:', m.id, ':o', FLOOR(UNIX_TIMESTAMP() / 900))
     FROM messages m WHERE m.status='queued' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 15 MINUTE)
       AND ${emailWorkReady("m.workspace_id")}
-      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.workspace_id=m.workspace_id AND j.type='message.send' AND j.status IN ('pending','running')) LIMIT 500`);
+      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.workspace_id=m.workspace_id AND j.type='message.send' AND j.status IN ('pending','running')
+        AND JSON_VALUE(j.payload, '$.id') = m.id) LIMIT 500`);
 }
 /** Workspaces with their own mailbox have their own lane; the rest share the platform mailbox. */
 const sender_lane = (ws: Row) => (pj<Row>(ws.sender, {}).smtp_host ? `ws${ws.id}` : "platform");
