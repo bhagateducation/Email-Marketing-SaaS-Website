@@ -16,6 +16,15 @@ export type Design = {
   ctaPrimary: string; ctaLink?: string; ctaSecondary: string; appLink: string; playIcon: boolean; micro: string;
   tiles: Tile[]; motivation: string; steps: [string, string][]; refundTitle: string; refundSub: string;
   helpLabel: string; phones: string[]; footerMeta: string; hide?: Section[];
+  /** Line under the business name, next to the logo ("India's Premier Defence Coaching"). */
+  tagline?: string; headAlign?: Align; look?: Look;
+};
+export type Align = "left" | "center" | "right";
+export type TextLook = { size?: number; color?: string; align?: Align; bold?: boolean };
+/** Style changes made in the designer. Anything left out keeps the layout's own look. */
+export type Look = {
+  heading?: TextLook; accent?: string; sub?: TextLook; body?: TextLook; tileTitle?: TextLook; tileSub?: TextLook;
+  tileBg?: string; tileBorder?: string; tileShape?: "pill" | "card"; cols?: number; gap?: number; pad?: number; button?: string;
 };
 export type LayoutOverrides = { css?: string; layouts?: Record<string, string> };
 
@@ -56,7 +65,7 @@ export const PRODUCT_TILES: Record<string, Tile[]> = {
     t("star", "amber", "Trusted by Students", "हज़ारों Students")],
 };
 
-export function pastelDefaults(b: { name?: string; logo?: string; phone?: string; website?: string } = {}): Design {
+export function pastelDefaults(b: { name?: string; logo?: string; phone?: string; website?: string; tagline?: string } = {}): Design {
   const site = b.website ? (/^https?:\/\//i.test(b.website) ? b.website : `https://${b.website}`) : "";
   return {
     layout: 1, logo: b.logo ?? "", brand: "{{institute}}", order: "", alert: "Payment Failed", alertTone: "red", h1Plain: "पेमेंट पूरा", h1Grad: "नहीं हो पाया!",
@@ -69,6 +78,7 @@ export function pastelDefaults(b: { name?: string; logo?: string; phone?: string
     steps: [["नीचे क्लिक करें", "Retry लिंक खोलें"], ["UPI / QR से पे करें", "सिर्फ ₹699/- (36% OFF)"], ["तुरंत क्लासेस शुरू", "My Course में Add"]],
     refundTitle: "Safe Refund", refundSub: "24–48 घंटे में — 100% सुरक्षित रिफंड।",
     helpLabel: "मदद चाहिए? कॉल करें (9:00 AM – 6:00 PM)", phones: b.phone ? [b.phone] : [], footerMeta: `${b.name || "{{institute}}"}`, hide: [],
+    tagline: b.tagline ?? "", headAlign: "left", look: {},
   };
 }
 
@@ -102,24 +112,38 @@ const pay = (d: D) => {
 };
 const logoSrc = (d: D) => (d.logo.trim() === BRAND_LOGO ? "/brand-logo.png" : esc(d.logo.trim()));
 const T = `role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"`;
-type D = Design & { body: string; alertTone: Tone; hide: Section[]; ctaLink: string };
+type D = Design & { body: string; alertTone: Tone; hide: Section[]; ctaLink: string; look: Look; inner: number };
 const hidden = (d: D, s: Section) => d.hide.includes(s);
 
-function pillTile(x: Tile) {
-  const [bg, light, glow] = tone(x.color);
-  return `<table ${T} style="background-color:#FFFFFF; border:1px solid #D5DEEA; border-radius:999px; box-shadow:0 10px 22px -8px rgba(15,23,42,0.20), 0 2px 5px rgba(15,23,42,0.07);"><tr>
+// ---------------------------------------------------------------- designer style changes (Look)
+const hex = (c?: string) => (c && /^#[0-9a-f]{3,8}$/i.test(c) ? c : "");
+const ALIGNS: Align[] = ["left", "center", "right"];
+const num = (v: unknown, min: number, max: number) => { const n = Number(v); return v !== undefined && v !== "" && Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : undefined; };
+/** font size, line height, colour, weight and alignment, with the designer's changes over the layout's own values. */
+function txt(l: TextLook | undefined, size: number, color: string, weight: number, align = "", line?: number) {
+  const s = num(l?.size, 8, 48), a = l?.align && ALIGNS.includes(l.align) ? l.align : align;
+  return `font-size:${s ?? size}px; line-height:${s ? Math.round(s * 1.42) : line ?? Math.round(size * 1.35)}px; color:${hex(l?.color) || color}; font-weight:${l?.bold === undefined ? weight : l.bold ? 800 : 400};${a ? ` text-align:${a};` : ""}`;
+}
+/** Boxes side by side on a wide screen that fall under each other on a phone, without a media query
+ *  (quoted replies and many mail apps drop the <style> block). Each box is at most w px wide. */
+function fluid(cells: string[], w: number | number[], gap: number, align = "left") {
+  return `<div style="font-size:0; line-height:0; text-align:center;">${cells.map((c, i) => `<div class="ep-fl" style="display:inline-block; width:100%; max-width:${Math.floor(Array.isArray(w) ? w[i] : w)}px; vertical-align:top;"><div style="padding:0 ${gap / 2}px ${gap}px ${gap / 2}px; font-size:13px; line-height:normal; text-align:${align};">${c}</div></div>`).join("")}</div>`;
+}
+
+function pillTile(d: D, x: Tile) {
+  const [bg, light, glow] = tone(x.color), L = d.look, r = L.tileShape === "card" ? "16px" : "999px";
+  return `<table ${T} style="background-color:${hex(L.tileBg) || "#FFFFFF"}; border:1px solid ${hex(L.tileBorder) || "#D5DEEA"}; border-radius:${r}; box-shadow:0 10px 22px -8px rgba(15,23,42,0.20), 0 2px 5px rgba(15,23,42,0.07);"><tr>
 <td width="44" valign="middle" style="padding:7px 0 7px 7px;"><table role="presentation" width="34" height="34" cellpadding="0" cellspacing="0" border="0" bgcolor="${bg}" style="width:34px; height:34px; border-radius:999px; background-color:${bg}; background-image:linear-gradient(135deg,${light},${bg}); box-shadow:0 4px 10px -2px ${glow};"><tr><td align="center" valign="middle" style="line-height:0;">${icon(x.icon)}</td></tr></table></td>
-<td valign="middle" style="padding:7px 12px 7px 8px; text-align:left;"><div style="font-family:${FONT}; font-size:12px; line-height:15px; font-weight:700; color:#0F172A;">${esc(x.title)}</div><div style="font-family:${FONT}; font-size:10.5px; line-height:14px; font-weight:500; color:#64748B;">${esc(x.sub)}</div></td></tr></table>`;
+<td valign="middle" style="padding:7px 12px 7px 8px; text-align:left;"><div style="font-family:${FONT}; ${txt(L.tileTitle, 12.5, "#0F172A", 700, "", 16)}">${esc(x.title)}</div><div style="font-family:${FONT}; ${txt(L.tileSub, 11, "#64748B", 500, "", 15)}">${esc(x.sub)}</div></td></tr></table>`;
 }
 
 const motivationBar = (d: D) => (!hidden(d, "motivation") && d.motivation.trim() ? `<div style="background-color:#ECFDF5; border:1px solid #A7F3D0; border-radius:14px; padding:10px 14px; font-size:12px; line-height:17px; font-weight:700; color:#065F46; text-align:center;">${esc(d.motivation)}</div>` : "");
-/** The tiles, two per row, with the mint motivation bar under them. */
+/** The tiles (2 per row on a computer by default, 1 per row on a phone), with the mint motivation bar under them. */
 function tiles(d: D, panel = true, motivation = true) {
-  const list = hidden(d, "tiles") ? [] : d.tiles, rows: Tile[][] = [];
-  for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2));
+  const list = hidden(d, "tiles") ? [] : d.tiles;
   const bar = motivation ? motivationBar(d) : "";
-  const grid = rows.map((r, i) => `<table ${T} style="${i < rows.length - 1 || bar ? "margin-bottom:10px;" : ""}"><tr>
-<td width="50%" class="ep-stack${r[1] ? "" : " ep-last"}" style="padding-right:5px;">${pillTile(r[0])}</td><td width="50%" class="ep-stack ep-last" style="padding-left:5px;">${r[1] ? pillTile(r[1]) : ""}</td></tr></table>`).join("") + bar;
+  const cols = num(d.look.cols, 1, 3) ?? 2, gap = num(d.look.gap, 0, 30) ?? 10;
+  const grid = (list.length ? fluid(list.map((x) => pillTile(d, x)), (d.inner - (panel ? 32 : 0)) / cols, gap) : "") + bar;
   if (!grid) return "";
   if (!panel) return `<div style="margin-bottom:16px;">${grid}</div>`;
   return `<table ${T} style="background-color:rgba(255,255,255,0.92); border-radius:22px; margin-bottom:18px; box-shadow:0 12px 30px -10px rgba(79,70,229,0.08), 0 4px 14px rgba(37,99,235,0.04);"><tr><td style="padding:16px;">${grid}</td></tr></table>`;
@@ -135,21 +159,23 @@ function helplines(d: D, compact = false) {
     const pill = (n: string, i: number) => { const [bg, light] = tone(PHONE_TONES[i % 3]); return `<a href="${telHref(n)}" style="display:inline-block; background-color:#FFFFFF; border:1px solid #E2E8F0; border-radius:999px; padding:5px 12px 5px 6px; margin:0 3px 6px 3px; text-decoration:none; box-shadow:0 3px 8px -3px rgba(15,23,42,0.07); vertical-align:middle;"><span style="display:inline-block; width:22px; height:22px; border-radius:999px; background-color:${bg}; background-image:linear-gradient(135deg,${light},${bg}); text-align:center; line-height:22px; vertical-align:middle; margin-right:6px;">${icon("phone", 11, "display:inline-block;vertical-align:middle;margin-top:-2px;")}</span><span style="font-family:${FONT}; font-size:11.5px; line-height:16px; font-weight:700; color:#0F172A; vertical-align:middle;">${esc(n)}</span></a>`; };
     return `<table ${T} style="border-top:1px solid #E2E8F0;"><tr><td align="center" style="padding-top:14px; text-align:center;">${label}${phones.length ? `<div style="font-size:0; line-height:0; text-align:center; margin-bottom:10px;">${phones.map(pill).join("")}</div>` : ""}${footLine(d, "11px")}</td></tr></table>`;
   }
-  const w = phones.length ? (100 / phones.length).toFixed(2) : "100";
-  const card = (n: string, i: number) => { const [bg, light] = tone(PHONE_TONES[i % 3]); return `<td width="${w}%" valign="top" class="ep-stack${i === phones.length - 1 ? " ep-last" : ""}" style="padding-left:${i ? 3 : 0}px; padding-right:${i < phones.length - 1 ? 3 : 0}px;"><a href="${telHref(n)}" style="text-decoration:none; display:block;"><table ${T} style="background-color:#FFFFFF; border:1px solid #E2E8F0; border-radius:14px; box-shadow:0 4px 12px -4px rgba(15,23,42,0.07);"><tr>
+  const card = (n: string, i: number) => { const [bg, light] = tone(PHONE_TONES[i % 3]); return `<a href="${telHref(n)}" style="text-decoration:none; display:block;"><table ${T} style="background-color:#FFFFFF; border:1px solid #E2E8F0; border-radius:14px; box-shadow:0 4px 12px -4px rgba(15,23,42,0.07);"><tr>
 <td width="38" valign="middle" style="padding:8px 0 8px 8px;"><table role="presentation" width="28" height="28" cellpadding="0" cellspacing="0" border="0" bgcolor="${bg}" style="width:28px; height:28px; border-radius:999px; background-color:${bg}; background-image:linear-gradient(135deg, ${light}, ${bg});"><tr><td align="center" valign="middle" style="line-height:0;">${icon("phone", 13)}</td></tr></table></td>
-<td valign="middle" style="padding:8px 6px 8px 4px; text-align:left;"><div style="font-family:${FONT}; font-size:9px; line-height:12px; font-weight:700; color:#94A3B8; text-transform:uppercase;">HELPLINE${phones.length > 1 ? ` ${i + 1}` : ""}</div><div style="font-family:${FONT}; font-size:12px; line-height:16px; font-weight:800; color:#0F172A;">${esc(n)}</div></td></tr></table></a></td>`; };
-  return `<table ${T} style="border-top:1px solid #E2E8F0;"><tr><td align="center" style="padding-top:18px; text-align:center;">${label}${phones.length ? `<table ${T} style="margin-bottom:14px;"><tr>${phones.map(card).join("")}</tr></table>` : ""}${footLine(d, "11.5px")}</td></tr></table>`;
+<td valign="middle" style="padding:8px 6px 8px 4px; text-align:left;"><div style="font-family:${FONT}; font-size:9px; line-height:12px; font-weight:700; color:#94A3B8; text-transform:uppercase;">HELPLINE${phones.length > 1 ? ` ${i + 1}` : ""}</div><div style="font-family:${FONT}; font-size:12.5px; line-height:16px; font-weight:800; color:#0F172A;">${esc(n)}</div></td></tr></table></a>`; };
+  return `<table ${T} style="border-top:1px solid #E2E8F0;"><tr><td align="center" style="padding-top:18px; text-align:center;">${label}${phones.length ? `<div style="margin-bottom:6px;">${fluid(phones.map(card), d.inner / phones.length, 8)}</div>` : ""}${footLine(d, "11.5px")}</td></tr></table>`;
 }
 
-const primary = (d: D) => `<table ${T} align="center" style="margin:0 auto 10px auto;"><tr><td align="center" bgcolor="#2563EB" style="border-radius:999px; background-color:#2563EB; background-image:linear-gradient(135deg, #4F46E5 0%, #2563EB 100%); box-shadow:0 10px 22px -6px rgba(37,99,235,0.42);"><a href="${pay(d)}" target="_blank" class="ep-btn" style="display:block; padding:13px 18px; font-family:${FONT}; font-size:14px; line-height:20px; font-weight:700; color:#FFFFFF; text-decoration:none; border-radius:999px; text-align:center;">${esc(d.ctaPrimary)} &nbsp;&rarr;</a></td></tr></table>`;
+/** Pay button background: the designer's colour, else the blue gradient. */
+const payBg = (d: D) => { const c = hex(d.look.button); return c ? `bgcolor="${c}" style="border-radius:999px; background-color:${c};` : `bgcolor="#2563EB" style="border-radius:999px; background-color:#2563EB; background-image:linear-gradient(135deg, #4F46E5 0%, #2563EB 100%);`; };
+const primary = (d: D) => `<table ${T} align="center" style="margin:0 auto 10px auto;"><tr><td align="center" ${payBg(d)} box-shadow:0 10px 22px -6px rgba(37,99,235,0.42);"><a href="${pay(d)}" target="_blank" class="ep-btn" style="display:block; padding:13px 18px; font-family:${FONT}; font-size:14px; line-height:20px; font-weight:700; color:#FFFFFF; text-decoration:none; border-radius:999px; text-align:center;">${esc(d.ctaPrimary)} &nbsp;&rarr;</a></td></tr></table>`;
 const play = (d: D) => (d.playIcon ? `<img src="/email-icons/play.png" width="16" height="16" alt="Google Play" style="display:inline-block; width:16px; height:16px; border:0; vertical-align:middle; margin:-3px 7px 0 0;">` : "");
 const secondaryOn = (d: D) => !!d.ctaSecondary.trim() && !!site(d.appLink); // a second button with no link is left out
 function dual(d: D) {
   if (!secondaryOn(d)) return primary(d);
-  return `<table ${T} align="center" style="margin:0 auto 12px auto;"><tr>
-<td width="58%" align="center" valign="middle" class="ep-stack" style="padding-right:6px;"><table ${T}><tr><td align="center" bgcolor="#2563EB" style="border-radius:999px; background-color:#2563EB; background-image:linear-gradient(135deg, #4F46E5 0%, #2563EB 100%); box-shadow:0 10px 22px -6px rgba(37,99,235,0.42);"><a href="${pay(d)}" target="_blank" class="ep-btn" style="display:block; padding:12px 16px; font-family:${FONT}; font-size:13.5px; line-height:19px; font-weight:700; color:#FFFFFF; text-decoration:none; border-radius:999px; text-align:center;">${esc(d.ctaPrimary)} &rarr;</a></td></tr></table></td>
-<td width="42%" align="center" valign="middle" class="ep-stack ep-last" style="padding-left:6px;"><table ${T}><tr><td align="center" style="border-radius:999px; background-color:#FFFFFF; border:1px solid #CBD5E1; box-shadow:0 4px 12px -4px rgba(15,23,42,0.08);"><a href="${href(d.appLink)}" target="_blank" class="ep-btn" style="display:block; padding:11px 14px; font-family:${FONT}; font-size:13px; line-height:19px; font-weight:700; color:#0F172A; text-decoration:none; border-radius:999px; text-align:center;">${play(d)}${esc(d.ctaSecondary)} &rarr;</a></td></tr></table></td></tr></table>`;
+  // Side by side on a computer, one under the other on a phone.
+  const a = `<table ${T}><tr><td align="center" ${payBg(d)} box-shadow:0 10px 22px -6px rgba(37,99,235,0.42);"><a href="${pay(d)}" target="_blank" class="ep-btn" style="display:block; padding:12px 16px; font-family:${FONT}; font-size:13.5px; line-height:19px; font-weight:700; color:#FFFFFF; text-decoration:none; border-radius:999px; text-align:center;">${esc(d.ctaPrimary)} &rarr;</a></td></tr></table>`;
+  const b = `<table ${T}><tr><td align="center" style="border-radius:999px; background-color:#FFFFFF; border:1px solid #CBD5E1; box-shadow:0 4px 12px -4px rgba(15,23,42,0.08);"><a href="${href(d.appLink)}" target="_blank" class="ep-btn" style="display:block; padding:11px 14px; font-family:${FONT}; font-size:13px; line-height:19px; font-weight:700; color:#0F172A; text-decoration:none; border-radius:999px; text-align:center; white-space:nowrap;">${play(d)}${esc(d.ctaSecondary)} &rarr;</a></td></tr></table>`;
+  return `<div style="margin:0 0 2px 0;">${fluid([a, b], [d.inner * 0.58, d.inner * 0.42], 10, "center")}</div>`;
 }
 /** Picks a small icon for one part of the payment note ("UPI", "QR से…", "Card"…). */
 const payIcon = (s: string) => (/qr/i.test(s) ? "qr" : /upi/i.test(s) ? "upi" : /card|debit|credit|emi/i.test(s) ? "card" : /phonepe|pay|wallet/i.test(s) ? "wallet" : /तुरंत|instant|active/i.test(s) ? "zap" : "");
@@ -165,7 +191,10 @@ const alertPill = (d: D) => {
   const [bg, line, dot, text, ic] = TONES[d.alertTone] ?? TONES.red;
   return `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 10px auto;"><tr><td bgcolor="${bg}" style="background-color:${bg}; border:1px solid ${line}; border-radius:999px; padding:4px 14px 4px 5px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="22" height="22" bgcolor="${dot}" style="width:22px; height:22px; border-radius:999px; background-color:${dot}; text-align:center; line-height:0;">${icon(ic, 14, "display:inline-block; margin-top:4px;")}</td><td style="padding-left:7px; font-family:${FONT}; font-size:12px; line-height:16px; font-weight:800; color:${text}; letter-spacing:0.2px;">${esc(d.alert)}</td></tr></table></td></tr></table>`;
 };
-const heading = (d: D, size = "26", line = "34") => `<h1 class="ep-h1" style="margin:0 auto 8px auto; font-family:${FONT}; font-size:${esc(size)}px; line-height:${esc(line)}px; font-weight:800; color:#0F172A; text-align:center;">${esc(d.h1Plain)} <span class="ep-grad" style="color:#4F46E5;">${esc(d.h1Grad)}</span></h1>`;
+const heading = (d: D, size = "26", line = "34") => {
+  const acc = hex(d.look.accent);
+  return `<h1 class="ep-h1" style="margin:0 auto 8px auto; font-family:${FONT}; ${txt(d.look.heading, Number(size) || 26, "#0F172A", 800, "center", Number(line) || 34)}">${esc(d.h1Plain)} <span${acc ? "" : ` class="ep-grad"`} style="color:${acc || "#4F46E5"};">${esc(d.h1Grad)}</span></h1>`;
+};
 /** Coupon ticket with the student's {{offer_code}}. */
 const coupon = (d: D) => (d.coupon ? `<table ${T} style="margin:0 0 16px 0; border:2px dashed #A5B4FC; border-radius:18px; background-color:#EEF2FF;"><tr><td width="30%" align="center" bgcolor="#4F46E5" style="background-color:#4F46E5; background-image:linear-gradient(135deg,#6366F1,#4F46E5); border-radius:16px 0 0 16px; padding:16px 6px; text-align:center; line-height:0;">${icon("gift", 26, "display:inline-block;")}<div style="margin-top:6px; font-size:11px; line-height:14px; font-weight:800; letter-spacing:1px; color:#FFFFFF;">COUPON</div></td><td align="center" style="padding:14px 12px; text-align:center;"><div style="font-size:12px; color:#64748B;">Payment के समय यह Code डालिए</div><div style="margin:4px 0; font-size:26px; line-height:32px; font-weight:800; letter-spacing:3px; color:#4338CA;">{{offer_code}}</div><div style="font-size:11.5px; color:#64748B;">{{expiry_date|सीमित समय}} तक valid</div></td></tr></table>` : "");
 /** Live ticking timer picture (counts down to {{timer_end}}). */
@@ -173,17 +202,26 @@ const timer = (d: D) => (d.timer ? `<table ${T} style="margin:0 0 16px 0;"><tr><
 /** Sub line, then the body paragraphs, then the timer and coupon when switched on. */
 const sub = (d: D, size = "13", line = "20", max = "460", mb = "16") => {
   const paras = (d.body ?? "").split(/\n+/).map((x) => x.trim()).filter(Boolean);
-  const subLine = d.sub.trim() ? `<p class="ep-sub" style="margin:0 auto ${paras.length ? 12 : esc(mb)}px auto; max-width:${esc(max)}px; font-size:${esc(size)}px; line-height:${esc(line)}px; color:#475569; text-align:center;">${rich(d.sub)}</p>` : "";
-  const body = paras.length ? `<div style="margin:0 auto ${esc(mb)}px auto; max-width:${esc(max)}px; text-align:center;">${paras.map((x) => `<p style="margin:0 0 10px 0; font-size:13.5px; line-height:21px; color:#334155;">${rich(x)}</p>`).join("")}</div>` : "";
+  const subLine = d.sub.trim() ? `<p class="ep-sub" style="margin:0 auto ${paras.length ? 12 : esc(mb)}px auto; max-width:${esc(max)}px; ${txt(d.look.sub, Number(size) || 13, "#475569", 400, "center", Number(line) || 20)}">${rich(d.sub)}</p>` : "";
+  const body = paras.length ? `<div style="margin:0 auto ${esc(mb)}px auto; max-width:${esc(max)}px;">${paras.map((x) => `<p style="margin:0 0 10px 0; ${txt(d.look.body, 13.5, "#334155", 400, "center", 21)}">${rich(x)}</p>`).join("")}</div>` : "";
   return subLine + body + timer(d) + coupon(d);
 };
-const badge = (d: D) => (hidden(d, "badge") ? "" : `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 12px auto;"><tr><td style="background-color:#FFFFFF; border:1px solid #F0ABFC; border-radius:999px; padding:5px 14px; box-shadow:0 4px 12px -4px rgba(192,132,252,0.25);"><span style="display:inline-block; width:8px; height:8px; border-radius:999px; background-color:#F43F5E; vertical-align:middle; margin-right:7px;"></span><span style="font-size:11.5px; font-weight:700; color:#4338CA; vertical-align:middle;">${brandLine(d)}</span></td></tr></table>`);
-const brandLine = (d: D) => [d.brand, d.order].map((x) => x.trim()).filter(Boolean).map(esc).join(" &bull; ");
+const badge = (d: D) => (hidden(d, "badge") || !brandLine(d) ? "" : `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 12px auto;"><tr><td style="background-color:#FFFFFF; border:1px solid #F0ABFC; border-radius:999px; padding:5px 14px; box-shadow:0 4px 12px -4px rgba(192,132,252,0.25);"><span style="display:inline-block; width:8px; height:8px; border-radius:999px; background-color:#F43F5E; vertical-align:middle; margin-right:7px;"></span><span style="font-size:11.5px; font-weight:700; color:#4338CA; vertical-align:middle;">${brandLine(d)}</span></td></tr></table>`);
 const showLogo = (d: D) => !hidden(d, "logo") && !!d.logo.trim();
-const logo = (d: D) => (showLogo(d) ? `<div style="text-align:center; margin:0 0 12px 0;"><img src="${logoSrc(d)}" alt="${esc(d.brand)}" height="44" style="display:inline-block; height:44px; width:auto; max-width:200px; border:0;"></div>` : "");
+/** The header shows the business name next to the logo, so the badge then carries only the tag. */
+const headName = (d: D) => !hidden(d, "logo") && !!d.brand.trim();
+const brandLine = (d: D) => [headName(d) ? "" : d.brand, d.order].map((x) => x.trim()).filter(Boolean).map(esc).join(" &bull; ");
+/** Header: logo, with the business name and tagline on its right, on one line. */
+const logo = (d: D) => {
+  if (hidden(d, "logo") || !(showLogo(d) || d.brand.trim())) return "";
+  const a = d.headAlign && ALIGNS.includes(d.headAlign) ? d.headAlign : "left", tag = (d.tagline ?? "").trim();
+  const img = showLogo(d) ? `<td valign="middle" style="padding-right:${d.brand.trim() || tag ? 12 : 0}px; line-height:0;"><img src="${logoSrc(d)}" alt="${esc(d.brand)}" height="46" style="display:block; height:46px; width:auto; max-width:160px; border:0;"></td>` : "";
+  const words = d.brand.trim() || tag ? `<td valign="middle" style="text-align:left;">${d.brand.trim() ? `<div style="font-family:${FONT}; font-size:18px; line-height:23px; font-weight:800; color:#0F172A;">${esc(d.brand)}</div>` : ""}${tag ? `<div style="font-family:${FONT}; font-size:11.5px; line-height:16px; font-weight:600; color:#64748B; margin-top:1px;">${esc(tag)}</div>` : ""}</td>` : "";
+  return `<table ${T} style="margin:0 0 16px 0;"><tr><td align="${a}" style="text-align:${a};"><table role="presentation" align="${a}" cellpadding="0" cellspacing="0" border="0"${a === "center" ? ` style="margin:0 auto;"` : ""}><tr>${img}${words}</tr></table></td></tr></table>`;
+};
 const STEP = [["#3B82F6", "#2563EB"], ["#8B5CF6", "#6D28D9"], ["#22C55E", "#16A34A"]];
 const stepList = (d: D) => (hidden(d, "steps") ? [] : d.steps.filter(([a, b]) => a.trim() || b.trim()));
-const steps = (d: D) => { const s = stepList(d); return s.length ? `<table ${T} style="background-color:#FFFFFF; border:1px solid #DBEAFE; border-radius:20px; margin-bottom:16px;"><tr><td style="padding:16px 14px;"><table ${T}><tr>${s.map(([a, b], i) => `<td width="${(100 / s.length).toFixed(2)}%" align="center" valign="top" class="ep-stack${i === s.length - 1 ? " ep-last" : ""}" style="padding:0 6px; text-align:center;"><div style="width:34px; height:34px; line-height:34px; border-radius:999px; background-color:${STEP[i % 3][1]}; background-image:linear-gradient(135deg,${STEP[i % 3][0]},${STEP[i % 3][1]}); color:#FFFFFF; font-size:13px; font-weight:800; margin:0 auto 6px auto;">${i + 1}</div><div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:2px;">${esc(a)}</div><div style="font-size:10.5px; color:#64748B;">${esc(b)}</div></td>`).join("")}</tr></table></td></tr></table>` : ""; };
+const steps = (d: D) => { const s = stepList(d); return s.length ? `<table ${T} style="background-color:#FFFFFF; border:1px solid #DBEAFE; border-radius:20px; margin-bottom:16px;"><tr><td style="padding:16px 8px 6px 8px;">${fluid(s.map(([a, b], i) => `<div style="width:34px; height:34px; line-height:34px; border-radius:999px; background-color:${STEP[i % 3][1]}; background-image:linear-gradient(135deg,${STEP[i % 3][0]},${STEP[i % 3][1]}); color:#FFFFFF; font-size:13px; font-weight:800; margin:0 auto 6px auto; text-align:center;">${i + 1}</div><div style="font-size:12.5px; font-weight:800; color:#0F172A; margin-bottom:2px;">${esc(a)}</div><div style="font-size:11px; color:#64748B;">${esc(b)}</div>`), (d.inner - 16) / s.length, 10, "center")}</td></tr></table>` : ""; };
 
 // ---------------------------------------------------------------- layout code: HTML with [[tokens]]
 /** Tokens a layout's code may use. [[if name]] … [[end name]] keeps the part only when the condition holds. */
@@ -209,6 +247,8 @@ const MRP = (size = "13px", ml = "8px") => `[[if mrp]]<span style="font-size:${s
 const OFF = (size = "11px", padding = "3px 10px", ml = "8px") => `[[if off]]<span style="display:inline-block; background-color:#ECFDF5; border:1px solid #A7F3D0; color:#059669; font-size:${size}; font-weight:700; padding:${padding}; border-radius:999px; margin-left:${ml}; vertical-align:middle;">[[off]]</span>[[end off]]`;
 const PRICE = (size: string, extra = "") => `[[if price]]<span style="font-size:${size}; font-weight:800; color:#0F172A; vertical-align:middle;${extra}">[[price]]</span>[[end price]]`;
 
+/** Card width of each layout (the card() calls below). */
+const CARD_W = [600, 600, 560, 580, 600, 580, 600, 580, 540, 600];
 /** The built-in code of the 10 layouts (Admin → Email layouts starts from these). */
 export const LAYOUT_CODE: string[] = [
   // 1. Classic Centered
@@ -274,6 +314,7 @@ export const DEFAULT_CSS = `@supports (-webkit-background-clip:text) { .ep-grad 
   .ep-pad { padding:20px 16px 18px 16px !important; }
   .ep-h1 { font-size:22px !important; line-height:30px !important; }
   .ep-sub { font-size:13px !important; line-height:20px !important; }
+  .ep-fl { max-width:100% !important; }
   .ep-stack { display:block !important; width:100% !important; max-width:100% !important; padding:0 0 10px 0 !important; box-sizing:border-box !important; }
   .ep-last { padding-bottom:0 !important; }
   .ep-split { border-left:0 !important; border-top:1px dashed #CBD5E1 !important; padding-top:12px !important; margin-top:4px !important; }
@@ -314,8 +355,12 @@ export function renderLayout(code: string, d: D): string {
 export function pastelHtml(design: Design, over: LayoutOverrides = {}): string {
   const d = { ...pastelDefaults(), ...design } as D;
   d.body ??= ""; d.alertTone ??= "red"; d.hide = Array.isArray(d.hide) ? d.hide : []; d.ctaLink ??= "";
+  d.look = d.look && typeof d.look === "object" ? d.look : {};
   const n = Math.min(LAYOUT_CODE.length, Math.max(1, Math.round(Number(design.layout) || 1)));
-  const code = over.layouts?.[String(n)]?.trim() || LAYOUT_CODE[n - 1];
+  const padPx = num(d.look.pad, 8, 48);
+  d.inner = CARD_W[n - 1] - 2 * (padPx ?? 24) - 6; // room inside the card (less its border and some slack), for boxes that sit side by side
+  let code = over.layouts?.[String(n)]?.trim() || LAYOUT_CODE[n - 1];
+  if (padPx !== undefined) code = code.replace(/class="ep-pad" style="padding:[^;"]*;/g, `class="ep-pad" style="padding:${padPx}px ${padPx}px ${Math.max(8, padPx - 4)}px ${padPx}px;`);
   const css = (over.css?.trim() || DEFAULT_CSS).replace(/<\/?style[^>]*>/gi, "");
   const pre = `<div style="display:none; font-size:1px; line-height:1px; max-height:0; max-width:0; opacity:0; overflow:hidden;">${esc(d.sub)}${d.batchTitle.trim() ? ` — ${esc(d.batchTitle)}${d.price.trim() ? ` (${esc(d.price)})` : ""}` : ""}</div>`;
   const saved = `<div class="ep-design" title="${b64(JSON.stringify({ ...design, layout: n }))}" style="display:none; max-height:0; overflow:hidden;"></div>`;

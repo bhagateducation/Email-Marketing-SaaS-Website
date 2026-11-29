@@ -80,7 +80,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
         <WorkflowEditor
           key={String(wf.draft_steps)}
           action={action}
-          canPublish={ctx.access === "full"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} brand={{ name: ctx.ws.name, logo: ctx.brand.logo || ctx.brand.icon, phone: ctx.brand.phone, website: ctx.brand.website }} layouts={layouts}
+          canPublish={ctx.access === "full"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} brand={{ name: ctx.ws.name, logo: ctx.brand.logo || ctx.brand.icon, phone: ctx.brand.phone, website: ctx.brand.website, tagline: ctx.brand.mail?.foot?.tagline || ctx.brand.tagline }} layouts={layouts}
           triggers={Object.entries(TRIGGERS).map(([k, v]) => [k, v.label, v.hint] as [string, string, string])}
           courses={courses}
           wf={{ id: wf.id, name: wf.name, trigger_type: wf.trigger_type, status: wf.status, steps: pj(wf.draft_steps, []), course_id: cfg.course_id ?? "", kind: cfg.kind ?? "", days_before: cfg.days_before ?? 7, timer_hours: cfg.timer_hours ?? 2 }}

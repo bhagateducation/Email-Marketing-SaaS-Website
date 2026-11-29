@@ -72,3 +72,16 @@ test("kits, sections, layout code overrides", async () => {
   assert.ok(pastelHtml({ ...d, logo: "brand" }).includes('src="/brand-logo.png"'), "business logo placeholder");
   assert.ok(pastelHtml({ ...d, ctaLink: "{{exam_link}}" }).includes('href="{{exam_link}}"'), "own button link");
 });
+
+test("header, phone-safe stacking and style changes", () => {
+  const d = { ...pastelDefaults({ logo: "/l.png" }), brand: "Army Study", tagline: "India's Premier Defence Coaching" };
+  const html = pastelHtml(d);
+  assert.ok(html.includes("India&#39;s Premier") || html.includes("India's Premier"), "tagline under the name");
+  assert.ok(/<img src="\/l.png"[^>]*><\/td><td[^>]*><div[^>]*>Army Study<\/div>/.test(html), "name on the logo's right");
+  assert.ok(!html.includes("● Army Study") && !/F43F5E[^<]*<\/span><span[^>]*>Army Study/.test(html), "badge does not repeat the name");
+  assert.ok((html.match(/class="ep-fl"/g) ?? []).length >= d.tiles.length, "tiles stack on a phone without a media query");
+  const s = pastelHtml({ ...d, look: { heading: { color: "#112233", align: "left", size: 30 }, tileBg: "#FFEEDD", cols: 3, pad: 16, button: "#00AA00", accent: "#FF0000" } });
+  assert.ok(s.includes("color:#112233") && s.includes("text-align:left") && s.includes("font-size:30px"));
+  assert.ok(s.includes("#FFEEDD") && s.includes('bgcolor="#00AA00"') && s.includes("color:#FF0000") && s.includes("padding:16px 16px 12px 16px"));
+  assert.ok(!pastelHtml({ ...d, look: { tileBg: "red;background:url(x)" } }).includes("url(x)"), "only real colours pass");
+});

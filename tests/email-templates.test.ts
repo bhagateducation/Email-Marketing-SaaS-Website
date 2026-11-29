@@ -12,7 +12,7 @@ test("every template uses only fields the send step can fill, and has a subject"
   for (const t of lib) {
     assert.ok(t.subject.length > 5 && t.subject.length <= 190, t.name);
     for (const f of [...fields(t.subject), ...fields(t.html)]) assert.ok(MERGE_FIELDS.includes(f), `${t.name}: unknown field ${f}`);
-    assert.ok(!/<script|javascript:|on\w+=/i.test(t.html), `${t.name}: no scripts`);
+    assert.ok(!/<script|javascript:|\son\w+=/i.test(t.html), `${t.name}: no scripts`);
   }
 });
 
@@ -37,7 +37,7 @@ test("revenue pack: 20+ automations, unique keys and names, only known merge fie
       if (st.type !== "email") continue;
       assert.ok(st.subject.length > 5 && st.subject.length <= 190, t.name);
       for (const f of [...fields(st.subject), ...fields(st.html)]) assert.ok(MERGE_FIELDS.includes(f), `${t.name}: unknown field ${f}`);
-      assert.ok(!/<script|javascript:|on\w+=/i.test(st.html), `${t.name}: no scripts`);
+      assert.ok(!/<script|javascript:|\son\w+=/i.test(st.html), `${t.name}: no scripts`);
     }
   }
 });

@@ -45,7 +45,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
       {t && <input type="hidden" name="id" value={t.id} />}
       <Field label="Template name" name="name" required defaultValue={t?.name} maxLength={120} />
       <Field label="Subject" name="subject" required defaultValue={t?.subject} maxLength={190} />
-      <EmailEditor name="html" defaultValue={t?.html ?? "<p>Hi {{first_name|there}},</p>\n<p></p>"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} brand={{ name: ctx.ws.name, logo: ctx.brand.logo || ctx.brand.icon, phone: ctx.brand.phone, website: ctx.brand.website }} layouts={layouts} label="Email content" hint={HINT} />
+      <EmailEditor name="html" defaultValue={t?.html ?? "<p>Hi {{first_name|there}},</p>\n<p></p>"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} brand={{ name: ctx.ws.name, logo: ctx.brand.logo || ctx.brand.icon, phone: ctx.brand.phone, website: ctx.brand.website, tagline: ctx.brand.mail?.foot?.tagline || ctx.brand.tagline }} layouts={layouts} label="Email content" hint={HINT} />
       <div className="flex gap-2"><Submit>{t ? "Save template" : "Create template"}</Submit>{t && <button name="intent" value="delete" className="btn-danger">Delete</button>}</div>
     </ActionForm>
   );

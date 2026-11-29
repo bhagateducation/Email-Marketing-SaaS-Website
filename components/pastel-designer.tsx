@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Building2, Code2, Eye, ImagePlus, Loader2, Monitor, Plus, Smartphone, Trash2, X } from "lucide-react";
-import { BRAND_LOGO, LAYOUTS, SHORT_CODES, TILE_COLORS, TILE_ICONS, TONES, isDesigned, pastelDefaults, pastelHtml, readDesign, type Design, type LayoutOverrides, type Section, type Tile, type Tone } from "@/lib/pastel";
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Building2, Code2, Eye, GripVertical, ImagePlus, Loader2, Monitor, Plus, RotateCcw, Smartphone, Trash2, X } from "lucide-react";
+import { BRAND_LOGO, LAYOUTS, SHORT_CODES, TILE_COLORS, TILE_ICONS, TONES, isDesigned, pastelDefaults, pastelHtml, readDesign, type Align, type Design, type LayoutOverrides, type Look, type Section, type TextLook, type Tile, type Tone } from "@/lib/pastel";
 import { KITS } from "@/lib/pastel-kits";
 import { toast, type Result } from "./client";
 
 type Upload = (prev: Result, fd: FormData) => Promise<Result & { url?: string }>;
-export type DesignBrand = { name?: string; logo?: string; phone?: string; website?: string };
+export type DesignBrand = { name?: string; logo?: string; phone?: string; website?: string; tagline?: string };
 type Str = { [K in keyof Design]-?: NonNullable<Design[K]> extends string ? K : never }[keyof Design];
 
 const CODE = /\{\{\s*([a-z_]+)\s*(?:\|([^}]*))?\}\}/gi;
@@ -32,13 +32,42 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
   /** A kit replaces the text, tiles and layout; the logo, brand, phones and footer stay. */
   const useKit = (k: string) => {
     if (!KITS[k] || !window.confirm(`"${KITS[k].label}" का design लगाएँ? Heading, text, tiles और layout बदल जाएँगे; logo, brand, phone numbers और footer वही रहेंगे।`)) return;
-    update({ ...pastelDefaults(brand), ...KITS[k].d, kit: k, logo: d.logo, brand: d.brand, phones: d.phones, footerMeta: d.footerMeta, helpLabel: d.helpLabel, appLink: d.appLink });
+    update({ ...pastelDefaults(brand), ...KITS[k].d, kit: k, logo: d.logo, brand: d.brand, phones: d.phones, footerMeta: d.footerMeta, helpLabel: d.helpLabel, appLink: d.appLink, tagline: d.tagline, headAlign: d.headAlign, look: d.look });
   };
   const Switch = (label: ReactNode, on: boolean, set: (v: boolean) => void, key?: string) => (
     <label key={key} className="flex cursor-pointer items-center gap-2 text-[12px] text-copy"><input type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => set(e.target.checked)} />{label}</label>
   );
   const tile = (i: number, t: Partial<Tile>) => put("tiles", d.tiles.map((x, j) => (j === i ? { ...x, ...t } : x)));
   const move = <T,>(list: T[], i: number, by: number) => { const l = [...list], j = i + by; if (j < 0 || j >= l.length) return l; [l[i], l[j]] = [l[j], l[i]]; return l; };
+  /** Drag a tile onto another tile's place. */
+  const drag = useRef<number | null>(null), [over, setOver] = useState<number | null>(null);
+  const dropAt = (to: number) => { const from = drag.current; drag.current = null; setOver(null); if (from === null || from === to) return; const l = [...d.tiles]; const [x] = l.splice(from, 1); l.splice(to, 0, x); put("tiles", l); };
+  const [pick, setPick] = useState<number | null>(null);
+
+  // Style changes (Look): colour, size, alignment, bold for each text part, and the tiles' and card's look.
+  const look = d.look ?? {};
+  const setLook = (k: keyof Look, v: Look[keyof Look]) => put("look", { ...look, [k]: v });
+  const setText = (k: "heading" | "sub" | "body" | "tileTitle" | "tileSub", v: Partial<TextLook>) => setLook(k, { ...(look[k] ?? {}), ...v });
+  const Seg = <V extends string | number,>(label: string, opts: [V, ReactNode][], cur: V | undefined, set: (v: V) => void) => (
+    <span className="inline-flex rounded-md border border-line bg-white p-0.5" role="radiogroup" aria-label={label}>
+      {opts.map(([v, l]) => <button key={String(v)} type="button" role="radio" aria-checked={cur === v} title={String(v)} onClick={() => set(v)} className={`grid h-6 min-w-6 place-items-center rounded px-1 text-[11px] font-semibold ${cur === v ? "bg-ink text-white" : "text-copy hover:text-ink"}`}>{l}</button>)}
+    </span>
+  );
+  const Color = (label: string, cur: string | undefined, base: string, set: (v: string) => void) => (
+    <input type="color" aria-label={label} title={label} value={cur || base} onChange={(e) => set(e.target.value)} className="h-6 w-8 cursor-pointer rounded border border-line bg-white p-0" />
+  );
+  const TextRow = (k: "heading" | "sub" | "body" | "tileTitle" | "tileSub", label: string, size: number, color: string, align = true) => {
+    const l = look[k] ?? {};
+    return (
+      <div key={k} className="flex flex-wrap items-center gap-1.5">
+        <span className="w-24 shrink-0 text-[11.5px] font-semibold text-copy">{label}</span>
+        <input type="number" min={8} max={48} aria-label={`${label} size`} title="Size (px)" className="input h-6 w-14 px-1 py-0 text-[12px]" value={l.size ?? ""} placeholder={String(size)} onChange={(e) => setText(k, { size: e.target.value ? Number(e.target.value) : undefined })} />
+        {Color(`${label} colour`, l.color, color, (v) => setText(k, { color: v }))}
+        {align && Seg<Align>(`${label} alignment`, [["left", <AlignLeft key="l" className="h-3.5 w-3.5" />], ["center", <AlignCenter key="c" className="h-3.5 w-3.5" />], ["right", <AlignRight key="r" className="h-3.5 w-3.5" />]], l.align, (v) => setText(k, { align: v }))}
+        {Seg<string>(`${label} weight`, [["on", <b key="b">B</b>], ["off", <span key="n">N</span>]], l.bold === undefined ? undefined : l.bold ? "on" : "off", (v) => setText(k, { bold: v === "on" }))}
+      </div>
+    );
+  };
 
   // A short code goes where the cursor was in the last field used.
   const insert = (code: string) => {
@@ -113,7 +142,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
           </section>
 
           {Group({ title: "दिखाएँ / छिपाएँ", children: <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-            {([["logo", "Logo"], ["badge", "Brand badge"], ["alert", "Alert badge"], ["price", "Batch & price box"], ["pay_note", "UPI / QR note"], ["tiles", "Tiles"], ["motivation", "Motivation bar"], ["steps", "3 Steps"], ["helplines", "Helplines"]] as [Section, string][]).map(([s, l]) => Switch(l, !hide.includes(s), (on) => showSec(s, on), s))}
+            {([["logo", "Logo + name"], ["badge", "Tag badge"], ["alert", "Alert badge"], ["price", "Batch & price box"], ["pay_note", "UPI / QR note"], ["tiles", "Tiles"], ["motivation", "Motivation bar"], ["steps", "3 Steps"], ["helplines", "Helplines"]] as [Section, string][]).map(([s, l]) => Switch(l, !hide.includes(s), (on) => showSec(s, on), s))}
             {Switch("Coupon box ({{offer_code}})", !!d.coupon, (on) => put("coupon", on), "coupon")}
             {Switch("Live timer", !!d.timer, (on) => put("timer", on), "timer")}
           </div> })}
@@ -141,7 +170,9 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
           </> })}
 
           {Group({ title: "Top", children: <>
-            <div className="grid grid-cols-2 gap-2">{F({ k: "brand", label: "Brand name" })}{F({ k: "order", label: "Tag (badge)" })}</div>
+            <div className="grid grid-cols-2 gap-2">{F({ k: "brand", label: "Business name (logo के right में)" })}{F({ k: "tagline", label: "Tagline (name के नीचे)", ph: "India's Premier Defence Coaching" })}</div>
+            <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-copy">Logo + name की जगह {Seg<Align>("Header alignment", [["left", "Left"], ["center", "Center"]], d.headAlign ?? "left", (v) => put("headAlign", v))}</div>
+            {F({ k: "order", label: "Tag (badge)", ph: "खाली = badge नहीं दिखेगा" })}
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">{F({ k: "alert", label: "Alert badge (icon ke saath)", ph: "खाली = नहीं दिखेगा", hint: "जैसे Payment Failed, Demo Booked, Offer Ending" })}
               <div className="flex gap-1 pb-5" role="radiogroup" aria-label="Badge colour">{(Object.keys(TONES) as Tone[]).map((t) => <button key={t} type="button" role="radio" aria-checked={(d.alertTone ?? "red") === t} aria-label={t} title={t} onClick={() => put("alertTone", t)} className={`h-6 w-6 rounded-full border-2 ${(d.alertTone ?? "red") === t ? "border-ink" : "border-white"}`} style={{ background: TONES[t][2] }} />)}</div></div>
             <div className="grid grid-cols-2 gap-2">{F({ k: "h1Plain", label: "Heading" })}{F({ k: "h1Grad", label: "Heading (colour part)" })}</div>
@@ -166,12 +197,14 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
 
           {Group({ title: `Tiles (${d.tiles.length})`, children: <>
             {d.tiles.map((t, i) => (
-              <div key={i} className="space-y-1.5 rounded-xl border border-line bg-gray-50/70 p-2">
+              <div key={i} draggable onDragStart={(e) => { drag.current = i; e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { drag.current = null; setOver(null); }}
+                onDragOver={(e) => { if (drag.current === null) return; e.preventDefault(); if (over !== i) setOver(i); }} onDrop={(e) => { e.preventDefault(); dropAt(i); }}
+                className={`space-y-1.5 rounded-xl border bg-gray-50/70 p-2 transition ${over === i && drag.current !== i ? "border-indigo-400 ring-2 ring-indigo-200" : "border-line"}`}>
                 <div className="flex items-center gap-1.5">
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full" style={{ background: `linear-gradient(135deg,${TILE_COLORS[t.color]?.[1]},${TILE_COLORS[t.color]?.[0]})` }}>
+                  <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-mute" aria-label="Drag to move" />
+                  <button type="button" aria-label={`Tile ${i + 1} icon`} aria-expanded={pick === i} title="Icon बदलें" onClick={() => setPick(pick === i ? null : i)} className="grid h-7 w-7 shrink-0 place-items-center rounded-full ring-offset-1 hover:ring-2 hover:ring-indigo-300" style={{ background: `linear-gradient(135deg,${TILE_COLORS[t.color]?.[1]},${TILE_COLORS[t.color]?.[0]})` }}>
                     <img src={`/email-icons/tile-${t.icon}.png`} alt="" className="h-3.5 w-3.5" />
-                  </span>
-                  <select aria-label={`Tile ${i + 1} icon`} className="input h-7 w-auto py-0 text-[12px]" value={t.icon} onChange={(e) => tile(i, { icon: e.target.value })}>{TILE_ICONS.map((x) => <option key={x}>{x}</option>)}</select>
+                  </button>
                   <select aria-label={`Tile ${i + 1} colour`} className="input h-7 w-auto py-0 text-[12px]" value={t.color} onChange={(e) => tile(i, { color: e.target.value })}>{Object.keys(TILE_COLORS).map((x) => <option key={x}>{x}</option>)}</select>
                   <span className="ml-auto flex">
                     <button type="button" className="btn btn-sm px-1.5" aria-label="Move up" disabled={!i} onClick={() => put("tiles", move(d.tiles, i, -1))}><ArrowUp className="h-3.5 w-3.5" /></button>
@@ -179,6 +212,11 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
                     <button type="button" className="btn btn-sm px-1.5 text-red-700" aria-label={`Remove tile ${i + 1}`} onClick={() => put("tiles", d.tiles.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></button>
                   </span>
                 </div>
+                {pick === i && (
+                  <div className="flex flex-wrap gap-1 rounded-lg border border-line bg-white p-1.5" role="radiogroup" aria-label={`Tile ${i + 1} icons`}>
+                    {TILE_ICONS.map((x) => <button key={x} type="button" role="radio" aria-checked={t.icon === x} aria-label={x} title={x} onClick={() => { tile(i, { icon: x }); setPick(null); }} className={`grid h-7 w-7 place-items-center rounded-full ${t.icon === x ? "ring-2 ring-ink ring-offset-1" : ""}`} style={{ background: `linear-gradient(135deg,${TILE_COLORS[t.color]?.[1]},${TILE_COLORS[t.color]?.[0]})` }}><img src={`/email-icons/tile-${x}.png`} alt="" className="h-3.5 w-3.5" /></button>)}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-1.5">
                   <input className={inp} aria-label={`Tile ${i + 1} title`} placeholder="Title" value={t.title} onChange={(e) => tile(i, { title: e.target.value })} {...track((v) => tile(i, { title: v }))} />
                   <input className={inp} aria-label={`Tile ${i + 1} sub`} placeholder="Sub line" value={t.sub} onChange={(e) => tile(i, { sub: e.target.value })} {...track((v) => tile(i, { sub: v }))} />
@@ -186,7 +224,30 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
               </div>
             ))}
             <button type="button" className="btn btn-sm" onClick={() => put("tiles", [...d.tiles, { icon: "star", color: Object.keys(TILE_COLORS)[d.tiles.length % 9], title: "New feature", sub: "छोटी line" }])}><Plus className="h-3.5 w-3.5" />Add tile</button>
+            <p className="text-[11px] text-mute">Tile को पकड़कर ऊपर-नीचे खींचें (या तीर से)। Icon पर click करके बदलें।</p>
             {F({ k: "motivation", label: "Mint motivation bar", ph: "खाली = नहीं दिखेगा" })}
+          </> })}
+
+          {Group({ title: "Style", note: "— रंग, size, alignment, bold, spacing", children: <>
+            {TextRow("heading", "Heading", 26, "#0F172A")}
+            <div className="flex items-center gap-1.5"><span className="w-24 shrink-0 text-[11.5px] font-semibold text-copy">Heading रंगीन भाग</span>{Color("Heading colour part", look.accent, "#4F46E5", (v) => setLook("accent", v))}<span className="text-[11px] text-mute">{look.accent ? "" : "अभी gradient"}</span></div>
+            {TextRow("sub", "Message", 13, "#475569")}
+            {TextRow("body", "Body", 13.5, "#334155")}
+            {TextRow("tileTitle", "Tile title", 12.5, "#0F172A", false)}
+            {TextRow("tileSub", "Tile sub line", 11, "#64748B", false)}
+            <div className="flex flex-wrap items-center gap-1.5"><span className="w-24 shrink-0 text-[11.5px] font-semibold text-copy">Tiles</span>
+              {Color("Tile background", look.tileBg, "#FFFFFF", (v) => setLook("tileBg", v))}{Color("Tile border", look.tileBorder, "#D5DEEA", (v) => setLook("tileBorder", v))}
+              {Seg<"pill" | "card">("Tile shape", [["pill", "Pill"], ["card", "Card"]], look.tileShape ?? "pill", (v) => setLook("tileShape", v))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5"><span className="w-24 shrink-0 text-[11.5px] font-semibold text-copy">Computer पर</span>
+              {Seg<number>("Tiles per row", [[1, "1"], [2, "2"], [3, "3"]], look.cols ?? 2, (v) => setLook("cols", v))}<span className="text-[11px] text-mute">tiles एक line में (Mobile पर हमेशा 1)</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5"><span className="w-24 shrink-0 text-[11.5px] font-semibold text-copy">Spacing</span>
+              <label className="flex items-center gap-1 text-[11px] text-mute">Tiles के बीच<input type="number" min={0} max={30} className="input h-6 w-14 px-1 py-0 text-[12px]" value={look.gap ?? ""} placeholder="10" onChange={(e) => setLook("gap", e.target.value ? Number(e.target.value) : undefined)} /></label>
+              <label className="flex items-center gap-1 text-[11px] text-mute">Card padding<input type="number" min={8} max={48} className="input h-6 w-14 px-1 py-0 text-[12px]" value={look.pad ?? ""} placeholder="24" onChange={(e) => setLook("pad", e.target.value ? Number(e.target.value) : undefined)} /></label>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5"><span className="w-24 shrink-0 text-[11.5px] font-semibold text-copy">Pay button</span>{Color("Pay button colour", look.button, "#2563EB", (v) => setLook("button", v))}<span className="text-[11px] text-mute">{look.button ? "" : "अभी gradient"}</span></div>
+            {Object.keys(look).length > 0 && <button type="button" className="btn btn-sm" onClick={() => put("look", {})}><RotateCcw className="h-3.5 w-3.5" />Style reset</button>}
           </> })}
 
           {d.layout === 5 && (
