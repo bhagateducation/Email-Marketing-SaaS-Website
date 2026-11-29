@@ -1,31 +1,27 @@
-import { one, q, run, getSetting, setSetting } from "./db";
+import { one, q, run, pool, getSetting, setSetting } from "./db";
 import { MIGRATIONS, SCHEMA } from "./schema";
 import { hashPassword, randomToken } from "./pure";
 import { ALL_PLATFORM } from "./perm";
 import { WORKFLOW_TEMPLATES, defaultPage } from "./domain";
 
-const SCHEMA_VERSION = 22;
-const g = globalThis as unknown as { __booted?: boolean };
+const SCHEMA_VERSION = 24;
+const g = globalThis as unknown as { __booted?: boolean; __booting?: Promise<void> };
 
 export async function boot() {
   if (g.__booted) return;
-  g.__booted = true;
   if (!process.env.DATABASE_URL) return console.warn("[boot] DATABASE_URL not set; skipping database setup");
-  await setupDb();
-  // In-process ticker. The hosting cron hitting /api/cron is the backstop if the process sleeps.
-  // DISABLE_JOBS=1 keeps a local copy that shares the live database from sending live emails.
-  if (process.env.DISABLE_JOBS === "1") return;
-  const { tick } = await import("./jobs");
-  setInterval(() => tick().catch((e) => console.error("[jobs]", e)), 30000).unref();
+  if (!g.__booting) g.__booting = initialize().finally(() => { g.__booting = undefined; });
+  return g.__booting;
 }
 
-/** Tables, migrations and base data. If the database is down at start, it tries again every minute instead of never. */
-async function setupDb(): Promise<void> {
+async function initialize() {
+  const c = await pool().getConnection();
+  const lockName = `admitflow:migrate:${c.config.database}`.slice(0, 64);
+  let locked = false;
   try {
-    // A schema change left waiting by an earlier start queues every query on its table behind it: stop our own (only old ones, not another instance's live migration).
-    const stuck = await q("SELECT ID FROM information_schema.PROCESSLIST WHERE USER = SUBSTRING_INDEX(CURRENT_USER(), '@', 1) AND ID <> CONNECTION_ID() AND INFO LIKE 'ALTER TABLE%' AND TIME > 120").catch(() => []);
-    for (const p of stuck) await run(`KILL QUERY ${Number(p.ID)}`).catch(() => {});
-    if (stuck.length) console.warn(`[boot] stopped ${stuck.length} waiting schema change(s)`);
+    const lock = await one("SELECT GET_LOCK(?, 60) won", [lockName], c);
+    if (Number(lock?.won) !== 1) throw new Error("Database migrations are busy. Retry startup after the other instance finishes.");
+    locked = true;
     const v = await getSetting("schema_version", 0).catch(() => 0);
     if (v < SCHEMA_VERSION) {
       for (const sql of SCHEMA) await run(sql);
@@ -39,9 +35,18 @@ async function setupDb(): Promise<void> {
     // Fictional institutes are for local development only, never a live database.
     if (process.env.SEED_DEMO === "1" && process.env.NODE_ENV !== "production") { await seedDemo(); await demoWorkflows(); }
   } catch (e) {
-    console.error("[boot] database setup failed; trying again in a minute", e);
-    setTimeout(() => void setupDb(), 60_000).unref();
+    console.error("[boot] database setup failed", e);
+    throw e;
+  } finally {
+    if (locked) await run("SELECT RELEASE_LOCK(?)", [lockName], c).catch(() => {});
+    c.release();
   }
+  g.__booted = true;
+  // In-process ticker. The hosting cron hitting /api/cron is the backstop if the process sleeps.
+  // DISABLE_JOBS=1 keeps a local copy that shares the live database from sending live emails.
+  if (process.env.DISABLE_JOBS === "1") return;
+  const { tick } = await import("./jobs");
+  setInterval(() => tick().catch((e) => console.error("[jobs]", e)), 30000).unref();
 }
 
 async function user(email: string, name: string, extra: Record<string, unknown> = {}) {

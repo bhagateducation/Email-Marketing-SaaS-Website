@@ -1,5 +1,5 @@
 import type { PoolConnection } from "mysql2/promise";
-import { one, q, run, pj, isDup, tx, type Row } from "./db";
+import { one, q, run, tx, pj, isDup, type Row } from "./db";
 import { Fail } from "./auth";
 import { APP_URL, withLimit, money } from "./billing";
 import { queueMessage, cleanHtml } from "./mail";
@@ -9,6 +9,7 @@ import { isDesigned, pastelHtml } from "./pastel";
 import { fromParagraphs, kitForTrigger, toneOf } from "./pastel-kits";
 import { REVENUE_PACK } from "./revenue-automations.ts";
 import { timerHours } from "./pure";
+import { emailWorkReady } from "./sending-engine";
 export { timerHours };
 import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind, randomToken } from "./pure";
 
@@ -291,10 +292,8 @@ export async function enroll(wsId: number, e: { leadId: number; courseId: number
 
 export async function enrollFromCheckout(cs: Row, paymentRef: string) {
   const d = pj<Row>(cs.data, {});
-  if (!d.leadId || !d.courseId) return;
-  await enroll(cs.workspace_id, { leadId: d.leadId, courseId: d.courseId, batchId: d.batchId, offerId: d.offerId, amount: cs.amount, source: "checkout", paymentRef }).catch((e) => {
-    if (!(e instanceof Fail) || !/already enrolled/i.test(e.message)) throw e; // only a repeated provider event is ignored; anything else must show up
-  });
+  if (!d.leadId || !d.courseId) throw new Fail("Checkout is missing its lead or course.");
+  await enroll(cs.workspace_id, { leadId: d.leadId, courseId: d.courseId, batchId: d.batchId, offerId: d.offerId, amount: cs.amount, source: "checkout", paymentRef });
 }
 
 // ---------------------------------------------------------------- workflows
@@ -496,9 +495,9 @@ export async function trigger(wsId: number, type: string, leadId: number, ctx: T
 
 const fmtWhen = (d: Date | null | undefined, tz: string) => (d ? new Intl.DateTimeFormat("en-IN", { timeZone: tz, dateStyle: "medium", timeStyle: "short" }).format(new Date(d)) : "");
 
-export async function mergeVars(ws: Row, lead: Row | null, ctx: TriggerCtx) {
+export async function mergeVars(ws: Row, lead: Row | null, ctx: TriggerCtx, loadedCourse?: Row | null) {
   const courseId = ctx.courseId ?? lead?.course_id;
-  const course = courseId ? await one("SELECT name, purchase_url FROM courses WHERE id=? AND workspace_id=?", [courseId, ws.id]) : null;
+  const course = loadedCourse !== undefined ? loadedCourse : courseId ? await one("SELECT name, purchase_url FROM courses WHERE id=? AND workspace_id=?", [courseId, ws.id]) : null;
   const batch = ctx.batchId ? await one("SELECT name FROM batches WHERE id=? AND workspace_id=?", [ctx.batchId, ws.id]) : null;
   const offer = ctx.offerId ? await one("SELECT name, code FROM offers WHERE id=? AND workspace_id=?", [ctx.offerId, ws.id]) : null;
   const name = String(lead?.name ?? "");
@@ -511,7 +510,7 @@ export async function mergeVars(ws: Row, lead: Row | null, ctx: TriggerCtx) {
 const finish = (id: number, status: string, note = "") => run("UPDATE workflow_runs SET status=?, note=?, finished_at=UTC_TIMESTAMP() WHERE id=? AND status='running'", [status, note, id]);
 const later = (run_: Row, at: Date, idx: number, salt = "") => enqueue("workflow.step", { runId: run_.id }, { wsId: run_.workspace_id, runAt: at, dedupe: `run:${run_.id}:${idx}${salt}` });
 
-export type ManualSend = { wsId: number; wfId: number; idx: number; from: string; to: string; skipBought: boolean; after?: number };
+export type ManualSend = { wsId: number; wfId: number; idx: number; from: string; to: string; skipBought: boolean; after?: number; key?: string };
 /**
  * Job: one email of a "send by hand" workflow to the students it collected in a period, 200 at a time; each chunk queues the next.
  * Everything is re-read here (the workflow may have been edited since the click). Each student gets each email once (message dedupe).
@@ -535,14 +534,20 @@ export async function manualSendChunk(p: ManualSend) {
   }
   if (runs.length === 200) {
     const last = Number(runs[runs.length - 1].id);
-    await enqueue("workflow.manual_send", { ...p, after: last }, { wsId: p.wsId, dedupe: `manual:${wf.id}:${p.idx}:${p.from}:${last}` });
+    await enqueue("workflow.manual_send", { ...p, after: last }, { wsId: p.wsId, dedupe: `manual:${wf.id}:${p.idx}:${p.key ?? p.from}:${last}` });
   }
 }
 
 /** Job handler: advances one run until it hits a delay or the end. State is re-read on every wake-up. */
 export async function runStep(runId: number) {
-  const r = await one("SELECT * FROM workflow_runs WHERE id=?", [runId]);
+  return tx(() => advanceRun(runId));
+}
+
+async function advanceRun(runId: number) {
+  const r = await one("SELECT * FROM workflow_runs WHERE id=? FOR UPDATE", [runId]);
   if (!r || r.status !== "running") return;
+  if (r.next_run_at && new Date(r.next_run_at) > new Date()) return later(r, new Date(r.next_run_at), r.step_index);
+  await run("UPDATE workflow_runs SET next_run_at=NULL WHERE id=?", [runId]);
   const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [r.workflow_id, r.workspace_id]);
   const ws = await one("SELECT * FROM workspaces WHERE id=?", [r.workspace_id]);
   if (!wf || !ws) return finish(runId, "cancelled", "Workflow removed");
@@ -578,8 +583,10 @@ export async function runStep(runId: number) {
           continue;
         }
       }
-      await run("UPDATE workflow_runs SET step_index=? WHERE id=?", [i + 1, runId]);
-      return later(r, at, i + 1);
+      return tx(async () => {
+        await run("UPDATE workflow_runs SET step_index=?,next_run_at=? WHERE id=?", [i + 1, at, runId]);
+        await later(r, at, i + 1);
+      });
     }
     if (s.type === "email") {
       const vars = await mergeVars(ws, lead, { ...ctx, timerHours: pj<Row>(wf.trigger_config, {}).timer_hours });
@@ -636,36 +643,44 @@ export async function audienceSegment(wsId: number, value: string) {
 }
 export async function campaignAudience(wsId: number, segmentId: number | null) {
   const seg = segmentId ? await one("SELECT filter FROM segments WHERE id=? AND workspace_id=?", [segmentId, wsId]) : null;
+  if (segmentId && !seg) throw new Fail("The campaign audience was removed. Select a valid audience before sending.");
   const { where, params } = leadWhere(wsId, pj<LeadFilter>(seg?.filter, {}));
   return { where: `${where} AND ${MAILABLE}`, params };
 }
 /** Sends in chunks and reschedules itself, so a restart resumes where it stopped and nobody is mailed twice. */
-export async function sendCampaignChunk(id: number, after = 0) {
-  const c = await one("SELECT * FROM campaigns WHERE id=?", [id]);
+export async function sendCampaignChunk(id: number, after = 0, version = 0) {
+  return tx(() => campaignChunk(id, version, after));
+}
+
+async function campaignChunk(id: number, version: number, after: number) {
+  const c = await one("SELECT * FROM campaigns WHERE id=? FOR UPDATE", [id]);
   if (!c || !["scheduled", "sending"].includes(c.status)) return;
+  if (Number(c.schedule_version) !== version || (c.scheduled_at && new Date(c.scheduled_at) > new Date())) return;
+  if (c.audience_queued_at) return;
   const ws = await one("SELECT * FROM workspaces WHERE id=?", [c.workspace_id]);
   if (!ws || accessFor(ws as never) === "blocked") return run("UPDATE campaigns SET status='draft' WHERE id=?", [id]);
   await run("UPDATE campaigns SET status='sending' WHERE id=?", [id]);
   const { where, params } = await campaignAudience(ws.id, c.segment_id);
-  // Pages forward from the last lead id, so each chunk does not rescan the audience from the start.
   const leads = await q(`SELECT l.* FROM leads l WHERE ${where} AND l.id > ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.campaign_id = ? AND m.lead_id = l.id) ORDER BY l.id LIMIT 100`, [...params, after, id]);
+  const courseIds = [...new Set(leads.map((lead) => lead.course_id).filter(Boolean))];
+  const courses = new Map((courseIds.length ? await q("SELECT id,name,purchase_url FROM courses WHERE workspace_id=? AND id IN (?)", [ws.id, courseIds]) : []).map((course) => [course.id, course]));
   for (const lead of leads) {
-    const vars = await mergeVars(ws, lead, {});
+    const vars = await mergeVars(ws, lead, {}, courses.get(lead.course_id) ?? null);
     await queueMessage({ wsId: ws.id, leadId: lead.id, campaignId: id, to: lead.email, subject: personalize(c.subject, vars, false), html: personalize(c.html ?? "", vars), dedupe: `c:${id}:${lead.id}` });
   }
-  if (leads.length === 100) return enqueue("campaign.send", { id, after: leads[leads.length - 1].id }, { wsId: ws.id, dedupe: `camp:${id}:${Date.now()}` });
-  await run("UPDATE campaigns SET status='sent', sent_at=UTC_TIMESTAMP() WHERE id=?", [id]);
+  if (leads.length === 100) return enqueue("campaign.send", { id, version, after: leads[leads.length - 1].id }, { wsId: ws.id, dedupe: `camp:${id}:v${version}:${leads[leads.length - 1].id}` });
+  await run("UPDATE campaigns SET audience_queued_at=UTC_TIMESTAMP() WHERE id=?", [id]);
 }
 
 // ---------------------------------------------------------------- time-based triggers (called once a minute)
 export async function scheduledScan() {
-  for (const c of await q("SELECT id, workspace_id, scheduled_at FROM campaigns WHERE status='scheduled' AND scheduled_at <= UTC_TIMESTAMP()")) {
-    // The schedule time is part of the key: a campaign moved back to draft and scheduled again must start again.
-    await enqueue("campaign.send", { id: c.id }, { wsId: c.workspace_id, dedupe: `camp:${c.id}:${+new Date(c.scheduled_at)}` });
+  await run("UPDATE campaigns c SET c.status='sent', c.sent_at=UTC_TIMESTAMP() WHERE c.status='sending' AND c.audience_queued_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.campaign_id=c.id AND m.status IN ('queued','sending','paused'))");
+  for (const c of await q(`SELECT id, workspace_id, schedule_version FROM campaigns WHERE status='scheduled' AND scheduled_at <= UTC_TIMESTAMP() AND ${emailWorkReady("campaigns.workspace_id")}`)) {
+    await enqueue("campaign.send", { id: c.id, version: c.schedule_version }, { wsId: c.workspace_id, dedupe: `camp:${c.id}:v${c.schedule_version}` });
   }
   // Each batch-launch automation tells each batch once, at its own "days before" (one says 7 days, another 2 days: each at its time).
   // The marker includes the start date; each student is still told about a batch once per automation (the run key).
-  const flows = await q("SELECT id, workspace_id, trigger_config FROM workflows WHERE trigger_type='batch.launch' AND status='active'");
+  const flows = await q(`SELECT id, workspace_id, trigger_config FROM workflows WHERE trigger_type='batch.launch' AND status='active' AND ${emailWorkReady("workflows.workspace_id")}`);
   for (const f of flows) {
     const days = Number(pj<Row>(f.trigger_config, {}).days_before) || 7;
     const batches = await q("SELECT * FROM batches WHERE workspace_id=? AND start_date > UTC_TIMESTAMP() AND start_date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY)", [f.workspace_id, days]);
@@ -681,6 +696,7 @@ export async function scheduledScan() {
   }
   const offers = await q(
     `SELECT o.* FROM offers o WHERE o.status='active' AND o.expiry_notified=0 AND o.ends_at > UTC_TIMESTAMP() AND o.ends_at <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 48 HOUR)
+       AND ${emailWorkReady("o.workspace_id")}
        AND EXISTS (SELECT 1 FROM workflows w WHERE w.workspace_id=o.workspace_id AND w.trigger_type='offer.expiring' AND w.status='active')`,
   );
   for (const o of offers) {

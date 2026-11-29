@@ -1,6 +1,9 @@
 import mysql, { type Pool, type PoolConnection, type ResultSetHeader } from "mysql2/promise";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 const g = globalThis as unknown as { __pool?: Pool };
+const transactionConnection = new AsyncLocalStorage<PoolConnection>();
+const connection = () => transactionConnection.getStore() ?? pool();
 
 export function pool(): Pool {
   if (!g.__pool) {
@@ -17,20 +20,22 @@ type Q = Pool | PoolConnection;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string, any>;
 
-export async function q<T = Row>(sql: string, params: unknown[] = [], c: Q = pool()): Promise<T[]> {
+export async function q<T = Row>(sql: string, params: unknown[] = [], c: Q = connection()): Promise<T[]> {
   const [rows] = await c.query(sql, params);
   return rows as T[];
 }
-export const one = async <T = Row>(sql: string, params: unknown[] = [], c: Q = pool()) => (await q<T>(sql, params, c))[0] ?? null;
-export async function run(sql: string, params: unknown[] = [], c: Q = pool()) {
+export const one = async <T = Row>(sql: string, params: unknown[] = [], c: Q = connection()) => (await q<T>(sql, params, c))[0] ?? null;
+export async function run(sql: string, params: unknown[] = [], c: Q = connection()) {
   const [r] = await c.query(sql, params);
   return r as ResultSetHeader;
 }
 export async function tx<T>(fn: (c: PoolConnection) => Promise<T>): Promise<T> {
+  const existing = transactionConnection.getStore();
+  if (existing) return fn(existing);
   const c = await pool().getConnection();
   try {
     await c.beginTransaction();
-    const out = await fn(c);
+    const out = await transactionConnection.run(c, () => fn(c));
     await c.commit();
     return out;
   } catch (e) {

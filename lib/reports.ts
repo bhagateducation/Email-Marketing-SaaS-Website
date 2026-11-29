@@ -35,7 +35,7 @@ export async function dailyReports() {
     const local = toLocalInput(new Date(), ws.timezone), today = local.slice(0, 10);
     if (prefs.last === today || local.slice(11) < prefs.daily.time) continue;
     // Claim today's report first, so two processes never send it twice.
-    const claim = await run("UPDATE workspaces SET mailprefs=? WHERE id=? AND mailprefs=?", [JSON.stringify({ ...prefs, last: today }), ws.id, ws.mailprefs]);
+    const claim = await run("UPDATE workspaces SET mailprefs=JSON_SET(mailprefs,'$.last',?) WHERE id=? AND mailprefs=?", [today, ws.id, ws.mailprefs]);
     if (!claim.affectedRows) continue;
     const d = await dayNumbers(ws as never, startOfDay(ws.timezone));
     const row = (l: string, v: string) => `<tr><td style="padding:6px 0;color:#6b7280">${l}</td><td style="padding:6px 0;text-align:right;font-weight:600;color:#111827">${v}</td></tr>`;

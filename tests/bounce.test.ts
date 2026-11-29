@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { imapProblem, parseBounce } from "../lib/bounce-parse.ts";
+import { imapProblem, parseBounce, missingRecipient } from "../lib/bounce-parse.ts";
+
+test("recipient suppression distinguishes a missing mailbox from provider policy and quota refusals", () => {
+  assert.equal(missingRecipient("550 5.1.1 The email account that you tried to reach does not exist"), true);
+  assert.equal(missingRecipient("550 5.7.1 Message rejected by policy"), false);
+  assert.equal(missingRecipient("552 5.2.2 mailbox full"), false);
+  assert.equal(missingRecipient("550 relay access denied"), false);
+});
 
 const postfix = [
   "From: MAILER-DAEMON@mx.hostinger.com (Mail Delivery System)",

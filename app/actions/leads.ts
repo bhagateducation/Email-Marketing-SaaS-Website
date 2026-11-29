@@ -62,7 +62,11 @@ export const saveSegment = act(async (slug: string, _p: Result, fd: FormData) =>
 });
 export const deleteSegment = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "leads.edit", "segment.delete");
-  await run("DELETE FROM segments WHERE id=? AND workspace_id=?", [n(fd, "id"), ctx.ws.id]);
+  const id = n(fd, "id");
+  if (await one("SELECT id FROM campaigns WHERE workspace_id=? AND segment_id=? AND status IN ('draft','scheduled','sending') LIMIT 1", [ctx.ws.id, id])) {
+    throw new Fail("This segment is used by an active campaign. Change or remove the campaign audience first.");
+  }
+  await run("DELETE FROM segments WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
   revalidatePath(`/w/${slug}/leads`);
 });
 
@@ -93,12 +97,13 @@ export const importLeads = act(async (slug: string, _p: Result, fd: FormData) =>
   const created = emails.filter((e) => !existing.has(e)).length;
   // One locked check for the whole file, then a single bulk upsert.
   await withLimit(ctx.ws.id, "contacts", created, async (c) => {
-    const values = emails.map((e) => { const [email, name, phone, status, source, tags] = seen.get(e)!; return [ctx.ws.id, email, name, phone || null, status, source, tags, consent ? 1 : 0, consent ? new Date() : null, consent ? `Import by ${ctx.user.email}` : null, courseId]; });
+    const saved = new Map((await q("SELECT email, tags FROM leads WHERE workspace_id=? AND email IN (?) FOR UPDATE", [ctx.ws.id, emails], c)).map((row) => [String(row.email).toLowerCase(), String(row.tags)]));
+    const values = emails.map((e) => { const [email, name, phone, status, source, tags] = seen.get(e)!; return [ctx.ws.id, email, name, phone || null, status, source, cleanTags([saved.get(e) ?? "", tags].join(",")), consent ? 1 : 0, consent ? new Date() : null, consent ? `Import by ${ctx.user.email}` : null, courseId]; });
     for (let i = 0; i < values.length; i += 500) {
       await c.query(
         `INSERT INTO leads (workspace_id, email, name, phone, status, source, tags, consent, consent_at, consent_text, course_id) VALUES ?
          ON DUPLICATE KEY UPDATE name = IF(VALUES(name)='', name, VALUES(name)), phone = COALESCE(VALUES(phone), phone),
-           tags = TRIM(BOTH ',' FROM CONCAT_WS(',', NULLIF(tags,''), NULLIF(VALUES(tags),''))), course_id = COALESCE(VALUES(course_id), course_id),
+           tags = VALUES(tags), course_id = COALESCE(VALUES(course_id), course_id),
            consent_at = IF(VALUES(consent)=1 AND consent=0, VALUES(consent_at), consent_at), consent_text = IF(VALUES(consent)=1 AND consent=0, VALUES(consent_text), consent_text),
            consent = GREATEST(consent, VALUES(consent))`,
         [values.slice(i, i + 500)],

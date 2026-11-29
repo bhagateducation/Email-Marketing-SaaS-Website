@@ -6,6 +6,8 @@ import { Activity, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX,
 import { sendProgress, type Batch, type Feed, type Item, type Person, type Progress, type Tab, type View } from "@/app/actions/progress";
 import { sendControl } from "@/app/actions/sendcontrol";
 import { ActionButton, reloadIfStale } from "@/components/client";
+import { DeliveryRecovery } from "@/components/delivery-recovery";
+import { deliveryUnknown } from "@/lib/bounce-parse";
 
 type Act = React.ComponentProps<typeof ActionButton>["action"];
 const n = (v: number) => v.toLocaleString("en-IN");
@@ -55,7 +57,8 @@ export function SendProgress({ slug, compact = false, tz }: { slug: string; comp
       if (stop) return;
       setBusy(false);
       if (next) { setP(next); setAt(Date.now()); }
-      t = setTimeout(tick, document.hidden ? 20000 : next?.batches.some((b) => b.active) ? 2500 : compact ? 15000 : 5000);
+      const sleeping = next && (!next.policy.allowed || next.halt);
+      t = setTimeout(tick, sleeping && next ? Math.min(60000, Math.max(1000, next.policy.resumeAt ? Date.parse(next.policy.resumeAt) - Date.now() + 1000 : 60000)) : document.hidden ? 20000 : next?.batches.some((b) => b.active) ? 2500 : compact ? 15000 : 5000);
     };
     nudge.current = tick;
     tick();
@@ -76,7 +79,7 @@ export function SendProgress({ slug, compact = false, tz }: { slug: string; comp
 /** The whole Live sending page for one reading of the numbers. Kept apart from the polling so it renders the same from any data. */
 export function LiveBoard({ slug, p, act, busy, at, refresh, view, setView }: { slug: string; p: Progress; act: Act; busy: boolean; at: number; refresh: () => void; view: View | null; setView: Dispatch<SetStateAction<View | null>> }) {
   const live = p.batches.filter((b) => b.active), t = sum(live), pct = pctOf(t);
-  const slotFull = p.hourUsed >= p.perHour, stalled = p.engine != null && p.engine >= 3 && t.left > 0;
+  const slotFull = p.policy.reason === "quota", stalled = p.policy.allowed && p.engine != null && p.engine >= 3 && t.left > 0;
   const lastHour = p.minutes.ok.reduce((a, b) => a + b, 0), speed = p.minutes.ok.slice(-5).reduce((a, b) => a + b, 0) / 5;
   return (
     <div className="space-y-3">
@@ -90,7 +93,7 @@ export function LiveBoard({ slug, p, act, busy, at, refresh, view, setView }: { 
         <Kpi icon={Pause} tone="text-amber-700" label="On hold" v={n(t.held)} sub={p.halt ? "held by the switch" : "held by you"} />
         <Kpi icon={CircleCheck} tone="text-emerald-700" label="Delivered" v={n(lastHour)} sub="last 60 minutes" />
         <Kpi icon={MailX} tone="text-red-700" label="Not delivered" v={n(p.undelivered.total)} sub="last 7 days" />
-        <Kpi icon={Gauge} tone="text-ink" label="Speed" v={`${speed < 10 ? speed.toFixed(1) : Math.round(speed)}/min`} sub={`${n(p.hourUsed)} of ${n(p.perHour)} this hour`} />
+        <Kpi icon={Gauge} tone="text-ink" label="Speed" v={`${speed < 10 ? speed.toFixed(1) : Math.round(speed)}/min`} sub={`${n(p.policy.used)} attempts today`} />
       </div>
 
       <Throughput ok={p.minutes.ok} bad={p.minutes.bad} />
@@ -118,16 +121,17 @@ export function LiveBoard({ slug, p, act, busy, at, refresh, view, setView }: { 
 function Strip({ slug, p, live, t, pct }: { slug: string; p: Progress; live: Batch[]; t: ReturnType<typeof sum>; pct: number }) {
   const href = `/${slug}/emails?tab=live`;
   if (p.halt) return (
-    <Link href={href} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-[12.5px] ${p.halt.mode === "pause" ? "bg-amber-50 text-amber-950" : "bg-red-50 text-red-950"}`} role="status">
+    <Link href={href} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-[12.5px] ${p.halt.mode === "pause" ? "bg-amber-50 text-amber-950" : "bg-red-50 text-red-950"}`} aria-live="polite">
       {p.halt.mode === "pause" ? <Pause className="h-3.5 w-3.5 shrink-0" /> : <Square className="h-3.5 w-3.5 shrink-0" />}
       <span><b>All email sending is {p.halt.mode === "pause" ? "paused" : "stopped"}</b>{p.halt.until ? ` until ${hm(p.halt.until)}` : " until you switch it on"}{t.held ? ` · ${n(t.held)} emails on hold` : ""}</span>
       <span className="ml-auto font-semibold underline">Open Live sending</span>
     </Link>
   );
+  if (!p.policy.allowed) return <Link href={`/${slug}/emails?tab=settings`} className="flex flex-wrap items-center gap-2 bg-amber-50 px-3 py-1.5 text-[12.5px] text-amber-950" aria-live="polite"><Pause className="h-3.5 w-3.5" /><b>Email engine sleeping: {p.policy.reason === "quota" ? "daily quota reached" : "outside sending hours"}.</b><span>Resumes {hm(p.policy.resumeAt!)} automatically · {n(p.policy.used)} attempts today</span><span className="ml-auto underline">Email settings</span></Link>;
   if (!live.length) return null;
   const state = !t.left ? `${n(t.held)} on hold` : p.paused ? "mail provider paused sending" : p.engine != null && p.engine >= 3 ? "sending engine is not running" : t.running && t.eta ? `about ${dur(t.eta)} left` : "waiting for the next free slot";
   return (
-    <Link href={href} className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-sky-50 px-3 py-1.5 text-[12.5px] text-sky-950" role="status">
+    <Link href={href} className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-sky-50 px-3 py-1.5 text-[12.5px] text-sky-950" aria-live="polite">
       {!t.left ? <Pause className="h-3.5 w-3.5 shrink-0" /> : <Radio className="h-3.5 w-3.5 shrink-0 animate-pulse" />}
       <span><b>{!t.left ? "Sending paused:" : "Sending emails:"}</b> {n(t.done)} of {n(t.total)} done · {n(t.left)} waiting · {t.failed ? <b className="text-red-700">{n(t.failed)} rejected</b> : "0 rejected"} · {state}</span>
       <span className="h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-sky-200"><span className="block h-full rounded-full bg-sky-600 transition-[width] duration-700 ease-out" style={{ width: `${pct}%` }} /></span>
@@ -143,10 +147,10 @@ function Banner({ tone, icon: I, children }: { tone: "amber" | "red"; icon: type
 /** The account-wide switch: on, paused (for a set time or until switched on) or stopped. Also the hour's allowance, engine health and refresh. */
 function MasterSwitch({ p, t, act, busy, at, refresh, stalled, slotFull }: { p: Progress; t: ReturnType<typeof sum>; act: Act; busy: boolean; at: number; refresh: () => void; stalled: boolean; slotFull: boolean }) {
   const h = p.halt, left = h?.until ? Math.max(0, Math.ceil((Date.parse(h.until) - Date.now()) / 60_000)) : null;
-  const tone = !h ? "border-emerald-200 bg-white" : h.mode === "pause" ? "border-amber-300 bg-amber-50/50" : "border-red-300 bg-red-50/50";
-  const dot = !h ? (t.left && !stalled ? "bg-emerald-500 animate-pulse" : "bg-emerald-500") : h.mode === "pause" ? "bg-amber-500" : "bg-red-500";
-  const title = !h ? "Email sending is on" : h.mode === "pause" ? "All email sending is paused" : "All email sending is stopped";
-  const sub = !h ? (t.left ? `${n(t.left)} emails waiting · ${n(t.done)} of ${n(t.total)} done in the current batches` : "Emails go out as soon as campaigns and automations create them.")
+  const tone = !h ? (p.policy.allowed ? "border-emerald-200 bg-white" : "border-amber-300 bg-amber-50/50") : h.mode === "pause" ? "border-amber-300 bg-amber-50/50" : "border-red-300 bg-red-50/50";
+  const dot = !h ? (!p.policy.allowed ? "bg-amber-500" : t.left && !stalled ? "bg-emerald-500 animate-pulse" : "bg-emerald-500") : h.mode === "pause" ? "bg-amber-500" : "bg-red-500";
+  const title = !h ? (p.policy.allowed ? "Email sending is on" : "Email engine sleeping") : h.mode === "pause" ? "All email sending is paused" : "All email sending is stopped";
+  const sub = !h ? (!p.policy.allowed ? `${p.policy.reason === "quota" ? "Daily quota reached" : "Outside sending hours"}. Waiting emails stay queued. Resumes ${hm(p.policy.resumeAt!)} automatically.` : t.left ? `${n(t.left)} emails waiting · ${n(t.done)} of ${n(t.total)} done in the current batches` : "Emails go out during the hours and daily quota you choose in Email settings.")
     : `${h.mode === "pause" ? "Every email to students waits here, nothing is lost." : "Waiting emails were cancelled; new ones are cancelled too."} ${h.until ? `Switches back on at ${hm(h.until)} (in ${dur(left ?? 0)}).` : "Stays off until you switch it on."} Since ${hm(h.at)}.`;
   return (
     <div className={`rounded-2xl border p-4 ${tone}`}>
@@ -172,8 +176,8 @@ function MasterSwitch({ p, t, act, busy, at, refresh, stalled, slotFull }: { p: 
       </div>
       {live(t) && <div className="mt-3 flex items-center gap-2"><span className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"><span className={`block h-full rounded-full transition-[width] duration-700 ease-out ${h ? "bg-amber-500" : "bg-emerald-600"}`} style={{ width: `${pctOf(t)}%` }} /></span><b className="w-10 text-right text-[12.5px] tabular-nums text-ink">{pctOf(t)}%</b></div>}
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line/70 pt-2.5 text-[12px] text-copy">
-        <span>This hour <b className="tabular-nums text-ink">{n(p.hourUsed)}</b> of {n(p.perHour)}{slotFull ? <> · next emails after <b className="text-ink">{hm(p.nextSlot)}</b></> : ""}</span>
-        <span>Engine <b className={stalled ? "text-red-700" : "text-ink"}>{p.engine == null ? "not seen yet" : p.engine < 2 ? "running" : `last ran ${p.engine} min ago`}</b></span>
+        <span>Today <b className="tabular-nums text-ink">{n(p.policy.used)}</b> / {p.policy.limit ? n(p.policy.limit) : "Unlimited"}{slotFull ? " · daily quota reached" : ""}</span>
+        <span>Engine <b className={stalled ? "text-red-700" : "text-ink"}>{!p.policy.allowed ? "sleeping" : p.engine == null ? "not seen yet" : p.engine < 2 ? "running" : `last ran ${p.engine} min ago`}</b></span>
         {t.stuck > 0 && <ActionButton action={act} fields={{ op: "unstick", key: "all" }} className="btn btn-sm"><Wrench className="h-3.5 w-3.5" />Fix {n(t.stuck)} stuck</ActionButton>}
         {!h && t.queued > 0 && <ActionButton action={act} fields={{ op: "pause", key: "all" }} className="btn btn-sm" title="Hold only the emails waiting now; new ones still go"><Pause className="h-3.5 w-3.5" />Hold waiting ({n(t.queued)})</ActionButton>}
         {!h && t.held > 0 && <ActionButton action={act} fields={{ op: "resume", key: "all" }} className="btn btn-sm"><Play className="h-3.5 w-3.5" />Release held ({n(t.held)})</ActionButton>}
@@ -261,15 +265,17 @@ function Undelivered({ p, act, slug }: { p: Progress; act: Act; slug: string }) 
   return (
     <div className="card">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3.5 py-2.5"><MailX className="h-4 w-4 text-red-600" /><h2 className="text-[13.5px] font-semibold text-ink">Not delivered</h2><span className="text-[11.5px] text-mute">{n(u.total)} · 7 days</span>
-        {u.retry > 0 && <span className="ml-auto"><ActionButton action={act} fields={{ op: "resend", key: "all" }} className="btn-primary btn-sm" confirm={`Send ${n(u.retry)} failed emails again? Addresses that do not exist are skipped.`}><RotateCw className="h-3.5 w-3.5" />Resend all ({n(u.retry)})</ActionButton></span>}
+        {u.retry > 0 && <span className="ml-auto"><ActionButton action={act} fields={{ op: "resend", key: "all" }} className="btn-primary btn-sm" confirm={`Retry ${n(u.retry)} eligible emails?`}><RotateCw className="h-3.5 w-3.5" />Retry ({n(u.retry)})</ActionButton></span>}
+        {u.total > 0 && <ActionButton action={act} fields={{ op: "review_all" }} className="btn btn-sm" confirm="Mark these failures reviewed? Their history stays in the Email log and bounced addresses stay suppressed.">Mark all reviewed</ActionButton>}
       </div>
+      {u.total > 0 && <p className="border-b border-line/70 px-3.5 py-2 text-[12px] text-copy">Verify the address with the contact, then correct it and resend. Mark handled errors reviewed to clear this list. Delivery history stays in the Email log.</p>}
       {p.reasons.length > 0 && <ul className="space-y-0.5 border-b border-line/70 bg-red-50/40 px-3.5 py-2 text-[11.5px]">{p.reasons.map((r) => <li key={r.error} className="flex gap-2"><b className="tabular-nums text-red-800">{n(r.n)}</b><span className="min-w-0 truncate text-copy" title={r.error}>{r.error}</span></li>)}</ul>}
-      {u.rows.length === 0 ? <p className="px-3.5 py-5 text-center text-[12.5px] text-mute">Every email in the last 7 days was delivered.</p> : (
+      {u.rows.length === 0 ? <p className="px-3.5 py-5 text-center text-[12.5px] text-mute">No unreviewed delivery failures in the last 7 days.</p> : (
         <ul className="max-h-[420px] divide-y divide-line/70 overflow-y-auto">
           {u.rows.map((x) => (
             <li key={x.id} className="flex flex-wrap items-center gap-2 px-3.5 py-2 text-[12.5px]">
-              <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-[11px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Address does not exist" : x.error ?? "Failed"}</span><span className="block truncate text-[11px] text-mute">{x.from} · {ago(x.at)}</span></span>
-              {x.status === "failed" ? <ActionButton action={act} fields={{ op: "resend_one", id: x.id }} className="btn btn-sm h-7 px-2"><RotateCw className="h-3 w-3" />Resend</ActionButton> : <span className="chip bg-gray-100 text-copy" title="Bounced addresses are not emailed again">Bounced</span>}
+              <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-[11px] text-mute">{x.email}</span><span className="block truncate text-[11px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span><span className="block truncate text-[11px] text-mute">{x.from} · {ago(x.at)}</span></span>
+              <DeliveryRecovery action={act} id={x.id} email={x.email} retryable={x.retryable} canCorrect={u.canCorrect} uncertain={deliveryUnknown(x.error)} />
             </li>
           ))}
         </ul>
@@ -374,7 +380,7 @@ function Row({ x, tab, act, halted }: { x: Person; tab: Tab; act: Act; halted: b
       </>}
       {tab === "hold" && <><span className="chip bg-amber-50 text-amber-800">On hold</span>{!halted && one("release_one", "Release", Play)}{cancel}</>}
       {tab === "sent" && <span className="shrink-0 text-[11px] tabular-nums text-mute">{clockOf(Date.parse(x.at))}</span>}
-      {tab === "failed" && <><span className="max-w-[45%] truncate text-[11px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Address does not exist" : x.error ?? "Failed"}</span>{x.status === "failed" && one("resend_one", "Resend", RotateCw)}</>}
+      {tab === "failed" && <><span className="max-w-[45%] truncate text-[11px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span>{x.retryable && one("resend_one", "Retry", RotateCw)}</>}
       {tab === "skipped" && <><span className="max-w-[45%] truncate text-[11px] text-mute" title={x.error ?? undefined}>{x.error ?? "Not sent"}</span>{x.error === "Stopped by you" && !halted && one("restore_one", "Send", Play)}</>}
     </>
   );

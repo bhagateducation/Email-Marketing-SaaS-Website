@@ -37,7 +37,10 @@ export async function resumeSending(wsId: number) {
   const c = await requeue("m.workspace_id=? AND m.status='paused' AND m.error=?", [wsId, HALT_NOTE]);
   if (h.camps.length) {
     await run("UPDATE campaigns SET status='sending' WHERE workspace_id=? AND status='paused' AND id IN (?)", [wsId, h.camps]);
-    for (const id of h.camps) await enqueue("campaign.send", { id }, { wsId, dedupe: `camp:${id}:h${Date.now()}` });
+    for (const id of h.camps) {
+      const c = await one("SELECT schedule_version FROM campaigns WHERE id=? AND workspace_id=?", [id, wsId]);
+      if (c) await enqueue("campaign.send", { id, version: c.schedule_version }, { wsId, dedupe: `camp:${id}:v${c.schedule_version}:h${Date.now()}` });
+    }
   }
   return c;
 }

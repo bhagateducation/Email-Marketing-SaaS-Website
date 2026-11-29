@@ -61,7 +61,7 @@ export function LifetimeCard({ p, href, action }: { p: Awaited<ReturnType<typeof
       <span className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-amber-100/70" />
       <div className="relative grid items-center gap-4 md:grid-cols-[1fr_auto]">
         <div>
-          <span className="chip bg-amber-500 text-white">Pay once · 3 year validity</span>
+          <span className="chip bg-amber-700 text-white">Pay once · 3 year validity</span>
           <h3 className="mt-2 text-[17px]">{p.name}</h3>
           <p className="mt-0.5 text-[12.5px] text-mute">{p.description}</p>
           <ul className="mt-3 grid gap-1.5 text-[12.5px] sm:grid-cols-2">
@@ -84,7 +84,7 @@ export function LifetimeCard({ p, href, action }: { p: Awaited<ReturnType<typeof
 export const FAQS: [string, string][] = [
   ["Who is this built for?", "Online and hybrid coaching institutes that collect enquiries, run demo classes and convert students into paid batches. Each institute gets its own private workspace."],
   ["Is there a free trial?", "Plans that show a free trial can be started without payment. When the trial ends the workspace becomes read-only until you subscribe, and none of your data is deleted."],
-  ["What happens if I reach a plan limit?", "You can keep viewing and exporting everything. Adding more contacts, seats, published pages, active workflows or sends is blocked until the limit resets or you upgrade."],
+  ["What happens if I reach a plan limit?", "You can keep viewing and exporting everything. Adding more contacts, seats, published pages or active workflows is blocked until you upgrade. Email sending has no plan cap; set your own daily quota and sending hours in Email settings."],
   ["Can I use my own sending email address?", "Yes. Each institute sets its own sender name and reply-to address, and can connect its own mailbox so email goes out from its domain."],
   ["How do unsubscribes work?", "Every marketing email carries an unsubscribe link. Opt-outs are applied at send time and kept permanently, even if the contact is imported again later."],
   ["Can I cancel at any time?", "Yes. Cancelling keeps your paid access until the end of the current billing period. After that the workspace becomes read-only and you can reactivate whenever you like."],

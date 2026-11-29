@@ -8,7 +8,6 @@ import { notFound } from "next/navigation";
 import { wsPage } from "@/lib/auth";
 import { layoutOverrides } from "@/lib/email-layouts";
 import { one, q } from "@/lib/db";
-import { isUnlimited, limitsFor, usageFor } from "@/lib/billing";
 import { campaignAudience, mergeVars } from "@/lib/domain";
 import { fmtDate, personalize, toLocalInput } from "@/lib/pure";
 import { Chart, Funnel } from "@/components/charts";
@@ -31,7 +30,6 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
   const { where, params: p } = await campaignAudience(ws.id, c.segment_id);
   const audience = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p))!.n);
   const excluded = Number((await one("SELECT COUNT(*) n FROM leads l WHERE l.workspace_id=? AND (l.consent=0 OR l.unsubscribed_at IS NOT NULL OR l.bounced_at IS NOT NULL)", [ws.id]))!.n);
-  const [lim, use] = [await limitsFor(ws.id), await usageFor(ws.id)];
   // Best time to send: the weekday and hour your students bought most in the last 90 days; schedule about an hour before it.
   const peak = await one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ?)) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ?)) h, COUNT(*) n FROM inbound_events
     WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [zoneOffset(tz), zoneOffset(tz), ws.id]);
@@ -100,7 +98,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
                     {bestTime && <p className="w-full rounded-lg bg-sky-50 px-2.5 py-1.5 text-[12px] text-sky-900">Best time to send: <b>{bestTime}</b>, an hour before your students usually buy (last 90 days).</p>}
                   </div>
                 )}
-                <p className="hint">{isUnlimited(lim.sends) ? "Unlimited sends this month." : `${Math.max(0, lim.sends - use.sends).toLocaleString("en-IN")} of ${lim.sends.toLocaleString("en-IN")} sends left this month.`}{!canSend && " Your role can prepare campaigns but not send them."}</p>
+                <p className="hint">Daily quota and sending hours from Email settings apply. Larger campaigns continue automatically over the allowed days.{!canSend && " Your role can prepare campaigns but not send them."}</p>
               </>
             )}
             {c.status === "scheduled" && canSend && <button name="intent" value="cancel" className="btn-danger">Cancel schedule</button>}

@@ -10,6 +10,7 @@ const config: NextConfig = {
   // Shared hosting caps threads per account; a parallel build aborts with EAGAIN.
   experimental: { serverActions: { bodySizeLimit: "4mb" }, cpus: 1, workerThreads: false, staleTimes: { dynamic: 30, static: 300 } },
   async headers() {
+    const developmentEval = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
     return [{ source: "/(.*)", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "X-Frame-Options", value: "SAMEORIGIN" },
@@ -19,7 +20,7 @@ const config: NextConfig = {
       { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
       // No plugins, no <base> hijack, and only this site may frame the panel.
       // Only this site's own scripts may run (checked live: no page loads anything from another origin). Inline scripts stay allowed because Next.js needs them.
-      { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'" },
+      { key: "Content-Security-Policy", value: `default-src 'self'; script-src 'self' 'unsafe-inline'${developmentEval}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'` },
     ] }];
   },
 };

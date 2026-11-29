@@ -73,7 +73,7 @@ function Hero() {
         <div className="card flex items-center gap-2 px-3 py-2 text-[12px] shadow-xl transition hover:scale-[1.03]"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-rose-500 text-white"><Flame className="h-3.5 w-3.5" /></span><div><b className="block text-ink">12 hot leads to call</b><span className="text-mute">Call list ready</span></div></div>
       </Float>
       {/* Phones: the same live notes as a row under the preview instead of floating over it */}
-      <div className="mt-3 flex gap-2 overflow-x-auto pb-1 sm:hidden">
+      <div tabIndex={0} role="region" aria-label="Recent activity examples" className="mt-3 flex gap-2 overflow-x-auto pb-1 sm:hidden">
         {([["₹4,999 purchase", "bg-emerald-500", ShoppingCart], ["Payment recovered", "bg-amber-500", Zap], ["12 hot leads", "bg-rose-500", Flame]] as const).map(([t, c, I]) => (
           <span key={t} className="card flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 text-[11.5px] font-semibold text-ink"><span className={`flex h-5 w-5 items-center justify-center rounded-full text-white ${c}`}><I className="h-3 w-3" /></span>{t}</span>
         ))}

@@ -1,7 +1,15 @@
 /** What a bounce notice ("Undelivered Mail Returned to Sender", "Delivery Status Notification (Failure)") says about the email it returns. */
 export type Bounce = { recipients: string[]; ids: string[]; status: string; reason: string; hard: boolean; delayed: boolean };
+export const UNKNOWN_DELIVERY = "Delivery outcome unknown";
+export const deliveryUnknown = (message: unknown) => typeof message === "string" && /^(Delivery outcome unknown|Not sure it was sent)/.test(message);
 
 const unfold = (s: string) => s.replace(/\r?\n[ \t]+/g, " ");
+
+/** A 550 policy/spam refusal does not prove that the recipient is missing. */
+export function missingRecipient(reason: string) {
+  if (/\b5\.7\.\d|spam|policy|blocked|blacklist|mailbox full|quota/i.test(reason)) return false;
+  return /\b5\.1\.[01236]\b|user unknown|no such user|does not exist|unknown user|mailbox (unavailable|not found)|address (not found|invalid)|invalid recipient/i.test(reason);
+}
 
 /**
  * Reads a bounce notice. Returns null for anything that is not one, so ordinary mail in the inbox is never touched.
@@ -25,7 +33,7 @@ export function parseBounce(raw: string): Bounce | null {
   const diag = /^diagnostic-code:\s*(?:smtp;\s*)?(.+)$/im.exec(text)?.[1] ?? /\b(5\d\d[ -][^\r\n]{4,})/.exec(text)?.[1] ?? "";
   const reason = (diag || (status ? `Status ${status}` : "Returned by the receiving mail server")).replace(/\s+/g, " ").trim().slice(0, 300);
   const delayed = action === "delayed" || status.startsWith("4.") || (!status && /delay|will retry|still trying/i.test(subject));
-  const hard = !delayed && (status.startsWith("5.1.") || /user unknown|no such user|does not exist|unknown user|mailbox (unavailable|not found)|address (rejected|not found)|invalid recipient/i.test(diag));
+  const hard = !delayed && missingRecipient(`${status} ${diag}`);
   return { recipients: [...recipients], ids, status, reason, hard, delayed };
 }
 

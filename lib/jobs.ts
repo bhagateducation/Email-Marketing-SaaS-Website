@@ -1,5 +1,6 @@
 import { q, run, one, pj, isDup, type Row } from "./db";
 import { randomToken } from "./pure";
+import { assertSendingOpen, emailWorkReady, EMAIL_JOB_TYPES, refreshDueSendingEngines, SendingDeferred } from "./sending-engine";
 
 export async function enqueue(type: string, payload: unknown, o: { runAt?: Date; wsId?: number | null; dedupe?: string; maxAttempts?: number } = {}) {
   try {
@@ -15,10 +16,16 @@ async function handle(job: Row) {
   const p = pj<Row>(job.payload, {});
   switch (job.type) {
     case "message.send": return (await import("./mail")).deliver(p.id);
-    case "campaign.send": return (await import("./domain")).sendCampaignChunk(p.id, Number(p.after) || 0);
+    case "campaign.send": return (await import("./domain")).sendCampaignChunk(p.id, Number(p.after) || 0, p.version ?? 0);
     case "workflow.step": return (await import("./domain")).runStep(p.runId);
     case "workflow.manual_send": return (await import("./domain")).manualSendChunk(p as never);
     case "meta.event": return (await import("./ads")).sendMetaEvent(p);
+    case "billing.cancel": {
+      const paymentProvider = (await import("./billing")).provider();
+      const subscription = await paymentProvider.getSubscription(String(p.ref));
+      if (!subscription || subscription.cancelAtCycleEnd || ["cancelled", "completed", "expired"].includes(subscription.status)) return;
+      return paymentProvider.cancel(String(p.ref));
+    }
     default: throw new Error(`Unknown job type ${job.type}`);
   }
 }
@@ -31,18 +38,27 @@ export async function tick(max = 25) {
   try { return await tickOnce(max); } finally { ticking = false; }
 }
 async function tickOnce(max: number) {
+  await refreshDueSendingEngines();
   // A job "running" for 10+ minutes lost its worker. It gets another try only while it has tries left, so a job that kills the process cannot loop forever.
   await run("UPDATE jobs SET status=IF(attempts >= max_attempts, 'failed', 'pending'), last_error=IF(attempts >= max_attempts, 'Stopped: the worker running it went away', last_error), lock_id=NULL WHERE status='running' AND locked_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)");
   const lock = randomToken(8);
-  await run("UPDATE jobs SET status='running', lock_id=?, locked_at=UTC_TIMESTAMP(), attempts=attempts+1 WHERE status='pending' AND run_at <= UTC_TIMESTAMP() ORDER BY run_at LIMIT ?", [lock, max]);
+  await run(`UPDATE jobs SET status='running', lock_id=?, locked_at=UTC_TIMESTAMP(), attempts=attempts+1 WHERE status='pending' AND run_at <= UTC_TIMESTAMP()
+    AND (type NOT IN (?) OR workspace_id IS NULL OR ${emailWorkReady("jobs.workspace_id")}) ORDER BY run_at LIMIT ?`, [lock, EMAIL_JOB_TYPES, max]);
   const jobs = await q("SELECT * FROM jobs WHERE lock_id=? AND status='running'", [lock]);
   let ok = 0, failed = 0;
   for (const job of jobs) {
     try {
+      if (job.workspace_id && job.type !== "message.send" && EMAIL_JOB_TYPES.includes(job.type)) await assertSendingOpen(Number(job.workspace_id));
       await handle(job);
       await run("UPDATE jobs SET status='done', lock_id=NULL, last_error=NULL WHERE id=?", [job.id]);
       ok++;
     } catch (e) {
+      if (e instanceof SendingDeferred) {
+        // Workspace gate controls the wake-up. Keep run_at due so raising quota
+        // or changing hours wakes this queue immediately, without burning retries.
+        await run("UPDATE jobs SET status='pending',lock_id=NULL,attempts=GREATEST(attempts-1,0),last_error=? WHERE id=?", [e.message, job.id]);
+        continue;
+      }
       failed++;
       const msg = String((e as Error)?.message ?? e).slice(0, 480);
       if (job.attempts >= job.max_attempts) {

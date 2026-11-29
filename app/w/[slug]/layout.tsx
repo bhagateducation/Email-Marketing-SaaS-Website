@@ -85,7 +85,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
     : ws.status === "trialing" && ctx.access === "full" ? `Free trial ends ${fmtDate(ws.trial_ends_at, tz)}.`
     : ws.status === "past_due" && ctx.access === "full" ? `Your last payment failed. Update your payment method before ${fmtDate(ws.grace_ends_at, tz)} to avoid interruption.`
     : ws.cancel_at_period_end && ctx.access === "full" ? `Your subscription ends on ${fmtDate(ws.current_period_end, tz)}.`
-    : ctx.access === "free" ? "Free plan: 100 students, 50 emails a month, 1 landing page. Ads reports, automations and growth tools unlock with a paid plan." : "";
+    : ctx.access === "free" ? "Free plan: 100 students, email sending without a plan cap, 1 landing page. Ads reports, automations and growth tools unlock with a paid plan." : "";
 
   return (
     <><ThemeScript />

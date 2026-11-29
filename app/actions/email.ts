@@ -1,9 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { one, q, run, pj, updateWsJson, type Row } from "@/lib/db";
-import { act, audit, Fail, n, rateLimit, s, wsAction, type Result } from "@/lib/auth";
-import { withLimit, limitsFor, usageFor } from "@/lib/billing";
+import { one, q, run, tx, pj, updateWsJson, type Row } from "@/lib/db";
+import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
+import { withLimit } from "@/lib/billing";
 import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, timerHours, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES, type ManualSend, type Step, type TriggerCtx } from "@/lib/domain";
 import { spanOf } from "@/lib/range";
 import { cleanHtml, queueMessage } from "@/lib/mail";
@@ -12,6 +12,8 @@ import { templateLibrary } from "@/lib/email-templates";
 import { REVENUE_PACK_KEYS } from "@/lib/revenue-automations";
 import { SOCIALS } from "@/lib/kinds";
 import { KINDS, activeHalt, autoMailAllowed, escapeHtml, isEmail, personalize, randomToken, readAutoMail, readMailPrefs, zonedToUtc } from "@/lib/pure";
+import { validateSendingPolicy } from "@/lib/sending-policy";
+import { refreshSendingEngine } from "@/lib/sending-engine";
 
 // ---------------------------------------------------------------- templates & campaigns
 export const saveTemplate = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -76,7 +78,7 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
   const id = n(fd, "id");
   const c = await draftCampaign(ctx.ws.id, id);
   if (intent === "cancel") {
-    const r = await run("UPDATE campaigns SET status='draft', scheduled_at=NULL WHERE id=? AND workspace_id=? AND status='scheduled'", [id, ctx.ws.id]);
+    const r = await run("UPDATE campaigns SET status='draft', scheduled_at=NULL, schedule_version=schedule_version+1 WHERE id=? AND workspace_id=? AND status='scheduled'", [id, ctx.ws.id]);
     if (!r.affectedRows) throw new Fail("Only a scheduled campaign can be cancelled.");
     revalidatePath(`/w/${slug}/campaigns`, "layout");
     return { ok: "Schedule cancelled. The campaign is a draft again." };
@@ -90,7 +92,6 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
   if (!subject || !html.replace(/<[^>]+>/g, "").trim()) throw new Fail("Add a subject and some content first.");
 
   if (intent === "test") {
-    await rateLimit(`mailtest:${ctx.ws.id}`, 30, 3600); // test emails go to you, but each one still uses your mailbox
     const vars = await mergeVars(ctx.ws, { name: ctx.user.name, email: ctx.user.email }, {});
     await queueMessage({ wsId: ctx.ws.id, to: ctx.user.email, subject: "[Test] " + personalize(subject, vars, false), html: personalize(html, vars), campaignId: null, dedupe: `test:${id}:${randomToken(4)}` });
     return { ok: `Test queued to ${ctx.user.email}. It arrives within a minute and counts as one send.` };
@@ -98,16 +99,14 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
   const { where, params } = await campaignAudience(ctx.ws.id, segmentId);
   const count = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, params))!.n);
   if (!count) throw new Fail("No one in this audience can be emailed. Recipients need marketing consent and must not be unsubscribed or bounced.");
-  const [lim, use] = [await limitsFor(ctx.ws.id), await usageFor(ctx.ws.id)];
-  const prefs = readMailPrefs(ctx.ws.mailprefs), reserve = prefs.reserve;
+  const prefs = readMailPrefs(ctx.ws.mailprefs);
   const halt = intent === "send" ? activeHalt(prefs.halt) : null; // a scheduled send may fall after the switch turns back on
   if (halt) throw new Fail(`All email sending is ${halt.mode === "pause" ? "paused" : "stopped"} on the Live sending page. Switch it on there first, or schedule this campaign for later.`);
-  if (use.sends + count > lim.sends - reserve) throw new Fail(`This would send ${count.toLocaleString("en-IN")} emails but only ${Math.max(0, lim.sends - reserve - use.sends).toLocaleString("en-IN")} are available for campaigns this month${reserve ? ` (${reserve.toLocaleString("en-IN")} are kept for automatic emails)` : ""}. Narrow the audience or upgrade.`);
   const at = intent === "schedule" ? zonedToUtc(s(fd, "scheduled_at"), ctx.ws.timezone) : new Date();
   if (!at || (intent === "schedule" && at <= new Date())) throw new Fail("Pick a future date and time.");
-  const r = await run("UPDATE campaigns SET status='scheduled', scheduled_at=? WHERE id=? AND workspace_id=? AND status='draft'", [at, id, ctx.ws.id]);
+  const r = await run("UPDATE campaigns SET status='scheduled', scheduled_at=?, audience_queued_at=NULL, schedule_version=schedule_version+1 WHERE id=? AND workspace_id=? AND status='draft'", [at, id, ctx.ws.id]);
   if (!r.affectedRows) throw new Fail("This campaign was already scheduled.");
-  if (intent === "send") await enqueue("campaign.send", { id }, { wsId: ctx.ws.id, dedupe: `camp:${id}:${+at}` });
+  if (intent === "send") await enqueue("campaign.send", { id, version: Number(c.schedule_version) + 1 }, { wsId: ctx.ws.id, dedupe: `camp:${id}:v${Number(c.schedule_version) + 1}` });
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `campaign.${intent === "send" ? "sent" : "scheduled"}`, target: `campaign:${id}`, meta: { recipients: count } });
   return { ok: intent === "send" ? `Sending to ${count.toLocaleString("en-IN")} recipients now.` : `Scheduled for ${count.toLocaleString("en-IN")} recipients.` };
 });
@@ -222,7 +221,6 @@ export const saveWorkflow = act(async (slug: string, _p: Result, fd: FormData) =
   if (!steps.some((x) => x.type === "email")) throw new Fail("Add at least one email step before publishing or testing.");
 
   if (intent === "test") {
-    await rateLimit(`mailtest:${ctx.ws.id}`, 30, 3600);
     const r = await run("INSERT INTO workflow_runs (workspace_id, workflow_id, lead_id, context, is_test) VALUES (?,?,0,?,1)", [ctx.ws.id, id, JSON.stringify({ testTo: ctx.user.email, eventAt: new Date(Date.now() + 3 * 864e5) })]);
     await enqueue("workflow.step", { runId: r.insertId }, { wsId: ctx.ws.id, dedupe: `run:${r.insertId}:0` });
     return { ok: `Test run started. Every email in this draft is sent to ${ctx.user.email} without the waits.` };
@@ -251,22 +249,38 @@ export const retryJob = act(async (slug: string, _p: Result, fd: FormData) => {
   return { ok: intent === "dismiss" ? "Dismissed" : "Queued to retry" };
 });
 
-/** Delivery priority (reserve for automatic emails) and the daily report email. */
+/** Daily report settings; policy and the manual sending switch are preserved. */
 export const saveMailPrefs = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "automations.manage", "mail.prefs");
-  const prev = readMailPrefs(ctx.ws.mailprefs);
   const time = s(fd, "time") || "20:00";
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Fail("Choose a time for the daily report.");
   const to = s(fd, "to").split(/[,\s]+/).map((x) => x.toLowerCase()).filter(Boolean);
   if (to.length > 5 || to.some((x) => !isEmail(x))) throw new Fail("Enter up to 5 valid email addresses for the daily report.");
   const on = fd.get("daily") === "1";
   if (on && !to.length) throw new Fail("Add at least one email address for the daily report.");
-  const reserve = Math.max(0, Math.min(1e7, n(fd, "reserve") ?? 0));
   // Only these settings change: a pause switched on at the same moment (mailprefs.halt) is kept.
-  await updateWsJson(ctx.ws.id, "mailprefs", (cur) => ({ ...cur, reserve, daily: { ...(cur.daily as object), on, time, to: to.join(", ") } }));
+  await updateWsJson(ctx.ws.id, "mailprefs", (cur) => ({ ...cur, daily: { ...(cur.daily as object), on, time, to: to.join(", ") } }));
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "mail.prefs_saved" });
   revalidatePath(`/w/${slug}/emails`);
   return { ok: "Delivery settings saved" };
+});
+
+export const saveSendingPolicy = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "mail.sending_policy");
+  const raw = s(fd, "daily_limit");
+  let sending;
+  try {
+    if (!raw.trim()) throw new Error("Enter a daily quota, or 0 for unlimited.");
+    sending = validateSendingPolicy({ dailyLimit: Number(raw), window: fd.get("sending_window") === "1", start: s(fd, "sending_start"), end: s(fd, "sending_end") });
+  } catch (e) { throw new Fail((e as Error).message); }
+  await tx(async () => {
+    await one("SELECT id FROM workspaces WHERE id=? FOR UPDATE", [ctx.ws.id]);
+    await updateWsJson(ctx.ws.id, "mailprefs", cur => ({ ...cur, sending }));
+    await refreshSendingEngine(ctx.ws.id);
+  });
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "mail.sending_policy_saved", meta: sending });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: "Daily quota and sending hours saved. Waiting emails resume automatically when allowed." };
 });
 
 /** One click from a suggestion (cross-sell, course batch): a draft campaign aimed at that audience, opened in the editor. */
@@ -382,7 +396,7 @@ export const manualSend = act(async (slug: string, _p: Result, fd: FormData) => 
   const count = Number((await one("SELECT COUNT(*) n FROM workflow_runs WHERE workspace_id=? AND workflow_id=? AND status='manual' AND created_at >= ? AND created_at < ?", [ctx.ws.id, wf.id, span.from, span.to]))?.n ?? 0);
   if (!count) throw new Fail(`Nobody was collected ${span.label.toLowerCase().startsWith("last") ? "in the " : "on "}${span.label.toLowerCase()}. Pick a longer period.`);
   // The emails are built in the background, 200 students at a time, so a big period never times out halfway. Each student gets this email once.
-  await enqueue("workflow.manual_send", { wsId: ctx.ws.id, wfId: wf.id, idx, from: span.from.toISOString(), to: span.to.toISOString(), skipBought: fd.get("skip_bought") === "on" } satisfies ManualSend, { wsId: ctx.ws.id, dedupe: `manual:${wf.id}:${idx}:${Date.now()}` });
+  await enqueue("workflow.manual_send", { wsId: ctx.ws.id, wfId: wf.id, idx, from: span.from.toISOString(), to: span.to.toISOString(), skipBought: fd.get("skip_bought") === "on", key: randomToken(8) } satisfies ManualSend, { wsId: ctx.ws.id, dedupe: `manual:${wf.id}:${idx}:${Date.now()}` });
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.manual_send", target: String(wf.id), meta: { step: idx, students: count, period: span.label } });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: `Sending to ${count.toLocaleString("en-IN")} student${count === 1 ? "" : "s"} (${span.label}). Emails are being prepared now; students who already had this email${fd.get("skip_bought") === "on" ? " or have bought" : ""} are skipped. Follow them on Live sending.` };

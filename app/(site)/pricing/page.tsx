@@ -20,7 +20,7 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
         </div>
         <PlanCards plans={plans} annual={annual} />
         {plans.some((p) => !p.price_lifetime) && (
-          <div className="card mt-8 overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="Plan comparison" className="card mt-8 overflow-x-auto">
             <table className="tbl min-w-[560px]">
               <caption className="sr-only">Plan comparison</caption>
               <thead><tr><th scope="col">Compare plans</th>{plans.filter((p) => !p.price_lifetime).map((p) => <th key={p.id} scope="col">{p.name}</th>)}</tr></thead>

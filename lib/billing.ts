@@ -11,7 +11,7 @@ const ZERO: Limits = { contacts: 0, seats: 0, sends: 0, pages: 0, workflows: 0, 
 /** Storage for a plan saved before storage existed: 1 GB. */
 export const DEFAULT_STORAGE_MB = 1024;
 /** What a workspace without a live subscription may use: enough to try the panel, not to run on it. */
-export const FREE_LIMITS: Limits = { contacts: 100, seats: 1, sends: 50, pages: 1, workflows: 0, storage: 100 };
+export const FREE_LIMITS: Limits = { contacts: 100, seats: 1, sends: 1_000_000_000, pages: 1, workflows: 0, storage: 100 };
 /** A plan with "unlimited" set gets this for every limit: high enough never to be reached, and still a plain number for SQL. */
 export const UNLIMITED = 1_000_000_000;
 /** A Lifetime plan is valid this long from activation, and has this much storage (MB). */
@@ -21,7 +21,7 @@ export const LIFETIME_STORAGE_MB = 3072;
 export function planLimits(raw: unknown): Limits {
   const l = pj<Partial<Limits> & { unlimited?: boolean }>(raw, {});
   if (l.unlimited) return { contacts: UNLIMITED, seats: UNLIMITED, sends: UNLIMITED, pages: UNLIMITED, workflows: UNLIMITED, storage: Number(l.storage) || UNLIMITED };
-  return { ...ZERO, storage: DEFAULT_STORAGE_MB, ...l };
+  return { ...ZERO, storage: DEFAULT_STORAGE_MB, ...l, sends: UNLIMITED };
 }
 export const isUnlimited = (v: number) => v >= UNLIMITED;
 /** "1,000" or "Unlimited". */
@@ -62,11 +62,10 @@ export async function withLimit<T>(wsId: number, kind: Exclude<keyof Limits, "se
   });
 }
 // Atomic send-quota reservation; safe from many job workers at once.
-/** Counts one send against the month. `reserve` sends at the end of the month stay free for higher-priority email. */
-export async function takeSend(wsId: number, reserve = 0): Promise<boolean> {
-  const lim = await limitsFor(wsId);
+/** Monthly reporting only. Sending policy, not subscription plans, controls delivery. */
+export async function takeSend(wsId: number): Promise<boolean> {
   await run("INSERT IGNORE INTO usage_counters (workspace_id, period, sends) VALUES (?, ?, 0)", [wsId, period()]);
-  const r = await run("UPDATE usage_counters SET sends = sends + 1 WHERE workspace_id=? AND period=? AND sends < ?", [wsId, period(), lim.sends - reserve]);
+  const r = await run("UPDATE usage_counters SET sends = sends + 1 WHERE workspace_id=? AND period=?", [wsId, period()]);
   return r.affectedRows === 1;
 }
 
@@ -176,6 +175,7 @@ export async function startSubscriptionCheckout(ws: Row, planId: number, interva
   if (!plan) throw new Fail("That plan is not available.");
   interval = interval === "annual" ? "annual" : "monthly";
   const coupon = await findCoupon(couponCode);
+  if (coupon && providerName() === "razorpay" && !coupon.provider_offer_id) throw new Fail("This coupon is not connected to the payment provider yet. Contact support before checkout.");
   const base = interval === "annual" ? plan.price_annual : plan.price_monthly;
   const token = randomToken(24);
   const sub = await provider().createSubscription({ ws, plan, interval, token, firstAmount: discounted(base, coupon), offerId: coupon?.provider_offer_id });
@@ -216,7 +216,7 @@ async function activateLifetime(cs: Row, paymentId: string) {
   ]);
   await logSub(ws.id, "lifetime.activated", { from: ws.status, plan: cs.plan_id, amount: cs.amount });
   // Stop renewals of the old subscription; access no longer depends on it.
-  if (oldSub) await provider().cancel(oldSub).catch((e) => console.error("[billing] cancel old subscription", e));
+  if (oldSub) await (await import("./jobs")).enqueue("billing.cancel", { ref: oldSub }, { wsId: ws.id, dedupe: `billing.cancel:${oldSub}` });
 }
 
 export async function startTrial(ws: Row, planId: number) {
@@ -268,16 +268,21 @@ export async function reconcile(wsId: number, subRef?: string) {
 export type HookResult = { code: number; note: string };
 export async function handleWebhook(raw: string, signature: string | null, eventIdHeader: string | null): Promise<HookResult> {
   if (!verifyHmac(webhookSecret(), raw, signature)) return { code: 400, note: "bad signature" };
+  return tx(() => processWebhook(raw, eventIdHeader));
+}
+
+async function processWebhook(raw: string, eventIdHeader: string | null): Promise<HookResult> {
   const ev = pj<Row>(raw, {});
   const type = String(ev.event ?? "");
   const eventId = eventIdHeader || sha256(raw);
+  let replaying = false;
   try {
     await run("INSERT INTO webhook_events (provider, event_id, type, payload) VALUES (?,?,?,?)", [providerName(), eventId, type, raw.slice(0, 60000)]);
   } catch (e) {
     if (!isDup(e)) throw e;
-    // Seen before. Only an event whose first try never finished (still "received" after 2 minutes: it crashed) is taken again.
-    const retry = await run("UPDATE webhook_events SET status='received', created_at=UTC_TIMESTAMP() WHERE provider=? AND event_id=? AND status='received' AND created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)", [providerName(), eventId]);
-    if (!retry.affectedRows) return { code: 200, note: "duplicate" };
+    const previous = await one("SELECT status FROM webhook_events WHERE provider=? AND event_id=? FOR UPDATE", [providerName(), eventId]);
+    if (previous && ["processed", "rejected", "ignored"].includes(previous.status)) return { code: 200, note: "duplicate" };
+    replaying = true;
   }
   const done = (status: string, note: string, wsId: number | null = null) =>
     run("UPDATE webhook_events SET status=?, note=?, workspace_id=? WHERE provider=? AND event_id=?", [status, note, wsId, providerName(), eventId]).then(() => ({ code: 200, note }));
@@ -308,13 +313,17 @@ export async function handleWebhook(raw: string, signature: string | null, event
     return done("processed", type, cs.workspace_id);
   }
   if (type === "payment_link.paid" && link?.id) {
-    const cs = await one("SELECT * FROM checkout_sessions WHERE provider_ref=? AND kind IN ('student','lifetime')", [link.id]);
+    const cs = await one("SELECT * FROM checkout_sessions WHERE provider_ref=? AND kind IN ('student','lifetime') FOR UPDATE", [link.id]);
     if (!cs) return done("rejected", "unknown payment link");
     const r = await run("UPDATE checkout_sessions SET status='paid' WHERE id=? AND status IN ('pending','failed')", [cs.id]);
-    if (r.affectedRows && cs.kind === "lifetime") {
-      if (cs.coupon_id) await run("UPDATE saas_coupons SET redeemed = redeemed + 1 WHERE id=?", [cs.coupon_id]);
+    const paymentId = pay?.id ?? link.id;
+    const legacyUnfulfilled = replaying && cs.status === "paid" && !(cs.kind === "lifetime"
+      ? await one("SELECT id FROM invoices WHERE workspace_id=? AND provider_invoice_id=?", [cs.workspace_id,paymentId])
+      : await one("SELECT id FROM enrollments WHERE workspace_id=? AND payment_ref=?", [cs.workspace_id,paymentId]));
+    if ((r.affectedRows || legacyUnfulfilled) && cs.kind === "lifetime") {
+      if (r.affectedRows && cs.coupon_id) await run("UPDATE saas_coupons SET redeemed = redeemed + 1 WHERE id=?", [cs.coupon_id]);
       await activateLifetime(cs, pay?.id ?? link.id);
-    } else if (r.affectedRows) {
+    } else if (r.affectedRows || legacyUnfulfilled) {
       const { enrollFromCheckout } = await import("./domain");
       await enrollFromCheckout(cs, pay?.id ?? link.id);
     }

@@ -92,6 +92,11 @@ export const SCHEMA: string[] = [
 
 // Version 2: Appx integration. MariaDB's IF NOT EXISTS keeps these safe to re-run.
 export const MIGRATIONS: Record<number, string[]> = {
+  24: [
+    `CREATE TABLE IF NOT EXISTS email_send_days (workspace_id BIGINT UNSIGNED NOT NULL, day DATE NOT NULL, used BIGINT UNSIGNED NOT NULL DEFAULT 0, PRIMARY KEY (workspace_id,day)) ${T}`,
+    `CREATE TABLE IF NOT EXISTS email_engine_state (workspace_id BIGINT UNSIGNED PRIMARY KEY, wake_at DATETIME NULL, check_at DATETIME NOT NULL, reason VARCHAR(20) NULL, KEY (check_at)) ${T}`,
+  ],
+  23: ["ALTER TABLE messages ADD COLUMN IF NOT EXISTS reviewed_at DATETIME NULL", "ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS schedule_version INT NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS audience_queued_at DATETIME NULL", "ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS next_run_at DATETIME NULL"],
   2: [
     "ALTER TABLE courses ADD COLUMN IF NOT EXISTS purchase_url VARCHAR(500) NULL, ADD COLUMN IF NOT EXISTS appx_course_id VARCHAR(80) NULL, ADD INDEX IF NOT EXISTS appx_course (workspace_id, appx_course_id)",
     "ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS status VARCHAR(12) NOT NULL DEFAULT 'active', ADD COLUMN IF NOT EXISTS refunded_at DATETIME NULL, ADD UNIQUE INDEX IF NOT EXISTS payment_ref_u (workspace_id, payment_ref)",

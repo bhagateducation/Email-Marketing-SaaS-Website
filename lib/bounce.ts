@@ -31,7 +31,7 @@ async function record(m: Row, b: Bounce) {
   await run("UPDATE messages SET status=?, error=? WHERE id=? AND status='sent'", [b.hard ? "bounced" : "failed", error, m.id]);
   if (!b.hard) return;
   await run("INSERT IGNORE INTO suppressions (workspace_id, email, reason) VALUES (?,?, 'bounce')", [m.workspace_id, m.to_email]);
-  if (m.lead_id) await run("UPDATE leads SET bounced_at=UTC_TIMESTAMP() WHERE id=? AND workspace_id=?", [m.lead_id, m.workspace_id]);
+  if (m.lead_id) await run("UPDATE leads SET bounced_at=UTC_TIMESTAMP() WHERE id=? AND workspace_id=? AND email=?", [m.lead_id, m.workspace_id, m.to_email]);
 }
 
 /**

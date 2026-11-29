@@ -14,15 +14,19 @@ import { listDefault, spanOf, spanParams } from "@/lib/range";
 import { BadgeIndianRupee, Bot, CalendarClock, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert, ShoppingCart } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
-import { isUnlimited, limitsFor, money, resetDate, usageFor } from "@/lib/billing";
+import { money, usageFor } from "@/lib/billing";
 import { dayNumbers, startOfDay } from "@/lib/reports";
 import { fmtDate, readMailPrefs, zoneOffset, hour12 } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from "@/components/ui";
 import { AreaChart } from "@/components/charts";
 import { ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
-import { saveMailPrefs } from "@/app/actions/email";
+import { saveMailPrefs, saveSendingPolicy } from "@/app/actions/email";
 import { sendControl } from "@/app/actions/sendcontrol";
 import { Tick } from "@/components/tick";
+import { DeliveryRecovery } from "@/components/delivery-recovery";
+import { RETRYABLE } from "@/lib/delivery-recovery";
+import { deliveryUnknown } from "@/lib/bounce-parse";
+import { sendingStatus } from "@/lib/sending-engine";
 
 export const metadata = { title: "Email Marketing" };
 const PER = 50;
@@ -32,10 +36,10 @@ const TABS = [["overview", "Summary", Gauge], ["live", "Live dashboard", Radio],
 // Each tab of this page belongs to one place in the Email Marketing menu: its title, line and icon.
 const HEAD: Record<string, [string, string, React.ReactNode]> = {
   live: ["Live dashboard", "What is sending right now: switch all sending off or on, each campaign's queue, and what did not arrive.", <Radio key="i" />],
-  overview: ["Email reports", "Money and clicks from email, the 14-day trend and your monthly sending limit.", <BarChart3 key="i" />],
+  overview: ["Email reports", "Money and clicks from email, the 14-day trend and daily sending activity.", <BarChart3 key="i" />],
   target: ["Email campaigns", "Every audience you can email, ranked by the sales one email is likely to bring.", <Megaphone key="i" />],
   log: ["Email logs", "Every email sent, with its status, opens, clicks and sales after it.", <Inbox key="i" />],
-  settings: ["Email settings", "Delivery priority when your monthly limit runs low, and the daily report email.", <Settings2 key="i" />],
+  settings: ["Email settings", "Set your daily email quota, sending hours and automatic resume.", <Settings2 key="i" />],
 };
 const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], paused: ["On hold", "orange"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
 // A purchase counts for an email when the same student bought (and did not refund) within 7 days after it was sent; matches the Email reports page.
@@ -54,11 +58,19 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const span = spanOf(sp, tz, listDefault(sp)); // date filter for the email log tabs; none = all time
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", kind, ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
   const prefs = readMailPrefs(ctx.ws.mailprefs);
-  const [lim, use] = [await limitsFor(id), await usageFor(id)];
-  const left = Math.max(0, lim.sends - use.sends), unl = isUnlimited(lim.sends), nl = (v: number) => (unl ? "Unlimited" : n(v));
+  const sending = tab === "settings" || tab === "overview" ? await sendingStatus(id) : null;
+  const use = await usageFor(id);
   const scope = await readScope();
   const today = await dayNumbers(ctx.ws as never, startOfDay(tz), scope);
   const mScope = scope && leadKindSql(scope) ? `EXISTS (SELECT 1 FROM leads kl WHERE kl.id=m.lead_id AND kl.workspace_id=m.workspace_id AND ${leadKindSql(scope, "kl")})` : "";
+  // Count each purchase once even when several emails preceded it. Use purchase
+  // time for the selected range and the same seven-day attribution as reports.
+  const purchaseRevenue = await one(`SELECT COUNT(*) purchases, COALESCE(SUM(e.amount),0) revenue
+    FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.amount > 0
+    ${span ? "AND e.created_at >= ? AND e.created_at < ?" : ""}
+    AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=e.workspace_id AND m.lead_id=e.lead_id
+      AND m.status='sent' AND m.sent_at <= e.created_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY)
+      ${mScope ? `AND ${mScope}` : ""})`, [id, ...(span ? [span.from, span.to] : [])]);
 
   let body: React.ReactNode = null;
   if (tab === "overview") {
@@ -97,14 +109,11 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <Card title="Last 14 days" icon={<Mail />} sub="Hover a day for numbers">
             {days.length === 0 ? <Empty title="No emails sent yet" /> : <AreaChart per="day" labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: series.map((d) => Number(d.sent)) }, { name: "Opened", color: "#10b981", values: series.map((d) => Number(d.opened)) }, { name: "Clicked", color: "#f59e0b", values: series.map((d) => Number(d.clicked)) }, { name: "Failed", color: "#ef4444", values: series.map((d) => Number(d.failed)) }]} />}
           </Card>
-          <Card title="Monthly sending limit" icon={<Gauge />} info={<p>Every delivered email uses one send. When few sends are left, campaigns stop at your reserve so automatic emails like payment recovery still go out. Change the reserve in Delivery settings.</p>}>
-            <Meter label="Sends used" used={use.sends} limit={lim.sends} sub={`Resets ${fmtDate(resetDate(), tz)}`} />
-            <div className="mt-3 grid grid-cols-2 gap-2 text-[12.5px]">
-              <div className="rounded-xl bg-gray-50 p-2.5"><div className="text-mute">Left this month</div><div className="text-[17px] font-bold text-ink">{nl(left)}</div></div>
-              <div className="rounded-xl bg-gray-50 p-2.5"><div className="text-mute">Kept for automatic</div><div className="text-[17px] font-bold text-ink">{n(prefs.reserve)}</div></div>
-            </div>
-            {left <= prefs.reserve && prefs.reserve > 0 && <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">Campaigns are paused: only the reserve is left, and it is used for automatic emails.</p>}
-            <ol className="mt-3 space-y-1 text-[12px]"><li><b className="text-ink">1.</b> Account emails (password, invites): always sent</li><li><b className="text-ink">2.</b> Automatic emails: can use the reserve</li><li><b className="text-ink">3.</b> Campaigns: stop at the reserve</li></ol>
+          <Card title="Daily sending" icon={<Gauge />}>
+            <Stat label="Attempts today" value={n(sending!.used)} sub={sending!.policy.dailyLimit ? `Daily quota: ${n(sending!.policy.dailyLimit)}` : "Unlimited daily sending"} />
+            <p className="mt-3 text-[12.5px]">{sending!.allowed ? "Engine ready during your selected sending hours." : `Engine sleeping. Resumes ${fmtDate(sending!.resumeAt, tz, true)}.`}</p>
+            <p className="hint mt-2">No monthly or fixed hourly sending cap. {n(use.sends)} sends recorded this month.</p>
+            <Link href={`${base}?tab=settings`} className="btn btn-sm mt-3">Change quota and sending hours</Link>
           </Card>
         </div>
       </>
@@ -147,9 +156,28 @@ export default async function Emails({ params, searchParams }: { params: Promise
   } else if (tab === "settings") {
     body = (
       <div className="grid gap-3 lg:grid-cols-2">
-        <Card title="Delivery priority" icon={<ShieldAlert />} info={<p>When your monthly limit is nearly used, the reserve keeps the last sends for automatic emails such as payment recovery and welcome emails. Campaigns stop when only the reserve is left.</p>}>
+        <Card title="Sending controls" icon={<Gauge />}>
+          <div role="status" className={`mb-3 rounded-xl p-3 text-[12.5px] ${sending!.allowed ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
+            <b>{sending!.allowed ? "Engine ready" : sending!.reason === "quota" ? "Engine sleeping — daily quota reached" : "Engine sleeping — outside sending hours"}</b>
+            <p className="mt-1">{n(sending!.used)} attempts today · {sending!.policy.dailyLimit ? `${n(sending!.policy.dailyLimit)} daily quota` : "Unlimited daily quota"}</p>
+            {!sending!.allowed && <p className="mt-1">Automatically resumes {fmtDate(sending!.resumeAt, tz, true)} ({tz}).</p>}
+          </div>
+          <ActionForm action={saveSendingPolicy.bind(null, slug)} className="space-y-3">
+            <fieldset disabled={!ctx.can("settings.manage")} className="space-y-3 disabled:opacity-70">
+              <div><label className="block"><span className="label">Daily email quota</span><input name="daily_limit" type="number" min={0} step={1} required defaultValue={sending!.policy.dailyLimit} aria-describedby="daily-quota-help" className="input" /></label><p id="daily-quota-help" className="hint">0 = unlimited. Applies to campaigns, automations, test emails and Send now. Each SMTP attempt counts, including rejected or uncertain deliveries.</p></div>
+              <Check toggle name="sending_window" value="1" defaultChecked={sending!.policy.window} label="Send only during selected hours" />
+              <div className="grid grid-cols-2 gap-3">
+                <label><span className="label">Sending starts at</span><input name="sending_start" type="time" required defaultValue={sending!.policy.start} className="input" /></label>
+                <label><span className="label">Sending ends at</span><input name="sending_end" type="time" required defaultValue={sending!.policy.end} className="input" /></label>
+              </div>
+              <p className="hint">Times and daily reset use {tz}. Overnight windows are supported. Quota resets at midnight. Waiting emails stay queued while the engine sleeps and resume automatically at the next allowed time.</p>
+              {ctx.can("settings.manage") && <Submit>Save sending controls</Submit>}
+            </fieldset>
+            {!ctx.can("settings.manage") && <p className="hint">Settings permission is required to change sending controls.</p>}
+          </ActionForm>
+        </Card>
+        <Card title="Daily report email" icon={<CalendarClock />}>
           <ActionForm action={saveMailPrefs.bind(null, slug)} className="space-y-3">
-            <label className="block"><span className="label"><LabelIcon text="Keep this many sends for automatic emails" />Keep this many sends for automatic emails</span><input name="reserve" type="number" min={0} step={50} defaultValue={prefs.reserve} className="input" /><span className="hint block">You have {unl ? "unlimited sends" : `${n(left)} sends left this month of ${n(lim.sends)}`}. 0 means no reserve.</span></label>
             <div className="rounded-xl border border-line p-3">
               <Check toggle name="daily" value="1" defaultChecked={prefs.daily.on} label={<><b className="text-ink">Daily report email</b>: today&apos;s sales, signups and email results</>} />
               <div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr]">
@@ -177,7 +205,9 @@ export default async function Emails({ params, searchParams }: { params: Promise
     if (span) { where.push("m.created_at >= ? AND m.created_at < ?"); p.push(span.from, span.to); }
     const total = Number((await one(`SELECT COUNT(*) t FROM messages m WHERE ${where.join(" AND ")}`, p))?.t ?? 0);
     const rows = await q(
-      `SELECT m.id, m.to_email, m.subject, m.status, m.error, m.created_at, m.sent_at, m.opened_at, m.clicked_at, m.lead_id, m.campaign_id, c.name campaign, w.name workflow,
+      `SELECT m.id, m.to_email, m.subject, m.status, m.error, m.reviewed_at, (${RETRYABLE}) retryable,
+              EXISTS (SELECT 1 FROM leads l WHERE l.id=m.lead_id AND l.workspace_id=m.workspace_id AND l.email=m.to_email) correctable,
+              m.created_at, m.sent_at, m.opened_at, m.clicked_at, m.lead_id, m.campaign_id, c.name campaign, w.name workflow,
               (m.status='sent' AND ${BOUGHT_AFTER}) bought
        FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
        WHERE ${where.join(" AND ")} ORDER BY m.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
@@ -209,12 +239,14 @@ export default async function Emails({ params, searchParams }: { params: Promise
                   <td className="max-w-[200px] truncate">{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`} className="font-semibold text-ink hover:text-brand">{String(r.to_email)}</Link> : String(r.to_email)}</td>
                   <td className="max-w-[240px] truncate" title={String(r.subject)}>{String(r.subject)}</td>
                   <td className="max-w-[160px] truncate">{r.campaign ? <Link href={`/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex max-w-full items-center gap-1"><Bot className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} /><span className="truncate" title={String(r.workflow)}>{String(r.workflow)}</span></span> : "—"}</td>
-                  <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span></td>
+                  <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span>{r.reviewed_at && <span className="block text-[11px] text-mute">Reviewed</span>}</td>
                   <td>{r.opened_at ? <Eye className="h-4 w-4 text-emerald-700" strokeWidth={2.4} aria-label="Opened" /> : <span className="text-mute">—</span>}</td>
                   <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-700" strokeWidth={2.4} aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>
                   <td>{Number(r.bought) ? <Tick className="h-4 w-4" label="Bought within 7 days" /> : <span className="text-mute">—</span>}</td>
                   <td className="whitespace-nowrap">{fmtDate((r.sent_at ?? r.created_at) as Date, tz, true)}</td>
-                  <td className="text-right"><span className="inline-flex items-center gap-1">{r.status === "failed" && <ActionButton action={resend} fields={{ op: "resend_ids", ids: String(r.id) }} className="btn btn-sm h-7 px-2">Resend</ActionButton>}{(r.status === "queued" || r.status === "paused") && <ActionButton action={resend} fields={{ op: "send_now", id: String(r.id) }} className="btn btn-sm h-7 px-2" confirm={`Send this email to ${String(r.to_email ?? "this student")} now, without waiting in the queue?`}>Send now</ActionButton>}{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}</MoreMenu> : null}</span></td>
+                  <td className="text-right"><span className="inline-flex items-center gap-1">{(r.status === "queued" || r.status === "paused") && <ActionButton action={resend} fields={{ op: "send_now", id: String(r.id) }} className="btn btn-sm h-7 px-2" confirm={`Send this email to ${String(r.to_email ?? "this student")} now, without waiting in the queue?`}>Send now</ActionButton>}{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}
+                    {ctx.can("campaigns.manage") && ["failed", "bounced"].includes(r.status) && <div className="p-2"><DeliveryRecovery action={sendControl.bind(null, slug)} id={Number(r.id)} email={String(r.to_email)} retryable={Boolean(Number(r.retryable)) && ctx.can("campaigns.send")} canCorrect={Boolean(Number(r.correctable)) && ctx.can("leads.edit") && ctx.can("campaigns.send")} reviewed={Boolean(r.reviewed_at)} uncertain={deliveryUnknown(r.error)} /></div>}
+                  </MoreMenu> : null}</span></td>
                 </tr>
               );
             })}
@@ -247,7 +279,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <Stat href={`${base}?tab=log&status=clicked&range=today`} icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} sub={`${pct(today.clicked, today.sent)}% of delivered`} />
           <Stat href={`${base}?tab=log&status=queued&range=today`} icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
           <Stat href={`${base}?tab=log&status=undelivered&range=today`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
-          <Stat href={`/${slug}/billing`} icon={<CalendarClock />} tone="purple" label="Sends left" value={nl(left)} sub={unl ? "no monthly limit" : `of ${n(lim.sends)} this month`} />
+          <Stat icon={<ShoppingCart />} tone="purple" label="Purchase Revenue after Email" value={money(Number(purchaseRevenue?.revenue ?? 0))} sub={`${n(purchaseRevenue?.purchases)} purchase${Number(purchaseRevenue?.purchases) === 1 ? "" : "s"} · within 7 days · ${span?.label ?? "All time"}`} />
         </div>
       )}
       {body}

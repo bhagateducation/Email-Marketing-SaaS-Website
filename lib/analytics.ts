@@ -40,6 +40,17 @@ export async function loadAnalytics(ctx: WsCtx, sp: Record<string, string>) {
   return run();
 }
 
+async function eventRows(sql: string, params: unknown[]) {
+  const rows: import("./db").Row[] = [];
+  let cursor = 0;
+  for (;;) {
+    const page = await q(sql + " AND id > ? ORDER BY id LIMIT 5000", [...params, cursor]);
+    rows.push(...page);
+    if (page.length < 5000) return rows;
+    cursor = Number(page[page.length - 1].id);
+  }
+}
+
 async function compute(ctx: WsCtx, sp: Record<string, string>) {
   const wsId = ctx.ws.id, tz = ctx.ws.timezone;
   const range = appxRange(sp, tz);
@@ -60,27 +71,27 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
   const kindOf = (name: string) => kindByName.get(name.toLowerCase()) ?? courseKind(name);
   for (const c of allCourses) { const g = guessCategory(c); if (g) categoryOf[c.toLowerCase()] ??= g; }
   const opt = { course: sp.course || "", category: sp.category || "", kind: sp.kind || "", kindOf, tz, categoryOf, guess: guessCategory };
-  // shortcut: aggregates in memory over at most 100k events (this range plus the previous one); move to SQL rollups if an institute outgrows that.
-  const all = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 100000", [wsId, prevFrom, range.to])) as EventRow[];
+  // Read the full selected periods in bounded database pages.
+  const all = (await eventRows("SELECT id, event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ", [wsId, prevFrom, range.to])) as EventRow[];
   const cur = all.filter((r) => new Date(r.created_at) >= range.from), prev = all.filter((r) => new Date(r.created_at) < range.from);
   const s = appxStats(cur, opt), p = appxStats(prev, opt);
 
   const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
   const spend = await q("SELECT id, spent_on, channel, course, amount, leads, note FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on <= ? ORDER BY spent_on DESC, id DESC LIMIT 500", [wsId, day(range.from), day(new Date(+range.to - 1))]);
-  const spendTotal = spend.reduce((a, r) => a + Number(r.amount), 0);
+  const spendTotal = Number((await q("SELECT COALESCE(SUM(amount),0) total FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on <= ?", [wsId, day(range.from), day(new Date(+range.to - 1))]))[0]?.total ?? 0);
   const prevSpend = Number((await q("SELECT COALESCE(SUM(amount),0) t FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on < ?", [wsId, day(prevFrom), day(range.from)]))[0]?.t ?? 0);
 
   // This calendar month in your business's zone, for the revenue goal.
   const now = new Date(), today = day(now), monthStart = `${today.slice(0, 7)}-01`;
   const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate(), dayOfMonth = Number(today.slice(8, 10));
-  const monthRows = (await q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY) ORDER BY id", [wsId])) as EventRow[];
+  const monthRows = (await eventRows("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY)", [wsId])) as EventRow[];
   const month = appxStats(monthRows, { tz, categoryOf, guess: guessCategory }).months.find((x) => x.label === today.slice(0, 7));
   const goals = pj<{ monthly?: number }>(ctx.ws.goals, {});
   const courses = (await q("SELECT name FROM courses WHERE workspace_id=? ORDER BY name", [wsId])).map((r) => r.name as string);
   const categories = [...new Set(Object.values(categoryOf))].sort();
   // Renewals due: the latest access expiry per student and course (a renewal replaces the older one), ending in the next 30 days.
   const latest = new Map<string, { email: string; name: string; phone: string; course: string; amount: number; expires: Date }>();
-  for (const r of await q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event='purchase' AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 800 DAY) ORDER BY id LIMIT 60000", [wsId])) {
+  for (const r of await eventRows("SELECT id, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event='purchase' AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 800 DAY) ", [wsId])) {
     const d = normalize(parseBody(r.payload || "")), exp = parseWhen(d.expiry);
     if (d.email && exp) latest.set(`${d.email}|${d.course}`, { email: d.email, name: d.name, phone: d.phone, course: d.course, amount: d.amount, expires: exp });
   }

@@ -1,11 +1,14 @@
 import nodemailer from "nodemailer";
 import sanitizeHtml from "sanitize-html";
-import { one, run, pj, isDup, type Row } from "./db";
+import { one, run, tx, pj, isDup, type Row } from "./db";
 import { APP_URL, takeSend } from "./billing";
 import type { Foot } from "./kinds";
 import { footerHtml } from "./email-footer";
 import { appSecret, decrypt, secrets } from "./secret-box";
 import { accessFor, activeHalt, escapeHtml, fmtDate, hmac, randomToken, readMailPrefs, cleanCss, safeEqual, checkMailbox, canSendWith } from "./pure";
+import { Fail } from "./auth";
+import { missingRecipient, UNKNOWN_DELIVERY } from "./bounce-parse";
+import { assertSendingOpen, claimSendingSlot, emailWorkReady } from "./sending-engine";
 
 export { decrypt, encrypt, onCurrentKey } from "./secret-box";
 
@@ -44,7 +47,6 @@ export const canSend = (ws: { slug?: unknown; sender?: unknown }) => { const s =
 export const smtpConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 /** Pretend-sending for local development only: MAIL_SIMULATE=1, never in production. Without it, no mail server means the email is not sent and says why. */
 export const mailSimulated = () => process.env.MAIL_SIMULATE === "1" && process.env.NODE_ENV !== "production";
-const noMailServer = (): never => { throw new Error("No mail server is set up: connect a mailbox in Integrations → Email sending."); };
 const platformFrom = () => process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@example.test";
 
 type Transport = { send: (m: { from: string; to: string; replyTo?: string; subject: string; html: string; headers?: Record<string, string> }) => Promise<string>; from: string; verify: () => Promise<unknown> };
@@ -105,6 +107,10 @@ export function brandLogo(body: string, brand: Row) {
 export const previewHtml = (body: string, ws: Row) => shell(body, ws, "preview", false);
 
 export async function queueMessage(m: { wsId: number; leadId?: number | null; campaignId?: number | null; runId?: number | null; to: string; subject: string; html: string; dedupe?: string; stepId?: string }) {
+  return tx(() => insertMessage(m));
+}
+
+async function insertMessage(m: { wsId: number; leadId?: number | null; campaignId?: number | null; runId?: number | null; to: string; subject: string; html: string; dedupe?: string; stepId?: string }) {
   try {
     const r = await run("INSERT INTO messages (workspace_id, lead_id, campaign_id, run_id, step_id, to_email, subject, html, track, dedupe) VALUES (?,?,?,?,?,?,?,?,?,?)", [
       m.wsId, m.leadId ?? null, m.campaignId ?? null, m.runId ?? null, m.stepId ?? null, m.to, m.subject.slice(0, 250), m.html, randomToken(16), m.dedupe ?? null,
@@ -121,16 +127,18 @@ export async function queueMessage(m: { wsId: number; leadId?: number | null; ca
 const skip = (id: number, why: string) => run("UPDATE messages SET status='skipped', error=? WHERE id=?", [why, id]);
 
 /** Job handler. Everything that decides whether an email may go out is re-read here, at send time. */
-/** byHand: "Send now" on one email by hand: it skips the queue, the hourly spacing and the sending switch, but every other check still applies. */
+/** Manual sending still obeys the daily quota and time window. */
 export async function deliver(id: number, byHand = false) {
   const m = await one("SELECT * FROM messages WHERE id=?", [id]);
   if (!m || m.status !== "queued") return;
   const ws = await one("SELECT * FROM workspaces WHERE id=?", [m.workspace_id]);
   if (!ws) return skip(id, "Workspace missing");
+  await assertSendingOpen(Number(ws.id));
   if (accessFor(ws as never) === "blocked") return skip(id, "Sending is paused for this workspace");
   if (m.lead_id) {
-    const lead = await one("SELECT consent, unsubscribed_at, bounced_at FROM leads WHERE id=? AND workspace_id=?", [m.lead_id, ws.id]);
+    const lead = await one("SELECT email, consent, unsubscribed_at, bounced_at FROM leads WHERE id=? AND workspace_id=?", [m.lead_id, ws.id]);
     if (!lead) return skip(id, "Lead removed");
+    if (String(lead.email).toLowerCase() !== String(m.to_email).toLowerCase()) return skip(id, "Contact address changed");
     if (!lead.consent) return skip(id, "No marketing consent");
     if (lead.unsubscribed_at) return skip(id, "Unsubscribed");
     if (lead.bounced_at) return skip(id, "Address bounced");
@@ -159,6 +167,13 @@ export async function deliver(id: number, byHand = false) {
     const bad = await (await import("./net-guard")).assertPublicMailHost(String(own.smtp_host)).then(() => null, (e: Error) => e.message);
     if (bad) return skip(id, bad);
   }
+  const sender = own;
+  const t = transportFor(sender);
+  if (!t) {
+    if (mailSimulated()) return run("UPDATE messages SET status='simulated',provider_id='simulated' WHERE id=? AND status='queued'", [id]);
+    return skip(id, "Email sender is not configured");
+  }
+  const html = emailDocument(shell(m.html ?? "", ws, m.track, true));
   // Sending is paused after the provider refused our account, and spread out so bursts do not get the mailbox blocked.
   const lane = sender_lane(ws);
   const hold = await one("SELECT reset_at FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailblock:${lane}`]);
@@ -169,34 +184,21 @@ export async function deliver(id: number, byHand = false) {
     await run("UPDATE messages SET error=? WHERE id=?", [`Waiting: mail connection check failed (${bad})`.slice(0, 480), id]);
     return later(id, ws.id, new Date(Date.now() + 600_000 + Math.random() * 300_000));
   }
-  const hour = new Date().toISOString().slice(0, 13);
-  await run("INSERT INTO rate_limits (k, n, reset_at) VALUES (?, 0, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) ON DUPLICATE KEY UPDATE k=k", [`mailrate:${lane}:${hour}`]);
-  // Claim before taking an hourly slot and before sending: a copy that lost the race uses no slot, and a retry after a crash cannot send twice.
-  const claim = await run("UPDATE messages SET status='sending' WHERE id=? AND status='queued'", [id]);
-  if (!claim.affectedRows) return;
-  const slot = await run(`UPDATE rate_limits SET n = n + 1 WHERE k=?${byHand ? "" : " AND n < ?"}`, [`mailrate:${lane}:${hour}`, PER_HOUR()]); // one by hand still counts in this hour
-  if (!slot.affectedRows) return later(id, ws.id, new Date(Date.parse(hour + ":00:00Z") + 3_600_000 + Math.random() * 3_000_000));
-  // Priority when the monthly limit runs low: automatic emails may use the reserve, campaigns may not.
-  const reserve = m.campaign_id ? readMailPrefs(ws.mailprefs).reserve : 0;
-  if (!(await takeSend(ws.id, reserve))) {
-    await run("UPDATE rate_limits SET n = GREATEST(n - 1, 0) WHERE k=?", [`mailrate:${lane}:${hour}`]); // nothing was sent: the hourly slot goes back
-    return run("UPDATE messages SET status='skipped', error=? WHERE id=?", [reserve ? `Held back: the last ${reserve} sends this month are kept for automatic emails` : "Monthly send limit reached", id]);
-  }
+  if (!(await claimSendingSlot(id))) return;
+  await takeSend(ws.id); // Reporting only; no subscription or monthly sending cap.
 
-  const sender = pj<Row>(ws.sender, {});
-  const t = transportFor(sender);
-  const html = emailDocument(shell(m.html ?? "", ws, m.track, true));
+  let pid: string;
   try {
-    const pid = t
-      ? await t.send({
+    pid = await t.send({
           from: `"${String(sender.from_name || ws.name).replace(/"/g, "")}" <${t.from}>`, to: m.to_email, replyTo: sender.reply_to || undefined, subject: m.subject, html,
           headers: { "List-Unsubscribe": `<${APP_URL()}/api/unsub/${m.track}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-        })
-      : mailSimulated() ? "simulated" : noMailServer();
-    await run("UPDATE messages SET status='sent', error=NULL, provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, id]);
-    if (m.lead_id) await run("INSERT INTO lead_activities (workspace_id, lead_id, type, detail) VALUES (?,?, 'email.sent', ?)", [ws.id, m.lead_id, m.subject]);
+        });
   } catch (e) {
     const err = e as { responseCode?: number; message?: string };
+    if (!err.responseCode && !accountProblem(String(err.message ?? ""), err.responseCode)) {
+      await run("UPDATE messages SET status='failed',error=? WHERE id=?", [`${UNKNOWN_DELIVERY}. Check the Sent mailbox before choosing Check delivery.`,id]);
+      return;
+    }
     await run("UPDATE usage_counters SET sends = GREATEST(sends - 1, 0) WHERE workspace_id=? AND period=?", [ws.id, new Date().toISOString().slice(0, 7)]);
     const text = String(err.message ?? "");
     if (accountProblem(text, err.responseCode)) {
@@ -206,31 +208,38 @@ export async function deliver(id: number, byHand = false) {
       await run("UPDATE messages SET status='queued', error=? WHERE id=?", [`Paused: ${text}`.slice(0, 480), id]);
       return later(id, ws.id, new Date(Date.now() + 1_800_000 + Math.random() * 600_000));
     }
-    if (err.responseCode && err.responseCode >= 550 && err.responseCode < 560) {
+    if (missingRecipient(text)) {
       // The receiving server refused the address: record a bounce and stop mailing it.
       await run("UPDATE messages SET status='bounced', error=? WHERE id=?", [String(err.message).slice(0, 480), id]);
       await run("INSERT IGNORE INTO suppressions (workspace_id, email, reason) VALUES (?,?, 'bounce')", [ws.id, m.to_email]);
-      if (m.lead_id) await run("UPDATE leads SET bounced_at=UTC_TIMESTAMP() WHERE id=?", [m.lead_id]);
+      if (m.lead_id) await run("UPDATE leads SET bounced_at=UTC_TIMESTAMP() WHERE id=? AND workspace_id=? AND email=?", [m.lead_id, ws.id, m.to_email]);
       return;
     }
     await run("UPDATE messages SET status='queued', error=? WHERE id=?", [String(err.message).slice(0, 480), id]);
     throw e; // job queue retries with backoff, then marks the job failed
   }
+  try {
+    await run("UPDATE messages SET status='sent', error=NULL, provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, id]);
+  } catch (e) {
+    await run("UPDATE messages SET status='failed', provider_id=?, error=? WHERE id=?", [pid, UNKNOWN_DELIVERY + ". SMTP accepted the message; check the Sent mailbox.", id]).catch(() => {});
+    console.error("[mail] accepted message status write failed", id, e);
+    return;
+  }
+  if (m.lead_id) await run("INSERT INTO lead_activities (workspace_id, lead_id, type, detail) VALUES (?,?, 'email.sent', ?)", [ws.id, m.lead_id, m.subject]).catch((e) => console.error("[mail] delivery activity", id, e));
+
 }
 /**
- * Self-heal, run once a minute. An email left "sending" by a crashed worker gets a new send job and goes back to the queue; queued emails whose
- * workspace has no send job left at all get one too. Sending twice is impossible: deliver() claims an email before it sends.
+ * Self-heal, run once a minute. Interrupted sends are held for review. Queued emails whose
+ * workspace has no send job left at all get one too. An interrupted SMTP attempt needs operator review before another copy can be sent.
  */
 export async function rescueSends() {
-  // Stuck in "sending" for 10+ minutes: the worker stopped during the send, so the mail server may already have delivered it.
-  // Sending it again could mail the student twice, so it is marked failed with the reason; "Resend failed" sends it on purpose.
-  await run("UPDATE messages m SET m.status='failed', m.error='Not sure it was sent: sending was interrupted. Resend if the student did not get it.' WHERE m.status='sending' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE) LIMIT 500");
+  const stale = "m.status='sending' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)";
+  await run("UPDATE messages m SET m.status='failed',m.error=? WHERE " + stale, [UNKNOWN_DELIVERY + ". Worker stopped during sending; check the Sent mailbox."]);
   await run(`INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT m.workspace_id, 'message.send', JSON_OBJECT('id', m.id), UTC_TIMESTAMP(), CONCAT('msg:', m.id, ':o', FLOOR(UNIX_TIMESTAMP() / 900))
     FROM messages m WHERE m.status='queued' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 15 MINUTE)
+      AND ${emailWorkReady("m.workspace_id")}
       AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.workspace_id=m.workspace_id AND j.type='message.send' AND j.status IN ('pending','running')) LIMIT 500`);
 }
-/** Emails per hour per sending account. Hostinger mailboxes block accounts that send in bursts. */
-const PER_HOUR = () => Math.max(1, Number(process.env.MAIL_PER_HOUR) || 150);
 /** Workspaces with their own mailbox have their own lane; the rest share the platform mailbox. */
 const sender_lane = (ws: Row) => (pj<Row>(ws.sender, {}).smtp_host ? `ws${ws.id}` : "platform");
 
@@ -274,10 +283,12 @@ export async function sendSystem(to: string, subject: string, body: string) {
   const r = await run("INSERT INTO messages (to_email, subject, html, track) VALUES (?,?,?,?)", [to, subject, body, track]);
   const t = transportFor(null);
   try {
-    const pid = t ? await t.send({ from: `"${process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow"}" <${t.from}>`, to, subject, html: emailDocument(shell(body, null, track, false)) }) : mailSimulated() ? "simulated" : noMailServer();
-    await run("UPDATE messages SET status='sent', provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, r.insertId]);
+    if (!t && !(process.env.MAIL_SIMULATE === "1" && process.env.NODE_ENV !== "production")) throw new Fail("Platform email is unavailable. Configure the system mailbox before sending account emails.");
+    const pid = t ? await t.send({ from: `"${process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow"}" <${t.from}>`, to, subject, html: emailDocument(shell(body, null, track, false)) }) : "simulated";
+    await run("UPDATE messages SET status=?, provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [t ? "sent" : "simulated", pid, r.insertId]);
   } catch (e) {
     await run("UPDATE messages SET status='failed', error=? WHERE id=?", [String((e as Error).message).slice(0, 480), r.insertId]);
+    throw new Fail("The system email could not be sent. Check the platform mailbox settings and try again.");
   }
 }
 export const button = (href: string, label: string) =>

@@ -1,4 +1,5 @@
-import { one, pj, q, run, type Row } from "./db";
+import { one, pj, q, run, tx, type Row } from "./db";
+import { randomToken } from "./pure";
 
 /** A "batch" in the live sending view is one campaign, one automation (`w${workflowId}`), the other automatic emails, or all single emails.
  *  Key = `${campaignId}-${0|1 automatic}`, `w${workflowId}`, or "all". */
@@ -14,6 +15,7 @@ export function batchFilter(key: string): { sql: string; params: number[]; cid: 
 
 /** Left "sending" for over 10 minutes: the worker that claimed it is gone. */
 export const STUCK = "m.status='sending' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)";
+export const BATCH_WINDOW = "m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 DAY)";
 
 /**
  * Before an email is sent (and before a failed one is sent again): rebuilds its subject and text from its campaign or automation step with
@@ -40,7 +42,7 @@ export async function freshen(ids: number[]) {
       src = { kind: "campaign", row: camps.get(m.campaign_id) as never };
     } else if (m.run_id) {
       const r = await one("SELECT r.context, r.course_id, r.is_test, w.steps, w.draft_steps, w.trigger_type, w.trigger_config FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.id=?", [m.run_id]);
-      const idx = Number(/^wf:\d+:(\d+)$/.exec(String(m.dedupe ?? ""))?.[1] ?? -1);
+      const idx = Number(/^wf:\d+:(\d+)(?::correct:[a-f0-9]+)?$/.exec(String(m.dedupe ?? ""))?.[1] ?? -1);
       if (r) {
         ctx = { ...pj<Record<string, unknown>>(r.context, {}), timerHours: pj<Row>(r.trigger_config, {}).timer_hours };
         // A sales follow-up is pointless once the student bought that course.
@@ -66,14 +68,16 @@ export async function freshen(ids: number[]) {
 
 /** Puts emails back in the send queue and schedules one send job each. `fresh` rebuilds them first (see freshen). Returns how many were put back. */
 export async function requeue(where: string, params: unknown[], fresh = false) {
+  return tx(async (c) => {
   // Rebuilding with fresh data costs a few queries per email, so one click handles 2,000 of them; clicking again does the rest.
-  let ids = (await q(`SELECT m.id FROM messages m WHERE ${where} LIMIT ${fresh ? 2000 : 20000}`, params)).map((r) => Number(r.id));
+  let ids = (await q(`SELECT m.id FROM messages m WHERE ${where} LIMIT ${fresh ? 2000 : 20000} FOR UPDATE`, params, c)).map((r) => Number(r.id));
   if (fresh) ids = await freshen(ids);
-  const stamp = Date.now();
+  const stamp = randomToken(8);
   for (let i = 0; i < ids.length; i += 1000) {
     const part = ids.slice(i, i + 1000);
-    await run("UPDATE messages SET status='queued', error=NULL WHERE id IN (?)", [part]);
-    await run("INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT workspace_id, 'message.send', JSON_OBJECT('id', id), UTC_TIMESTAMP(), CONCAT('msg:', id, ':r', ?) FROM messages WHERE id IN (?)", [stamp, part]);
+    await run("UPDATE messages SET status='queued', error=NULL, reviewed_at=NULL WHERE id IN (?)", [part], c);
+    await run("INSERT INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT workspace_id, 'message.send', JSON_OBJECT('id', id), UTC_TIMESTAMP(), CONCAT('msg:', id, ':r', ?) FROM messages WHERE id IN (?)", [stamp, part], c);
   }
   return ids.length;
+  });
 }

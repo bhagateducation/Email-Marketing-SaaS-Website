@@ -1,8 +1,10 @@
 "use server";
 import { run, q, one } from "@/lib/db";
 import { act, Fail, n, s, wsAction, type Result } from "@/lib/auth";
-import { batchFilter, requeue, STUCK } from "@/lib/batch";
+import { batchFilter, requeue, STUCK, BATCH_WINDOW } from "@/lib/batch";
 import { enqueue } from "@/lib/jobs";
+import { correctRecipient, RECENT_FAILURE, RETRYABLE, RECIPIENT_READY, UNKNOWN_OUTCOME } from "@/lib/delivery-recovery";
+import { SendingDeferred } from "@/lib/sending-engine";
 
 /**
  * Manage a sending batch: pause, resume, stop, start again, resend failed (one email or all). Emails already sent are never touched.
@@ -11,12 +13,33 @@ import { enqueue } from "@/lib/jobs";
 export const sendControl = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "campaigns.manage", "send.control");
   const op = s(fd, "op"), f = batchFilter(s(fd, "key"));
+  if (op === "resend_uncertain") {
+    if (!ctx.can("campaigns.send")) throw new Fail("Email sending permission is required.");
+    if (s(fd, "delivery_checked") !== "on") throw new Fail("Check the Sent mailbox and confirm this email was not received before resending.");
+    const id = n(fd, "id");
+    if (!id || !(await requeue(`m.workspace_id=? AND m.id=? AND m.status='failed' AND ${UNKNOWN_OUTCOME} AND ${RECIPIENT_READY}`, [ctx.ws.id,id]))) throw new Fail("This email is no longer eligible for a confirmed retry.");
+    return { ok: "One confirmed retry queued. This email uses another send from your allowance." };
+  }
+  if (op === "correct_recipient") {
+    if (!ctx.can("leads.edit") || !ctx.can("campaigns.send")) throw new Fail("Contact editing and email sending permissions are required.");
+    if (s(fd, "verified") !== "on") throw new Fail("Confirm the corrected address with the contact first.");
+    const id = n(fd, "id");
+    if (!id) throw new Fail("Choose the email to correct.");
+    await correctRecipient(ctx.ws.id, id, s(fd, "email"), ctx.user.id);
+    return { ok: "Address updated and one email queued. Previous failures remain in the Email log." };
+  }
+  if (op === "review_one" || op === "review_all") {
+    const id = n(fd, "id");
+    if (op === "review_one" && !id) throw new Fail("Choose an email to mark reviewed.");
+    const r = await run(`UPDATE messages m SET m.reviewed_at=UTC_TIMESTAMP(),m.updated_at=m.updated_at WHERE m.workspace_id=? AND ${op === "review_one" ? "m.status IN ('failed','bounced') AND m.reviewed_at IS NULL AND m.id=?" : RECENT_FAILURE}`, [ctx.ws.id, ...(op === "review_one" ? [id] : [])]);
+    return { ok: `${r.affectedRows} failures marked reviewed. They remain in the Email log; bounced addresses stay suppressed.` };
+  }
   const W = `m.workspace_id=?${f.sql}`, P = [ctx.ws.id, ...f.params];
   // Campaign status only changes for a campaign batch (or "all"): a single-email or automatic batch must not pause campaigns.
   const camp = (from: string, to: string, extra = "") => (f.cid || s(fd, "key") === "all" ? run(`UPDATE campaigns SET status=?${extra} WHERE workspace_id=? AND status=?${f.cid ? " AND id=?" : ""}`, [to, ctx.ws.id, from, ...(f.cid ? [f.cid] : [])]) : null);
   const resume = async () => { // chunked campaigns carry on adding recipients where they stopped
-    const list = await q(`SELECT id FROM campaigns WHERE workspace_id=? AND status='sending'${f.cid ? " AND id=?" : ""}`, [ctx.ws.id, ...(f.cid ? [f.cid] : [])]);
-    for (const c of list) await enqueue("campaign.send", { id: c.id }, { wsId: ctx.ws.id, dedupe: `camp:${c.id}:r${Date.now()}` });
+    const list = await q(`SELECT id,schedule_version FROM campaigns WHERE workspace_id=? AND status='sending'${f.cid ? " AND id=?" : ""}`, [ctx.ws.id, ...(f.cid ? [f.cid] : [])]);
+    for (const c of list) await enqueue("campaign.send", { id: c.id, version: c.schedule_version }, { wsId: ctx.ws.id, dedupe: `camp:${c.id}:v${c.schedule_version}:r${Date.now()}` });
   };
   // The account-wide switch: everything off in one click (for a set time or until switched on), and on again.
   if (op === "halt_pause" || op === "halt_stop") {
@@ -50,14 +73,16 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
     return { ok: `Started: ${c} emails are back in the queue.` };
   }
   if (op === "resend") {
-    const c = await requeue(`${W} AND m.status='failed'${s(fd, "key") === "all" ? " AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)" : ""}`, P, true);
-    if (!c) throw new Fail("No failed emails to resend. Bounced addresses are not retried because they do not exist.");
-    return { ok: `${c} failed emails queued to send again with the latest course links.` };
+    if (!ctx.can("campaigns.send")) throw new Fail("Email sending permission is required.");
+    const c = await requeue(`${W} AND ${RETRYABLE} AND ${s(fd, "key") === "all" ? RECENT_FAILURE : BATCH_WINDOW}`, P, true);
+    if (!c) return { ok: "No retryable emails remain. Refresh the list, correct a bounced address, or mark it reviewed." };
+    return { ok: `${c} failed emails queued to send again.` };
   }
   // Emails left "sending" by a crashed worker, and queued ones that lost their send job: back in the queue with a fresh job.
   if (op === "unstick") {
-    const c = await requeue(`${W} AND ((${STUCK}) OR (m.status='queued' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)))`, P);
-    return { ok: c ? `${c} stuck emails are back in the queue.` : "Nothing is stuck." };
+    const held = await run(`UPDATE messages m SET m.status='failed',m.error='Delivery outcome unknown. Worker stopped during sending; check the Sent mailbox.' WHERE ${W} AND (${STUCK})`, P);
+    const c = await requeue(`${W} AND m.status='queued' AND m.updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)`, P);
+    return { ok: `${c} queued emails recovered. ${held.affectedRows} interrupted sends need Check delivery before a retry.` };
   }
   // One student's email: hold it, let it go out now, cancel it, or bring a cancelled one back.
   if (op === "restore_one") {
@@ -76,26 +101,33 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
     return { ok: op === "hold_one" ? "On hold until you release it." : "Cancelled: this email will not be sent." };
   }
   if (op === "resend_one") {
+    if (!ctx.can("campaigns.send")) throw new Fail("Email sending permission is required.");
     const id = n(fd, "id");
-    if (!id || !(await requeue("m.workspace_id=? AND m.id=? AND m.status='failed'", [ctx.ws.id, id], true))) throw new Fail("This email cannot be resent. Bounced addresses are not retried.");
+    if (!id || !(await requeue(`m.workspace_id=? AND m.id=? AND ${RETRYABLE}`, [ctx.ws.id, id], true))) throw new Fail("This address needs correction or consent before it can be emailed. Review the contact first.");
     return { ok: "Queued to send again." };
   }
   // "Send now" on one waiting or on-hold email: it goes at once instead of waiting its turn. Consent, unsubscribes and the mailbox check still apply.
   if (op === "send_now") {
+    if (!ctx.can("campaigns.send")) throw new Fail("Email sending permission is required.");
     const id = n(fd, "id");
     const r = id ? await run("UPDATE messages SET status='queued', error=NULL WHERE id=? AND workspace_id=? AND status IN ('queued','paused')", [id, ctx.ws.id]) : null;
     if (!r?.affectedRows) throw new Fail("Only a waiting or on-hold email can be sent now.");
     const { deliver } = await import("@/lib/mail");
-    await deliver(id!, true);
+    try { await deliver(id!, true); } catch (e) {
+      if (!(e instanceof SendingDeferred)) throw e;
+      await enqueue("message.send", { id }, { wsId: ctx.ws.id, dedupe: `msg:${id}:policy:${+e.decision.resumeAt!}` });
+      return { ok: "Queued. Daily quota and sending hours apply to Send now too; it will resume automatically." };
+    }
     const m = await one("SELECT status, error FROM messages WHERE id=?", [id]);
     if (m?.status === "sent") return { ok: "Sent." };
     throw new Fail(`Not sent: ${m?.error || "it is back in the queue"}.`);
   }
   // A chosen set of failed emails (the Email logs list, a campaign page): rebuilt with today's data and sent again.
   if (op === "resend_ids") {
+    if (!ctx.can("campaigns.send")) throw new Fail("Email sending permission is required.");
     const ids = s(fd, "ids").split(",").map(Number).filter((x) => x > 0).slice(0, 5000);
-    const c = ids.length ? await requeue("m.workspace_id=? AND m.id IN (?) AND m.status='failed'", [ctx.ws.id, ids], true) : 0;
-    if (!c) throw new Fail("No failed emails to resend. Bounced addresses are not retried because they do not exist.");
+    const c = ids.length ? await requeue(`m.workspace_id=? AND m.id IN (?) AND ${RETRYABLE}`, [ctx.ws.id, ids], true) : 0;
+    if (!c) return { ok: "No retryable emails remain. Correct an address or mark handled failures reviewed." };
     return { ok: `${c} failed emails queued to send again with the latest course links.` };
   }
   throw new Fail("Unknown action.");

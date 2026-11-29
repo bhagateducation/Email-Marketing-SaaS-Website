@@ -6,7 +6,7 @@ import { one, run, tx, type Row } from "@/lib/db";
 import { act, audit, clientIp, createSession, currentOwner, currentUser, destroySession, Fail, rateLimit, requireUser, s, type Result, type User } from "@/lib/auth";
 import { hashPassword, isEmail, randomToken, sha256, slugify, verifyPassword, verifyTotp, RESERVED_SLUGS } from "@/lib/pure";
 import { button, sendSystem } from "@/lib/mail";
-import { burnToken, consumeToken, issueToken, peekToken, savePassword } from "@/lib/tokens";
+import { consumeToken, issueToken, peekToken, savePassword } from "@/lib/tokens";
 import { APP_URL } from "@/lib/billing";
 import { afterResetUrl, passwordProblem, platformFlag, resetKey, resetLinkPath, tokenKinds } from "@/lib/auth-rules";
 
@@ -141,11 +141,8 @@ async function finishReset(t: Row | null, pw: string, owner: boolean, bad: strin
   const u = await one("SELECT id, email, password_hash FROM users WHERE email=? AND is_platform=?", [t.email, platformFlag(owner)]);
   if (!u) throw new Fail(bad);
   if (verifyPassword(pw, u.password_hash)) throw new Fail(SAME_PW);
-  if (!(await burnToken(t.id))) throw new Fail(bad);
   // A staff invite sets the first password: no "your password was changed" alert for that.
-  await savePassword({ id: u.id, email: String(u.email) }, pw, owner, "", null, !JSON.parse(t.data || "{}").invite);
-  const k = kindOf(owner);
-  await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind IN (?,?) AND email=? AND used_at IS NULL", [k.link, k.code, u.email]); // other live codes and links die too
+  await savePassword({ id: u.id, email: String(u.email) }, pw, owner, "", null, !JSON.parse(t.data || "{}").invite, t.id);
   await audit({ actor: u.id, type: owner ? "platform" : "user", action: owner ? "auth.owner_password_reset" : "auth.password_reset" });
   redirect(afterResetUrl(owner));
 }

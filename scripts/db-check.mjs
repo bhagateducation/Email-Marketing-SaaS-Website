@@ -22,7 +22,7 @@ const { q, one, run } = db;
 const results = [];
 const check = async (name, fn) => { try { await fn(); results.push(["PASS", name]); } catch (e) { results.push(["FAIL", name, e.message]); } };
 
-// Fresh schema, as production builds it (all migrations, then 21).
+// Fresh schema, as production builds it (all migrations through 24).
 for (const t of (await q("SELECT table_name t FROM information_schema.tables WHERE table_schema=DATABASE()")).map((r) => r.t ?? r.TABLE_NAME)) await run(`DROP TABLE IF EXISTS \`${t}\``);
 await boot();
 const ver = await db.getSetting("schema_version", 0);
@@ -31,7 +31,80 @@ const ws = (await run("INSERT INTO workspaces (name, slug, timezone, status, aut
 const course = (await run("INSERT INTO courses (workspace_id, name, fee, purchase_url) VALUES (?, 'NDA 2027', 999, 'https://x.test/buy-old')", [ws])).insertId;
 const lead = async (email, status = "new") => (await run("INSERT INTO leads (workspace_id, email, name, status, course_id, consent) VALUES (?,?,?,?,?,1)", [ws, email, email.split("@")[0], status, course])).insertId;
 
-await check("schema built up to version 22 (step_id column there)", async () => { assert.equal(Number(ver), 22); assert.ok(await one("SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='messages' AND column_name='step_id'")); });
+await check("schema built up to version 24 (recovery and sending engine present)", async () => {
+  assert.equal(Number(ver), 24);
+  for (const [table, column] of [["messages", "step_id"], ["messages", "reviewed_at"], ["campaigns", "schedule_version"], ["workflow_runs", "next_run_at"]]) {
+    assert.ok(await one("SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?", [table, column]));
+  }
+  for (const table of ["email_send_days", "email_engine_state"]) assert.ok(await one("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?", [table]));
+});
+
+await check("daily quota is atomic across workers; sleeping jobs retain retries; raising quota wakes immediately", async () => {
+  const engine = await L("sending-engine"), { enqueue, tick } = await L("jobs");
+  const policy = { dailyLimit: 2, window: false, start: "09:00", end: "18:00" };
+  const wid = (await run("INSERT INTO workspaces(name,slug,timezone,status,mailprefs) VALUES ('Quota','quota-test','UTC','active',?)", [JSON.stringify({ sending: policy })])).insertId;
+  const ids = [];
+  for (let i=0; i<3; i++) ids.push((await run("INSERT INTO messages(workspace_id,to_email,subject,html,track) VALUES (?,'quota@x.test','Quota','<p>Hi</p>',?)", [wid, `${i}e`.padEnd(32,"e")])).insertId);
+  const attempts = await Promise.allSettled(ids.map(id => engine.claimSendingSlot(id)));
+  assert.equal(attempts.filter(r => r.status === "fulfilled" && r.value).length, 2);
+  const waiting = ids[attempts.findIndex(r => r.status === "rejected" && r.reason instanceof engine.SendingDeferred)];
+  assert.ok(waiting);
+  await enqueue("message.send", { id: waiting }, { wsId: wid, dedupe: "quota-sleep-test" });
+  await tick(25);
+  assert.equal((await one("SELECT attempts FROM jobs WHERE dedupe='quota-sleep-test'")).attempts, 0);
+  assert.equal((await engine.sendingStatus(wid)).used, 2);
+  await db.updateWsJson(wid, "mailprefs", cur => ({ ...cur, sending: { ...policy, dailyLimit: 3 } }));
+  await engine.refreshSendingEngine(wid);
+  assert.equal((await engine.sendingStatus(wid)).allowed, true);
+  assert.equal(await engine.claimSendingSlot(waiting), true);
+  const tomorrow = await engine.sendingStatus(wid, new Date(Date.now()+86400000));
+  assert.equal(tomorrow.used, 0); assert.equal(tomorrow.allowed, true);
+});
+
+await check("a missing campaign segment blocks sending instead of selecting everyone", async () => {
+  const { campaignAudience } = await L("domain");
+  await assert.rejects(() => campaignAudience(ws, 999999999), /audience was removed/);
+  assert.ok((await campaignAudience(ws, null)).where);
+});
+
+await check("address correction rolls back atomically, queues once and keeps the old suppression and failure time", async () => {
+  const { correctRecipient } = await L("delivery-recovery");
+  const lid = await lead("wrong-recovery@x.test");
+  await run("UPDATE leads SET bounced_at=UTC_TIMESTAMP() WHERE id=?", [lid]);
+  await run("INSERT INTO suppressions(workspace_id,email,reason) VALUES (?,'wrong-recovery@x.test','bounce')", [ws]);
+  const mid = (await run("INSERT INTO messages(workspace_id,lead_id,to_email,subject,html,track,status,error,updated_at) VALUES (?,?,'wrong-recovery@x.test','Recovery','<p>Hi</p>',?,'bounced','550 5.1.1 missing',DATE_SUB(UTC_TIMESTAMP(),INTERVAL 2 MINUTE))", [ws, lid, "c".repeat(32)])).insertId;
+  const failureAt = (await one("SELECT updated_at FROM messages WHERE id=?", [mid])).updated_at;
+  await assert.rejects(() => db.tx(async () => {
+    await correctRecipient(ws, mid, "correct-recovery@x.test", 0);
+    throw new Error("fixture rollback");
+  }), /fixture rollback/);
+  assert.equal((await one("SELECT email FROM leads WHERE id=?", [lid])).email, "wrong-recovery@x.test");
+  assert.equal(Number((await one("SELECT COUNT(*) n FROM messages WHERE lead_id=?", [lid])).n), 1);
+  const attempts = await Promise.allSettled([correctRecipient(ws, mid, "correct-recovery@x.test", 0), correctRecipient(ws, mid, "correct-recovery@x.test", 0)]);
+  assert.equal(attempts.filter((r) => r.status === "fulfilled").length, 1);
+  const corrected = attempts.find((r) => r.status === "fulfilled").value;
+  assert.equal(Number((await one("SELECT COUNT(*) n FROM jobs WHERE dedupe=?", [`msg:${corrected}`])).n), 1);
+  assert.equal((await one("SELECT status FROM messages WHERE id=?", [corrected])).status, "queued");
+  assert.ok(await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email='wrong-recovery@x.test'", [ws]));
+  const old = await one("SELECT reviewed_at,updated_at FROM messages WHERE id=?", [mid]);
+  assert.ok(old.reviewed_at);
+  assert.equal(+old.updated_at, +failureAt);
+});
+
+await check("bulk retry uses recent failure time and excludes unknown delivery and suppressed addresses", async () => {
+  const { RETRYABLE, RECENT_FAILURE } = await L("delivery-recovery");
+  const lid = await lead("retry-recovery@x.test");
+  const mid = (await run("INSERT INTO messages(workspace_id,lead_id,to_email,subject,html,track,status,error,created_at) VALUES (?,?,'retry-recovery@x.test','Retry','<p>Hi</p>',?,'failed','Temporary failure',DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 DAY))", [ws, lid, "d".repeat(32)])).insertId;
+  const eligible = () => one(`SELECT m.id FROM messages m WHERE m.id=? AND ${RETRYABLE} AND ${RECENT_FAILURE}`, [mid]);
+  assert.ok(await eligible());
+  for (const error of ["Delivery outcome unknown. Check delivery", "Not sure it was sent: connection interrupted"]) {
+    await run("UPDATE messages SET error=? WHERE id=?", [error, mid]);
+    assert.equal(await eligible(), null);
+  }
+  await run("UPDATE messages SET error='Temporary failure' WHERE id=?", [mid]);
+  await run("INSERT INTO suppressions(workspace_id,email,reason) VALUES (?,'retry-recovery@x.test','unsubscribe')", [ws]);
+  assert.equal(await eligible(), null);
+});
 
 await check("migration 21: 'enrolled' without an active purchase becomes 'qualified'; real buyers stay 'enrolled'", async () => {
   const a = await lead("refunded@x.test", "enrolled"), b = await lead("buyer@x.test", "enrolled");

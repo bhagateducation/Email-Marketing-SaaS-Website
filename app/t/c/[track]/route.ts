@@ -9,6 +9,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ track: s
   const url = Buffer.from(sp.get("u") ?? "", "base64url").toString();
   // Only redirect to links we signed ourselves, so this cannot be used as an open redirect.
   if (!/^https?:\/\//.test(url) || !validClick(track, url, sp.get("s"))) return NextResponse.redirect(APP_URL());
-  await run("UPDATE messages SET clicked_at = COALESCE(clicked_at, UTC_TIMESTAMP()), opened_at = COALESCE(opened_at, UTC_TIMESTAMP()) WHERE track=?", [track]);
+  await run("UPDATE messages SET clicked_at = COALESCE(clicked_at, UTC_TIMESTAMP()), opened_at = COALESCE(opened_at, UTC_TIMESTAMP()) WHERE track=?", [track]).catch((e) => console.error("[tracking] click", e));
   return NextResponse.redirect(url);
 }

@@ -1,8 +1,9 @@
 "use client";
-import { Children, Fragment, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { Children, Fragment, cloneElement, createContext, isValidElement, startTransition, useActionState, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
+import { publicPathname } from "@/lib/paths";
 import { headIcon, iconFor, toneOf } from "./icons";
 import { Search as SearchIcon, Activity, BarChart3, CreditCard as CreditCardIcon, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock, Sun, Moon, Monitor } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -116,11 +117,12 @@ function useBackClose(open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const id = Math.random().toString(36).slice(2);
+    const openedAt = location.href;
     history.pushState({ ...(history.state ?? {}), bk: id }, "");
     let popped = false;
     const on = () => { popped = true; close(); };
     addEventListener("popstate", on);
-    return () => { removeEventListener("popstate", on); if (!popped && history.state?.bk === id) history.back(); };
+    return () => { removeEventListener("popstate", on); if (!popped && history.state?.bk === id && location.href === openedAt) history.back(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 }
@@ -243,7 +245,7 @@ export function InfoTip({ title, children }: { title: string; children: ReactNod
 /** Phone navigation: the four most used pages in a bottom tab bar. Everything else is in the menu (☰) that slides in from the left. */
 const PHONE_TABS = ["Dashboard", "Student database", "Email Marketing", "Analytics"];
 function MobileTabs({ nav }: { nav: NavItem[] }) {
-  const path = usePathname();
+  const path = publicPathname(usePathname());
   const picked = PHONE_TABS.map((l) => nav.find((n) => n.label === l)).filter(Boolean) as NavItem[];
   const main = [...picked, ...nav.filter((n) => !picked.includes(n))].slice(0, 4); // pages this person cannot open are replaced by the next ones
   return (
@@ -251,7 +253,7 @@ function MobileTabs({ nav }: { nav: NavItem[] }) {
       {main.map((i) => {
         const on = navOn(i, path);
         return (
-          <Link key={i.href} href={i.href} aria-current={on ? "page" : undefined} className="relative flex h-[58px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute transition active:scale-95 aria-[current]:text-brand">
+          <Link key={i.href} href={i.href} prefetch={false} aria-current={on ? "page" : undefined} className="relative flex h-[58px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute transition active:scale-95 aria-[current]:text-brand">
             <span className={cx("flex h-8 w-8 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, on))}>{i.icon}</span>
             <span className="max-w-full truncate px-1">{i.label.replace(/ database$/, "").replace(/ Marketing$/, "")}</span>
             {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
@@ -265,8 +267,17 @@ function MobileTabs({ nav }: { nav: NavItem[] }) {
 /** Phone sidebar: the full menu slides in from the left, with every section and its sub-pages (tap the arrow to open them). */
 function MobileDrawer({ nav, brand, footer }: { nav: NavItem[]; brand: ReactNode; footer?: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const path = usePathname();
-  useEffect(() => setOpen(false), [path]);
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open && drawer.current && !drawer.current.open) drawer.current.showModal();
+    const desktop = matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => { if (desktop.matches) drawer.current?.close(); };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, [open]);
+  const path = publicPathname(usePathname());
+  const query = useSearchParams().toString();
+  useEffect(() => setOpen(false), [path, query]);
   useBackClose(open, () => setOpen(false));
   useEffect(() => { document.documentElement.style.overflow = open ? "hidden" : ""; return () => { document.documentElement.style.overflow = ""; }; }, [open]);
   const groups = [...new Set(nav.map((n) => n.group ?? ""))];
@@ -274,7 +285,7 @@ function MobileDrawer({ nav, brand, footer }: { nav: NavItem[]; brand: ReactNode
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} className="-ml-1 rounded-lg p-1.5 text-ink hover:bg-gray-100 lg:hidden"><Menu className="h-5 w-5" /></button>
       {open && createPortal(
-        <div className="fixed inset-0 z-[60] lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+        <dialog ref={drawer} onClose={() => setOpen(false)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 lg:hidden" aria-label="Menu">
           <button type="button" aria-label="Close menu" className="fade-bg absolute inset-0 bg-gray-900/45 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
           <div className="drawer-in absolute inset-y-0 left-0 flex w-[86vw] max-w-[320px] flex-col bg-page shadow-2xl">
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4"><div className="min-w-0 flex-1 overflow-hidden">{brand}</div><button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-ink hover:bg-gray-100"><X className="h-5 w-5" /></button></div>
@@ -288,7 +299,7 @@ function MobileDrawer({ nav, brand, footer }: { nav: NavItem[]; brand: ReactNode
             </nav>
             {footer && <div className="shrink-0 border-t border-line p-3 pb-[calc(12px+env(safe-area-inset-bottom))]">{footer}</div>}
           </div>
-        </div>, document.body)}
+        </dialog>, document.body)}
     </>
   );
 }
@@ -334,10 +345,12 @@ const SUB_ICON: Record<string, LucideIcon> = {
 };
 /** A menu item is open on its own page and on the other pages it groups (Email Marketing covers campaigns, automations and reports). */
 const navOn = (i: NavItem, path: string) => [i.href, ...(i.also ?? [])].some((h) => (i.exact && !i.also ? path === h : path === h || path.startsWith(h + "/")));
+const SidebarMode = createContext({ compact: false, expanded: true, expand: () => {} });
 /** Sidebar link with a coloured icon tile. The label hides when the rail is collapsed. */
 /** Sub-pages under a menu item. A child is active when its path and its ?tab match the current page. */
-function SubLinks({ items, user }: { items: { href: string; label: string; group?: string; also?: string[] }[]; user?: boolean }) {
-  const path = usePathname(), sp = useSearchParams();
+function SubLinks({ items, id, open }: { items: { href: string; label: string; group?: string; also?: string[] }[]; id: string; open: boolean }) {
+  const path = publicPathname(usePathname()), sp = useSearchParams();
+  if (!open) return <div id={id} className="sub-wrap" hidden />;
   // Exactly one sub-page is marked: a link to this page's own ?tab wins; otherwise the longest path that contains this page
   // (so /integrations/email marks "Email sending", not "All integrations", and a workflow page marks "Email campaigns").
   const active = (() => {
@@ -348,44 +361,47 @@ function SubLinks({ items, user }: { items: { href: string; label: string; group
     return pats.filter((x) => !x.t && (path === x.p || path.startsWith(x.p + "/"))).sort((a, b) => b.p.length - a.p.length)[0]?.i ?? -1;
   })();
   return (
-    <div className="sub-wrap" data-user={user || undefined}><div className="sub-links nav-label relative ml-[26px] mt-0.5 space-y-px border-l border-line pl-2.5">
+    <div id={id} className="sub-wrap"><div className="sub-links nav-label relative ml-[26px] mt-0.5 space-y-px border-l border-line pl-2.5">
       {items.map((c, i) => {
         const on = i === active;
-        return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10.5px] font-semibold text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink")} strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link></Fragment>;
+        return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10.5px] font-semibold text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} prefetch={false} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition-colors", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink")} strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link></Fragment>;
       })}
     </div></div>
   );
 }
 
 export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: boolean; onMove?: (dir: -1 | 1) => void }) {
-  const path = usePathname();
+  const path = publicPathname(usePathname());
+  const mode = useContext(SidebarMode), panelId = useId();
   const on = navOn(item, path);
-  const [open, setOpen] = useState(on), [touched, setTouched] = useState(false);
-  useEffect(() => { setOpen(on); }, [on, path]); // one menu open at a time: the page's own
-  if (item.children?.length) return (
+  const [open, setOpen] = useState(on && !mode.compact), picked = useRef(false);
+  useEffect(() => {
+    if (mode.compact && !mode.expanded) { picked.current = false; setOpen(false); }
+    else setOpen(picked.current || (on && !mode.compact));
+  }, [on, path, mode.compact, mode.expanded]);
+  if (item.children?.length && !editing) return (
     <div>
-      <div className="relative">
-        {/* Clicking the item works like its arrow: on another page it opens that section (its pages show); clicking it again folds them away. */}
-        <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} onPick={(e) => { setTouched(true); if (on) { e.preventDefault(); setOpen(!open); } }} />
-        {!editing && <button type="button" aria-label={open ? `Hide ${item.label} pages` : `Show ${item.label} pages`} aria-expanded={open} onClick={() => { setOpen(!open); setTouched(true); }} className="nav-label absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink hover:bg-gray-100"><ChevronDown className={cx("h-4 w-4 transition-transform", open && "rotate-180")} /></button>}
-      </div>
-      {open && !editing && <SubLinks items={item.children} user={touched} />}
+      <NavLinkInner item={item} on={on} expanded={open} controls={panelId} onToggle={() => {
+        mode.expand();
+        setOpen(current => { picked.current = !current; return !current; });
+      }} />
+      <SubLinks items={item.children} id={panelId} open={open} />
     </div>
   );
   return <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} />;
 }
 
-function NavLinkInner({ item, on, onMove, editing, onPick }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void; onPick?: (e: React.MouseEvent) => void }) {
+function NavLinkInner({ item, on, onMove, editing, onToggle, expanded, controls }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void; onToggle?: () => void; expanded?: boolean; controls?: string }) {
   const tone = item.tone ?? "indigo";
-  return (
-    <Link href={item.href} aria-current={on ? "page" : undefined} title={item.label} onClick={(e) => (editing ? e.preventDefault() : onPick?.(e))}
-      className={cx("nav-link group/l relative flex h-11 items-center gap-2.5 rounded-xl px-2.5 text-[13px] font-medium transition-colors", on ? "bg-white text-ink shadow-soft ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>
+  const className = cx("nav-link group/l relative flex h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-[13px] font-medium transition-colors", on ? "bg-white text-ink shadow-soft ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink");
+  const content = <>
       <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(tone, on))}>{item.icon}</span>
       <span className="nav-label min-w-0 flex-1 truncate">{item.label}</span>
       {item.isNew && <span className="nav-label chip bg-gradient-to-r from-pink-500 to-orange-400 px-1.5 py-0 text-[9.5px] text-white">NEW</span>}
       {item.isNew && <span className="nav-dot absolute left-9 top-1.5 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-white" />}
       {item.count ? <span className="nav-label chip bg-indigo-50 text-brand">{item.count}</span> : null}
       {item.locked && <Lock className="nav-label h-3.5 w-3.5 shrink-0 text-ink" aria-label="Paid plans" />}
+      {onToggle && <ChevronDown className={cx("nav-label h-4 w-4 shrink-0 transition-transform duration-100", expanded && "rotate-180")} aria-hidden />}
       {editing && onMove && (
         <span className="nav-label flex shrink-0 items-center gap-0.5">
           <GripVertical className="h-4 w-4 cursor-grab text-mute" aria-hidden />
@@ -393,8 +409,10 @@ function NavLinkInner({ item, on, onMove, editing, onPick }: { item: NavItem; on
           <button type="button" aria-label={`Move ${item.label} down`} className="rounded p-0.5 hover:bg-gray-100" onClick={(e) => { e.preventDefault(); onMove(1); }}><ChevronDown className="h-3.5 w-3.5" /></button>
         </span>
       )}
-    </Link>
-  );
+    </>;
+  if (editing) return <div className={className} title={item.label}>{content}</div>;
+  if (onToggle) return <button type="button" className={className} title={item.label} aria-label={item.label} aria-expanded={expanded} aria-controls={controls} data-nav-current={on || undefined} onClick={onToggle}>{content}</button>;
+  return <Link href={item.href} prefetch={false} aria-current={on ? "page" : undefined} title={item.label} className={className}>{content}</Link>;
 }
 
 /** Small spinner inside a tab link while its page loads. Not used in the sidebar menu. */
@@ -412,10 +430,14 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
 }) {
   const [pinned, setPinned] = useState(initialPinned);
   const [hover, setHover] = useState(false);
+  const [focusWithin, setFocusWithin] = useState(false);
   const [editing, setEditing] = useState(false);
   const [order, setOrder] = useState<string[]>(initialOrder);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const path = usePathname(), router = useRouter();
+  const sidebar = useRef<HTMLElement>(null);
+  const expandSidebar = useCallback(() => { clearTimeout(timer.current); setHover(true); }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const path = publicPathname(usePathname()), router = useRouter();
   const [find, setFind] = useState("");
   // The hover panel closes only when the pointer leaves it, so clicking between options keeps it open.
   // Items can be dragged to any position, also into another section: `ov` holds the section an item was moved to.
@@ -517,13 +539,20 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
   useEffect(() => setFind(""), [path]);
   // The open page's menu item stays in view: a long menu scrolls to it on every page change.
   useEffect(() => {
-    const box = navBox.current, el = box?.querySelector<HTMLElement>('[aria-current="page"]');
+    const box = navBox.current, el = box?.querySelector<HTMLElement>('[aria-current="page"]') ?? box?.querySelector<HTMLElement>('[data-nav-current]');
     if (!box || !el) return;
     const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-    if (top < box.scrollTop + 8 || top > box.scrollTop + box.clientHeight - 56) box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3), behavior: "smooth" });
+    if (top < box.scrollTop + 8 || top > box.scrollTop + box.clientHeight - 56) box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3), behavior: "instant" });
   }, [path]);
   const pin = (v: boolean) => { setPinned(v); setHover(false); setCookie("nav_pin", v ? "1" : "0"); };
-  const wide = pinned || hover;
+  const wide = pinned || hover || focusWithin || editing;
+  const sidebarMode = useMemo(() => ({ compact: !pinned, expanded: wide, expand: expandSidebar }), [pinned, wide, expandSidebar]);
+  useEffect(() => {
+    if (pinned || !wide || editing || find) return;
+    const outside = (e: PointerEvent) => { if (!sidebar.current?.contains(e.target as Node)) { clearTimeout(timer.current); setHover(false); setFocusWithin(false); } };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [pinned, wide, editing, find]);
   // The page makes room for the sidebar in one layout pass, then slides into place on the GPU, in step with the sidebar.
   const content = useRef<HTMLDivElement>(null), firstPaint = useRef(true);
   useLayoutEffect(() => {
@@ -535,15 +564,16 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
     return () => a.cancel();
   }, [pinned]);
   // Hover intent: opens after a short rest, closes shortly after the pointer leaves. The page shrinks beside it, sliding in step.
-  const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 110); };
-  const leave = () => { clearTimeout(timer.current); if (!editing && !find) timer.current = setTimeout(() => setHover(false), 280); };
+  const enter = expandSidebar;
+  const leave = () => { clearTimeout(timer.current); if (!editing && !find) timer.current = setTimeout(() => setHover(false), 150); };
 
   return (
     <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
       <Toaster />
-      <aside data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
-        onFocus={(e) => { if (e.target.matches(":focus-visible")) setHover(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !editing) setHover(false); }}
+      <aside ref={sidebar} data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
+        onFocus={(e) => { if (e.target.matches(":focus-visible")) setFocusWithin(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFocusWithin(false); }}
         className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-page lg:flex")}>
+        <SidebarMode.Provider value={sidebarMode}>
         <div className="relative flex h-14 shrink-0 items-center px-[22px]">
           <div className={cx("min-w-0 flex-1 overflow-hidden whitespace-nowrap", wide && "pr-8")}>{brand}</div>
           <button type="button" onClick={() => pin(!pinned)} className="nav-label absolute right-3 rounded-lg p-1.5 text-ink hover:bg-white" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
@@ -563,7 +593,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
             <div className="space-y-0.5" role="list" aria-label="Pages found">
               {hits.length === 0 && <p className="nav-label px-2 py-3 text-[12px] text-mute">No page called &ldquo;{find.trim()}&rdquo;.</p>}
               {hits.map((x, k) => (
-                <Link key={x.href} href={x.href} role="listitem" onClick={() => setFind("")} className={cx("flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-[13px] text-copy hover:bg-white hover:text-ink", k === 0 && "bg-white text-ink ring-1 ring-line")}>
+                <Link key={x.href} href={x.href} prefetch={false} role="listitem" onClick={() => setFind("")} className={cx("flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-[13px] text-copy hover:bg-white hover:text-ink", k === 0 && "bg-white text-ink ring-1 ring-line")}>
                   <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] [&>svg]:h-4 [&>svg]:w-4", tile(x.item.tone, false))}>{x.item.icon}</span>
                   <span className="nav-label min-w-0 flex-1"><span className="block truncate font-medium">{x.label}</span>{x.parent && <span className="block truncate text-[11px] text-mute">{x.parent}</span>}</span>
                 </Link>
@@ -589,6 +619,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
           </div>
           {footer}
         </div>
+        </SidebarMode.Provider>
       </aside>
       <MobileTabs nav={flat} />
       <div ref={content} className="min-w-0">
@@ -614,18 +645,18 @@ export function MoreMenu({ children, label = "More actions", icon }: { children:
     if (!pos) return;
     const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setPos(null); };
     const opened = Date.now();
-    const off = () => { if (Date.now() - opened > 250) setPos(null); }; // ignore the tail of a smooth scroll that brought the button into view
+    const off = (event?: Event) => { if (event?.target instanceof Node && menu.current?.contains(event.target)) return; if (Date.now() - opened > 250) setPos(null); }; // ignore menu scrolling and the tail of a smooth scroll
     document.addEventListener("mousedown", close); document.addEventListener("keydown", close); window.addEventListener("scroll", off, true); window.addEventListener("resize", off);
-    const ro = new ResizeObserver(off); ro.observe(btn.current?.closest("main") ?? document.body); // the page shrinks when the sidebar opens
+    const ro = new ResizeObserver(() => off()); ro.observe(btn.current?.closest("main") ?? document.body); // the page shrinks when the sidebar opens
     return () => { ro.disconnect(); document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); window.removeEventListener("scroll", off, true); window.removeEventListener("resize", off); };
   }, [pos]);
   return (
     <>
       <button ref={btn} type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={!!pos} className="inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-lg px-1 text-ink transition hover:bg-gray-100"
-        onClick={() => { if (pos) return setPos(null); const r = btn.current!.getBoundingClientRect(); setPos({ top: Math.min(r.bottom + 4, window.innerHeight - 240), right: Math.max(8, window.innerWidth - r.right) }); }}>
+        onClick={() => { if (pos) return setPos(null); const r = btn.current!.getBoundingClientRect(); setPos({ top: Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 240)), right: Math.max(8, Math.min(window.innerWidth - 288, window.innerWidth - r.right)) }); }}>
         {icon ?? <MoreVertical className="h-4 w-4" />}
       </button>
-      {pos && createPortal(<div ref={menu} role="menu" className="pop-in fixed z-[80] min-w-[180px] max-w-[280px] rounded-xl border border-line bg-white p-1 shadow-xl [&_a]:menu-item [&_button]:menu-item" style={pos} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setPos(null); }}>{children}</div>, document.body)}
+      {pos && createPortal(<div ref={menu} role="menu" className="pop-in fixed z-[80] min-w-[180px] max-w-[280px] overflow-y-auto break-words rounded-xl border border-line bg-white p-1 shadow-xl [&_a]:menu-item [&_button]:menu-item" style={{ ...pos, maxHeight: `calc(100dvh - ${pos.top + 8}px)` }} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setPos(null); }}>{children}</div>, document.body)}
     </>
   );
 }
@@ -692,8 +723,10 @@ const cellKind = (label: string): (typeof CELL_KINDS)[number] | undefined => {
   return I === ChevronRight ? undefined : [/./, I, "auto"];
 };
 function withCellIcon(td: React.ReactElement<Record<string, unknown>>, kind: (typeof CELL_KINDS)[number]) {
-  const children = td.props.children as ReactNode, text = textOf(children).trim();
-  // Content sent from the server can arrive as references whose text is unreadable here: then only a real blank or dash skips the icon.
+  const children = td.props.children as ReactNode;
+  // Nested server components can be opaque during SSR and resolved during hydration.
+  // Only primitive values may decide this wrapper's structure or telephone link.
+  const text = typeof children === "string" || typeof children === "number" ? String(children).trim() : "";
   if (children == null || children === "" || /^[—–-]$/.test(text)) return td;
   const [, Icon, k] = kind;
   const tel = k === "phone" && /^\+?[\d\s-]{8,16}$/.test(text) ? text.replace(/[^\d+]/g, "") : "";
@@ -708,7 +741,7 @@ function withCellIcon(td: React.ReactElement<Record<string, unknown>>, kind: (ty
 
 export function DataTable({ head, children, empty, start = 0, bulk, numbered = true }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean }) {
   // Each table remembers its own layout in this browser: hidden columns, widths, compact rows and grid lines.
-  const path = usePathname();
+  const path = publicPathname(usePathname());
   const key = "tbl:" + path.replace(/^\/w\/[^/]+/, "") + ":" + head.map((h, i) => (typeof h === "string" ? h : i)).join("|");
   const [hidden, setHidden] = useState<number[]>([]);
   const [widths, setWidths] = useState<Record<number, number>>({});
@@ -931,7 +964,7 @@ export function AutoRefresh({ minutes = 5 }: { minutes?: number }) {
 export function PhonePeriod({ items, from, to, custom, action, keep = [], current }: { items: { label: string; href: string; on: boolean }[]; from: string; to: string; custom: boolean; action: string; keep?: [string, string][]; current?: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const path = usePathname(), sp = useSearchParams();
+  const path = publicPathname(usePathname()), sp = useSearchParams();
   useEffect(() => setOpen(false), [path, sp]);
   useBackClose(open, () => setOpen(false));
   useEffect(() => {

@@ -178,10 +178,7 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     await logSub(wsId, "manual.payment", { plan: plan.code, months, amount, by: user.email });
     msg = `${plan.name} active for ${months} more month${months > 1 ? "s" : ""}.`;
   } else if (intent === "bonus_emails") {
-    // Gives back sends for this month by lowering the used count (never below zero).
-    const k = Math.min(1_000_000, Math.max(1, n(fd, "emails") ?? 0));
-    await run("INSERT INTO usage_counters (workspace_id, period, sends) VALUES (?, DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m'), 0) ON DUPLICATE KEY UPDATE sends=GREATEST(0, sends-?)", [wsId, k]);
-    msg = `${k.toLocaleString("en-IN")} more emails available this month.`;
+    throw new Fail("Monthly email credits are no longer used. The client controls daily quota and sending hours in Email settings.");
   } else if (intent === "note") {
     await setSetting(`client_note:${wsId}`, { text: s(fd, "note").slice(0, 4000), by: user.email, at: new Date().toISOString() });
     msg = "Note saved.";
@@ -200,7 +197,7 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     await tx(async (c) => {
       for (const t of ["lead_activities", "offer_claims", "scholarship_applications", "enrollments", "messages", "workflow_runs", "workflows", "campaigns", "templates", "pages", "offers",
         "segments", "imports", "suppressions", "leads", "batches", "courses", "inbound_events", "ad_spend", "assets", "jobs", "usage_counters", "support_sessions", "checkout_sessions",
-        "sandbox_subscriptions", "subscription_events", "memberships", "permission_groups"]) await c.query(`DELETE FROM ${t} WHERE workspace_id=?`, [wsId]);
+        "sandbox_subscriptions", "subscription_events", "memberships", "permission_groups", "email_send_days", "email_engine_state"]) await c.query(`DELETE FROM ${t} WHERE workspace_id=?`, [wsId]);
       await c.query("DELETE FROM settings WHERE k IN (?, ?)", [`gads:${wsId}`, `client_note:${wsId}`]);
       await c.query("DELETE FROM workspaces WHERE id=?", [wsId]);
     });
@@ -236,7 +233,7 @@ export const savePlan = act(async (_p: Result, fd: FormData) => {
   const id = n(fd, "id"), code = slugify(s(fd, "code")), name = s(fd, "name").slice(0, 80);
   if (!code || !name) throw new Fail("Enter a code and a name.");
   const num = (k: string) => Math.max(0, n(fd, k) ?? 0);
-  const limits = JSON.stringify({ unlimited: fd.get("unlimited") === "on", contacts: num("contacts"), seats: num("seats"), sends: num("sends"), pages: num("pages"), workflows: num("workflows"), storage: num("storage") || 1024 });
+  const limits = JSON.stringify({ unlimited: fd.get("unlimited") === "on", contacts: num("contacts"), seats: num("seats"), sends: 1_000_000_000, pages: num("pages"), workflows: num("workflows"), storage: num("storage") || 1024 });
   const features = JSON.stringify(s(fd, "features").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12));
   const vals = [name, s(fd, "description").slice(0, 250), s(fd, "currency").toUpperCase().slice(0, 3) || "INR", num("price_monthly"), num("price_annual"), num("trial_days"), limits, features, fd.get("is_public") === "on" ? 1 : 0, fd.get("active") === "on" ? 1 : 0, num("sort"), num("price_lifetime")];
   try {

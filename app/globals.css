@@ -156,10 +156,10 @@
 
 /* Sidebar rail: icons never move; labels fade in and out and are clipped by the narrow rail, so nothing jumps. */
 /* One easing for the slide, the label fade and the group headings, so the rail opens as one movement. */
-.sidebar { width: 76px; transition: width .26s cubic-bezier(.22,.8,.24,1), box-shadow .26s ease; will-change: width; contain: layout; }
+.sidebar { width: 76px; transition: width .14s ease-out, box-shadow .14s ease-out; contain: layout; }
 .sidebar[data-wide] { width: 248px; }
-.sidebar .nav-label { white-space: nowrap; opacity: 1; transform: none; transition: opacity .18s ease .07s, transform .22s cubic-bezier(.22,.8,.24,1) .04s; }
-.sidebar:not([data-wide]) .nav-label { opacity: 0; transform: translateX(-6px); pointer-events: none; transition: opacity .08s ease, transform .08s ease; }
+.sidebar .nav-label { white-space: nowrap; opacity: 1; transition: opacity .1s ease-out; }
+.sidebar:not([data-wide]) .nav-label { opacity: 0; pointer-events: none; }
 .sidebar .nav-group + .nav-group { margin-top: 10px; }
 .sidebar .nav-group-label { height: 20px; line-height: 20px; overflow: hidden; transition: color .16s ease .06s; }
 /* Rail: each heading folds into a thin divider, so icons sit evenly with no empty rows. */
@@ -226,11 +226,8 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   html { scroll-behavior: auto; }
   .chart-draw { stroke-dashoffset: 0; }
 }
-.sidebar .sub-wrap { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .26s cubic-bezier(.22,.8,.24,1); }
-.sidebar .sub-wrap > * { min-height: 0; overflow: hidden; }
-.sidebar:not([data-wide]) .sub-wrap { grid-template-rows: 0fr; }
-/* Hovering the rail must not move the icons under the pointer, so open sections stay folded until the menu is pinned or the person opens one. */
-.sidebar[data-wide]:not([data-pinned]) .sub-wrap:not([data-user]) { grid-template-rows: 0fr; }
+.sub-wrap[hidden], .sidebar:not([data-wide]) .sub-wrap { display: none; }
+/* Disclosure state controls visibility directly; no hidden "open" panel or height animation. */
 /* Hovering the rail opens it over the page (no layout shift); only pinning pushes the page. */
 .sidebar[data-wide]:not([data-pinned]) { box-shadow: 10px 0 40px -14px rgba(15, 23, 42, .28); }
 

@@ -6,6 +6,9 @@ const MD_PATHS = new Set(["/", "/features", "/pricing", "/faq", "/about", "/cont
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+  // Next re-runs the proxy for rewrite destinations. Mark internal workspace
+  // rewrites so they are not canonicalized back to their public URL.
+  const internalWorkspaceRewrite = req.headers.get("x-internal-workspace-rewrite") === "1";
   // AI agents asking for Markdown get a compact version of the public page instead of the full HTML.
   if (req.method === "GET" && MD_PATHS.has(pathname) && (req.headers.get("accept") ?? "").includes("text/markdown")) {
     const url = req.nextUrl.clone(); url.pathname = `/api/md/${pathname === "/" ? "home" : pathname.slice(1)}`;
@@ -13,6 +16,7 @@ export function proxy(req: NextRequest) {
   }
   const [, first = "", second = ""] = pathname.split("/");
   if (first === "w") {
+    if (internalWorkspaceRewrite) return NextResponse.next();
     // Only page visits move; form posts and server actions keep working on the old address.
     if (second && !RESERVED_SLUGS.has(second) && req.method === "GET" && !req.headers.get("next-action")) {
       const url = req.nextUrl.clone(); url.pathname = pathname.slice(2); url.search = search;
@@ -22,7 +26,9 @@ export function proxy(req: NextRequest) {
   }
   if (first && /^[a-z0-9][a-z0-9-]*$/.test(first) && !RESERVED_SLUGS.has(first)) {
     const url = req.nextUrl.clone(); url.pathname = `/w${pathname}`;
-    return NextResponse.rewrite(url);
+    const headers = new Headers(req.headers);
+    headers.set("x-internal-workspace-rewrite", "1");
+    return NextResponse.rewrite(url, { request: { headers } });
   }
   return NextResponse.next();
 }

@@ -1,4 +1,4 @@
-import { one, q, run, pj, isDup, updateWsJson, type Row } from "./db";
+import { one, q, run, tx, pj, isDup, updateWsJson, type Row } from "./db";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
 import { APPX_EVENTS, applyMap, normalize, parseBody, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
@@ -33,13 +33,24 @@ type Out = { code: number; status: "processed" | "duplicate" | "rejected" | "log
 
 /** Receives one Appx webhook. The URL token identifies the workspace; the optional header secret proves it is Appx. */
 export async function handleAppx(token: string, event: string, raw: string, contentType: string, secretHeader: string | null, source: "appx" | "webhook" = "appx"): Promise<Out> {
+  try {
+    return await tx(() => processAppx(token, event, raw, contentType, secretHeader, source));
+  } catch (e) {
+    if (!(e instanceof Fail)) throw e;
+    const ws = await one(`SELECT id FROM workspaces WHERE JSON_VALUE(integration, '${source === "webhook" ? "$.hook.token" : "$.token"}')=?`, [token]);
+    if (ws) await run("INSERT INTO inbound_events (workspace_id,source,event,status,note,body_hash,payload) VALUES (?,?,?,'rejected',?,?,?)", [ws.id,source,event,e.message.slice(0,480),sha256(event+raw),raw]);
+    return { code: 200, status: "rejected", note: e.message };
+  }
+}
+
+async function processAppx(token: string, event: string, raw: string, contentType: string, secretHeader: string | null, source: "appx" | "webhook"): Promise<Out> {
   if (!(event in APPX_EVENTS)) return { code: 404, status: "rejected", note: "unknown event" };
   if (!/^[a-f0-9]{32}$/.test(token)) return { code: 404, status: "rejected", note: "unknown endpoint" };
-  const ws = await one(`SELECT * FROM workspaces WHERE JSON_VALUE(integration, '${source === "webhook" ? "$.hook.token" : "$.token"}')=?`, [token]);
+  const ws = await one(`SELECT * FROM workspaces WHERE JSON_VALUE(integration, '${source === "webhook" ? "$.hook.token" : "$.token"}')=? FOR UPDATE`, [token]);
   if (!ws) return { code: 404, status: "rejected", note: "unknown endpoint" };
   const integ = source === "webhook" ? await hookFor(ws) : pj<Integration>(ws.integration, { token, secret: "", consent: true });
   const log = async (o: Out, payload = raw) => {
-    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, source, event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload.slice(0, 20000)]);
+    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, source, event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload]);
     return o;
   };
   if (integ.secret && !safeEqual(integ.secret, secretHeader)) return log({ code: 401, status: "rejected", note: "missing or wrong X-Webhook-Secret header" }, "");
@@ -49,17 +60,9 @@ export async function handleAppx(token: string, event: string, raw: string, cont
   if (await one("SELECT id FROM inbound_events WHERE workspace_id=? AND body_hash=? AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)", [ws.id, sha256(event + raw)])) {
     return { code: 200, status: "duplicate", note: "already processed" };
   }
-  return oneAtATime(`hook:${ws.id}:${sha256(event + raw)}`, async () => {
-    try {
-      const body = source === "webhook" ? applyMap(parseBody(raw, contentType), (integ as Hook).map) : parseBody(raw, contentType);
-      // Analytics reads the stored payload, so a webhook's payload is kept under the panel's own field names.
-      return await log(await apply(ws, integ, event as AppxEvent, normalize(body)), source === "webhook" ? JSON.stringify(body) : raw);
-    } catch (e) {
-      // Expected refusals (plan limit, bad email) are answered 200 so Appx does not retry forever; they show in the log.
-      if (e instanceof Fail) return log({ code: 200, status: "rejected", note: e.message });
-      throw e;
-    }
-  });
+    const body = source === "webhook" ? applyMap(parseBody(raw, contentType), (integ as Hook).map) : parseBody(raw, contentType);
+    // Analytics reads the stored payload, so a webhook's payload is kept under the panel's own field names.
+    return await log(await apply(ws, integ, event as AppxEvent, normalize(body)), source === "webhook" ? JSON.stringify(body) : raw);
 }
 
 async function courseFor(wsId: number, d: ReturnType<typeof normalize>, create: boolean) {
@@ -244,13 +247,24 @@ export async function razorpayFor(ws: Row): Promise<Razorpay> {
 
 /** Receives one Razorpay webhook. The URL token finds the business; the X-Razorpay-Signature header (HMAC of the body with the webhook secret) proves it is Razorpay. */
 export async function handleRazorpay(token: string, raw: string, signature: string | null): Promise<Out> {
+  try { return await tx(() => processRazorpay(token, raw, signature)); }
+  catch (e) {
+    if (!(e instanceof Fail)) throw e;
+    const ws = await one("SELECT id FROM workspaces WHERE JSON_VALUE(integration, '$.razorpay.token')=?", [token]);
+    const event = razorpayEvent(JSON.parse(raw))?.event ?? "razorpay";
+    if (ws) await run("INSERT INTO inbound_events (workspace_id,source,event,status,note,body_hash,payload) VALUES (?,'razorpay',?,'rejected',?,?,?)", [ws.id,event,e.message.slice(0,480),sha256(event+raw),raw]);
+    return { code: 200,status: "rejected",note: e.message };
+  }
+}
+
+async function processRazorpay(token: string, raw: string, signature: string | null): Promise<Out> {
   if (!/^[a-f0-9]{32}$/.test(token)) return { code: 404, status: "rejected", note: "unknown endpoint" };
-  const ws = await one("SELECT * FROM workspaces WHERE JSON_VALUE(integration, '$.razorpay.token')=?", [token]);
+  const ws = await one("SELECT * FROM workspaces WHERE JSON_VALUE(integration, '$.razorpay.token')=? FOR UPDATE", [token]);
   if (!ws) return { code: 404, status: "rejected", note: "unknown endpoint" };
   const rz = await razorpayFor(ws), integ: Integration = rz;
   let event = "razorpay";
   const log = async (o: Out, payload = raw) => {
-    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, "razorpay", event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload.slice(0, 20000)]);
+    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, "razorpay", event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload]);
     return o;
   };
   if (!rz.secret || !signature || !safeEqual(hmac(rz.secret, raw), signature.trim())) return log({ code: 401, status: "rejected", note: "wrong or missing X-Razorpay-Signature: check the webhook secret" }, "");
@@ -261,25 +275,5 @@ export async function handleRazorpay(token: string, raw: string, signature: stri
   if (!m) return { code: 200, status: "ignored", note: "event not used" }; // other Razorpay events are acknowledged and left alone
   event = m.event;
   if (await one("SELECT id FROM inbound_events WHERE workspace_id=? AND body_hash=? AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)", [ws.id, sha256(event + raw)])) return { code: 200, status: "duplicate", note: "already processed" };
-  const ev = m;
-  return oneAtATime(`hook:${ws.id}:${sha256(event + raw)}`, async () => {
-    try {
-      // Analytics reads the stored payload, so it is kept under the panel's own field names.
-      return await log(await apply(ws, integ, ev.event, normalize(ev.body)), JSON.stringify(ev.body));
-    } catch (e) {
-      if (e instanceof Fail) return log({ code: 200, status: "rejected", note: e.message });
-      throw e;
-    }
-  });
-}
-
-/**
- * Runs one copy of the same webhook at a time. A retry that arrives while the first copy is still working (the sender timed out)
- * is told to try later (409), so the student is not enrolled or emailed twice. A lock left by a crash expires after 2 minutes.
- */
-async function oneAtATime(key: string, f: () => Promise<Out>): Promise<Out> {
-  const got = await run("INSERT IGNORE INTO rate_limits (k, n, reset_at) VALUES (?, 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 MINUTE))", [key]);
-  if (!got.affectedRows && !(await run("UPDATE rate_limits SET reset_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 MINUTE) WHERE k=? AND reset_at < UTC_TIMESTAMP()", [key])).affectedRows)
-    return { code: 409, status: "duplicate", note: "the same event is being processed right now; retry later" };
-  try { return await f(); } finally { await run("DELETE FROM rate_limits WHERE k=?", [key]).catch(() => undefined); }
+  return log(await apply(ws, integ, m.event, normalize(m.body)), JSON.stringify(m.body));
 }
