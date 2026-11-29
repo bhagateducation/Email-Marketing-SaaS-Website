@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { one, q, run, pj } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { withLimit } from "@/lib/billing";
-import { activity, deleteLeads, enroll, LEAD_STATUSES, trigger, upsertLead, type LeadFilter } from "@/lib/domain";
+import { activity, deleteLeads, enroll, LEAD_STATUSES, trigger, upsertLead, validateManualEnrollment, type LeadFilter } from "@/lib/domain";
 import { isEmail } from "@/lib/pure";
 import { parseCsv } from "@/lib/csv";
 
@@ -121,19 +121,17 @@ export const importLeads = act(async (slug: string, _p: Result, fd: FormData) =>
 
 export const recordEnrollment = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "enrollments.manage", "enrollment.record");
-  const email = s(fd, "email").toLowerCase(), courseId = n(fd, "course_id"), offerId = n(fd, "offer_id");
-  // The course is checked first, so a wrong course never leaves a new half-made student behind.
-  if (!courseId || !(await one("SELECT id FROM courses WHERE id=? AND workspace_id=?", [courseId, ctx.ws.id]))) throw new Fail("Choose a course.");
+  const email = s(fd, "email").toLowerCase();
+  // Validate every referenced option before creating a student.
+  const { courseId, offerId, batchId, amount } = await validateManualEnrollment(ctx.ws.id, {
+    courseId: n(fd, "course_id"), offerId: n(fd, "offer_id"), batchId: n(fd, "batch_id"), amount: n(fd, "amount"),
+  });
   let lead = n(fd, "lead_id") ? await one("SELECT id FROM leads WHERE id=? AND workspace_id=?", [n(fd, "lead_id"), ctx.ws.id]) : await one("SELECT id FROM leads WHERE email=? AND workspace_id=?", [email, ctx.ws.id]);
   if (!lead) {
     if (!isEmail(email)) throw new Fail("Enter the student's email address.");
     lead = await upsertLead(ctx.ws.id, { email, name: s(fd, "name"), source: "manual", courseId });
   }
-  if (!courseId) throw new Fail("Choose a course.");
-  if (offerId && !(await one("SELECT id FROM offers WHERE id=? AND workspace_id=?", [offerId, ctx.ws.id]))) throw new Fail("Offer not found.");
-  const batchId = n(fd, "batch_id");
-  if (batchId && !(await one("SELECT id FROM batches WHERE id=? AND workspace_id=? AND course_id=?", [batchId, ctx.ws.id, courseId]))) throw new Fail("That batch does not belong to the chosen course.");
-  await enroll(ctx.ws.id, { leadId: lead.id, courseId, batchId, offerId, amount: n(fd, "amount") ?? 0, source: "manual" });
+  await enroll(ctx.ws.id, { leadId: lead.id, courseId, batchId, offerId, amount, source: "manual" });
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "enrollment.recorded", target: `lead:${lead.id}` });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: "Enrollment recorded. Pending admission reminders for this course were stopped." };

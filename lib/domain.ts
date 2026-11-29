@@ -249,6 +249,14 @@ export async function claimOffer(wsId: number, offerId: number, leadId: number):
 }
 
 // ---------------------------------------------------------------- enrollments
+export async function validateManualEnrollment(wsId: number, input: { courseId: number | null; batchId: number | null; offerId: number | null; amount: number | null }) {
+  const { courseId, batchId, offerId, amount } = input;
+  if (!courseId || !(await one("SELECT id FROM courses WHERE id=? AND workspace_id=? AND active=1", [courseId, wsId]))) throw new Fail("Choose an active course.");
+  if (batchId && !(await one("SELECT id FROM batches WHERE id=? AND workspace_id=? AND course_id=?", [batchId, wsId, courseId]))) throw new Fail("That batch does not belong to the chosen course.");
+  if (offerId && !(await one("SELECT id FROM offers WHERE id=? AND workspace_id=? AND status='active' AND (course_id IS NULL OR course_id=?)", [offerId, wsId, courseId]))) throw new Fail("Choose an active offer for this course.");
+  if (amount === null || amount < 0 || amount > 2147483647) throw new Fail("Enter a valid amount paid.");
+  return { courseId, batchId, offerId, amount };
+}
 export async function enroll(wsId: number, e: { leadId: number; courseId: number; batchId?: number | null; offerId?: number | null; amount?: number; source: "manual" | "checkout" | "appx"; paymentRef?: string | null }) {
   const lead = await one("SELECT id FROM leads WHERE id=? AND workspace_id=?", [e.leadId, wsId]);
   const course = await one("SELECT id, name FROM courses WHERE id=? AND workspace_id=?", [e.courseId, wsId]);

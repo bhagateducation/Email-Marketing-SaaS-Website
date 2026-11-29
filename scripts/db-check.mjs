@@ -39,6 +39,19 @@ await check("schema built up to version 24 (recovery and sending engine present)
   for (const table of ["email_send_days", "email_engine_state"]) assert.ok(await one("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?", [table]));
 });
 
+await check("manual enrollment rejects invalid options and amounts before student creation", async () => {
+  const { validateManualEnrollment } = await L("domain");
+  const other = (await run("INSERT INTO courses(workspace_id,name,fee) VALUES (?,'Other course',100)", [ws])).insertId;
+  const batch = (await run("INSERT INTO batches(workspace_id,course_id,name) VALUES (?,?,'Other batch')", [ws, other])).insertId;
+  const offer = (await run("INSERT INTO offers(workspace_id,course_id,name,type,value) VALUES (?,?,'Other offer','fixed',10)", [ws, other])).insertId;
+  const good = await validateManualEnrollment(ws, { courseId: course, batchId: null, offerId: null, amount: 0 });
+  assert.equal(good.amount, 0);
+  await assert.rejects(validateManualEnrollment(ws, { courseId: course, batchId: batch, offerId: null, amount: 10 }), /batch does not belong/);
+  await assert.rejects(validateManualEnrollment(ws, { courseId: course, batchId: null, offerId: offer, amount: 10 }), /offer for this course/);
+  await assert.rejects(validateManualEnrollment(ws, { courseId: course, batchId: null, offerId: null, amount: -1 }), /valid amount/);
+  await assert.rejects(validateManualEnrollment(ws, { courseId: course, batchId: null, offerId: null, amount: null }), /valid amount/);
+});
+
 await check("daily quota is atomic across workers; sleeping jobs retain retries; raising quota wakes immediately", async () => {
   const engine = await L("sending-engine"), { enqueue, tick } = await L("jobs");
   const policy = { dailyLimit: 2, window: false, start: "09:00", end: "18:00" };
