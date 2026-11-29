@@ -470,6 +470,8 @@ export async function trigger(wsId: number, type: string, leadId: number, ctx: T
   // Nothing automatic starts until your business switches this email type on (Email automation page).
   // A workflow set to "send by hand" only collects the student; its emails go when someone presses Send on the workflow page.
   const auto = autoMailAllowed((await one("SELECT automail FROM workspaces WHERE id=?", [wsId]))?.automail, type);
+  // A course switched off (Courses page) gets no automatic emails.
+  if (ctx.courseId && (await courseOff(wsId, ctx.courseId))) return;
   const flows = await q("SELECT id, trigger_config FROM workflows WHERE workspace_id=? AND trigger_type=? AND status='active'", [wsId, type]);
   const kind = flows.length ? await kindOfCourse(wsId, ctx.courseId) : null;
   // A product type with its own automation (say "Test series: payment recovery") gets only that one, not the "All products" one as well.
@@ -539,6 +541,11 @@ export async function manualSendChunk(p: ManualSend) {
 }
 
 /** Job handler: advances one run until it hits a delay or the end. State is re-read on every wake-up. */
+/** True when this course is switched off on the Courses page: its automations stop and its emails are not sent. */
+export async function courseOff(wsId: number, courseId: unknown) {
+  return !!courseId && !!(await one("SELECT 1 FROM courses WHERE id=? AND workspace_id=? AND active=0", [courseId, wsId]));
+}
+
 export async function runStep(runId: number) {
   return tx(() => advanceRun(runId));
 }
@@ -564,6 +571,7 @@ async function advanceRun(runId: number) {
   }
   const lead = await one("SELECT * FROM leads WHERE id=? AND workspace_id=?", [r.lead_id, r.workspace_id]);
   if (!lead && !r.is_test) return finish(runId, "cancelled", "Lead removed");
+  if (!r.is_test && (await courseOff(r.workspace_id, r.course_id))) return finish(runId, "cancelled", "Course is switched off");
 
   for (let i = r.step_index; i < steps.length; i++) {
     const s = steps[i];

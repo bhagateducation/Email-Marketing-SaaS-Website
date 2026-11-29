@@ -134,10 +134,13 @@ export function Modal({ label, title, children, className = "btn btn-sm", wide, 
   useBackClose(shown, () => ref.current?.close());
   const open = () => { setBuilt(true); setShown(true); requestAnimationFrame(() => ref.current?.showModal()); };
   useEffect(() => { if (autoOpen) open(); }, [autoOpen]); // eslint-disable-line react-hooks/exhaustive-deps -- a link like ?new=1 opens the form
+  // A row that moves after a save (lists are sorted) takes its open dialog out of the page and back in, which drops it out of
+  // modal mode: it then sits inside the table and another Edit can open over it. Put it back on top as a modal.
+  useLayoutEffect(() => { const d = ref.current; if (d?.open && !d.matches(":modal")) { d.close(); d.showModal(); } });
   return (
     <>
       <button type="button" className={className} aria-haspopup="dialog" onClick={open}>{label}</button>
-      <dialog ref={ref} onClose={() => setShown(false)} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
+      <dialog ref={ref} onClose={() => { if (!ref.current?.open) setShown(false); }} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
         className={cx("m-auto w-[calc(100vw-24px)] rounded-[18px] border border-line bg-white p-0 text-left text-[13px] font-normal text-copy shadow-2xl", wide === "xl" ? "max-w-6xl" : wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><ModalIcon title={title} />{title}</h2>

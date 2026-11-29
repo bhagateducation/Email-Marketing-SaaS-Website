@@ -7,8 +7,8 @@ import { courseKind, KINDS } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
 import { RankBars, Donut } from "@/components/charts";
 import { Area, Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Tile } from "@/components/ui";
-import { ActionButton, ActionForm, Modal, Submit, FilterMenu } from "@/components/client";
-import { refreshCourses, saveCourse } from "@/app/actions/content";
+import { ActionButton, ActionForm, Modal, Submit, FilterMenu, SwitchToggle } from "@/components/client";
+import { refreshCourses, saveCourse, setCourseActive } from "@/app/actions/content";
 
 export const metadata = { title: "Courses" };
 
@@ -36,7 +36,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
       <Select label="Product type" name="kind" defaultValue={c?.kind ?? ""} blank="Automatic (from the name)" options={KINDS} hint="Decides which tile and which automations this belongs to." />
       <Field label="Category" name="category" defaultValue={String(c?.description ?? "").match(/^Category:\s*(.+)$/m)?.[1] ?? ""} maxLength={80} placeholder="For example Science, Commerce, Foundation" hint="Groups this course in Analytics. Leave empty to group it automatically from its name." />
       <Area label="Description" name="description" defaultValue={String(c?.description ?? "").replace(/^Category:.*\n?/m, "")} rows={3} />
-      {c && <Check toggle name="active" defaultChecked={!!c.active} label="Active (shown in forms and filters)" />}
+      {c && <Check toggle name="active" defaultChecked={!!c.active} label="Active (shown in forms and filters, gets automatic emails)" />}
       <Submit>{c ? "Save course" : "Add course"}</Submit>
     </ActionForm>
   );
@@ -68,11 +68,12 @@ export default async function Courses({ params, searchParams }: { params: Promis
       )}
       <Card title={current} icon={<CurrentIcon />} sub={`${shown.length} ${shown.length === 1 ? "product" : "products"}`} pad={false}>
           {shown.length === 0 ? <Empty title={courses.length ? "Nothing in this group" : "No courses yet"} desc={courses.length ? "Pick another tile above." : "Add the courses your business offers to track interest and enrollments."} /> : (
-            <Table head={["Course", "Fee", "Leads", "Enrolled", ""]}>
+            <Table head={["Course", "Fee", "Leads", "Enrolled", "Active", ""]}>
               {shown.map((c) => (
                 <tr key={c.id}>
                   <td className="max-w-[220px]"><span className="block truncate font-semibold text-ink" title={c.name}>{c.name}</span>{!c.active && <Badge tone="gray">inactive</Badge>}{c.purchase_url ? <a href={c.purchase_url} target="_blank" rel="noreferrer" className="block truncate text-[11px] text-brand">{c.purchase_url}</a> : <span className="block text-[11px] text-amber-700">No purchase link</span>}</td>
                   <td className="whitespace-nowrap">{money(c.fee)}</td><td>{c.leads}</td><td>{c.enrolled}</td>
+                  <td><SwitchToggle action={setCourseActive.bind(null, slug)} fields={{ id: c.id }} on={!!c.active} label={`${c.name}: ${c.active ? "active" : "inactive"}`} confirmOff={`"${c.name}" बंद करें? इस course की कोई automatic email नहीं जाएगी (जो line में हैं वो भी रुक जाएँगी)।`} /></td>
                   <td className="text-right"><Modal label="Edit" title="Edit course"><CourseForm c={c} /></Modal></td>
                 </tr>
               ))}

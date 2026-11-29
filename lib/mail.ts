@@ -145,6 +145,7 @@ export async function deliver(id: number, byHand = false) {
   }
   if (await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email=?", [ws.id, m.to_email])) return skip(id, "Suppressed address");
   if (m.run_id && (await one("SELECT 1 FROM workflow_runs WHERE id=? AND status='cancelled'", [m.run_id]))) return skip(id, "Automation run cancelled");
+  if (m.run_id && (await one("SELECT 1 FROM workflow_runs r JOIN courses c ON c.id=r.course_id AND c.workspace_id=r.workspace_id WHERE r.id=? AND r.is_test=0 AND c.active=0", [m.run_id]))) return skip(id, "Course is switched off");
   // Never send unfinished work: a campaign put back to draft, or a real run of an automation that is still a draft.
   if (m.campaign_id && (await one("SELECT 1 FROM campaigns WHERE id=? AND status='draft'", [m.campaign_id]))) return skip(id, "Campaign is a draft");
   if (m.run_id && (await one("SELECT 1 FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.id=? AND r.is_test=0 AND w.status='draft'", [m.run_id]))) return skip(id, "Automation is a draft");

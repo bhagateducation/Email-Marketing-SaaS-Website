@@ -31,6 +31,15 @@ export const saveCourse = act(async (slug: string, _p: Result, fd: FormData) => 
   else await run("INSERT INTO courses (workspace_id, name, description, fee, purchase_url, kind) VALUES (?,?,?,?,?,?)", [ctx.ws.id, name, s(fd, "description").slice(0, 2000), fee, link.slice(0, 500) || null, kind]);
   revalidatePath(`/w/${slug}/courses`);
 });
+/** The switch in the Courses list: on = active, off = inactive (no automatic emails for it, its queued ones are dropped). */
+export const setCourseActive = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "courses.manage", "course.save");
+  const id = n(fd, "id"), on = fd.get("on") === "1";
+  if (!id || !(await owned("courses", id, ctx.ws.id))) throw new Fail("Course not found.");
+  await run("UPDATE courses SET active=? WHERE id=? AND workspace_id=?", [on ? 1 : 0, id, ctx.ws.id]);
+  revalidatePath(`/w/${slug}/courses`);
+  return { ok: on ? "Course is active again. New emails for it will go." : "Course switched off. No more emails go for it." };
+});
 export const saveBatch = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "courses.manage", "batch.save");
   const id = n(fd, "id"), courseId = n(fd, "course_id"), name = s(fd, "name").slice(0, 160);
