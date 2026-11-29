@@ -13,6 +13,7 @@ import { SCORE_SQL } from "@/lib/domain";
 import { Phone } from "lucide-react";
 import { AreaChart, Donut, Funnel } from "@/components/charts";
 import { appxStats, type EventRow } from "@/lib/appx-map";
+import { eventPages } from "@/lib/event-pages";
 import { money } from "@/lib/billing";
 import { ChartPie, Contact, Megaphone, Rocket as RocketI, ShoppingCart, BadgeIndianRupee, TriangleAlert, XCircle } from "lucide-react";
 import { sentence } from "@/lib/fmt";
@@ -44,7 +45,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   ), limitsFor(id), usageFor(id),
   canLeads ? q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? ORDER BY l.id DESC LIMIT 10", [id, from, to]) : [],
   // App activity for the trend chart and the period's numbers.
-  ctx.can("reports.view") ? (memo(`dash|${id}|${+chartFrom}|${+to}`, 60_000, () => q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 50000", [id, chartFrom, to])) as Promise<EventRow[]>) : [],
+  ctx.can("reports.view") ? (memo(`dash|${id}|${+chartFrom}|${+to}`, 60_000, () => eventPages("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ?", [id, chartFrom, to])) as Promise<EventRow[]>) : [],
   // Who to call today: unpaid students most likely to buy, with a phone number.
   canLeads ? q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
@@ -54,7 +55,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND clicked_at >= ? AND clicked_at < ?) clicks`,
     [id, pFrom, from, id, pFrom, from, id, pFrom, from, id, pFrom, from]), // a failing query shows the error page (with Retry), never made-up zeros
-  ctx.can("reports.view") ? (memo(`dashp|${id}|${+pFrom}|${+from}`, 60_000, () => q("SELECT event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 50000", [id, pFrom, from])) as Promise<EventRow[]>).catch(() => [] as EventRow[]) : [] as EventRow[],
+  ctx.can("reports.view") ? (memo(`dashp|${id}|${+pFrom}|${+from}`, 60_000, () => eventPages("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ?", [id, pFrom, from])) as Promise<EventRow[]>) : [],
   ]);
   const k = kRow!;
   // The leads added in this period and how far they have got, so "per 100 new leads" has a picture: emailed, clicked, enrolled (so far).

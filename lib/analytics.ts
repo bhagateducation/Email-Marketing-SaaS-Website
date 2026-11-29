@@ -4,6 +4,7 @@ import { appxRange } from "./appx-range";
 import { guessCategory } from "./insights";
 import { courseKind } from "./pure.ts";
 import type { WsCtx } from "./auth";
+import { eventPages as eventRows } from "./event-pages";
 
 type Loaded = Awaited<ReturnType<typeof compute>>;
 const CACHE = new Map<string, { at: number; val: Loaded }>();
@@ -40,16 +41,6 @@ export async function loadAnalytics(ctx: WsCtx, sp: Record<string, string>) {
   return run();
 }
 
-async function eventRows(sql: string, params: unknown[]) {
-  const rows: import("./db").Row[] = [];
-  let cursor = 0;
-  for (;;) {
-    const page = await q(sql + " AND id > ? ORDER BY id LIMIT 5000", [...params, cursor]);
-    rows.push(...page);
-    if (page.length < 5000) return rows;
-    cursor = Number(page[page.length - 1].id);
-  }
-}
 
 async function compute(ctx: WsCtx, sp: Record<string, string>) {
   const wsId = ctx.ws.id, tz = ctx.ws.timezone;

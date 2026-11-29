@@ -396,7 +396,7 @@ export const manualSend = act(async (slug: string, _p: Result, fd: FormData) => 
   const count = Number((await one("SELECT COUNT(*) n FROM workflow_runs WHERE workspace_id=? AND workflow_id=? AND status='manual' AND created_at >= ? AND created_at < ?", [ctx.ws.id, wf.id, span.from, span.to]))?.n ?? 0);
   if (!count) throw new Fail(`Nobody was collected ${span.label.toLowerCase().startsWith("last") ? "in the " : "on "}${span.label.toLowerCase()}. Pick a longer period.`);
   // The emails are built in the background, 200 students at a time, so a big period never times out halfway. Each student gets this email once.
-  await enqueue("workflow.manual_send", { wsId: ctx.ws.id, wfId: wf.id, idx, from: span.from.toISOString(), to: span.to.toISOString(), skipBought: fd.get("skip_bought") === "on", key: randomToken(8) } satisfies ManualSend, { wsId: ctx.ws.id, dedupe: `manual:${wf.id}:${idx}:${Date.now()}` });
+  await enqueue("workflow.manual_send", { wsId: ctx.ws.id, wfId: wf.id, idx, from: span.from.toISOString(), to: span.to.toISOString(), skipBought: fd.get("skip_bought") === "on", priority: true, key: randomToken(8) } satisfies ManualSend, { wsId: ctx.ws.id, dedupe: `manual:${wf.id}:${idx}:${Date.now()}` });
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.manual_send", target: String(wf.id), meta: { step: idx, students: count, period: span.label } });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: `Sending to ${count.toLocaleString("en-IN")} student${count === 1 ? "" : "s"} (${span.label}). Emails are being prepared now; students who already had this email${fd.get("skip_bought") === "on" ? " or have bought" : ""} are skipped. Follow them on Live sending.` };

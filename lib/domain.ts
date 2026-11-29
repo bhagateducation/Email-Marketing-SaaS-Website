@@ -512,7 +512,8 @@ export async function mergeVars(ws: Row, lead: Row | null, ctx: TriggerCtx, load
 const finish = (id: number, status: string, note = "") => run("UPDATE workflow_runs SET status=?, note=?, finished_at=UTC_TIMESTAMP() WHERE id=? AND status='running'", [status, note, id]);
 const later = (run_: Row, at: Date, idx: number, salt = "") => enqueue("workflow.step", { runId: run_.id }, { wsId: run_.workspace_id, runAt: at, dedupe: `run:${run_.id}:${idx}${salt}` });
 
-export type ManualSend = { wsId: number; wfId: number; idx: number; from: string; to: string; skipBought: boolean; after?: number; key?: string };
+export type ManualSend = { wsId: number; wfId: number; idx: number; from: string; to: string; skipBought: boolean; after?: number; rank?: number; priority?: boolean; key?: string };
+const leadPriority = (alias: string) => `IF(${alias}.tags LIKE '%appx:hot%', 0, IF(${alias}.tags LIKE '%appx:warm%' OR ${alias}.status IN ('qualified','demo'), 1, 2))`;
 /**
  * Job: one email of a "send by hand" workflow to the students it collected in a period, 200 at a time; each chunk queues the next.
  * Everything is re-read here (the workflow may have been edited since the click). Each student gets each email once (message dedupe).
@@ -522,8 +523,11 @@ export async function manualSendChunk(p: ManualSend) {
   const st = wf ? pj<Step[]>(wf.steps, [])[p.idx] : null;
   const ws = await one("SELECT * FROM workspaces WHERE id=?", [p.wsId]);
   if (!wf || !ws || !st || st.type !== "email") return;
-  const runs = await q("SELECT id, lead_id, course_id, context FROM workflow_runs WHERE workspace_id=? AND workflow_id=? AND status='manual' AND created_at >= ? AND created_at < ? AND id > ? ORDER BY id LIMIT 200",
-    [p.wsId, wf.id, new Date(p.from), new Date(p.to), p.after ?? 0]);
+  const rank = leadPriority("l");
+  const runs = await q(p.priority
+    ? `SELECT r.id,r.lead_id,r.course_id,r.context,${rank} mail_rank FROM workflow_runs r JOIN leads l ON l.id=r.lead_id AND l.workspace_id=r.workspace_id WHERE r.workspace_id=? AND r.workflow_id=? AND r.status='manual' AND r.created_at >= ? AND r.created_at < ? AND (${rank}>? OR (${rank}=? AND r.id>?)) ORDER BY mail_rank,r.id LIMIT 200`
+    : "SELECT id, lead_id, course_id, context FROM workflow_runs WHERE workspace_id=? AND workflow_id=? AND status='manual' AND created_at >= ? AND created_at < ? AND id > ? ORDER BY id LIMIT 200",
+    p.priority ? [p.wsId, wf.id, new Date(p.from), new Date(p.to), p.rank ?? 0, p.rank ?? 0, p.after ?? 0] : [p.wsId, wf.id, new Date(p.from), new Date(p.to), p.after ?? 0]);
   for (const r of runs) {
     const lead = await one("SELECT * FROM leads WHERE id=? AND workspace_id=?", [r.lead_id, p.wsId]);
     if (!lead) continue;
@@ -536,7 +540,8 @@ export async function manualSendChunk(p: ManualSend) {
   }
   if (runs.length === 200) {
     const last = Number(runs[runs.length - 1].id);
-    await enqueue("workflow.manual_send", { ...p, after: last }, { wsId: p.wsId, dedupe: `manual:${wf.id}:${p.idx}:${p.key ?? p.from}:${last}` });
+    const nextRank = p.priority ? Number(runs[runs.length - 1].mail_rank) : undefined;
+    await enqueue("workflow.manual_send", { ...p, after: last, ...(p.priority ? { rank: nextRank } : {}) }, { wsId: p.wsId, dedupe: `manual:${wf.id}:${p.idx}:${p.key ?? p.from}:${nextRank ?? "legacy"}:${last}` });
   }
 }
 
@@ -656,11 +661,11 @@ export async function campaignAudience(wsId: number, segmentId: number | null) {
   return { where: `${where} AND ${MAILABLE}`, params };
 }
 /** Sends in chunks and reschedules itself, so a restart resumes where it stopped and nobody is mailed twice. */
-export async function sendCampaignChunk(id: number, after = 0, version = 0) {
-  return tx(() => campaignChunk(id, version, after));
+export async function sendCampaignChunk(id: number, after = 0, version = 0, rank?: number) {
+  return tx(() => campaignChunk(id, version, after, rank));
 }
 
-async function campaignChunk(id: number, version: number, after: number) {
+async function campaignChunk(id: number, version: number, after: number, rank?: number) {
   const c = await one("SELECT * FROM campaigns WHERE id=? FOR UPDATE", [id]);
   if (!c || !["scheduled", "sending"].includes(c.status)) return;
   if (Number(c.schedule_version) !== version || (c.scheduled_at && new Date(c.scheduled_at) > new Date())) return;
@@ -669,14 +674,22 @@ async function campaignChunk(id: number, version: number, after: number) {
   if (!ws || accessFor(ws as never) === "blocked") return run("UPDATE campaigns SET status='draft' WHERE id=?", [id]);
   await run("UPDATE campaigns SET status='sending' WHERE id=?", [id]);
   const { where, params } = await campaignAudience(ws.id, c.segment_id);
-  const leads = await q(`SELECT l.* FROM leads l WHERE ${where} AND l.id > ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.campaign_id = ? AND m.lead_id = l.id) ORDER BY l.id LIMIT 100`, [...params, after, id]);
+  const priority = after === 0 || rank != null;
+  const order = leadPriority("l");
+  const leads = await q(priority
+    ? `SELECT l.*,${order} mail_rank FROM leads l WHERE ${where} AND (${order}>? OR (${order}=? AND l.id>?)) AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.campaign_id = ? AND m.lead_id = l.id) ORDER BY mail_rank,l.id LIMIT 100`
+    : `SELECT l.* FROM leads l WHERE ${where} AND l.id > ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.campaign_id = ? AND m.lead_id = l.id) ORDER BY l.id LIMIT 100`,
+    priority ? [...params, rank ?? 0, rank ?? 0, after, id] : [...params, after, id]);
   const courseIds = [...new Set(leads.map((lead) => lead.course_id).filter(Boolean))];
   const courses = new Map((courseIds.length ? await q("SELECT id,name,purchase_url FROM courses WHERE workspace_id=? AND id IN (?)", [ws.id, courseIds]) : []).map((course) => [course.id, course]));
   for (const lead of leads) {
     const vars = await mergeVars(ws, lead, {}, courses.get(lead.course_id) ?? null);
     await queueMessage({ wsId: ws.id, leadId: lead.id, campaignId: id, to: lead.email, subject: personalize(c.subject, vars, false), html: personalize(c.html ?? "", vars), dedupe: `c:${id}:${lead.id}` });
   }
-  if (leads.length === 100) return enqueue("campaign.send", { id, version, after: leads[leads.length - 1].id }, { wsId: ws.id, dedupe: `camp:${id}:v${version}:${leads[leads.length - 1].id}` });
+  if (leads.length === 100) {
+    const last = leads[leads.length - 1];
+    return enqueue("campaign.send", { id, version, after: last.id, ...(priority ? { rank: Number(last.mail_rank) } : {}) }, { wsId: ws.id, dedupe: `camp:${id}:v${version}:${priority ? last.mail_rank : "legacy"}:${last.id}` });
+  }
   await run("UPDATE campaigns SET audience_queued_at=UTC_TIMESTAMP() WHERE id=?", [id]);
 }
 

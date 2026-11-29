@@ -16,7 +16,7 @@ async function handle(job: Row) {
   const p = pj<Row>(job.payload, {});
   switch (job.type) {
     case "message.send": return (await import("./mail")).deliver(p.id);
-    case "campaign.send": return (await import("./domain")).sendCampaignChunk(p.id, Number(p.after) || 0, p.version ?? 0);
+    case "campaign.send": return (await import("./domain")).sendCampaignChunk(p.id, Number(p.after) || 0, p.version ?? 0, p.rank == null ? undefined : Number(p.rank));
     case "workflow.step": return (await import("./domain")).runStep(p.runId);
     case "workflow.manual_send": return (await import("./domain")).manualSendChunk(p as never);
     case "meta.event": return (await import("./ads")).sendMetaEvent(p);

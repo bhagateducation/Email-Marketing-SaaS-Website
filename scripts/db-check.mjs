@@ -70,6 +70,50 @@ await check("orphaned queued email is rescued even when another email has a pend
   for (const id of ids) assert.equal(Number((await one("SELECT COUNT(*) n FROM jobs WHERE workspace_id=? AND type='message.send' AND status='pending' AND JSON_VALUE(payload, '$.id')=?", [wid, id])).n), 1);
 });
 
+await check("event pagination includes rows beyond the former fixed limit", async () => {
+  const wid = (await run("INSERT INTO workspaces(name,slug,timezone,status) VALUES ('Events','events-test','UTC','active')")).insertId;
+  const values = Array.from({ length: 1000 }, (_, i) => [wid, `event-${i}`]);
+  for (let batch = 0; batch < 6; batch++) {
+    await run("INSERT INTO inbound_events(workspace_id,source,event,status,body_hash,payload) VALUES ?", [values.map(([workspace, hash]) => [workspace, "appx", "signup", "processed", `${hash}-${batch}`, "{}"])]);
+  }
+  const rows = await (await L("event-pages")).eventPages("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=?", [wid]);
+  assert.equal(rows.length, 6000);
+});
+
+await check("local day starts at the correct midnight across DST", async () => {
+  const { startOfDay } = await L("reports");
+  assert.equal(startOfDay("America/New_York", new Date("2026-03-08T16:00:00Z")).toISOString(), "2026-03-08T05:00:00.000Z");
+  assert.equal(startOfDay("America/New_York", new Date("2026-11-01T17:00:00Z")).toISOString(), "2026-11-01T04:00:00.000Z");
+});
+
+await check("failed daily report is not marked sent and can retry", async () => {
+  const wid = (await run("INSERT INTO workspaces(name,slug,timezone,status,mailprefs) VALUES ('Report','report-test','UTC','active',?)", [JSON.stringify({ daily: { on: true, to: "report@x.test", time: "00:00" } })])).insertId;
+  const { dailyReports } = await L("reports");
+  await dailyReports();
+  await dailyReports();
+  const saved = JSON.parse((await one("SELECT mailprefs FROM workspaces WHERE id=?", [wid])).mailprefs);
+  assert.ok(!saved.last);
+  assert.equal(Number((await one("SELECT COUNT(*) n FROM messages WHERE to_email='report@x.test' AND status='failed'")).n), 2);
+});
+
+await check("campaign queues hot, warm, then regular leads", async () => {
+  const wid = (await run("INSERT INTO workspaces(name,slug,timezone,status) VALUES ('Priority','priority-test','UTC','active')")).insertId;
+  const cold = (await run("INSERT INTO leads(workspace_id,email,name,consent,status,tags) VALUES (?,'cold@x.test','Cold',1,'new','[]')", [wid])).insertId;
+  const warm = (await run("INSERT INTO leads(workspace_id,email,name,consent,status,tags) VALUES (?,'warm@x.test','Warm',1,'qualified','[]')", [wid])).insertId;
+  const hot = (await run("INSERT INTO leads(workspace_id,email,name,consent,status,tags) VALUES (?,'hot@x.test','Hot',1,'new','[\"appx:hot\"]')", [wid])).insertId;
+  for (let i = 0; i < 101; i++) await run("INSERT INTO leads(workspace_id,email,name,consent,status,tags) VALUES (?,?,?,1,'new','[]')", [wid, `cold-${i}@x.test`, `Cold ${i}`]);
+  const campaign = (await run("INSERT INTO campaigns(workspace_id,name,subject,html,status,scheduled_at,schedule_version) VALUES (?,'Priority','Hi','<p>Hello</p>','scheduled',DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE),1)", [wid])).insertId;
+  await (await L("domain")).sendCampaignChunk(campaign, 0, 1);
+  const continuation = await one("SELECT payload FROM jobs WHERE type='campaign.send' AND workspace_id=? ORDER BY id DESC LIMIT 1", [wid]);
+  assert.ok(continuation);
+  const cursor = JSON.parse(continuation.payload);
+  await (await L("domain")).sendCampaignChunk(campaign, cursor.after, cursor.version, cursor.rank);
+  const order = (await q("SELECT lead_id FROM messages WHERE campaign_id=? ORDER BY id", [campaign])).map((r) => Number(r.lead_id));
+  assert.deepEqual(order.slice(0, 3), [hot, warm, cold]);
+  assert.equal(order.length, 104);
+});
+
+
 await check("a missing campaign segment blocks sending instead of selecting everyone", async () => {
   const { campaignAudience } = await L("domain");
   await assert.rejects(() => campaignAudience(ws, 999999999), /audience was removed/);
