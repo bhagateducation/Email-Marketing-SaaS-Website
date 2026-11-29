@@ -30,6 +30,12 @@ async function handle(job: Row) {
   }
 }
 
+/** Which due jobs go first: emails and automation steps of hot leads (Appx status "hot"), then warm ones
+ *  (Appx "warm", or a lead marked qualified / demo), then everyone else, each group oldest first. Everyone still gets the email. */
+export const PRIORITY_SQL = `COALESCE((SELECT IF(l.tags LIKE '%appx:hot%', 0, IF(l.tags LIKE '%appx:warm%' OR l.status IN ('qualified','demo'), 1, 2)) FROM leads l WHERE l.id = CASE jobs.type
+  WHEN 'message.send' THEN (SELECT m.lead_id FROM messages m WHERE m.id = JSON_VALUE(jobs.payload, '$.id'))
+  WHEN 'workflow.step' THEN (SELECT r.lead_id FROM workflow_runs r WHERE r.id = JSON_VALUE(jobs.payload, '$.runId')) END), 2)`;
+
 /** Claims due jobs with a single atomic UPDATE, so overlapping ticks (cron + in-process timer) never run a job twice. */
 let ticking = false;
 export async function tick(max = 25) {
@@ -43,7 +49,7 @@ async function tickOnce(max: number) {
   await run("UPDATE jobs SET status=IF(attempts >= max_attempts, 'failed', 'pending'), last_error=IF(attempts >= max_attempts, 'Stopped: the worker running it went away', last_error), lock_id=NULL WHERE status='running' AND locked_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)");
   const lock = randomToken(8);
   await run(`UPDATE jobs SET status='running', lock_id=?, locked_at=UTC_TIMESTAMP(), attempts=attempts+1 WHERE status='pending' AND run_at <= UTC_TIMESTAMP()
-    AND (type NOT IN (?) OR workspace_id IS NULL OR ${emailWorkReady("jobs.workspace_id")}) ORDER BY run_at LIMIT ?`, [lock, EMAIL_JOB_TYPES, max]);
+    AND (type NOT IN (?) OR workspace_id IS NULL OR ${emailWorkReady("jobs.workspace_id")}) ORDER BY ${PRIORITY_SQL}, run_at LIMIT ?`, [lock, EMAIL_JOB_TYPES, max]);
   const jobs = await q("SELECT * FROM jobs WHERE lock_id=? AND status='running'", [lock]);
   let ok = 0, failed = 0;
   for (const job of jobs) {
