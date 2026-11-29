@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Roboto } from "next/font/google";
 import { getSetting, platformBrand } from "@/lib/db";
-import { Suspense } from "react";
-import { NavProgress } from "@/components/nav-progress";
 import "./globals.css";
 
 // Roboto: the Android system font, so the panel reads like a native app.
@@ -30,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={roboto.variable} suppressHydrationWarning>
-      <body><Suspense fallback={null}><NavProgress /></Suspense>{children}</body>
+      <body>{children}</body>
     </html>
   );
 }
