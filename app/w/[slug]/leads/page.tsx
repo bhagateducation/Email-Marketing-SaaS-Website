@@ -17,6 +17,7 @@ import { daysOf, listDefault, spanOf, spanParams } from "@/lib/range";
 import { deleteSegment, saveLead, saveSegment, bulkLeads } from "@/app/actions/leads";
 import { SegmentChips, SegmentOptions } from "@/components/segments";
 import { sentence } from "@/lib/fmt";
+import { money } from "@/lib/billing";
 import { memo } from "@/lib/memo";
 
 export const metadata = { title: "Leads" };
@@ -36,7 +37,12 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const page = Math.max(1, Number(sp.page) || 1);
   const [totalRow, rows, courses, sourceRows] = await Promise.all([
     one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p),
-    q(`SELECT l.*, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
+    // Each lead's emails (latest status, how many delivered / opened / clicked) and purchases (bought, spent, refunded).
+    q(`SELECT l.*, c.name course,
+      (SELECT CONCAT_WS('|', m.status, m.opened_at IS NOT NULL, m.clicked_at IS NOT NULL) FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id ORDER BY m.id DESC LIMIT 1) last_mail,
+      (SELECT CONCAT_WS('|', SUM(m.status='sent'), SUM(m.opened_at IS NOT NULL), SUM(m.clicked_at IS NOT NULL)) FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id) mail_counts,
+      (SELECT CONCAT_WS('|', SUM(e.status='active'), COALESCE(SUM(IF(e.status='active', e.amount, 0)), 0), SUM(e.status='refunded')) FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id) buys
+      FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
     q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [id]),
     q("SELECT DISTINCT source FROM leads WHERE workspace_id=? ORDER BY source", [id]),
   ]);
@@ -56,6 +62,21 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   ]));
   const cDays = daysOf(cFrom, cTo, tz), pDays = daysOf(pFrom, cFrom, tz);
   const trend = cDays.map((d) => now.get(d) ?? 0), trendPrev = cDays.map((_, i) => before.get(pDays[i]) ?? 0);
+
+  // Emails sent column: the latest email's state, with delivered / opened counts; links to this student's emails in the log.
+  const MAIL: Record<string, [string, "green" | "blue" | "red" | "gray" | "orange" | "teal" | "purple"]> = { queued: ["Waiting", "blue"], sending: ["Sending", "blue"], sent: ["Delivered", "green"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"], paused: ["On hold", "orange"] };
+  const mailCell = (l: Record<string, unknown>) => {
+    if (!l.last_mail) return <span className="text-mute">No email yet</span>;
+    const [st, op, cl] = String(l.last_mail).split("|"), [sent, opened] = String(l.mail_counts ?? "").split("|").map(Number);
+    const [label, tone] = st === "sent" && cl === "1" ? ["Clicked", "purple" as const] : st === "sent" && op === "1" ? ["Opened", "teal" as const] : MAIL[st] ?? [sentence(st), "gray" as const];
+    return <Link href={`/${slug}/emails?${new URLSearchParams({ tab: "log", q: String(l.email), range: "all" })}`} title="This student's emails" className="inline-flex items-center gap-1.5 hover:opacity-80"><Badge tone={tone}>{label}</Badge><span className="text-[11px] text-mute">{sent || 0} sent{opened ? ` · ${opened} opened` : ""}</span></Link>;
+  };
+  // Purchase column: bought (how many, how much), refunded, or not bought yet.
+  const buyCell = (l: Record<string, unknown>) => {
+    const [n, spent, ref] = String(l.buys ?? "").split("|").map(Number);
+    if (n) return <span className="inline-flex items-center gap-1.5"><Badge tone="green">Bought{n > 1 ? ` ×${n}` : ""}</Badge><span className="text-[11px] font-semibold text-ink">{money(spent)}</span>{ref ? <span className="text-[11px] text-red-700">{ref} refunded</span> : null}</span>;
+    return ref ? <Badge tone="red">Refunded</Badge> : <Badge tone="gray">Not bought</Badge>;
+  };
 
   return (
     <>
@@ -130,7 +151,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         {rows.length === 0 ? (
           <Empty title={active.length || seg ? "No leads match these filters" : "No leads yet"} desc={active.length || seg ? "Try removing a filter." : "Add a lead, import a CSV or publish a landing page to capture enquiries."} />
         ) : (
-          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined} head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Status", "Added", ""]}>
+          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined} head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Emails sent", "Purchase", "Status", "Added", ""]}>
             {rows.map((l) => (
               <tr key={l.id} data-id={l.id}>
                 <td className="max-w-[230px]"><Link href={`${base}/${l.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={l.name}>{l.name || "(no name)"}</Link><span className="block truncate text-[11px] text-mute">{l.email}</span></td>
@@ -139,6 +160,8 @@ export default async function Leads({ params, searchParams }: { params: Promise<
                 <td className="whitespace-nowrap">{sentence(l.source)}</td>
                 <td className="max-w-[150px]"><div className="flex flex-wrap items-center gap-1">{String(l.tags).split(",").filter(Boolean).slice(0, 2).map((t) => <Badge key={t} tone="gray">{t}</Badge>)}{String(l.tags).split(",").filter(Boolean).length > 2 && <MoreMenu label="All tags" icon={<span className="chip bg-gray-100 text-gray-700">+{String(l.tags).split(",").filter(Boolean).length - 2}</span>}><div className="flex max-w-[260px] flex-wrap gap-1 p-2">{String(l.tags).split(",").filter(Boolean).map((t) => <Link key={t} href={`${base}?tag=${encodeURIComponent(t)}`} className="chip bg-gray-100 text-gray-700 hover:bg-indigo-50">{t}</Link>)}</div></MoreMenu>}</div></td>
                 <td>{l.bounced_at ? <Badge tone="red">bounced</Badge> : l.unsubscribed_at ? <Badge tone="orange">unsubscribed</Badge> : l.consent ? <Badge tone="green">can email</Badge> : <Badge tone="gray">no consent</Badge>}</td>
+                <td className="whitespace-nowrap">{mailCell(l)}</td>
+                <td className="whitespace-nowrap">{buyCell(l)}</td>
                 <td><Badge>{l.status}</Badge></td>
                 <td className="whitespace-nowrap">{fmtDate(l.created_at, ctx.ws.timezone)}</td>
                 <td className="text-right"><MoreMenu><Link href={`${base}/${l.id}`}>Open profile</Link>{l.phone && <a href={`tel:${l.phone}`}>Call</a>}{l.phone && <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer">WhatsApp</a>}<a href={`mailto:${l.email}`}>Write an email</a>{l.course_id && <Link href={`${base}?course_id=${l.course_id}`}>Same course leads</Link>}</MoreMenu></td>

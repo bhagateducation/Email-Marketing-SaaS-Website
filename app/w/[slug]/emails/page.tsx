@@ -280,7 +280,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <Stat href={`${base}?tab=log&status=clicked&range=today`} icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} sub={`${pct(today.clicked, today.sent)}% of delivered`} />
           <Stat href={`${base}?tab=log&status=queued&range=today`} icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
           <Stat href={`${base}?tab=log&status=undelivered&range=today`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
-          <Stat icon={<ShoppingCart />} tone="purple" label="Purchase Revenue after Email" value={money(Number(purchaseRevenue?.revenue ?? 0))} sub={`${n(purchaseRevenue?.purchases)} purchase${Number(purchaseRevenue?.purchases) === 1 ? "" : "s"} · within 7 days · ${span?.label ?? "All time"}`} />
+          <Stat href={`${base}?${new URLSearchParams({ tab: "log", status: "bought", ...(kind ? { kind } : {}), ...spanParams(span) })}`} icon={<ShoppingCart />} tone="purple" label="Purchase Revenue after Email" value={money(Number(purchaseRevenue?.revenue ?? 0))} sub={`${n(purchaseRevenue?.purchases)} purchase${Number(purchaseRevenue?.purchases) === 1 ? "" : "s"} · within 7 days · ${span?.label ?? "All time"}`} />
         </div>
       )}
       {body}
