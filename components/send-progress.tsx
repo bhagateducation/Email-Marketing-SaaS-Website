@@ -117,7 +117,7 @@ export function LiveBoard({ slug, p, act, busy, at, refresh, view, setView }: { 
   );
 }
 
-/** The thin strip under the top bar on email pages: the switch when it is off, else the sending progress. */
+/** The thin strip under the top bar on email pages: shown only when sending is switched off or not allowed. */
 function Strip({ slug, p, live, t, pct }: { slug: string; p: Progress; live: Batch[]; t: ReturnType<typeof sum>; pct: number }) {
   const href = `/${slug}/emails?tab=live`;
   if (p.halt) return (
@@ -128,16 +128,7 @@ function Strip({ slug, p, live, t, pct }: { slug: string; p: Progress; live: Bat
     </Link>
   );
   if (!p.policy.allowed) return <Link href={`/${slug}/emails?tab=settings`} className="flex flex-wrap items-center gap-2 bg-amber-50 px-3 py-1.5 text-[12.5px] text-amber-950" aria-live="polite"><Pause className="h-3.5 w-3.5" /><b>Email engine sleeping: {p.policy.reason === "quota" ? "daily quota reached" : "outside sending hours"}.</b><span>Resumes {hm(p.policy.resumeAt!)} automatically · {n(p.policy.used)} attempts today</span><span className="ml-auto underline">Email settings</span></Link>;
-  if (!live.length) return null;
-  const state = !t.left ? `${n(t.held)} on hold` : p.paused ? "mail provider paused sending" : p.engine != null && p.engine >= 3 ? "sending engine is not running" : t.running && t.eta ? `about ${dur(t.eta)} left` : "waiting for the next free slot";
-  return (
-    <Link href={href} className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-sky-50 px-3 py-1.5 text-[12.5px] text-sky-950" aria-live="polite">
-      {!t.left ? <Pause className="h-3.5 w-3.5 shrink-0" /> : <Radio className="h-3.5 w-3.5 shrink-0 animate-pulse" />}
-      <span><b>{!t.left ? "Sending paused:" : "Sending emails:"}</b> {n(t.done)} of {n(t.total)} done · {n(t.left)} waiting · {t.failed ? <b className="text-red-700">{n(t.failed)} rejected</b> : "0 rejected"} · {state}</span>
-      <span className="h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-sky-200"><span className="block h-full rounded-full bg-sky-600 transition-[width] duration-700 ease-out" style={{ width: `${pct}%` }} /></span>
-      <span className="font-semibold tabular-nums">{pct}%</span>
-    </Link>
-  );
+  return null; // the progress line was removed on request: progress shows on the Live sending page; only the paused/stopped warning stays here
 }
 
 function Banner({ tone, icon: I, children }: { tone: "amber" | "red"; icon: typeof Clock; children: ReactNode }) {
