@@ -62,7 +62,7 @@ export function Tile({ href, label, icon: Icon, tone = "indigo", count, sub, on 
         <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm", grad(tone, TILE_TONE, TILE_TONE.indigo))}><Icon className="h-4 w-4" strokeWidth={2.3} /></span>
         <span className="min-w-0 truncate">{label}</span>
       </span>
-      <span className="mt-2 block text-[22px] font-bold leading-none text-ink tabular-nums">{count}</span>
+      <span className="mt-2 block text-[22px] font-bold leading-none text-ink tabular-nums">{typeof count === "string" || typeof count === "number" ? <CountUp value={count} /> : count}</span>
       {sub && <span className="mt-1 block truncate text-[11.5px] text-mute">{sub}</span>}
     </Link>
   );

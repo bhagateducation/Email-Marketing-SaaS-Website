@@ -393,7 +393,7 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
 
 function NavLinkInner({ item, on, onMove, editing, onToggle, expanded, controls }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void; onToggle?: () => void; expanded?: boolean; controls?: string }) {
   const tone = item.tone ?? "indigo";
-  const className = cx("nav-link group/l relative flex h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-[13px] font-medium transition-colors", on ? "bg-white text-ink shadow-soft ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink");
+  const className = cx("nav-link group/l relative flex h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-[13px] font-medium transition-colors", on ? "text-ink" : "text-copy hover:bg-white/70 hover:text-ink");
   const content = <>
       <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(tone, on))}>{item.icon}</span>
       <span className="nav-label min-w-0 flex-1 truncate">{item.label}</span>
@@ -537,6 +537,25 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
   const hits = fq ? flat.flatMap((i) => [{ href: i.href, label: i.label, parent: "", item: i }, ...[...(i.children ?? []), ...(i.find ?? [])].filter((c) => c.href !== i.href).map((c) => ({ href: c.href, label: c.label, parent: i.label, item: i }))])
     .filter((x, k, all) => `${x.label} ${x.parent}`.toLowerCase().includes(fq) && all.findIndex((y) => y.href === x.href) === k).slice(0, 14) : [];
   useEffect(() => setFind(""), [path]);
+  // Sliding highlight behind the open page's menu item. It moves the moment an item is clicked (not when the page arrives),
+  // and follows when sub-menus open or close, so the menu feels instant.
+  const ink = useRef<HTMLSpanElement>(null);
+  const inkTo = useCallback((el?: Element | null) => {
+    const box = navBox.current, i = ink.current;
+    el ??= box?.querySelector('.nav-link[aria-current="page"], .nav-link[data-nav-current]');
+    if (!box || !i) return;
+    if (!el) { i.style.opacity = "0"; return; }
+    const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+    i.style.transform = `translateY(${r.top - b.top + box.scrollTop}px)`; i.style.height = `${r.height}px`; i.style.opacity = "1";
+  }, []);
+  useEffect(() => {
+    const box = navBox.current;
+    if (!box) return;
+    inkTo();
+    const mo = new MutationObserver(() => requestAnimationFrame(() => inkTo()));
+    mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-current", "data-nav-current"] });
+    return () => mo.disconnect();
+  }, [path, inkTo]);
   // The open page's menu item stays in view: a long menu scrolls to it on every page change.
   useEffect(() => {
     const box = navBox.current, el = box?.querySelector<HTMLElement>('[aria-current="page"]') ?? box?.querySelector<HTMLElement>('[data-nav-current]');
@@ -588,7 +607,9 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
             </label>
           </div>
         )}
-        <nav ref={navBox} className="nav-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3" aria-label="Main">
+        <nav ref={navBox} className="nav-scroll relative flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3" aria-label="Main"
+          onPointerDownCapture={(e) => { const a = (e.target as Element).closest("a.nav-link"); if (a && !editing && e.button === 0) inkTo(a); /* a section heading only opens its pages: the highlight stays */ }}>
+          {!fq && !editing && <span ref={ink} className="nav-ink" aria-hidden />}
           {fq ? (
             <div className="space-y-0.5" role="list" aria-label="Pages found">
               {hits.length === 0 && <p className="nav-label px-2 py-3 text-[12px] text-mute">No page called &ldquo;{find.trim()}&rdquo;.</p>}
@@ -666,13 +687,15 @@ export function CountUp({ value }: { value: string | number }) {
   const text = String(value);
   const m = text.match(/-?\d[\d,]*(\.\d+)?/);
   const [shown, setShown] = useState(text);
+  const from = useRef(0); // the number on screen: a live update counts on from it (12, 13, 14…), the first paint counts up from 0
   useEffect(() => {
     if (!m || matchMedia("(prefers-reduced-motion: reduce)").matches) return setShown(text);
-    const target = Number(m[0].replace(/,/g, "")), dec = m[1] ? m[1].length - 1 : 0, start = performance.now();
-    if (!Number.isFinite(target) || target === 0) return setShown(text);
+    const target = Number(m[0].replace(/,/g, "")), dec = m[1] ? m[1].length - 1 : 0, start = performance.now(), a = from.current;
+    if (!Number.isFinite(target) || target === a) { from.current = target; return setShown(text); }
     let raf = 0;
     const step = (t: number) => {
-      const k = Math.min(1, (t - start) / 380), v = target * (1 - Math.pow(1 - k, 3));
+      const k = Math.min(1, (t - start) / 900), v = a + (target - a) * (1 - Math.pow(1 - k, 3));
+      from.current = v;
       setShown(text.replace(m[0], v.toLocaleString("en-IN", { minimumFractionDigits: dec, maximumFractionDigits: dec })));
       if (k < 1) raf = requestAnimationFrame(step);
     };

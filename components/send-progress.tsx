@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Activity, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, Loader2, MailX, Pause, Play, Power, Radio, RefreshCw, RotateCw, Search, Send, SkipForward, Square, TriangleAlert, Users, Wrench } from "lucide-react";
 import { sendProgress, type Batch, type Feed, type Item, type Person, type Progress, type Tab, type View } from "@/app/actions/progress";
 import { sendControl } from "@/app/actions/sendcontrol";
-import { ActionButton, reloadIfStale } from "@/components/client";
+import { ActionButton, CountUp, reloadIfStale } from "@/components/client";
 import { DeliveryRecovery } from "@/components/delivery-recovery";
 import { deliveryUnknown } from "@/lib/bounce-parse";
 
@@ -206,7 +206,7 @@ function Kpi({ icon: I, label, v, tone, sub }: { icon: typeof Clock; label: stri
   return (
     <div className="card p-3">
       <div className={`flex items-center gap-1.5 text-[12px] font-semibold ${tone}`}><I className="h-3.5 w-3.5" strokeWidth={2.3} />{label}</div>
-      <div className="mt-1 text-[22px] font-bold leading-tight tabular-nums text-ink">{v}</div>
+      <div className="mt-1 text-[22px] font-bold leading-tight tabular-nums text-ink"><CountUp value={v} /></div>
       <div className="truncate text-[11.5px] text-mute">{sub}</div>
     </div>
   );
@@ -286,7 +286,7 @@ function Undelivered({ p, act, slug }: { p: Progress; act: Act; slug: string }) 
 }
 
 function Tile({ icon: I, label, v, tone, sub }: { icon: typeof Clock; label: string; v: string; tone: string; sub?: string }) {
-  return <div className="rounded-xl bg-gray-50 p-2.5"><div className={`flex items-center gap-1 text-[11.5px] ${tone}`}><I className="h-3.5 w-3.5" strokeWidth={2.2} />{label}</div><div className="text-[17px] font-bold tabular-nums text-ink">{v}</div>{sub && <div className="text-[11px] text-mute">{sub}</div>}</div>;
+  return <div className="rounded-xl bg-gray-50 p-2.5"><div className={`flex items-center gap-1 text-[11.5px] ${tone}`}><I className="h-3.5 w-3.5" strokeWidth={2.2} />{label}</div><div className="text-[17px] font-bold tabular-nums text-ink"><CountUp value={v} /></div>{sub && <div className="text-[11px] text-mute">{sub}</div>}</div>;
 }
 
 function BatchCard({ slug, b, act, slotFull, halted, open, view, feed, setView, onToggle }: { slug: string; b: Batch; act: Act; slotFull: boolean; halted: boolean; open: boolean; view: View | null; feed: Feed | null; setView: Dispatch<SetStateAction<View | null>>; onToggle: () => void }) {
