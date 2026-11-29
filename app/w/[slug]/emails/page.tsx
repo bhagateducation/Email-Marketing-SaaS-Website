@@ -19,7 +19,8 @@ import { dayNumbers, startOfDay } from "@/lib/reports";
 import { fmtDate, readMailPrefs, zoneOffset, hour12 } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from "@/components/ui";
 import { AreaChart } from "@/components/charts";
-import { ActionForm, LinkSpinner, MoreMenu, Submit } from "@/components/client";
+import { ActionForm, LinkSpinner, Modal, MoreMenu, SentEmail, Submit } from "@/components/client";
+import { viewMessage } from "@/app/actions/progress";
 import { saveMailPrefs, saveSendingPolicy } from "@/app/actions/email";
 import { sendControl } from "@/app/actions/sendcontrol";
 import { Tick } from "@/components/tick";
@@ -244,7 +245,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
                   <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-700" strokeWidth={2.4} aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>
                   <td>{Number(r.bought) ? <Tick className="h-4 w-4" label="Bought within 7 days" /> : <span className="text-mute">—</span>}</td>
                   <td className="whitespace-nowrap">{fmtDate((r.sent_at ?? r.created_at) as Date, tz, true)}</td>
-                  <td className="text-right"><span className="inline-flex items-center gap-1">{(r.status === "queued" || r.status === "paused") && <ActionButton action={resend} fields={{ op: "send_now", id: String(r.id) }} className="btn btn-sm h-7 px-2" confirm={`Send this email to ${String(r.to_email ?? "this student")} now, without waiting in the queue?`}>Send now</ActionButton>}{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}
+                  <td className="text-right"><span className="inline-flex items-center gap-1">{(r.status === "queued" || r.status === "paused") && <ActionButton action={resend} fields={{ op: "send_now", id: String(r.id) }} className="btn btn-sm h-7 px-2" confirm={`Send this email to ${String(r.to_email ?? "this student")} now, without waiting in the queue?`}>Send now</ActionButton>}<Modal label="View" title="Email sent to student" className="btn btn-sm h-7 px-2" wide><SentEmail load={viewMessage.bind(null, slug, Number(r.id))} /></Modal>{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}
                     {ctx.can("campaigns.manage") && ["failed", "bounced"].includes(r.status) && <div className="p-2"><DeliveryRecovery action={sendControl.bind(null, slug)} id={Number(r.id)} email={String(r.to_email)} retryable={Boolean(Number(r.retryable)) && ctx.can("campaigns.send")} canCorrect={Boolean(Number(r.correctable)) && ctx.can("leads.edit") && ctx.can("campaigns.send")} reviewed={Boolean(r.reviewed_at)} uncertain={deliveryUnknown(r.error)} /></div>}
                   </MoreMenu> : null}</span></td>
                 </tr>

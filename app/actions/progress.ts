@@ -93,3 +93,14 @@ export async function sendProgress(slug: string, view?: View): Promise<Progress 
   return { halt: activeHalt(readMailPrefs(ctx.ws.mailprefs).halt), minutes: { ok, bad }, activity: activity.map(item), undelivered: { total: Number(und?.n ?? 0), retry: Number(und?.retry ?? 0), canCorrect: ctx.can("leads.edit") && ctx.can("campaigns.send"), rows: undRows.map(item) },
     batches, paused: hold ? new Date(hold.reset_at).toISOString() : null, reasons: reasonRows.map((r) => ({ error: String(r.error), n: Number(r.n) })), policy, engine, feed };
 }
+
+/** One email as the student got it, for "View" in the Email log. Read on demand from the stored message: nothing new is saved.
+ *  No open pixel and no click tracking, so looking at it never counts as an open. */
+export async function viewMessage(slug: string, id: number): Promise<{ subject: string; to: string; html: string | null } | null> {
+  const ctx = await wsCtx(slug);
+  if (!ctx.can("campaigns.manage")) return null;
+  const m = await one("SELECT subject, to_email, html FROM messages WHERE id=? AND workspace_id=?", [Number(id), ctx.ws.id]);
+  if (!m) return null;
+  const { emailDocument, previewHtml } = await import("@/lib/mail");
+  return { subject: String(m.subject ?? ""), to: String(m.to_email ?? ""), html: m.html ? emailDocument(previewHtml(String(m.html), ctx.ws)) : null };
+}

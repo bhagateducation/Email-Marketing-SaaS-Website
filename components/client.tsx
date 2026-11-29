@@ -1123,3 +1123,17 @@ export function FilterMenu({ count = 0, clearHref, children, bare }: { count?: n
     </div>
   );
 }
+
+/** "View" in the Email log: the email a student got, loaded only when opened. */
+export function SentEmail({ load }: { load: () => Promise<{ subject: string; to: string; html: string | null } | null> }) {
+  const [m, setM] = useState<{ subject: string; to: string; html: string | null } | null | undefined>(undefined);
+  useEffect(() => { load().then(setM, () => setM(null)); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per open: a page refresh hands a new (same) action
+  if (m === undefined) return <div className="flex items-center justify-center gap-2 py-16 text-[12.5px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading the email…</div>;
+  if (!m) return <p className="py-10 text-center text-[12.5px] text-mute">This email could not be found.</p>;
+  return (
+    <div className="space-y-2">
+      <div className="rounded-xl bg-gray-50 px-3 py-2 text-[12.5px]"><div className="truncate"><span className="text-mute">To: </span><b className="text-ink">{m.to}</b></div><div className="truncate"><span className="text-mute">Subject: </span><b className="text-ink">{m.subject}</b></div></div>
+      {m.html ? <EmailFrame html={m.html} /> : <p className="rounded-xl border border-dashed border-line py-10 text-center text-[12.5px] text-mute">The text of this email was removed to save space (Storage → saved email text). Its subject and status are kept.</p>}
+    </div>
+  );
+}
