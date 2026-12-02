@@ -51,3 +51,10 @@ test("win-back counts each student once and drops students who bought", () => {
   ], { tz: "Asia/Kolkata" });
   assert.equal(s.winBack, 1);
 });
+
+test("top scorers keep each student's best 70%+ score and drop buyers", () => {
+  const t = (email: string, day: string, marks: string) => ev("test-submitted", day, { userEmail: email, testTitle: "Mock 1", marksObtained: marks, totalMarks: "100" });
+  const s = appxStats([t("a@x.in", "2026-11-01", "90"), t("a@x.in", "2026-11-02", "60"), t("b@x.in", "2026-11-01", "75"), t("c@x.in", "2026-11-01", "40"),
+    t("d@x.in", "2026-11-01", "95"), ev("purchase", "2026-11-03", { email: "d@x.in", itemName: "NDA", paymentAmount: "999", transactionId: "t1" })], { tz: "Asia/Kolkata" });
+  assert.deepEqual(s.topScorers.map((x) => [x.email, x.pct]), [["a@x.in", 90], ["b@x.in", 75]]);
+});

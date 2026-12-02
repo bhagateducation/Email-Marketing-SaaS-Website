@@ -40,6 +40,18 @@ export const addNote = act(async (slug: string, _p: Result, fd: FormData) => {
   return { ok: "Note added" };
 });
 
+/** Follow-up call on a cancelled payment: tag call:done or call:later on the lead (or clear it), logged on the student's history. */
+export const setCallStatus = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "leads.edit", "lead.call");
+  const id = n(fd, "id"), v = s(fd, "v");
+  if (!["done", "later", ""].includes(v)) throw new Fail("Pick a call status.");
+  const r = await run("UPDATE leads SET tags = TRIM(BOTH ',' FROM CONCAT_WS(',', NULLIF(TRIM(BOTH ',' FROM REPLACE(REPLACE(CONCAT(',', COALESCE(tags,''), ','), ',call:done,', ','), ',call:later,', ',')), ''), ?)) WHERE id=? AND workspace_id=?", [v ? `call:${v}` : null, id, ctx.ws.id]);
+  if (!r.affectedRows) throw new Fail("Student not found.");
+  await activity(ctx.ws.id, id!, "lead.updated", `${ctx.user.name}: call ${v === "done" ? "done" : v === "later" ? "to try later" : "status cleared"}`);
+  revalidatePath(`/w/${slug}/appx-analytics`);
+  return { ok: v === "done" ? "Marked as called" : v === "later" ? "Marked to call later" : "Call status cleared" };
+});
+
 export const deleteLead = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "leads.edit", "lead.delete");
   const id = n(fd, "id");

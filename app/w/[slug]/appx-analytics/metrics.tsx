@@ -5,14 +5,13 @@ import { money } from "@/lib/billing";
 import { hour12 } from "@/lib/pure";
 import { SCORE_SQL } from "@/lib/domain";
 import type { loadAnalytics } from "@/lib/analytics";
-import { SectionTitle, Stat, change } from "@/components/ui";
-import { iconFor } from "@/components/icons";
+import Link from "next/link";
+import { Card, Table, change } from "@/components/ui";
 
 type A = Awaited<ReturnType<typeof loadAnalytics>>;
 type M = { label: string; value: string; now?: number; before?: number; invert?: boolean; hint: string; href?: string };
 const n = (v: number) => Math.round(v).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
-const TONES = ["blue", "green", "purple", "orange", "pink", "teal", "red", "gray"];
 const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: string }) {
@@ -129,20 +128,26 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
     ]],
   ];
 
+  // Dense tables, two groups side by side on wide screens: about three times the data of the old tile grid per screen.
   return (
-    <>
-      {groups.map(([title, Icon, list], gi) => (
-        <section key={title}>
-          <SectionTitle icon={<Icon />}>{title} <span className="text-[12px] font-normal text-mute">· {list.length}</span></SectionTitle>
-          <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
-            {list.map((m, i) => {
-              const d = m.before == null ? null : change(Number(m.now), m.before);
-              const I = iconFor(m.label);
-              return <Stat key={m.label} href={m.href} label={m.label} value={m.value} sub={m.hint} icon={<I />} tone={TONES[(gi + i) % TONES.length]} change={d} invert={m.invert} />;
+    <div className="grid items-start gap-3 xl:grid-cols-2">
+      {groups.map(([title, Icon, list]) => (
+        <Card key={title} title={`${title} · ${list.length}`} icon={<Icon />} pad={false}>
+          <Table numbered={false} head={["Metric", "Value", "Change", "What it means"]}>
+            {list.map((m) => {
+              const d = m.before == null ? null : change(Number(m.now), m.before), good = d != null && (m.invert ? d <= 0 : d >= 0);
+              return (
+                <tr key={m.label}>
+                  <td className="max-w-[190px] truncate font-semibold text-ink" title={m.label}>{m.href ? <Link href={m.href} className="hover:text-brand">{m.label}</Link> : m.label}</td>
+                  <td className="whitespace-nowrap text-right tabular-nums font-semibold text-ink">{m.value}</td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{d == null ? <span className="text-mute">—</span> : <span className={good ? "text-emerald-700" : "text-red-700"}>{Number.isFinite(d) ? `${d > 0 ? "+" : ""}${d}%` : "New"}</span>}</td>
+                  <td className="min-w-[180px] text-[12px] text-mute">{m.hint}</td>
+                </tr>
+              );
             })}
-          </div>
-        </section>
+          </Table>
+        </Card>
       ))}
-    </>
+    </div>
   );
 }

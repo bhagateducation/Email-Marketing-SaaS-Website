@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
 import { BadgeIndianRupee, BookOpen, ChartPie, ClipboardCheck, Download, Layers, Lightbulb, Megaphone, MousePointerClick, Package, Percent, Receipt, Repeat, RotateCcw, ShoppingCart, Target, Timer, Trash2, TrendingUp, UserPlus, Users, Wallet, XCircle } from "lucide-react";
@@ -14,7 +15,9 @@ import { AreaChart, Columns, Donut, IndiaMap, RankBars, Ring, Spark } from "@/co
 import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit, FilterMenu, PhonePeriod } from "@/components/client";
 import { refreshAnalytics, saveAdSpend, saveGoal } from "@/app/actions/growth";
 import { draftFor } from "@/app/actions/email";
-import { CalendarClock, ListChecks, MapPin, RefreshCw, Shuffle } from "lucide-react";
+import { setCallStatus } from "@/app/actions/leads";
+import { SMART_SEGMENTS } from "@/lib/domain";
+import { CalendarClock, Check, ListChecks, Mail, MapPin, PackageX, RefreshCw, Shuffle, Trophy, X } from "lucide-react";
 import { AllMetrics } from "./metrics";
 
 export const metadata = { title: "Analytics" };
@@ -36,8 +39,26 @@ export default async function Analytics({ params, searchParams }: { params: Prom
   const { range, s, p } = A;
   const c = (e: string, x = s) => x.count[e] ?? 0;
   const canEdit = ctx.can("campaigns.manage");
-  const emails = [...new Set([...s.recovery.open, ...s.recentPurchases, ...s.recentTests, ...s.topSpenders].map((r) => r.email).filter(Boolean))];
-  const leadId = new Map<string, number>(emails.length ? (await q("SELECT email, id FROM leads WHERE workspace_id=? AND email IN (?)", [ctx.ws.id, emails])).map((r) => [r.email, r.id]) : []);
+  const emails = [...new Set([...s.recovery.open, ...s.recentPurchases, ...s.recentTests, ...s.topSpenders, ...(tab === "tests" ? s.topScorers : [])].map((r) => r.email).filter(Boolean))];
+  const leadRows = emails.length ? await q(`SELECT l.email, l.id, l.tags, EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.status='active') bought FROM leads l WHERE l.workspace_id=? AND l.email IN (?)`, [ctx.ws.id, emails]) : [];
+  const leadId = new Map<string, number>(leadRows.map((r) => [r.email, r.id]));
+  const callOf = new Map<string, string>(leadRows.map((r) => [r.email, /(^|,)call:done(,|$)/.test(r.tags ?? "") ? "done" : /(^|,)call:later(,|$)/.test(r.tags ?? "") ? "later" : ""]));
+  const ownsCourse = new Set(leadRows.filter((r) => Number(r.bought)).map((r) => r.email as string));
+  const topScorers = s.topScorers.filter((r) => !ownsCourse.has(r.email));
+  const canLeads = ctx.can("leads.edit") && ctx.can("leads.view");
+  // One click: a ready draft campaign for a smart audience, with its suggested subject and message.
+  const emailAll = (key: string, label: string) => canEdit && <ActionButton action={draftFor.bind(null, slug)} className="btn-primary btn-sm" fields={{ audience: `smart:${key}`, name: SMART_SEGMENTS[key].label, subject: SMART_SEGMENTS[key].subject, body: SMART_SEGMENTS[key].body }}><Mail className="h-3.5 w-3.5" />{label}</ActionButton>;
+  const callCell = (email: string) => {
+    const id = leadId.get(email), v = callOf.get(email) ?? "";
+    if (!id || !canLeads) return v ? <Badge tone={v === "done" ? "green" : "orange"}>{v === "done" ? "Called" : "Call later"}</Badge> : "—";
+    const set = (to: string, label: ReactNode, cls: string, title: string) => <ActionButton action={setCallStatus.bind(null, slug)} fields={{ id, v: to }} className={cls} title={title}>{label}</ActionButton>;
+    return <span className="inline-flex items-center gap-1">
+      {v && <Badge tone={v === "done" ? "green" : "orange"}>{v === "done" ? "Called" : "Call later"}</Badge>}
+      {v !== "done" && set("done", <><Check className="h-3 w-3" />Called</>, "btn btn-sm !px-2", "Mark as called")}
+      {!v && set("later", "Later", "btn btn-sm !px-2", "Call again later")}
+      {v && set("", <X className="h-3 w-3" />, "btn btn-sm !px-1.5", "Clear call status")}
+    </span>;
+  };
   // Student contact details need leads.view; report-only roles see the numbers without the people.
   const pii = ctx.can("leads.view");
   const who = (email: string, name = "") => !pii ? "Student" : leadId.has(email) ? <Link href={`${base}/leads/${leadId.get(email)}`} className="text-brand hover:underline">{name || email}</Link> : (name || email || "—");
@@ -235,13 +256,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             </Card>
             <div className="grid gap-3 lg:grid-cols-2">
             <CrossSell wsId={ctx.ws.id} slug={slug} canEdit={canEdit} />
-            <Card title="Catalogue from Appx" icon={<Package />} info={<p>Courses your app reported as published in the selected dates, with the price, MRP and discount it sent. Up to 40 are listed.</p>} sub={`Courses published in this period · NEW = last ${NEW_DAYS} days`} pad={false}>
-              {s.published.length === 0 ? <Empty title="No courses published in this period" desc="New courses you publish in Appx appear here with price and category." /> : (
-                <Table head={["Course", "Category", "Price", "MRP", "Off"]}>
-                  {s.published.slice(0, 40).map((x, i) => <tr key={i}><td className="max-w-[200px]"><span className="flex items-center gap-1.5"><span className="truncate font-semibold text-ink" title={x.title}>{x.title}</span>{+new Date() - +x.at < NEW_DAYS * 864e5 && <NewBadge />}</span></td><td>{x.category || "—"}</td><td className="tabular-nums">{money(x.price)}</td><td className="tabular-nums">{x.mrp ? money(x.mrp) : "—"}</td><td className="tabular-nums">{x.mrp > x.price ? `${pct(x.mrp - x.price, x.mrp)}%` : "—"}</td></tr>)}
-                </Table>
-              )}
-            </Card>
+            <NotSelling wsId={ctx.ws.id} slug={slug} canEdit={canEdit} tz={tz} />
             </div>
           </div>
         </>
@@ -262,14 +277,15 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Card title="Top students by spend" icon={<BadgeIndianRupee />} pad={false} info={<p>The 10 students who paid the most in the selected dates, with their number of orders. Good people to offer the next course or ask for a review.</p>}>{s.topSpenders.length === 0 ? <Empty title="No purchases yet" /> : <Table head={["Student", "Orders", "Net spend"]}>{s.topSpenders.map((r) => <tr key={r.email}><td className="max-w-[180px] truncate">{who(r.email)}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{money(r.amt)}</td></tr>)}</Table>}</Card>
             <Card title="Lead status on cancelled payments" icon={<XCircle />} info={<p>The lead status Appx sends with each cancelled payment in the selected dates (for example “hot”). Hot students are the ones most worth a call.</p>}>{s.byStatus.length === 0 ? <Empty title="Nothing reported yet" /> : <Donut data={s.byStatus.map((r) => ({ label: r.label, value: r.n }))} />}</Card>
           </div>
-          <Card title={`Cancelled payments not yet recovered (${n(s.recovery.cancelled - s.recovery.recovered)})`} icon={<XCircle />} pad={false} info={<ul><li>Cancelled payments in the selected dates where the same student has not bought the same course since.</li><li>Newest first, with the payment link Appx sent so you can share it again.</li><li>Payment recovery emails go out by themselves when that switch is on; a call works best for hot students.</li></ul>} className="mt-3">
+          <Card title={`Cancelled payments not yet recovered (${n(s.recovery.cancelled - s.recovery.recovered)})`} icon={<XCircle />} pad={false} actions={s.recovery.open.length > 0 && emailAll("cancelled_not_bought", "Email all")} sub={s.recovery.open.length ? `${n(s.recovery.open.filter((r) => callOf.get(r.email) === "done").length)} called · ${n(s.recovery.open.filter((r) => callOf.get(r.email) === "later").length)} to call later` : undefined} info={<ul><li><b>Call</b>: mark each student Called or Later after you phone them; it is saved on the student and shows in their history.</li><li><b>Email all</b> opens a ready campaign for every student with a cancelled payment who has not bought.</li><li>Cancelled payments in the selected dates where the same student has not bought the same course since.</li><li>Newest first, with the payment link Appx sent so you can share it again.</li><li>Payment recovery emails go out by themselves when that switch is on; a call works best for hot students.</li></ul>} className="mt-3">
             {s.recovery.open.length === 0 ? <Empty title="Every cancelled payment was recovered" /> : (
-              <Table head={["When", "Student", "Phone", "Course", "Status", ""]}>
+              <Table head={["When", "Student", "Phone", "Course", "Status", "Call", ""]}>
                 {s.recovery.open.map((r, i) => (
                   <tr key={i}>
                     <td className="whitespace-nowrap">{fmtDate(r.at, tz, true)}</td><td className="max-w-[200px] truncate">{who(r.email, r.name)}</td>
                     <td className="whitespace-nowrap">{r.phone && pii ? <a href={`tel:${r.phone}`} className="text-brand hover:underline">{r.phone}</a> : "—"}</td>
                     <td className="max-w-[220px] truncate" title={r.course}>{r.course || "—"}</td><td className="capitalize">{r.status ? <Badge tone={r.status === "hot" ? "red" : "gray"}>{r.status}</Badge> : "—"}</td>
+                    <td className="whitespace-nowrap">{r.email ? callCell(r.email) : "—"}</td>
                     <td className="text-right">{(r.link || (r.phone && pii)) && <MoreMenu>{r.link && <a href={r.link} target="_blank" rel="noreferrer">Open payment link</a>}{r.phone && pii && <a href={`tel:${r.phone}`}>Call student</a>}{r.phone && pii && <a href={`https://wa.me/${r.phone.replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer">WhatsApp student</a>}</MoreMenu>}</td>
                   </tr>
                 ))}
@@ -292,6 +308,15 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Card title="Score distribution" icon={<ClipboardCheck />} info={<p>Test submissions in the selected dates by score (marks ÷ total). Each attempt counts once, so a student who took three tests counts three times.</p>} sub="Low and top scorers each have their own audience in App marketing">{c("test-submitted") === 0 ? <Empty title="No test submissions yet" /> : <Columns color="#6366f1" data={["0–19%", "20–39%", "40–59%", "60–79%", "80–100%"].map((l, i) => ({ label: l, value: s.scoreBuckets[i] }))} />}</Card>
             <Card title="Tests" icon={<BookOpen />} pad={false} info={<p>Each test with submissions in the selected dates: attempts, average and best score, and attempts under 40%. A low average can mean the test is too hard or the topic needs a class.</p>}>{s.byTest.length === 0 ? <Empty title="No test submissions yet" /> : <Table head={["Test", "Attempts", "Average", "Best", "Under 40%"]}>{s.byTest.map((r) => <tr key={r.label}><td className="max-w-[260px] truncate font-semibold text-ink" title={r.label}>{r.label}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{r.avg}%</td><td className="tabular-nums">{r.best}%</td><td className="tabular-nums">{n(r.low)} <span className="text-mute">({pct(r.low, r.n)}%)</span></td></tr>)}</Table>}</Card>
           </div>
+          <Card title={`Top scorers who have not bought (${n(topScorers.length)})`} icon={<Trophy />} pad={false} className="mt-3" sub="Best score 70% or more in these dates, no course bought: your warmest leads"
+            actions={topScorers.length > 0 && emailAll("high_score_not_bought", "Email all")}
+            info={<ul><li>Each student&apos;s best test score in the selected dates; only 70% and above, and only students with no active course.</li><li>Call them or press <b>Email all</b> for a ready campaign to every top scorer (70%+) who has not bought.</li><li>Up to 200 are listed, highest score first.</li></ul>}>
+            {topScorers.length === 0 ? <Empty title="No unpaid top scorers in these dates" /> : (
+              <Table head={["Student", "Best score", "Test", "When", "Call"]}>
+                {topScorers.map((r) => <tr key={r.email}><td className="max-w-[200px] truncate">{who(r.email, r.name)}</td><td><Badge tone={r.pct >= 85 ? "green" : "blue"}>{r.pct}%</Badge></td><td className="max-w-[240px] truncate" title={r.test}>{r.test}</td><td className="whitespace-nowrap">{fmtDate(r.at, tz, true)}</td><td className="whitespace-nowrap">{callCell(r.email)}</td></tr>)}
+              </Table>
+            )}
+          </Card>
           <Card title="Latest test results" icon={<ClipboardCheck />} pad={false} className="mt-3" info={<p>The newest test submissions your app reported in the selected dates, with marks and percentage. Click a student to open their record.</p>}>
             {s.recentTests.length === 0 ? <Empty title="No test results yet" /> : <Table head={["When", "Student", "Test", "Score", "%"]}>{s.recentTests.map((r, i) => { const sc = Number(r.total) ? Math.round((Number(r.marks) / Number(r.total)) * 100) : null; return <tr key={i}><td className="whitespace-nowrap">{fmtDate(r.at, tz, true)}</td><td className="max-w-[160px] truncate">{who(r.email, r.name)}</td><td className="max-w-[220px] truncate" title={r.test}>{r.test}</td><td className="tabular-nums">{r.marks}{r.total ? `/${r.total}` : ""}</td><td>{sc == null ? "—" : <Badge tone={sc < 40 ? "red" : sc < 70 ? "orange" : "green"}>{sc}%</Badge>}</td></tr>; })}</Table>}
           </Card>
@@ -370,6 +395,33 @@ async function CrossSell({ wsId, slug, canEdit }: { wsId: number; slug: string; 
               <td className="max-w-[170px] truncate font-semibold text-ink" title={r.an}>{r.an}</td><td className="max-w-[170px] truncate" title={r.bn}>{r.bn}</td>
               <td className="tabular-nums">{n(Number(r.n))}</td><td className="tabular-nums font-semibold text-emerald-700">{n(Number(r.open_))}</td>
               <td className="text-right">{canEdit && Number(r.open_) > 0 && <ActionButton action={draftFor.bind(null, slug)} className="btn-primary btn-sm" fields={{ audience: `cross:${r.ca}:${r.cb}`, name: `Cross-sell ${r.bn}`, subject: `Next step after ${r.an}: ${r.bn}`, body: `Students who finished ${r.an} usually join ${r.bn} next. Here is why it helps, and a special price for you.` }}>Email</ActionButton>}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
+    </Card>
+  );
+}
+
+/** Courses that get new leads but sold nothing in 30 days: fix the price or offer, or email the interested students. Replaces the Appx catalogue list. */
+async function NotSelling({ wsId, slug, canEdit, tz }: { wsId: number; slug: string; canEdit: boolean; tz: string }) {
+  const rows = await q(
+    `SELECT c.id, c.name,
+       (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=c.workspace_id AND l.course_id=c.id AND l.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) fresh,
+       (SELECT MAX(e.created_at) FROM enrollments e WHERE e.workspace_id=c.workspace_id AND e.course_id=c.id AND e.status='active') last_sale
+     FROM courses c WHERE c.workspace_id=? AND c.active=1
+     HAVING fresh > 0 AND (last_sale IS NULL OR last_sale < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))
+     ORDER BY fresh DESC LIMIT 20`, [wsId]);
+  return (
+    <Card title={`Courses not selling (${n(rows.length)})`} icon={<PackageX />} pad={false} sub="New leads in the last 30 days, but no sale in 30 days"
+      info={<ul><li>Switched-on courses that got new leads in the last 30 days but no purchase in that time.</li><li>Check the price, discount and purchase link, or press <b>Email</b> for a ready campaign to the students interested in that course who have not paid.</li><li>Always the last 30 days, whatever dates are picked above.</li></ul>}>
+      {rows.length === 0 ? <Empty title="Every course with new leads is selling" /> : (
+        <Table numbered={false} head={["Course", "New leads", "Last sale", ""]}>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td className="max-w-[220px] truncate font-semibold text-ink" title={r.name}>{r.name}</td><td className="tabular-nums">{n(Number(r.fresh))}</td>
+              <td className="whitespace-nowrap">{r.last_sale ? fmtDate(r.last_sale, tz) : <span className="text-mute">Never</span>}</td>
+              <td className="text-right">{canEdit && <ActionButton action={draftFor.bind(null, slug)} className="btn-primary btn-sm" fields={{ audience: `course_open:${r.id}`, name: `Offer ${r.name}`, subject: `Still thinking about ${r.name}?`, body: `You showed interest in ${r.name}. Seats are filling up; here is what you get and a special price if you join this week.` }}>Email</ActionButton>}</td>
             </tr>
           ))}
         </Table>

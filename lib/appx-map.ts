@@ -194,6 +194,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
   const cancels: { email: string; name: string; phone: string; course: string; link: string; status: string; at: Date }[] = [];
   const purchases: { email: string; name: string; course: string; amount: number; mode: string; coupon: string; at: Date }[] = [];
   const tests: { email: string; name: string; test: string; marks: string; total: string; at: Date }[] = [];
+  const best = new Map<string, { email: string; name: string; test: string; pct: number; at: Date }>(); // each student's best score in the period
 
   for (const r of rows) {
     const d = normalize(parseBody(r.payload || ""));
@@ -257,6 +258,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
       const cur = test.get(d.test || "Untitled") ?? { n: 0, pct: 0, best: 0, low: 0 };
       test.set(d.test || "Untitled", { n: cur.n + 1, pct: cur.pct + pct, best: Math.max(cur.best, pct), low: cur.low + (sb?.band === "low" ? 1 : 0) });
       tests.push({ email: d.email, name: d.name, test: d.test, marks: d.marks, total: d.total, at });
+      if (sb && d.email && pct >= (best.get(d.email)?.pct ?? -1)) best.set(d.email, { email: d.email, name: d.name, test: d.test || "Untitled", pct: Math.round(pct), at });
     }
   }
   // A cancelled payment is recovered when the same student later buys the same course.
@@ -289,6 +291,8 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
     scoreBuckets, heat,
     series: [...series.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([label, v]) => ({ label, ...v })),
     recentPurchases: purchases.reverse().slice(0, 25), recentTests: tests.reverse().slice(0, 25),
+    // 70%+ best score and no purchase in the period; the page also drops anyone with an active enrollment.
+    topScorers: [...best.values()].filter((x) => x.pct >= 70 && !buyers.has(x.email)).sort((a, b) => b.pct - a.pct || +b.at - +a.at).slice(0, 200),
   };
 }
 
