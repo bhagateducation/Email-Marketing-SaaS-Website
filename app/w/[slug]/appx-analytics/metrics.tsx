@@ -133,7 +133,7 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
     <div className="grid items-start gap-3 xl:grid-cols-2">
       {groups.map(([title, Icon, list]) => (
         <Card key={title} title={`${title} · ${list.length}`} icon={<Icon />} pad={false}>
-          <Table numbered={false} head={["Metric", "Value", "Change", "What it means"]}>
+          <Table numbered={false} head={["Metric", "This period", "Change", "What it means"]}>
             {list.map((m) => {
               const d = m.before == null ? null : change(Number(m.now), m.before), good = d != null && (m.invert ? d <= 0 : d >= 0);
               return (
