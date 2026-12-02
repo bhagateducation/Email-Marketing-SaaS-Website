@@ -113,7 +113,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         <Card><Empty title="No Appx events in this period" desc="Once your app sends webhooks, sales, products, signups and test results appear here."><Link href={`${base}/integrations`} className="btn btn-sm">Open Appx integration</Link></Empty></Card>
       ) : tab === "overview" ? (
         <>
-          <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="stagger mb-3 grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-8">
             <Stat href={qs({ tab: "revenue" })} icon={<BadgeIndianRupee />} tone="green" label="Net sales" value={money(s.net)} change={change(s.net, p.net)} spark={<Spark values={series.map((d) => d.revenue)} color="#10b981" />} />
             <Stat href={`${base}/enrollments`} icon={<ShoppingCart />} tone="purple" label="Purchases" value={n(c("purchase"))} change={change(c("purchase"), c("purchase", p))} sub={`${n(s.buyers.count)} buyers`} spark={<Spark values={series.map((d) => d.purchases)} color="#7c3a6e" />} />
             <Stat href={`${base}/leads?source=appx_signup`} icon={<UserPlus />} tone="blue" label="App signups" value={n(c("signup"))} change={change(c("signup"), c("signup", p))} spark={<Spark values={series.map((d) => d.signups)} color="#3b82f6" />} />
@@ -149,7 +149,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         <AllMetrics A={A} wsId={ctx.ws.id} base={base} />
       ) : tab === "revenue" ? (
         <>
-          <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <div className="stagger mb-3 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
             <Stat href={`${base}/enrollments`} icon={<BadgeIndianRupee />} tone="blue" label="Gross sales" value={money(s.gross)} change={change(s.gross, p.gross)} />
             <Stat href={`${base}/leads?smart=refunded`} icon={<RotateCcw />} tone="red" label="Refunds" value={money(s.refundAmt)} sub={`${n(c("refund"))} · ${pct(c("refund"), c("purchase"))}% of orders`} />
             <Stat icon={<Wallet />} tone="green" label="Net sales" value={money(s.net)} change={change(s.net, p.net)} />
@@ -203,7 +203,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         </>
       ) : tab === "products" ? (
         <>
-          <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="stagger mb-3 grid grid-cols-2 gap-2 md:grid-cols-5">
             <Stat href={qs({ tab: "revenue" })} icon={<Layers />} tone="purple" label="Categories" value={n(s.byCategory.length)} sub={s.byCategory[0] ? `Top: ${s.byCategory[0].label}` : undefined} />
             <Stat href={`${base}/courses`} icon={<BookOpen />} tone="blue" label="Courses sold" value={n(s.byCourse.filter((r) => r.purchases).length)} sub={`of ${n(s.byCourse.length)} with activity`} />
             <Stat href={`${base}/enrollments`} icon={<ShoppingCart />} tone="green" label="Orders" value={n(c("purchase"))} change={change(c("purchase"), c("purchase", p))} />
@@ -211,7 +211,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Stat href={`${base}/leads?smart=refunded`} icon={<RotateCcw />} tone="red" label="Refunds" value={n(c("refund"))} sub={`${pct(c("refund"), c("purchase"))}% of orders`} invert change={change(c("refund"), c("refund", p))} />
           </div>
           {s.byCategory.length === 0 ? <Card><Empty title="No product activity yet" /></Card> : (
-            <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4" role="tablist" aria-label="Filter by category">
+            <div className="stagger mb-3 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4" role="tablist" aria-label="Filter by category">
               {s.byCategory.map((r, i) => (
                 <Tile key={r.label} href={qs({ category: r.label === A.opt.category ? "" : r.label, course: "" })} on={r.label === A.opt.category} icon={Layers} tone={CAT_TONES[i % CAT_TONES.length]}
                   label={newCats.has(r.label) ? `${r.label} · New` : r.label} count={money(r.revenue - r.refunded)}
@@ -247,7 +247,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         </>
       ) : tab === "students" ? (
         <>
-          <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="stagger mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
             <Stat href={`${base}/leads`} icon={<Users />} tone="blue" label="Students reached" value={n(s.funnel.reached)} />
             <Stat href={`${base}/customers?tab=customers`} icon={<ShoppingCart />} tone="green" label="Buyers" value={n(s.buyers.count)} sub={`${n(s.buyers.repeat)} bought again`} />
             <Stat icon={<Timer />} tone="purple" label="Median time to buy" value={s.buyers.daysToBuy == null ? "—" : s.buyers.daysToBuy * 24 < 1 ? "under 1 h" : s.buyers.daysToBuy < 1 ? `${Math.round(s.buyers.daysToBuy * 24)} h` : `${s.buyers.daysToBuy.toFixed(1)} days`} sub="From first touch" />
@@ -282,7 +282,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         </>
       ) : tab === "tests" ? (
         <>
-          <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="stagger mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
             <Stat href={`${base}/leads?smart=test_takers`} icon={<ClipboardCheck />} tone="teal" label="Tests submitted" value={n(c("test-submitted"))} change={change(c("test-submitted"), c("test-submitted", p))} />
             <Stat href={`${base}/leads?smart=test_takers`} icon={<Users />} tone="blue" label="Test takers" value={n(s.buyers.testTakers)} />
             <Stat href={`${base}/leads?smart=test_takers&bought=yes`} icon={<ShoppingCart />} tone="green" label="Test takers who bought" value={`${pct(s.buyers.testTakersBought, s.buyers.testTakers)}%`} sub={`${n(s.buyers.testTakersBought)} students`} />
@@ -298,7 +298,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         </>
       ) : (
         <>
-          <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="stagger mb-3 grid grid-cols-2 gap-2 md:grid-cols-5">
             <Stat href={`${base}/ads`} icon={<Megaphone />} tone="pink" label="Ad spend" value={money(A.spendTotal)} change={change(A.spendTotal, A.prevSpend)} />
             <Stat href={qs({ tab: "ads" })} icon={<TrendingUp />} tone="green" label="Return on ad spend" value={A.spendTotal ? `${roas.toFixed(2)}×` : "—"} sub="Net sales ÷ spend" />
             <Stat href={qs({ tab: "ads" })} icon={<UserPlus />} tone="blue" label="Cost per lead" value={A.spendTotal && reachedLeads ? money(Math.round(A.spendTotal / reachedLeads)) : "—"} sub={`${n(reachedLeads)} leads`} />

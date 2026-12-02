@@ -57,12 +57,12 @@ const TILE_TONE: Record<string, string> = {
 /** One tile of a tile row (product types, filters): solid icon, label, big count and a small line. The same everywhere. */
 export function Tile({ href, label, icon: Icon, tone = "indigo", count, sub, on }: { href: string; label: string; icon: LucideIcon; tone?: string; count: ReactNode; sub?: ReactNode; on?: boolean }) {
   return (
-    <Link href={href} role="tab" aria-selected={on} className={cx("block rounded-2xl border bg-white p-3 transition hover:shadow-md", on ? "border-brand ring-2 ring-brand/25" : "border-line")}>
+    <Link href={href} role="tab" aria-selected={on} className={cx("block rounded-2xl border bg-white px-2.5 py-2 transition hover:shadow-md", on ? "border-brand ring-2 ring-brand/25" : "border-line")}>
       <span className="flex items-center gap-2 text-[12.5px] font-semibold text-ink">
-        <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm", grad(tone, TILE_TONE, TILE_TONE.indigo))}><Icon className="h-4 w-4" strokeWidth={2.3} /></span>
+        <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm", grad(tone, TILE_TONE, TILE_TONE.indigo))}><Icon className="h-3.5 w-3.5" strokeWidth={2.3} /></span>
         <span className="min-w-0 truncate">{label}</span>
       </span>
-      <span className="mt-2 block text-[22px] font-bold leading-none text-ink tabular-nums">{typeof count === "string" || typeof count === "number" ? <CountUp value={count} /> : count}</span>
+      <span className="mt-1.5 block text-[18px] font-bold leading-none text-ink tabular-nums">{typeof count === "string" || typeof count === "number" ? <CountUp value={count} /> : count}</span>
       {sub && <span className="mt-1 block truncate text-[11.5px] text-mute">{sub}</span>}
     </Link>
   );
@@ -90,13 +90,13 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
   // Every KPI tile shows an icon: one picked from the label when the page passes none.
   if (icon === undefined) { const I = iconFor(label); if (I !== ChevronRight) icon = <I />; }
   const body = (
-    <div className={cx("card lift relative flex h-full items-start gap-2 overflow-hidden px-2.5 py-2.5 sm:gap-3 sm:px-3.5 sm:py-3", href && "transition hover:border-brand/50 hover:shadow-md")}>
+    <div className={cx("card lift relative flex h-full items-start gap-2 overflow-hidden px-2.5 py-2 sm:gap-2.5 sm:px-3 sm:py-2.5", href && "transition hover:border-brand/50 hover:shadow-md")}>
       <span className={cx("pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br opacity-[0.08]", grad(tone, ICON_TONE, ICON_TONE.blue))} />
-      {icon && <span className={cx("flex h-[26px] w-[26px] sm:h-[30px] sm:w-[30px] shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br text-white shadow-sm [&>svg]:h-[15px] [&>svg]:w-[15px]", grad(tone, ICON_TONE, ICON_TONE.blue))}>{icon}</span>}
+      {icon && <span className={cx("flex h-6 w-6 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-[8px] bg-gradient-to-br text-white shadow-sm [&>svg]:h-[14px] [&>svg]:w-[14px]", grad(tone, ICON_TONE, ICON_TONE.blue))}>{icon}</span>}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-mute"><span className="line-clamp-2 leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
         <div className="mt-0.5 flex items-end justify-between gap-2">
-          <div className="min-w-0 truncate whitespace-nowrap text-[16px] font-bold leading-tight tracking-tight text-ink tabular-nums sm:text-[19px]">{typeof value === "string" || typeof value === "number" ? <CountUp value={value} /> : value}</div>
+          <div className="min-w-0 truncate whitespace-nowrap text-[15px] font-bold leading-tight tracking-tight text-ink tabular-nums sm:text-[17px]">{typeof value === "string" || typeof value === "number" ? <CountUp value={value} /> : value}</div>
           {spark}
         </div>
         {(sub || change != null) && (
