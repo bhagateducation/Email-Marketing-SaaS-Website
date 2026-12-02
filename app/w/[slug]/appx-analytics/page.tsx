@@ -53,8 +53,9 @@ export default async function Analytics({ params, searchParams }: { params: Prom
     if (!id || !canLeads) return v ? <Badge tone={v === "done" ? "green" : "orange"}>{v === "done" ? "Called" : "Call later"}</Badge> : "—";
     const set = (to: string, label: ReactNode, cls: string, title: string) => <ActionButton action={setCallStatus.bind(null, slug)} fields={{ id, v: to }} className={cls} title={title}>{label}</ActionButton>;
     return <span className="inline-flex items-center gap-1">
-      {v && <Badge tone={v === "done" ? "green" : "orange"}>{v === "done" ? "Called" : "Call later"}</Badge>}
-      {v !== "done" && set("done", <><Check className="h-3 w-3" />Called</>, "btn btn-sm !px-2", "Mark as called")}
+      {v && <Badge tone={v === "done" ? "green" : "orange"}>{v === "done" ? "Called" : "Later"}</Badge>}
+      {/* Icon-only once a status is set, so the clear button fits the fixed-width column. */}
+      {v !== "done" && set("done", v ? <Check className="h-3 w-3" /> : <><Check className="h-3 w-3" />Called</>, v ? "btn btn-sm !px-1.5" : "btn btn-sm !px-2", "Mark as called")}
       {!v && set("later", "Later", "btn btn-sm !px-2", "Call again later")}
       {v && set("", <X className="h-3 w-3" />, "btn btn-sm !px-1.5", "Clear call status")}
     </span>;
