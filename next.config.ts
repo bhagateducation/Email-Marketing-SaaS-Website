@@ -1,4 +1,10 @@
 import type { NextConfig } from "next";
+import { createHash } from "node:crypto";
+
+// Server action IDs are salted with this key. Without a fixed key every build gets a random one, so a page left open
+// across a deploy fails its next button click ("Server Action not found"). Derived from APP_SECRET so it stays the same.
+if (!process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY && process.env.APP_SECRET)
+  process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY = createHash("sha256").update(`server-actions:${process.env.APP_SECRET}`).digest("base64");
 
 // Frozen into the build (standalone output stores the config), so build and server agree.
 const deploymentId = process.env.NEXT_DEPLOYMENT_ID || `b${Date.now().toString(36)}`;
