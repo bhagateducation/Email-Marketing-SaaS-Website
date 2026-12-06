@@ -93,12 +93,13 @@ export function readDesign(html: string): Design | null {
   try { const d = JSON.parse(unb64(v)); return d && typeof d === "object" && Array.isArray(d.tiles) ? { ...pastelDefaults(), ...d } : null; } catch { return null; }
 }
 /** The look of an email (colours, sizes, alignment, header) without its words, to copy onto other emails. */
-export type Style = Pick<Design, "look" | "headAlign" | "tagline">;
-export const styleOf = (d: Design): Style => ({ look: d.look ?? {}, headAlign: d.headAlign, tagline: d.tagline });
+/** Tiles are copied too, so every email shows the same course highlights. */
+export type Style = Pick<Design, "look" | "headAlign" | "tagline"> & { tiles?: Tile[] };
+export const styleOf = (d: Design): Style => ({ look: d.look ?? {}, headAlign: d.headAlign, tagline: d.tagline, tiles: d.tiles });
 /** The same email with another email's style; emails not made with the designer stay as they are. */
 export function restyle(html: string, s: Style, over: LayoutOverrides = {}) {
   const d = readDesign(html);
-  return d ? pastelHtml({ ...d, look: s.look ?? {}, headAlign: s.headAlign, tagline: s.tagline }, over) : html;
+  return d ? pastelHtml({ ...d, look: s.look ?? {}, headAlign: s.headAlign, tagline: s.tagline, ...(s.tiles?.length ? { tiles: s.tiles } : {}) }, over) : html;
 }
 
 // ---------------------------------------------------------------- building blocks
@@ -142,7 +143,7 @@ function pillTile(d: D, x: Tile) {
   const [bg, light, glow] = tone(x.color), L = d.look, r = L.tileShape === "card" ? "16px" : "999px";
   return `<table ${T} style="background-color:${hex(L.tileBg) || "#FFFFFF"}; border:1px solid ${hex(L.tileBorder) || "#D5DEEA"}; border-radius:${r}; box-shadow:0 10px 22px -8px rgba(15,23,42,0.20), 0 2px 5px rgba(15,23,42,0.07);"><tr>
 <td width="44" valign="middle" style="padding:7px 0 7px 7px;"><table role="presentation" width="34" height="34" cellpadding="0" cellspacing="0" border="0" bgcolor="${bg}" style="width:34px; height:34px; border-radius:999px; background-color:${bg}; background-image:linear-gradient(135deg,${light},${bg}); box-shadow:0 4px 10px -2px ${glow};"><tr><td align="center" valign="middle" style="line-height:0;">${icon(x.icon)}</td></tr></table></td>
-<td valign="middle" style="padding:7px 12px 7px 8px; text-align:left;"><div style="font-family:${FONT}; ${txt(L.tileTitle, 12.5, "#0F172A", 700, "", 16)}">${esc(x.title)}</div><div style="font-family:${FONT}; ${txt(L.tileSub, 11, "#64748B", 500, "", 15)}">${esc(x.sub)}</div></td></tr></table>`;
+<td valign="middle" style="padding:7px 10px 7px 8px; text-align:left;"><div style="font-family:${FONT}; ${txt(L.tileTitle, 12.5, "#0F172A", 700, "", 16)}">${esc(x.title)}</div><div style="font-family:${FONT}; ${txt(L.tileSub, 11, "#64748B", 500, "", 15)}">${esc(x.sub)}</div></td></tr></table>`;
 }
 
 const motivationBar = (d: D) => (!hidden(d, "motivation") && d.motivation.trim() ? `<div style="background-color:#ECFDF5; border:1px solid #A7F3D0; border-radius:14px; padding:10px 14px; font-size:12px; line-height:17px; font-weight:700; color:#065F46; text-align:center;">${esc(d.motivation)}</div>` : "");
@@ -154,7 +155,7 @@ function tiles(d: D, panel = true, motivation = true) {
   const grid = (list.length ? fluid(list.map((x) => pillTile(d, x)), (d.inner - (panel ? 32 : 0)) / cols, gap) : "") + bar;
   if (!grid) return "";
   if (!panel) return `<div style="margin-bottom:16px;">${grid}</div>`;
-  return `<table ${T} style="background-color:rgba(255,255,255,0.92); border-radius:22px; margin-bottom:18px; box-shadow:0 12px 30px -10px rgba(79,70,229,0.08), 0 4px 14px rgba(37,99,235,0.04);"><tr><td style="padding:16px;">${grid}</td></tr></table>`;
+  return `<table ${T} style="background-color:rgba(255,255,255,0.92); border-radius:22px; margin-bottom:18px; box-shadow:0 12px 30px -10px rgba(79,70,229,0.08), 0 4px 14px rgba(37,99,235,0.04);"><tr><td class="ep-panel" style="padding:16px;">${grid}</td></tr></table>`;
 }
 
 const PHONE_TONES = ["green", "blue", "purple"];
@@ -317,9 +318,10 @@ export const LAYOUT_CODE: string[] = [
 
 export const DEFAULT_CSS = `@supports (-webkit-background-clip:text) { .ep-grad { background:linear-gradient(90deg,#2563EB 0%,#7C3AED 52%,#DB2777 100%); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; } }
 @media only screen and (max-width:520px) {
-  .ep-outer { padding:10px 8px !important; }
+  .ep-outer { padding:6px 4px !important; }
   .ep-card { width:100% !important; max-width:100% !important; border-radius:22px !important; }
-  .ep-pad { padding:20px 16px 18px 16px !important; }
+  .ep-pad { padding:16px 10px 14px 10px !important; }
+  .ep-panel { padding:6px !important; }
   .ep-h1 { font-size:22px !important; line-height:30px !important; }
   .ep-sub { font-size:13px !important; line-height:20px !important; }
   .ep-fl { max-width:100% !important; }

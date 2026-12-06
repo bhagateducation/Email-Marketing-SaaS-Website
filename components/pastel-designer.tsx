@@ -249,7 +249,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
             <div className="flex flex-wrap items-center gap-1.5"><span className="w-24 shrink-0 text-[11.5px] font-semibold text-copy">Pay button</span>{Color("Pay button colour", look.button, "#2563EB", (v) => setLook("button", v))}<span className="text-[11px] text-mute">{look.button ? "" : "अभी gradient"}</span></div>
             <div className="flex flex-wrap gap-1.5">
               {Object.keys(look).length > 0 && <button type="button" className="btn btn-sm" onClick={() => put("look", {})}><RotateCcw className="h-3.5 w-3.5" />Style reset</button>}
-              {onApplyStyle && <button type="button" className="btn btn-sm" title="Colours, sizes, alignment, tiles, button and header of this email on every automation email (words stay as they are)" onClick={() => onApplyStyle(styleOf(d))}><Copy className="h-3.5 w-3.5" />यह style सब automation emails पर लगाएँ</button>}
+              {onApplyStyle && <button type="button" className="btn btn-sm" title="Colours, sizes, alignment, tiles (with their text), button and header of this email on every automation email; headings and messages stay as they are" onClick={() => onApplyStyle(styleOf(d))}><Copy className="h-3.5 w-3.5" />यह style सब automation emails पर लगाएँ</button>}
             </div>
           </> })}
 

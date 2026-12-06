@@ -35,7 +35,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
   const [ver, setVer] = useState(0); // remounts the email designers after their HTML is replaced from outside
   // One email's style on every email of this workflow (saved with Save) and, on the server, of every other workflow.
   const applyStyle = async (style: Style) => {
-    if (!restyle || !confirm("इस email का style (colours, sizes, alignment, tiles, button, header) इस workflow की सब emails और बाकी सब workflows की emails पर लग जाएगा। Words नहीं बदलेंगे। आगे बढ़ें?")) return;
+    if (!restyle || !confirm("इस email का style और tiles (colours, sizes, alignment, tiles, button, header) इस workflow की सब emails और बाकी सब workflows की emails पर लग जाएगा। Heading और message नहीं बदलेंगे। आगे बढ़ें?")) return;
     setSteps((all) => all.map((st) => (st.type === "email" ? { ...st, html: restyleHtml(String(st.html ?? ""), style, layouts) } : st)));
     setVer((v) => v + 1);
     const fd = new FormData(); fd.set("style", JSON.stringify(style)); fd.set("except", String(wf.id));

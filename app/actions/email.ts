@@ -434,7 +434,8 @@ export const applyStyleToAll = act(async (slug: string, _p: Result, fd: FormData
   const ctx = await wsAction(slug, "automations.manage", "workflow.restyle");
   const { restyle } = await import("@/lib/pastel");
   const raw = pj<Row>(s(fd, "style"), {});
-  const style = { look: raw.look && typeof raw.look === "object" ? raw.look : {}, headAlign: ["left", "center", "right"].includes(raw.headAlign) ? raw.headAlign : undefined, tagline: String(raw.tagline ?? "").slice(0, 160) };
+  const style = { look: raw.look && typeof raw.look === "object" ? raw.look : {}, headAlign: ["left", "center", "right"].includes(raw.headAlign) ? raw.headAlign : undefined, tagline: String(raw.tagline ?? "").slice(0, 160),
+    tiles: (Array.isArray(raw.tiles) ? raw.tiles : []).slice(0, 12).map((x: Row) => ({ icon: String(x?.icon ?? "").slice(0, 40), color: String(x?.color ?? "").slice(0, 20), title: String(x?.title ?? "").slice(0, 80), sub: String(x?.sub ?? "").slice(0, 80) })) };
   const over = await (await import("@/lib/email-layouts")).layoutOverrides();
   let emails = 0;
   for (const w of await q("SELECT id, steps, draft_steps FROM workflows WHERE workspace_id=? AND id<>?", [ctx.ws.id, Number(s(fd, "except")) || 0])) {

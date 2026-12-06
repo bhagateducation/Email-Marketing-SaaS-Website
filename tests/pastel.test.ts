@@ -87,11 +87,13 @@ test("header, phone-safe stacking and style changes", () => {
 });
 
 test("one email's style copies onto another email, keeping its words", () => {
-  const styled = pastelHtml({ ...pastelDefaults({ name: "Army Study" }), heading: "First", look: { button: "#17c200", cols: 1 }, headAlign: "center", tagline: "India's Premier" });
+  const tiles = [{ icon: "video", color: "blue", title: "Daily Live Classes", sub: "Zero से Live" }];
+  const styled = pastelHtml({ ...pastelDefaults({ name: "Army Study" }), heading: "First", tiles, look: { button: "#17c200", cols: 1 }, headAlign: "center", tagline: "India's Premier" });
   const other = pastelHtml({ ...pastelDefaults({ name: "Army Study" }), heading: "Second reminder" });
   const out = readDesign(restyle(other, styleOf(readDesign(styled)!)))!;
   assert.equal(out.heading, "Second reminder");
   assert.deepEqual(out.look, { button: "#17c200", cols: 1 });
   assert.equal(out.headAlign, "center"); assert.equal(out.tagline, "India's Premier");
+  assert.deepEqual(out.tiles, tiles);
   assert.equal(restyle("<p>plain</p>", styleOf(out)), "<p>plain</p>");
 });
