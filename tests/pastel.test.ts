@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import sanitizeHtml from "sanitize-html";
-import { LAYOUTS, pastelDefaults, pastelHtml, readDesign } from "../lib/pastel.ts";
+import { LAYOUTS, pastelDefaults, pastelHtml, readDesign, restyle, styleOf } from "../lib/pastel.ts";
 import { MERGE_FIELDS } from "../lib/email-templates.ts";
 import { cleanCss } from "../lib/pure.ts";
 
@@ -84,4 +84,14 @@ test("header, phone-safe stacking and style changes", () => {
   assert.ok(s.includes("color:#112233") && s.includes("text-align:left") && s.includes("font-size:30px"));
   assert.ok(s.includes("#FFEEDD") && s.includes('bgcolor="#00AA00"') && s.includes("color:#FF0000") && s.includes("padding:16px 16px 12px 16px"));
   assert.ok(!pastelHtml({ ...d, look: { tileBg: "red;background:url(x)" } }).includes("url(x)"), "only real colours pass");
+});
+
+test("one email's style copies onto another email, keeping its words", () => {
+  const styled = pastelHtml({ ...pastelDefaults({ name: "Army Study" }), heading: "First", look: { button: "#17c200", cols: 1 }, headAlign: "center", tagline: "India's Premier" });
+  const other = pastelHtml({ ...pastelDefaults({ name: "Army Study" }), heading: "Second reminder" });
+  const out = readDesign(restyle(other, styleOf(readDesign(styled)!)))!;
+  assert.equal(out.heading, "Second reminder");
+  assert.deepEqual(out.look, { button: "#17c200", cols: 1 });
+  assert.equal(out.headAlign, "center"); assert.equal(out.tagline, "India's Premier");
+  assert.equal(restyle("<p>plain</p>", styleOf(out)), "<p>plain</p>");
 });

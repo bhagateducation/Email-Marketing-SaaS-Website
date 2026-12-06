@@ -10,7 +10,7 @@ import { autoMailAllowed } from "@/lib/pure";
 import { Badge, Card, Check, PageHeader, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Submit, SwitchToggle } from "@/components/client";
 import { WorkflowEditor } from "@/components/workflow-editor";
-import { manualSend, saveWorkflow, toggleWorkflow, uploadEmailImage, useRecommendedEmails, workflowMode } from "@/app/actions/email";
+import { applyStyleToAll, manualSend, saveWorkflow, toggleWorkflow, uploadEmailImage, useRecommendedEmails, workflowMode } from "@/app/actions/email";
 
 export const metadata = { title: "Workflow editor" };
 
@@ -80,6 +80,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
         <WorkflowEditor
           key={String(wf.draft_steps)}
           action={action}
+          restyle={ctx.can("automations.manage") ? applyStyleToAll.bind(null, slug) : undefined}
           canPublish={ctx.access === "full"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} brand={{ name: ctx.ws.name, logo: ctx.brand.logo || ctx.brand.icon, phone: ctx.brand.phone, website: ctx.brand.website, tagline: ctx.brand.mail?.foot?.tagline || ctx.brand.tagline }} layouts={layouts}
           triggers={Object.entries(TRIGGERS).map(([k, v]) => [k, v.label, v.hint] as [string, string, string])}
           courses={courses}

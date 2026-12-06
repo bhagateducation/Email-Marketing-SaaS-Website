@@ -428,6 +428,31 @@ export const toggleWorkflow = act(async (slug: string, _p: Result, fd: FormData)
   return { ok: "Switched on. It runs for new events from now." };
 });
 
+/** "Apply this style to every automation email": the colours, sizes, alignment and header of one email copied onto the designer emails
+ *  of every other workflow (live and draft steps). The open workflow is left out: its editor restyles its own steps and saves them. */
+export const applyStyleToAll = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "workflow.restyle");
+  const { restyle } = await import("@/lib/pastel");
+  const raw = pj<Row>(s(fd, "style"), {});
+  const style = { look: raw.look && typeof raw.look === "object" ? raw.look : {}, headAlign: ["left", "center", "right"].includes(raw.headAlign) ? raw.headAlign : undefined, tagline: String(raw.tagline ?? "").slice(0, 160) };
+  const over = await (await import("@/lib/email-layouts")).layoutOverrides();
+  let emails = 0;
+  for (const w of await q("SELECT id, steps, draft_steps FROM workflows WHERE workspace_id=? AND id<>?", [ctx.ws.id, Number(s(fd, "except")) || 0])) {
+    const conv = (v: unknown, count: boolean) => JSON.stringify(pj<Row[]>(v, []).map((st) => {
+      if (st.type !== "email") return st;
+      const html = restyle(String(st.html ?? ""), style, over);
+      if (html === st.html) return st;
+      if (count) emails++;
+      return { ...st, html: cleanHtml(html) };
+    }));
+    const steps = conv(w.steps, true), draft = w.steps === w.draft_steps ? steps : conv(w.draft_steps, false);
+    await run("UPDATE workflows SET steps=?, draft_steps=? WHERE id=? AND workspace_id=?", [steps, draft, w.id, ctx.ws.id]);
+  }
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.restyled", target: String(emails) });
+  revalidatePath(`/w/${slug}/automations`, "layout");
+  return { ok: `Style applied to ${emails} emails in other workflows. Press Save to keep it on this workflow's emails too.` };
+});
+
 /**
  * "Apply new designs": every template and automation email of this workspace in the Soft Pastel design.
  * Built-in templates take their new version; older emails are rebuilt from their text (heading, paragraphs, button, points) with the design

@@ -4,7 +4,7 @@ import { AlignCenter, AlignLeft, AlignRight, Bold, Code2, Eraser, Image as Image
 import { EmailToolbar, emailBlocks } from "./email-toolbar";
 import { toast, type Result } from "./client";
 import { PastelDesigner, type DesignBrand } from "./pastel-designer";
-import { isDesigned, type LayoutOverrides } from "@/lib/pastel";
+import { isDesigned, type LayoutOverrides, type Style } from "@/lib/pastel";
 
 type Upload = (prev: Result, fd: FormData) => Promise<Result & { url?: string }>;
 
@@ -20,8 +20,8 @@ const SIZES = [[220, "Small"], [360, "Medium"], [480, "Large"], [560, "Full widt
  * Full email editor: Visual (type, format, add images and icons, drag a picture's corner to stretch or shrink it) or HTML + CSS.
  * Both views edit the same HTML, which is posted in a hidden field named `name`. Pass value + onChange to control it from outside.
  */
-export function EmailEditor({ name, defaultValue = "", value, onChange, upload, color = "#4f46e5", disabled, label = "Email content", hint, brand, layouts, kit }: {
-  name?: string; defaultValue?: string; value?: string; onChange?: (html: string) => void; upload?: Upload; color?: string; disabled?: boolean; label?: string; hint?: ReactNode; brand?: DesignBrand; layouts?: LayoutOverrides; kit?: string;
+export function EmailEditor({ name, defaultValue = "", value, onChange, upload, color = "#4f46e5", disabled, label = "Email content", hint, brand, layouts, kit, onApplyStyle }: {
+  name?: string; defaultValue?: string; value?: string; onChange?: (html: string) => void; upload?: Upload; color?: string; disabled?: boolean; label?: string; hint?: ReactNode; brand?: DesignBrand; layouts?: LayoutOverrides; kit?: string; onApplyStyle?: (s: Style) => void;
 }) {
   const [html, setHtml] = useState(value ?? defaultValue);
   // An email made with the Soft Pastel designer opens in the designer.
@@ -84,7 +84,7 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
       </div>
 
       {mode === "design" ? (
-        <PastelDesigner key={resets} value={html} onChange={set} upload={upload} brand={brand} layouts={layouts} kit={kit} />
+        <PastelDesigner key={resets} value={html} onChange={set} upload={upload} brand={brand} layouts={layouts} kit={kit} onApplyStyle={onApplyStyle} />
       ) : mode === "html" ? (
         <div data-email-editor>
           <EmailToolbar upload={upload} color={color} />

@@ -92,6 +92,14 @@ export function readDesign(html: string): Design | null {
   if (!v) return null;
   try { const d = JSON.parse(unb64(v)); return d && typeof d === "object" && Array.isArray(d.tiles) ? { ...pastelDefaults(), ...d } : null; } catch { return null; }
 }
+/** The look of an email (colours, sizes, alignment, header) without its words, to copy onto other emails. */
+export type Style = Pick<Design, "look" | "headAlign" | "tagline">;
+export const styleOf = (d: Design): Style => ({ look: d.look ?? {}, headAlign: d.headAlign, tagline: d.tagline });
+/** The same email with another email's style; emails not made with the designer stay as they are. */
+export function restyle(html: string, s: Style, over: LayoutOverrides = {}) {
+  const d = readDesign(html);
+  return d ? pastelHtml({ ...d, look: s.look ?? {}, headAlign: s.headAlign, tagline: s.tagline }, over) : html;
+}
 
 // ---------------------------------------------------------------- building blocks
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

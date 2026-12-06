@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Building2, Code2, Eye, GripVertical, ImagePlus, Loader2, Monitor, Plus, RotateCcw, Smartphone, Trash2, X } from "lucide-react";
-import { BRAND_LOGO, LAYOUTS, SHORT_CODES, TILE_COLORS, TILE_ICONS, TONES, isDesigned, pastelDefaults, pastelHtml, readDesign, type Align, type Design, type LayoutOverrides, type Look, type Section, type TextLook, type Tile, type Tone } from "@/lib/pastel";
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Building2, Code2, Copy, Eye, GripVertical, ImagePlus, Loader2, Monitor, Plus, RotateCcw, Smartphone, Trash2, X } from "lucide-react";
+import { BRAND_LOGO, LAYOUTS, SHORT_CODES, TILE_COLORS, TILE_ICONS, TONES, isDesigned, pastelDefaults, pastelHtml, readDesign, type Align, type Design, type LayoutOverrides, type Look, type Section, type Style, type TextLook, type Tile, type Tone, styleOf } from "@/lib/pastel";
 import { KITS } from "@/lib/pastel-kits";
 import { toast, type Result } from "./client";
 
@@ -16,7 +16,7 @@ const blank = (html: string) => html.replace(/<[^>]*>/g, "").replace(/\{\{[^}]*\
  * Soft Pastel designer: one form of fields (text, price, tiles, helplines, logo) shown in 10 layouts with a live preview.
  * Writes the email HTML through onChange; the fields are saved inside that HTML, so a saved email opens here again.
  */
-export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, kit }: { value: string; onChange: (html: string) => void; upload?: Upload; brand?: DesignBrand; layouts?: LayoutOverrides; kit?: string }) {
+export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, kit, onApplyStyle }: { value: string; onChange: (html: string) => void; upload?: Upload; brand?: DesignBrand; layouts?: LayoutOverrides; kit?: string; onApplyStyle?: (s: Style) => void }) {
   // A new email starts from the kit that fits where it is used (an automation's trigger and product type).
   const [d, setD] = useState<Design>(() => readDesign(value) ?? { ...pastelDefaults(brand), ...(kit && KITS[kit] ? { ...KITS[kit].d, kit } : {}), logo: brand.logo ? BRAND_LOGO : "" });
   const [live, setLive] = useState(() => isDesigned(value) || blank(value));
@@ -247,7 +247,10 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
               <label className="flex items-center gap-1 text-[11px] text-mute">Card padding<input type="number" min={8} max={48} className="input h-6 w-14 px-1 py-0 text-[12px]" value={look.pad ?? ""} placeholder="24" onChange={(e) => setLook("pad", e.target.value ? Number(e.target.value) : undefined)} /></label>
             </div>
             <div className="flex flex-wrap items-center gap-1.5"><span className="w-24 shrink-0 text-[11.5px] font-semibold text-copy">Pay button</span>{Color("Pay button colour", look.button, "#2563EB", (v) => setLook("button", v))}<span className="text-[11px] text-mute">{look.button ? "" : "अभी gradient"}</span></div>
-            {Object.keys(look).length > 0 && <button type="button" className="btn btn-sm" onClick={() => put("look", {})}><RotateCcw className="h-3.5 w-3.5" />Style reset</button>}
+            <div className="flex flex-wrap gap-1.5">
+              {Object.keys(look).length > 0 && <button type="button" className="btn btn-sm" onClick={() => put("look", {})}><RotateCcw className="h-3.5 w-3.5" />Style reset</button>}
+              {onApplyStyle && <button type="button" className="btn btn-sm" title="Colours, sizes, alignment, tiles, button and header of this email on every automation email (words stay as they are)" onClick={() => onApplyStyle(styleOf(d))}><Copy className="h-3.5 w-3.5" />यह style सब automation emails पर लगाएँ</button>}
+            </div>
           </> })}
 
           {d.layout === 5 && (

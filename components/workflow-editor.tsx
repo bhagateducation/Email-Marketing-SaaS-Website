@@ -2,12 +2,12 @@
 import { EmailToolbar } from "./email-toolbar";
 import { EmailEditor } from "./email-editor";
 import type { DesignBrand } from "./pastel-designer";
-import type { LayoutOverrides } from "@/lib/pastel";
+import { restyle as restyleHtml, type LayoutOverrides, type Style } from "@/lib/pastel";
 import { kitForTrigger } from "@/lib/pastel-kits";
 import { KINDS as PRODUCT_KINDS } from "@/lib/kinds";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Clock, GitBranch, Mail, Plus, Tag, Trash2, UserCheck, Zap } from "lucide-react";
-import { ActionForm, type Result } from "./client";
+import { ActionForm, toast, type Result } from "./client";
 import { LabelIcon } from "./icons";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -23,7 +23,8 @@ const STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 /** Visual top-to-bottom builder: trigger card, then steps joined by connectors.
  *  shortcut: conditions gate the rest of the flow rather than branching; upgrade to a tree if "else" paths are needed. */
-export function WorkflowEditor({ action, wf, triggers, courses, canPublish, upload, color, brand, layouts }: {
+export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPublish, upload, color, brand, layouts }: {
+  restyle?: (p: Result, fd: FormData) => Promise<Result>;
   upload?: Parameters<typeof EmailToolbar>[0]["upload"]; color?: string; brand?: DesignBrand; layouts?: LayoutOverrides;
   action: (p: Result, fd: FormData) => Promise<Result>;
   wf: { id: number; name: string; trigger_type: string; status: string; steps: Step[]; course_id: number | ""; kind: string; days_before: number; timer_hours?: number };
@@ -31,6 +32,15 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
 }) {
   const [steps, setSteps] = useState<Step[]>(wf.steps);
   const [trig, setTrig] = useState(wf.trigger_type);
+  const [ver, setVer] = useState(0); // remounts the email designers after their HTML is replaced from outside
+  // One email's style on every email of this workflow (saved with Save) and, on the server, of every other workflow.
+  const applyStyle = async (style: Style) => {
+    if (!restyle || !confirm("इस email का style (colours, sizes, alignment, tiles, button, header) इस workflow की सब emails और बाकी सब workflows की emails पर लग जाएगा। Words नहीं बदलेंगे। आगे बढ़ें?")) return;
+    setSteps((all) => all.map((st) => (st.type === "email" ? { ...st, html: restyleHtml(String(st.html ?? ""), style, layouts) } : st)));
+    setVer((v) => v + 1);
+    const fd = new FormData(); fd.set("style", JSON.stringify(style)); fd.set("except", String(wf.id));
+    toast(await restyle(undefined, fd));
+  };
   const set = (i: number, patch: Step) => setSteps(steps.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const move = (i: number, by: number) => { const n = [...steps]; const [x] = n.splice(i, 1); n.splice(i + by, 0, x); setSteps(n); };
   const add = (i: number, kind: string) => { const n = [...steps]; n.splice(i, 0, { ...KINDS.find((k) => k[0] === kind)![4] }); setSteps(n); };
@@ -93,7 +103,7 @@ export function WorkflowEditor({ action, wf, triggers, courses, canPublish, uplo
                 {s.type === "email" && (
                   <div className="space-y-2">
                     <input className="input" placeholder="Subject" aria-label="Email subject" value={s.subject} onChange={(e) => set(i, { subject: e.target.value })} />
-                    <EmailEditor value={s.html} onChange={(h) => set(i, { html: h })} upload={upload} color={color} brand={brand} layouts={layouts} kit={kitForTrigger(trig, wf.kind)} label="Email content" />
+                    <EmailEditor key={`${i}-${ver}`} value={s.html} onChange={(h) => set(i, { html: h })} onApplyStyle={restyle ? applyStyle : undefined} upload={upload} color={color} brand={brand} layouts={layouts} kit={kitForTrigger(trig, wf.kind)} label="Email content" />
                   </div>
                 )}
                 {s.type === "delay" && (
