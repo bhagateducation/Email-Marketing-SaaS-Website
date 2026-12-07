@@ -140,7 +140,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
         <Adder at={steps.length} />
         <div className="text-center text-[11.5px] text-mute">End of workflow</div>
       </div>
-      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-2 border-t border-line bg-white px-4 py-2.5">
+      <div className="sticky bottom-[calc(59px+env(safe-area-inset-bottom))] lg:bottom-0 z-30 -mx-4 flex flex-wrap items-center gap-2 border-t border-line bg-white px-4 py-2.5">
         <button name="intent" value="save" className="btn">Save draft</button>
         <button name="intent" value="test" className="btn">Save and send test to me</button>
         {canPublish && <button name="intent" value="publish" className="btn-primary">{wf.status === "draft" ? "Publish" : "Publish changes"}</button>}
