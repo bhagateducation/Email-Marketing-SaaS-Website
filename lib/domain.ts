@@ -507,12 +507,14 @@ const fmtWhen = (d: Date | null | undefined, tz: string) => (d ? new Intl.DateTi
 
 export async function mergeVars(ws: Row, lead: Row | null, ctx: TriggerCtx, loadedCourse?: Row | null) {
   const courseId = ctx.courseId ?? lead?.course_id;
-  const course = loadedCourse !== undefined ? loadedCourse : courseId ? await one("SELECT name, purchase_url FROM courses WHERE id=? AND workspace_id=?", [courseId, ws.id]) : null;
+  const course = loadedCourse !== undefined ? loadedCourse : courseId ? await one("SELECT name, purchase_url, fee FROM courses WHERE id=? AND workspace_id=?", [courseId, ws.id]) : null;
   const batch = ctx.batchId ? await one("SELECT name FROM batches WHERE id=? AND workspace_id=?", [ctx.batchId, ws.id]) : null;
   const offer = ctx.offerId ? await one("SELECT name, code FROM offers WHERE id=? AND workspace_id=?", [ctx.offerId, ws.id]) : null;
   const name = String(lead?.name ?? "");
   return { first_name: name.split(" ")[0], name, email: lead?.email ?? "", institute: ws.name, course: course?.name ?? "", batch: batch?.name ?? "", offer: offer?.name ?? "", offer_code: offer?.code ?? "", event_date: fmtWhen(ctx.eventAt, ws.timezone),
-    test_title: "", marks: "", total_marks: "", score_percent: "", amount: "", expiry_date: "", exam_link: "{{exam_link}}", ...ctx.extra,
+    test_title: "", marks: "", total_marks: "", score_percent: "", expiry_date: "", exam_link: "{{exam_link}}", ...ctx.extra,
+    // The app often leaves the amount out of a cancelled-payment event; the course fee keeps {{amount}} (and the price box) filled.
+    amount: ctx.extra?.amount || (Number(course?.fee) > 0 ? String(Math.round(Number(course?.fee))) : ""),
     // The live timer in an email ends this long after the email is written (the automation's setting, else 2 hours).
     timer_end: String(Math.floor(Date.now() / 1000) + Math.round(timerHours(ctx.timerHours) * 3600)), purchase_link: course?.purchase_url || ctx.extra?.purchase_link || "" };
 }
@@ -689,7 +691,7 @@ async function campaignChunk(id: number, version: number, after: number, rank?: 
     : `SELECT l.* FROM leads l WHERE ${where} AND l.id > ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.campaign_id = ? AND m.lead_id = l.id) ORDER BY l.id LIMIT 100`,
     priority ? [...params, rank ?? 0, rank ?? 0, after, id] : [...params, after, id]);
   const courseIds = [...new Set(leads.map((lead) => lead.course_id).filter(Boolean))];
-  const courses = new Map((courseIds.length ? await q("SELECT id,name,purchase_url FROM courses WHERE workspace_id=? AND id IN (?)", [ws.id, courseIds]) : []).map((course) => [course.id, course]));
+  const courses = new Map((courseIds.length ? await q("SELECT id,name,purchase_url,fee FROM courses WHERE workspace_id=? AND id IN (?)", [ws.id, courseIds]) : []).map((course) => [course.id, course]));
   for (const lead of leads) {
     const vars = await mergeVars(ws, lead, {}, courses.get(lead.course_id) ?? null);
     await queueMessage({ wsId: ws.id, leadId: lead.id, campaignId: id, to: lead.email, subject: personalize(c.subject, vars, false), html: personalize(c.html ?? "", vars), dedupe: `c:${id}:${lead.id}` });
