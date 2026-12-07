@@ -65,7 +65,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
                 <label className="block"><span className="label">Students collected</span>
                   <select name="range" defaultValue="today" className="input"><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
                 </label>
-                <div className="grid grid-cols-2 gap-1.5"><label className="block"><span className="label">Or from</span><input name="from" type="date" className="input" /></label><label className="block"><span className="label">to</span><input name="to" type="date" className="input" /></label></div>
+                <div className="grid grid-cols-2 gap-1.5"><label className="block"><span className="label">Or dates (used instead): from</span><input name="from" type="date" className="input" /></label><label className="block"><span className="label">to</span><input name="to" type="date" className="input" /></label></div>
                 <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
                   <Check name="skip_bought" defaultChecked label="Skip students who have bought since" />
                   <Submit className="btn-primary ml-auto" confirm="Send this email now to every collected student in that period? Each student gets each email only once."><Send className="h-3.5 w-3.5" />Send now</Submit>

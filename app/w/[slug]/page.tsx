@@ -112,7 +112,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
           <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-1">
             <Stat href={`${base}/enrollments?${per}`} label="Sales" change={chg(sum("revenue"), pSum("revenue"))} value={money(sum("revenue"))} sub={`${sum("purchases")} orders · ${span.label}`} icon={<BadgeIndianRupee />} tone="green" />
             <Stat href={`${base}/leads?source=appx_signup&${per}`} label="App signups" change={chg(sum("signups"), pSum("signups"))} value={String(sum("signups"))} sub={span.label} icon={<ShoppingCart />} tone="blue" />
-            <Stat href={`${base}/leads?smart=cancelled_not_bought`} label="Cancelled payments" invert change={chg(sum("cancelled"), pSum("cancelled"))} value={String(sum("cancelled"))} sub={`Payment recovery follows up · ${span.label}`} icon={<XCircle />} tone="orange" />
+            <Stat href={`${base}/leads?smart=cancelled_not_bought&${per}`} label="Cancelled payments" invert change={chg(sum("cancelled"), pSum("cancelled"))} value={String(sum("cancelled"))} sub={`Payment recovery follows up · ${span.label}`} icon={<XCircle />} tone="orange" />
           </div>
         </div>
       )}

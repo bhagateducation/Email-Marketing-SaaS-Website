@@ -3,7 +3,7 @@ import { ShieldCheck as ShieldCheckIcon } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { q, pj, type Row } from "@/lib/db";
 import { PLATFORM_PERMS } from "@/lib/perm";
-import { Badge, Card, Check, Field, PageHeader, Table } from "@/components/ui";
+import { Badge, Card, Check, Empty, Field, PageHeader, Table } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { saveStaff } from "@/app/actions/admin";
 import { LabelIcon } from "@/components/icons";
@@ -29,7 +29,7 @@ export default async function Staff() {
         </Modal>
       </PageHeader>
       <Card pad={false}>
-        <Table head={["Staff member", "Permissions", "MFA", "Status", ""]}>
+        <Table head={["Staff member", "Permissions", "MFA", "Status", ""]} empty={staff.length ? null : <Empty title="No staff yet" desc="Invite a staff member with the form on this page." />}>
           {staff.map((s) => (
             <tr key={s.id}>
               <td className="max-w-[220px]"><span className="block truncate font-semibold text-ink">{s.name}{s.id === user.id && " (you)"}</span><span className="block truncate text-[11px] text-mute">{s.email}</span></td>

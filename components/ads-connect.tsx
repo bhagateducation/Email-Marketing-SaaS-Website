@@ -90,7 +90,7 @@ export function MetaCard({ cfg, act, slug, tz, error, fbReady, choices, choiceEr
               )}
               <div className="flex flex-wrap gap-2">
                 <a href={fbLink} className="btn btn-sm"><FacebookMark />Log in again</a>
-                <ActionButton action={act} fields={{ intent: "meta_cancel" }} className="btn btn-sm">Cancel</ActionButton>
+                <ActionButton action={act} fields={{ intent: "meta_cancel" }} className="btn btn-sm" confirm="Stop connecting Meta? The login in progress is thrown away.">Cancel</ActionButton>
               </div>
             </div>
           ) : (
@@ -179,7 +179,7 @@ export function GoogleCard({ cfg, act, tz, hook, slug, ready, accounts, error, p
                 <Submit>Connect</Submit>
               </ActionForm>
             )}
-            <div className="flex flex-wrap gap-2"><a href={`/${slug}/ads/google`} className="btn btn-sm">Log in again</a><ActionButton action={act} fields={{ intent: "google_cancel" }} className="btn btn-sm">Cancel</ActionButton></div>
+            <div className="flex flex-wrap gap-2"><a href={`/${slug}/ads/google`} className="btn btn-sm">Log in again</a><ActionButton action={act} fields={{ intent: "google_cancel" }} className="btn btn-sm" confirm="Stop connecting Google Ads? The login in progress is thrown away.">Cancel</ActionButton></div>
           </>
         ) : g ? <><ConnectionWays ways={GOOGLE_WAYS} current="script" /><ScriptSetup /></> : (
           <MethodPicker initial={ready ? "login" : "script"} methods={[

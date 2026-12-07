@@ -3,7 +3,7 @@ import { Tag as TagIcon } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { q, pj, type Row } from "@/lib/db";
 import { LIMIT_LABELS, fmtLimit, money, planLimits, type Limits } from "@/lib/billing";
-import { Area, Badge, Card, Check, Field, PageHeader, Table, Note } from "@/components/ui";
+import { Area, Badge, Card, Check, Empty, Field, PageHeader, Table, Note } from "@/components/ui";
 import { ActionForm, Modal, Submit } from "@/components/client";
 import { savePlan } from "@/app/actions/admin";
 
@@ -41,7 +41,7 @@ export default async function Plans() {
         <Modal label={<><Plus className="h-3.5 w-3.5" />New plan</>} title="New plan" className="btn-primary" wide><PlanForm /></Modal>
       </PageHeader>
       <Card pad={false}>
-        <Table head={["Plan", "Monthly / one-time", "Yearly", "Trial", "Limits", "Clients", "Status", ""]}>
+        <Table head={["Plan", "Monthly / one-time", "Yearly", "Trial", "Limits", "Clients", "Status", ""]} empty={plans.length ? null : <Empty title="No plans yet" desc="Add the first plan with the form on this page; clients pick from these plans." />}>
           {plans.map((p) => {
             const l = planLimits(p.limits);
             return (
