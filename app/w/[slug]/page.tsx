@@ -34,7 +34,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const canLeads = ctx.can("leads.view");
   const pFrom = new Date(+from - (+to - +from)); // the period just before, the same length: every number shows its change against it
   const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : a > 0 ? Infinity : null);
-  const [kRow, limits, usage, recent, ev, callList, pRow, pEv] = await Promise.all([one(
+  const [kRow, limits, usage, recent, ev, callList, pRow, pEv, cohort, bySource, failed24] = await Promise.all([one(
     `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) leads,
             (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
@@ -47,26 +47,26 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   // App activity for the trend chart and the period's numbers.
   ctx.can("reports.view") ? (memo(`dash|${id}|${+chartFrom}|${+to}`, 60_000, () => eventPages("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ?", [id, chartFrom, to])) as Promise<EventRow[]>) : [],
   // Who to call today: unpaid students most likely to buy, with a phone number.
-  canLeads ? q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
+  canLeads ? memo(`dcall|${id}`, 60_000, () => q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
-      HAVING score >= 50 ORDER BY score DESC, l.id DESC LIMIT 6`, [id]) : [], // "hot" everywhere = lead score 50+
+      HAVING score >= 50 ORDER BY score DESC, l.id DESC LIMIT 6`, [id])) : [], // "hot" everywhere = lead score 50+
   one(`SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND clicked_at >= ? AND clicked_at < ?) clicks`,
     [id, pFrom, from, id, pFrom, from, id, pFrom, from, id, pFrom, from]), // a failing query shows the error page (with Retry), never made-up zeros
   ctx.can("reports.view") ? (memo(`dashp|${id}|${+pFrom}|${+from}`, 60_000, () => eventPages("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ?", [id, pFrom, from])) as Promise<EventRow[]>) : [],
-  ]);
-  const k = kRow!;
   // The leads added in this period and how far they have got, so "per 100 new leads" has a picture: emailed, clicked, enrolled (so far).
-  const cohort = canLeads ? await memo(`dc|${id}|${+from}|${+to}`, 60_000, () => one(
+  canLeads ? memo(`dc|${id}|${+from}|${+to}`, 60_000, () => one(
     `SELECT COUNT(*) leads, COALESCE(SUM(EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id AND m.status='sent')),0) emailed,
             COALESCE(SUM(EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id AND m.clicked_at IS NOT NULL)),0) clicked,
             COALESCE(SUM(EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.status='active')),0) enrolled
-     FROM leads l WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ?`, [id, from, to])) : null;
-  const bySource = canLeads ? await memo(`ds|${id}|${+from}|${+to}`, 60_000, () => q("SELECT source, COUNT(*) n FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ? GROUP BY source ORDER BY n DESC LIMIT 12", [id, from, to]).catch(() => [])) : [];
-  // Things that need a person today: failed emails (last 24 h), cancelled payments with no recovery draft, hot leads waiting for a call.
-  const failed24 = ctx.can("campaigns.manage") ? Number((await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)", [id]))?.n ?? 0) : 0;
+     FROM leads l WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ?`, [id, from, to])) : null,
+  canLeads ? memo(`ds|${id}|${+from}|${+to}`, 60_000, () => q("SELECT source, COUNT(*) n FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ? GROUP BY source ORDER BY n DESC LIMIT 12", [id, from, to]).catch(() => [])) : [],
+  // Things that need a person today: failed emails in the last 24 h.
+  ctx.can("campaigns.manage") ? memo(`df|${id}`, 60_000, () => one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)", [id])).then((r) => Number(r?.n ?? 0)) : 0,
+  ]);
+  const k = kRow!;
   const attention: [string, string, string][] = [];
   if (failed24 > 0) attention.push([`${failed24.toLocaleString("en-IN")} emails failed in 24 hours`, `${base}/reports?range=today`, "Why and retarget"]);
   if (k.pendingApps > 0 && ctx.can("scholarships.review")) attention.push([`${k.pendingApps} scholarship application${k.pendingApps > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);

@@ -418,6 +418,30 @@ function NavLinkInner({ item, on, onMove, editing, onToggle, expanded, controls 
   return <Link href={item.href} prefetch={false} aria-current={on ? "page" : undefined} title={item.label} className={className}>{content}</Link>;
 }
 
+/**
+ * Thin bar at the top from the moment a link or filter is pressed until the new page is on screen, so a slow page
+ * never looks like the click did nothing. Starts on any same-site link click or GET form submit; ends when the address changes.
+ */
+export function NavProgress() {
+  const [busy, setBusy] = useState(false);
+  const path = usePathname(), sp = useSearchParams();
+  useEffect(() => setBusy(false), [path, sp]);
+  useEffect(() => {
+    const go = (url: string) => { const u = new URL(url, location.href); if (u.origin === location.origin && u.pathname + u.search !== location.pathname + location.search) setBusy(true); };
+    const click = (e: MouseEvent) => {
+      const a = (e.target as Element)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      go(a.href);
+    };
+    const submit = (e: SubmitEvent) => { const f = e.target as HTMLFormElement; if (f.method.toLowerCase() === "get") go(`${f.action}?${new URLSearchParams(new FormData(f) as never)}`); };
+    // Capture phase: Next's links cancel the browser's own navigation before a normal listener would see the click.
+    document.addEventListener("click", click, true); document.addEventListener("submit", submit, true);
+    return () => { document.removeEventListener("click", click, true); document.removeEventListener("submit", submit, true); };
+  }, []);
+  useEffect(() => { if (!busy) return; const t = setTimeout(() => setBusy(false), 12000); return () => clearTimeout(t); }, [busy]); // never stuck, e.g. a link whose click a page handles itself
+  return busy ? <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[90] h-[3px]"><div className="nav-progress h-full rounded-r-full bg-brand shadow-[0_0_8px_rgb(99_102_241/.6)]" /></div> : null;
+}
+
 /** Small spinner inside a tab link while its page loads. Not used in the sidebar menu. */
 export function LinkSpinner() {
   const { pending } = useLinkStatus();
@@ -591,6 +615,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
 
   return (
     <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
+      <NavProgress />
       <Toaster />
       <aside ref={sidebar} data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setFocusWithin(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFocusWithin(false); }}
@@ -989,15 +1014,22 @@ export function AutoRefresh({ minutes = 5 }: { minutes?: number }) {
  */
 export function PhonePeriod({ items, from, to, custom, action, keep = [], current }: { items: { label: string; href: string; on: boolean }[]; from: string; to: string; custom: boolean; action: string; keep?: [string, string][]; current?: string }) {
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null), pop = useRef<HTMLDivElement>(null);
   const path = publicPathname(usePathname()), sp = useSearchParams();
   useEffect(() => setOpen(false), [path, sp]);
   useBackClose(open, () => setOpen(false));
+  useLayoutEffect(() => {
+    const r = open ? box.current?.getBoundingClientRect() : null;
+    setAt(r ? { left: Math.max(12, r.left), top: r.bottom + 6 } : null);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
-    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("pointerdown", close); document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+    const inside = (t: EventTarget | null) => box.current?.contains(t as Node) || pop.current?.contains(t as Node);
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !inside(e.target)) setOpen(false); };
+    const moved = (e: Event) => { if (!inside(e.target)) setOpen(false); };
+    document.addEventListener("pointerdown", close); document.addEventListener("keydown", close); addEventListener("scroll", moved, true); addEventListener("resize", moved);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); removeEventListener("scroll", moved, true); removeEventListener("resize", moved); };
   }, [open]);
   const label = custom ? (from && to ? (from === to ? from : `${from} → ${to}`) : "Custom dates") : items.find((i) => i.on)?.label ?? current ?? "Period"; // a period from a link (say 90 days) shows its own name
   return (
@@ -1006,11 +1038,12 @@ export function PhonePeriod({ items, from, to, custom, action, keep = [], curren
         className="inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-full border border-field bg-surface px-3 text-[12.5px] font-semibold text-ink shadow-sm">
         <CalendarRange className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{label}</span><ChevronDown className={cx("h-3.5 w-3.5 shrink-0 transition-transform", open && "rotate-180")} />
       </button>
-      {open && (
-        <div role="dialog" aria-label="Choose a period" className="pop-in absolute left-0 top-full z-40 mt-1.5 w-[min(272px,calc(100vw-24px))] rounded-2xl border border-line bg-surface p-1.5 shadow-xl" style={{ transformOrigin: "top left" }}>
+      {/* In a portal: cards further down the page made their own layers and covered the menu, so taps fell through to them. */}
+      {open && at && createPortal(
+        <div ref={pop} role="dialog" aria-label="Choose a period" className="pop-in fixed z-[80] w-[min(272px,calc(100vw-24px))] rounded-2xl border border-line bg-surface p-1.5 shadow-xl" style={{ left: at.left, top: at.top, transformOrigin: "top left" }}>
           <div className="grid grid-cols-2 gap-1">
             {items.map((i) => (
-              <Link key={i.href} href={i.href} aria-current={i.on ? "true" : undefined} onClick={() => setOpen(false)}
+              <Link key={i.href} href={i.href} aria-current={i.on ? "true" : undefined}
                 className={cx("rounded-xl px-3 py-2 text-[12.5px] font-semibold transition", i.on ? "bg-ink text-white" : "text-copy hover:bg-gray-50 hover:text-ink")}>{i.label}</Link>
             ))}
           </div>
@@ -1021,7 +1054,7 @@ export function PhonePeriod({ items, from, to, custom, action, keep = [], curren
             <label className="text-[11px] text-mute">To<input type="date" name="to" defaultValue={to} className="input mt-0.5" required /></label>
             <button className="btn-primary btn-sm col-span-2">Apply</button>
           </form>
-        </div>
+        </div>, document.body,
       )}
     </div>
   );
