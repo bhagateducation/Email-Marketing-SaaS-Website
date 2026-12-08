@@ -12,7 +12,7 @@ import { AD_CHANNELS, growthInsights } from "@/lib/insights";
 import { fmtDate, hour12 } from "@/lib/pure";
 import { Badge, Card, change, Empty, Field, NewBadge, PageHeader, Select, Stat, Table, Tile } from "@/components/ui";
 import { AreaChart, Columns, Donut, IndiaMap, RankBars, Ring, Spark } from "@/components/charts";
-import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit, FilterMenu, PhonePeriod } from "@/components/client";
+import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit, FilterMenu, PeriodPills, PhonePeriod } from "@/components/client";
 import { refreshAnalytics, saveAdSpend, saveGoal } from "@/app/actions/growth";
 import { draftFor } from "@/app/actions/email";
 import { setCallStatus } from "@/app/actions/leads";
@@ -107,7 +107,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             action={`${base}/appx-analytics`} keep={Object.entries({ tab, course: A.opt.course, category: A.opt.category }).filter(([, v]) => v) as [string, string][]} />
           <div className="hidden max-w-full overflow-x-auto rounded-full border border-line bg-gray-50 p-0.5 [scrollbar-width:none] sm:inline-flex [&>a]:shrink-0 [&>a]:whitespace-nowrap" role="group" aria-label="Date range">
             {/* One row: Today · Yesterday · Weekly · Monthly. Today is the "since midnight" preset; Yesterday is that one calendar day. */}
-            {periods.map(([d, l, href, on]) => <Link key={d} href={href} aria-current={on ? "true" : undefined} className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>{l}</Link>)}
+            <PeriodPills items={periods.map(([, l, href, on]) => ({ label: l, href, on }))} />
           </div>
           <form className="filters max-sm:!hidden" role="group" aria-label="Custom dates">
             <input type="hidden" name="tab" value={tab} />{A.opt.course && <input type="hidden" name="course" value={A.opt.course} />}{A.opt.category && <input type="hidden" name="category" value={A.opt.category} />}

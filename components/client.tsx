@@ -439,7 +439,28 @@ export function NavProgress() {
     return () => { document.removeEventListener("click", click, true); document.removeEventListener("submit", submit, true); };
   }, []);
   useEffect(() => { if (!busy) return; const t = setTimeout(() => setBusy(false), 12000); return () => clearTimeout(t); }, [busy]); // never stuck, e.g. a link whose click a page handles itself
-  return busy ? <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[90] h-[3px]"><div className="nav-progress h-full rounded-r-full bg-brand shadow-[0_0_8px_rgb(99_102_241/.6)]" /></div> : null;
+  // After a quarter second the whole page dims under a loader, so a slower page is clearly loading (quick ones never flash it).
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { setSlow(false); if (!busy) return; const t = setTimeout(() => setSlow(true), 250); return () => clearTimeout(t); }, [busy]);
+  if (!busy) return null;
+  return <>
+    <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[90] h-[3px]"><div className="nav-progress h-full rounded-r-full bg-brand shadow-[0_0_8px_rgb(99_102_241/.6)]" /></div>
+    {slow && <div role="status" aria-live="polite" className="fade-bg fixed inset-0 z-[85] flex items-center justify-center bg-page/55 backdrop-blur-[2px]">
+      <span className="flex items-center gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3 text-[13px] font-semibold text-ink shadow-xl"><Loader2 className="h-5 w-5 animate-spin text-brand" />Loading…</span>
+    </div>}
+  </>;
+}
+
+/** Date filter pills (desktop). The pressed one turns selected at once; the page follows when it has loaded. */
+export function PeriodPills({ items }: { items: { label: string; href: string; on: boolean }[] }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const path = usePathname(), sp = useSearchParams();
+  useEffect(() => setPicked(null), [path, sp]);
+  return <>{items.map((i) => {
+    const on = picked ? picked === i.href : i.on;
+    return <Link key={i.href} href={i.href} aria-current={on ? "true" : undefined} onClick={() => setPicked(i.href)}
+      className={cx("rounded-full px-3 py-1 text-[12px] font-semibold transition", on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink")}>{i.label}</Link>;
+  })}</>;
 }
 
 /** Small spinner inside a tab link while its page loads. Not used in the sidebar menu. */
@@ -1031,7 +1052,10 @@ export function PhonePeriod({ items, from, to, custom, action, keep = [], curren
     document.addEventListener("pointerdown", close); document.addEventListener("keydown", close); addEventListener("scroll", moved, true); addEventListener("resize", moved);
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); removeEventListener("scroll", moved, true); removeEventListener("resize", moved); };
   }, [open]);
-  const label = custom ? (from && to ? (from === to ? from : `${from} → ${to}`) : "Custom dates") : items.find((i) => i.on)?.label ?? current ?? "Period"; // a period from a link (say 90 days) shows its own name
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => setPicked(null), [path, sp]);
+  const isOn = (i: { href: string; on: boolean }) => (picked ? picked === i.href : i.on);
+  const label = picked ? items.find((i) => i.href === picked)?.label ?? "Period" : custom ? (from && to ? (from === to ? from : `${from} → ${to}`) : "Custom dates") : items.find((i) => i.on)?.label ?? current ?? "Period"; // a period from a link (say 90 days) shows its own name
   return (
     <div ref={box} className="relative sm:hidden">
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
@@ -1043,8 +1067,8 @@ export function PhonePeriod({ items, from, to, custom, action, keep = [], curren
         <div ref={pop} role="dialog" aria-label="Choose a period" className="pop-in fixed z-[80] w-[min(272px,calc(100vw-24px))] rounded-2xl border border-line bg-surface p-1.5 shadow-xl" style={{ left: at.left, top: at.top, transformOrigin: "top left" }}>
           <div className="grid grid-cols-2 gap-1">
             {items.map((i) => (
-              <Link key={i.href} href={i.href} aria-current={i.on ? "true" : undefined}
-                className={cx("rounded-xl px-3 py-2 text-[12.5px] font-semibold transition", i.on ? "bg-ink text-white" : "text-copy hover:bg-gray-50 hover:text-ink")}>{i.label}</Link>
+              <Link key={i.href} href={i.href} aria-current={isOn(i) ? "true" : undefined} onClick={() => setPicked(i.href)}
+                className={cx("rounded-xl px-3 py-2 text-[12.5px] font-semibold transition", isOn(i) ? "bg-ink text-white" : "text-copy hover:bg-gray-50 hover:text-ink")}>{i.label}</Link>
             ))}
           </div>
           <form method="get" action={action} className="mt-1.5 grid grid-cols-2 gap-1.5 border-t border-line px-1 pb-1 pt-2" aria-label="Custom dates">
