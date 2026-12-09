@@ -4,8 +4,13 @@ import { RESERVED_SLUGS } from "@/lib/pure";
 // Short workspace addresses: /my-institute/leads is served by /w/my-institute/leads, and old /w/... links move to the short form.
 const MD_PATHS = new Set(["/", "/features", "/pricing", "/faq", "/about", "/contact", "/demo"]);
 
+// The site moved domains: page visits on the old one go to the new one. API routes (cron, webhooks) are outside the matcher and keep working.
+const MOVED: Record<string, string> = { "marketing.armystudy.in": "https://marketing.growthsupport.in" };
+
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
+  if (MOVED[host] && req.method === "GET" && !req.headers.get("next-action")) return NextResponse.redirect(`${MOVED[host]}${pathname}${search}`, 301);
   // Next re-runs the proxy for rewrite destinations. Mark internal workspace
   // rewrites so they are not canonicalized back to their public URL.
   const internalWorkspaceRewrite = req.headers.get("x-internal-workspace-rewrite") === "1";
