@@ -40,6 +40,7 @@ export default async function Staff() {
                 <Modal label="Permissions" title={`Permissions for ${s.name}`} wide><ActionForm action={saveStaff} className="space-y-3"><input type="hidden" name="id" value={s.id} /><Perms s={s} /><Submit>Save</Submit></ActionForm></Modal>
                 {s.id !== user.id && <ActionButton action={saveStaff} fields={{ id: s.id, intent: "reset_mfa" }} confirm="Reset this person's authenticator? They must enrol again and are signed out.">Reset MFA</ActionButton>}
                 {s.id !== user.id && <ActionButton action={saveStaff} fields={{ id: s.id, intent: s.disabled ? "enable" : "disable" }} confirm={s.disabled ? undefined : "Disable this account? They are signed out immediately."} className={s.disabled ? "btn btn-sm" : "btn-danger btn-sm"}>{s.disabled ? "Enable" : "Disable"}</ActionButton>}
+                {s.id !== user.id && !!s.disabled && <ActionButton action={saveStaff} fields={{ id: s.id, intent: "remove" }} confirm={`Remove ${s.email} from staff? This cannot be undone. Client workspaces and a client login with the same email stay as they are.`} className="btn-danger btn-sm">Remove</ActionButton>}
               </div></td>
             </tr>
           ))}

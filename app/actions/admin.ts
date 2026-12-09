@@ -5,7 +5,7 @@ import { getSetting, one, pj, q, run, setSetting, isDup, tx, updateWsJson } from
 import { act, adminCtx, audit, Fail, n, d, s, type Result } from "@/lib/auth";
 import { APP_URL, LIFETIME_YEARS, logSub, provider, providerName, reconcile, sandboxCharge } from "@/lib/billing";
 import { button, sendSystem } from "@/lib/mail";
-import { issueToken, savePassword } from "@/lib/tokens";
+import { issueToken, removeStaff, savePassword } from "@/lib/tokens";
 import { ALL_PLATFORM } from "@/lib/perm";
 import { passwordProblem, resetLinkPath, tokenKinds } from "@/lib/auth-rules";
 import { escapeHtml, fmtDate, hashPassword, isEmail, randomToken, slugify, verifyPassword, RESERVED_SLUGS } from "@/lib/pure";
@@ -317,6 +317,9 @@ export const saveStaff = act(async (_p: Result, fd: FormData) => {
     } else if (intent === "reset_mfa") {
       await run("UPDATE users SET totp_secret=NULL, totp_enabled=0 WHERE id=?", [id]);
       await run("DELETE FROM sessions WHERE user_id=?", [id]);
+    } else if (intent === "remove") {
+      if (id === user.id) throw new Fail("You cannot remove your own account.");
+      await removeStaff({ id, email: String(target.email) });
     } else await run("UPDATE users SET platform_perms=? WHERE id=?", [JSON.stringify(perms), id]);
     await audit({ actor: user.id, type: "platform", action: `staff.${intent || "permissions_changed"}`, target: target.email, meta: { perms } });
   } else {
@@ -331,7 +334,7 @@ export const saveStaff = act(async (_p: Result, fd: FormData) => {
     await audit({ actor: user.id, type: "platform", action: "staff.created", target: email, meta: { perms } });
   }
   revalidatePath("/admin/staff");
-  return { ok: id ? "Saved" : "Staff account created. A set-password link was emailed." };
+  return { ok: intent === "remove" ? "Removed from staff" : id ? "Saved" : "Staff account created. A set-password link was emailed." };
 });
 
 /** The owner's Google Ads API login (free): one OAuth client and one developer token, so every business connects with "Continue with Google". */

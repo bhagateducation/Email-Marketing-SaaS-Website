@@ -6,7 +6,7 @@ export const WEAK_PASSWORD = "Use at least 10 characters with letters and number
 export const passwordProblem = (pw: string) => (pw.length < 10 || !/[a-z]/i.test(pw) || !/\d/.test(pw) ? WEAK_PASSWORD : null);
 
 // Client and owner flows use separate token kinds, so a code or link issued for one account never resets the other.
-const KINDS = { client: { link: "reset", code: "reset_code", mfa: "mfa_email" }, owner: { link: "owner_reset", code: "owner_reset_code", mfa: "owner_mfa" } } as const;
+const KINDS = { client: { link: "reset", code: "reset_code", mfa: "mfa_email", email: "email_change" }, owner: { link: "owner_reset", code: "owner_reset_code", mfa: "owner_mfa", email: "owner_email_change" } } as const;
 export const tokenKinds = (owner: boolean) => KINDS[owner ? "owner" : "client"];
 /** Stored hash of an emailed reset code: bound to the account kind and email. */
 export const resetKey = (owner: boolean, email: string, code: string) => sha256(`${owner ? "owner-" : ""}reset-code:${email}:${code.replace(/\s/g, "")}`);

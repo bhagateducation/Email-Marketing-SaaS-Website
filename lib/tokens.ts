@@ -32,6 +32,23 @@ export async function savePassword(u: { id: number; email: string }, pw: string,
   });
   if (alert) await passwordAlert(u.email, owner);
 }
+/** Takes a person off the staff list for good. The row stays as is_platform=2, which no sign-in, reset or staff query matches,
+ *  so the audit log still shows who did what. A client account with the same email is a different row and is not touched. */
+export async function removeStaff(u: { id: number; email: string }) {
+  await tx(async (c) => {
+    // Added and removed before: that older row gives its history to this one, as an email can have only one row of each kind.
+    const old = await one("SELECT id FROM users WHERE email=? AND is_platform=2", [u.email], c);
+    if (old) {
+      await run("UPDATE audit_logs SET actor_id=? WHERE actor_id=?", [u.id, old.id], c);
+      await run("DELETE FROM users WHERE id=?", [old.id], c);
+    }
+    const r = await run("UPDATE users SET is_platform=2, platform_perms='[]', password_hash=NULL, totp_secret=NULL, totp_enabled=0 WHERE id=? AND is_platform=1 AND disabled=1", [u.id], c);
+    if (!r.affectedRows) throw new Fail("Disable this account first, then remove it.");
+    await run("DELETE FROM sessions WHERE user_id=?", [u.id], c);
+    await run("UPDATE support_sessions SET ended_at=UTC_TIMESTAMP() WHERE staff_id=? AND ended_at IS NULL", [u.id], c);
+    await run("UPDATE tokens SET used_at=UTC_TIMESTAMP() WHERE kind IN (?) AND email=? AND used_at IS NULL", [Object.values(tokenKinds(true)), u.email], c);
+  });
+}
 export async function ensureTotpSecret(userId: number) {
   const u = await one("SELECT totp_secret, totp_enabled FROM users WHERE id=?", [userId]);
   if (u?.totp_secret) return { secret: u.totp_secret as string, enabled: !!u.totp_enabled };

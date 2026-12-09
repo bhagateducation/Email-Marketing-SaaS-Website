@@ -317,6 +317,33 @@ await check("subscription check failure is recorded, not swallowed", async () =>
   assert.match(e.detail, /Razorpay is down/);
 });
 
+await check("removing staff keeps the client login, its workspace data and the audit history", async () => {
+  const { removeStaff } = await L("tokens");
+  const email = "both@x.test";
+  const add = async (kind, disabled) => (await run("INSERT INTO users (email, name, password_hash, is_platform, disabled) VALUES (?, 'Both', 'x', ?, ?)", [email, kind, disabled])).insertId;
+  const client = await add(0, 0);
+  await run("INSERT INTO memberships (workspace_id, user_id, role, status) VALUES (?, ?, 'owner', 'active')", [ws, client]);
+  const before = JSON.stringify([await one("SELECT * FROM users WHERE id=?", [client]), await q("SELECT * FROM memberships WHERE user_id=?", [client]), await one("SELECT (SELECT COUNT(*) FROM campaigns) c, (SELECT COUNT(*) FROM workflows) w, (SELECT COUNT(*) FROM leads) l")]);
+  const active = await add(1, 0);
+  await assert.rejects(removeStaff({ id: active, email }), /Disable this account first/);
+  await assert.rejects(removeStaff({ id: client, email }), /Disable this account first/);
+  // Twice: the same email can be added again and removed again, and the log keeps every action.
+  for (let i = 0; i < 2; i++) {
+    const id = i ? await add(1, 1) : active;
+    await run("UPDATE users SET disabled=1 WHERE id=?", [id]);
+    await run("INSERT INTO audit_logs (actor_id, actor_type, action) VALUES (?, 'platform', 'test.staff_action')", [id]);
+    await run("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))", [String(i).repeat(64), id]);
+    await run("INSERT INTO tokens (kind, token_hash, email, expires_at) VALUES ('owner_reset', ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR)), ('reset', ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))", [`o${i}`.padEnd(64, "0"), email, `c${i}`.padEnd(64, "0"), email]);
+    await removeStaff({ id, email });
+    assert.equal(await one("SELECT id FROM users WHERE email=? AND is_platform=1", [email]), null);
+    assert.equal(await one("SELECT id FROM sessions WHERE user_id=?", [id]), null);
+  }
+  assert.equal(await one("SELECT id FROM tokens WHERE email=? AND kind='owner_reset' AND used_at IS NULL", [email]), null);
+  assert.equal((await q("SELECT id FROM tokens WHERE email=? AND kind='reset' AND used_at IS NULL", [email])).length, 2);
+  assert.equal((await q("SELECT a.id FROM audit_logs a JOIN users u ON u.id=a.actor_id WHERE a.action='test.staff_action' AND u.email=?", [email])).length, 2);
+  assert.equal(JSON.stringify([await one("SELECT * FROM users WHERE id=?", [client]), await q("SELECT * FROM memberships WHERE user_id=?", [client]), await one("SELECT (SELECT COUNT(*) FROM campaigns) c, (SELECT COUNT(*) FROM workflows) w, (SELECT COUNT(*) FROM leads) l")]), before);
+});
+
 for (const r of results) console.log(r.join("  "));
 console.log(`${results.filter((r) => r[0] === "PASS").length}/${results.length} passed`);
 await db.pool().end();

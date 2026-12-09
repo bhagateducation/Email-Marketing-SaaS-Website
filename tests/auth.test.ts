@@ -9,8 +9,8 @@ test("owner and client flows never share a token kind", () => {
   const c = Object.values(client), o = Object.values(owner);
   for (const k of o) assert.ok(!c.includes(k as never), `client flow would accept ${k}`);
   for (const k of c) assert.ok(!o.includes(k as never), `owner flow would accept ${k}`);
-  assert.deepEqual(client, { link: "reset", code: "reset_code", mfa: "mfa_email" });
-  assert.deepEqual(owner, { link: "owner_reset", code: "owner_reset_code", mfa: "owner_mfa" });
+  assert.deepEqual(client, { link: "reset", code: "reset_code", mfa: "mfa_email", email: "email_change" });
+  assert.deepEqual(owner, { link: "owner_reset", code: "owner_reset_code", mfa: "owner_mfa", email: "owner_email_change" });
 });
 
 test("a reset code hashes differently per account kind", () => {
