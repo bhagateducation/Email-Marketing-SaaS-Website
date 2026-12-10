@@ -9,11 +9,10 @@ import { memo } from "@/lib/memo";
 import { LIMIT_LABELS, limitsFor, resetDate, usageFor, type Limits } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Meter, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
-import { SCORE_SQL } from "@/lib/domain";
+import { SCORE_BASE, SCORE_SQL } from "@/lib/domain";
 import { Phone } from "lucide-react";
 import { AreaChart, Donut, Funnel } from "@/components/charts";
-import { appxStats, type EventRow } from "@/lib/appx-map";
-import { eventPages } from "@/lib/event-pages";
+import { appActivity, type DayActivity } from "@/lib/app-activity";
 import { money } from "@/lib/billing";
 import { ChartPie, Contact, Megaphone, Rocket as RocketI, ShoppingCart, BadgeIndianRupee, TriangleAlert, XCircle } from "lucide-react";
 import { sentence } from "@/lib/fmt";
@@ -34,9 +33,10 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const canLeads = ctx.can("leads.view");
   const pFrom = new Date(+from - (+to - +from)); // the period just before, the same length: every number shows its change against it
   // Cache keys by the minute: "today" ends at this very moment, so keyed by the millisecond it would never be reused.
+  const none = new Map<string, DayActivity>();
   const m = (d: Date) => Math.floor(+d / 60_000);
   const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : a > 0 ? Infinity : null);
-  const [kRow, limits, usage, recent, ev, callList, pRow, pEv, cohort, bySource, failed24] = await Promise.all([memo(`dk|${id}|${m(from)}|${m(to)}`, 60_000, () => one(
+  const [kRow, limits, usage, recent, byDay, callList, pRow, pDays, cohort, bySource, failed24] = await Promise.all([memo(`dk|${id}|${m(from)}|${m(to)}`, 60_000, () => one(
     `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) leads,
             (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
@@ -47,17 +47,17 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   )), limitsFor(id), usageFor(id),
   canLeads ? q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? ORDER BY l.id DESC LIMIT 10", [id, from, to]) : [],
   // App activity for the trend chart and the period's numbers.
-  ctx.can("reports.view") ? (memo(`dash|${id}|${m(chartFrom)}|${m(to)}`, 60_000, () => eventPages("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ?", [id, chartFrom, to])) as Promise<EventRow[]>) : [],
+  ctx.can("reports.view") ? appActivity(id, ws.timezone, chartFrom, to) : none,
   // Who to call today: unpaid students most likely to buy, with a phone number.
-  canLeads ? memo(`dcall|${id}`, 60_000, () => q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
+  canLeads ? memo(`dcall|${id}`, 300_000, () => q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
-      HAVING score >= 50 ORDER BY score DESC, l.id DESC LIMIT 6`, [id])) : [], // "hot" everywhere = lead score 50+
+      AND ${SCORE_BASE} >= 30 HAVING score >= 50 ORDER BY score DESC, l.id DESC LIMIT 6`, [id])) : [], // "hot" everywhere = lead score 50+; emails add at most 20, so under 30 without them never gets there
   memo(`dp|${id}|${m(pFrom)}|${m(from)}`, 60_000, () => one(`SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND clicked_at >= ? AND clicked_at < ?) clicks`,
     [id, pFrom, from, id, pFrom, from, id, pFrom, from, id, pFrom, from])), // a failing query shows the error page (with Retry), never made-up zeros
-  ctx.can("reports.view") ? (memo(`dashp|${id}|${m(pFrom)}|${m(from)}`, 60_000, () => eventPages("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged') AND event IN ('purchase','refund','signup','payment-cancelled') AND created_at >= ? AND created_at < ?", [id, pFrom, from])) as Promise<EventRow[]>) : [],
+  ctx.can("reports.view") ? appActivity(id, ws.timezone, pFrom, from) : none,
   // The leads added in this period and how far they have got, so "per 100 new leads" has a picture: emailed, clicked, enrolled (so far).
   canLeads ? memo(`dc|${id}|${m(from)}|${m(to)}`, 60_000, () => one(
     `SELECT COUNT(*) leads, COALESCE(SUM(EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id AND m.status='sent')),0) emailed,
@@ -73,11 +73,9 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   if (failed24 > 0) attention.push([`${failed24.toLocaleString("en-IN")} emails failed in 24 hours`, `${base}/reports?range=today`, "Why and retarget"]);
   if (k.pendingApps > 0 && ctx.can("scholarships.review")) attention.push([`${k.pendingApps} scholarship application${k.pendingApps > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);
   if (callList.length > 0) attention.push([`${callList.length}+ hot students are waiting for a call`, `${base}/leads?smart=hot_score_not_bought`, "Open list"]);
-  const st = appxStats(ev, { tz: ws.timezone });
-  const pSt = appxStats(pEv, { tz: ws.timezone }), pSum = (k: "revenue" | "purchases" | "signups" | "cancelled") => pSt.series.reduce((a, d) => a + (d[k] ?? 0), 0);
   const pk = pRow;
-  const byDay = new Map(st.series.map((d) => [d.label, d]));
-  const sum = (k: "revenue" | "purchases" | "signups" | "cancelled") => st.series.filter((d) => inPeriod.has(d.label)).reduce((a, d) => a + (d[k] ?? 0), 0);
+  const sum = (k: keyof DayActivity) => [...byDay].reduce((a, [day, d]) => a + (inPeriod.has(day) ? d[k] : 0), 0);
+  const pSum = (k: keyof DayActivity) => [...pDays.values()].reduce((a, d) => a + d[k], 0);
   const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full" && !ctx.support;
   // First visit after choosing a plan: the guided setup comes first. "Skip setup" ends it for good; Settings keeps a link to it.
   if (setupLeft) redirect(`${base}/onboarding`);
@@ -109,7 +107,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
       {ctx.can("reports.view") && (
         <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
           <Card title="Your app activity" info={<ul><li>Per day in your timezone, from your Appx webhooks: sales (purchase amounts before refunds) and new app signups.</li><li>Covers the period picked above, and at least the last 7 days.</li><li>The tiles beside it add up the same events for the period only, with the change against the period before.</li></ul>} sub={`${chartDays[0].slice(8)}/${chartDays[0].slice(5, 7)} – ${chartDays[chartDays.length - 1].slice(8)}/${chartDays[chartDays.length - 1].slice(5, 7)}`} icon={<ChartPie />} actions={<Link href={`${base}/appx-analytics`} className="btn btn-sm">Analytics</Link>}>
-            {ev.length === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart height={220} per="day" labels={chartDays.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: chartDays.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#6366f1", values: chartDays.map((d) => byDay.get(d)?.signups ?? 0), axis: "right" }]} />}
+            {byDay.size === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart height={220} per="day" labels={chartDays.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: chartDays.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#6366f1", values: chartDays.map((d) => byDay.get(d)?.signups ?? 0), axis: "right" }]} />}
           </Card>
           <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-1">
             <Stat href={`${base}/enrollments?${per}`} label="Sales" change={chg(sum("revenue"), pSum("revenue"))} value={money(sum("revenue"))} sub={`${sum("purchases")} orders · ${span.label}`} icon={<BadgeIndianRupee />} tone="green" />

@@ -28,13 +28,14 @@ export const RETARGET: Record<string, { label: string; sql: string; n: number }>
   clicked_not_bought: { label: "clicked, didn't buy", sql: `${RMSG("rm.clicked_at IS NOT NULL")} AND NOT ${BOUGHT}`, n: 1 },
   failed: { label: "failed to deliver", sql: RMSG("rm.status IN ('failed','bounced')"), n: 1 },
 };
+/** The part of the lead score that needs no look at the emails. */
+export const SCORE_BASE = `((${TAG("cancelled-payment")} > 0) * 30 + (${TAG("appx:hot")} > 0) * 25 + (${TAG("demo")} > 0) * 20 + (${TAG("score:high")} > 0) * 15
+  + (${TAG("test-taker")} > 0) * 10 + (${TAG("app-user")} > 0) * 5 + (l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) * 10)`;
 /**
  * Lead score 0-100: how likely a student is to buy soon. Built only from signals the app and emails give us.
  * Hot >= 50, warm >= 25. Constants only, never user input.
  */
-export const SCORE_SQL = `LEAST(100,
-  (${TAG("cancelled-payment")} > 0) * 30 + (${TAG("appx:hot")} > 0) * 25 + (${TAG("demo")} > 0) * 20 + (${TAG("score:high")} > 0) * 15
-  + (${TAG("test-taker")} > 0) * 10 + (${TAG("app-user")} > 0) * 5 + (l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) * 10
+export const SCORE_SQL = `LEAST(100, ${SCORE_BASE}
   + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 15
   + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.opened_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 5)`;
 const LAPSED = "NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY))";

@@ -369,6 +369,21 @@ await check("email revenue counts only clicks, once per purchase, by which email
   assert.equal(Number((await one(`SELECT COUNT(DISTINCT m.lead_id) n FROM messages m WHERE m.workspace_id=? AND ${BOUGHT_AFTER_CLICK}`, [w])).n), 4);
 });
 
+await check("dashboard activity counted by the database matches the full event statistics", async () => {
+  const { appActivity } = await L("app-activity"), { appxStats } = await L("appx-map");
+  const w = (await run("INSERT INTO workspaces (name, slug, timezone, status) VALUES ('Act', 'act-inst', 'Asia/Kolkata', 'active')")).insertId;
+  const ev = (event, at, payload = {}, status = "processed") => run("INSERT INTO inbound_events (workspace_id, source, event, status, body_hash, payload, created_at) VALUES (?,'appx',?,?,SHA2(UUID(),256),?,?)", [w, event, status, JSON.stringify(payload), new Date(at)]);
+  // 18:29 and 18:31 UTC are two different days in India.
+  await ev("purchase", "2026-03-01T18:29:00Z", { paymentAmount: "₹1,499" }); await ev("purchase", "2026-03-01T18:31:00Z", { paymentAmount: "500" });
+  await ev("signup", "2026-03-01T18:29:00Z"); await ev("signup", "2026-03-01T18:31:00Z"); await ev("signup", "2026-03-04T05:00:00Z"); await ev("signup", "2026-03-04T05:00:00Z", {}, "rejected");
+  await ev("payment-cancelled", "2026-03-01T10:00:00Z"); await ev("demo-lead", "2026-03-01T10:00:00Z");
+  const got = await appActivity(w, "Asia/Kolkata", new Date("2026-03-01T00:00:00Z"), new Date("2026-03-05T00:00:00Z"));
+  const all = appxStats(await q("SELECT id, event, created_at, payload FROM inbound_events WHERE workspace_id=? AND status='processed' AND event IN ('purchase','signup','payment-cancelled')", [w]), { tz: "Asia/Kolkata" }).series;
+  const flat = (d, v) => [d, v.revenue, v.purchases, v.signups, v.cancelled];
+  assert.deepEqual([...got].map(([d, v]) => flat(d, v)).sort(), all.map((d) => flat(d.label, d)).sort());
+  assert.deepEqual(flat("", got.get("2026-03-01")), ["", 1499, 1, 1, 1]);
+});
+
 for (const r of results) console.log(r.join("  "));
 console.log(`${results.filter((r) => r[0] === "PASS").length}/${results.length} passed`);
 await db.pool().end();
