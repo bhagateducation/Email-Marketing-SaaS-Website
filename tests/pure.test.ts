@@ -236,3 +236,18 @@ test("no mail server, no sending: the platform mailbox counts only when it is se
   assert.equal(canSendWith(false, true, { MAIL_SIMULATE: "1", NODE_ENV: "development" }), true);
   assert.equal(canSendWith(false, true, { MAIL_SIMULATE: "1", NODE_ENV: "production" }), false);
 });
+
+test("every stored webhook rejection reason gets its own fix", async () => {
+  const { rejectFix } = await import("../lib/appx-map.ts");
+  assert.match(rejectFix("missing or wrong X-Webhook-Secret header"), /secret/);
+  assert.match(rejectFix("wrong or missing X-Razorpay-Signature: check the webhook secret"), /secret/);
+  assert.match(rejectFix("No valid email in payload (map email or userEmail)."), /email/);
+  assert.match(rejectFix("No course in payload (map ItemName)."), /itemName/);
+  assert.match(rejectFix("Contacts limit reached (500 of 500). Upgrade your plan to add more."), /Billing/);
+  assert.match(rejectFix("payload too large"), /Check the reason/);
+});
+
+test("Appx's free_course marker is not a transaction ID", () => {
+  assert.equal(normalize({ userEmail: "a@x.in", transactionId: "free_course" }).txn, "");
+  assert.equal(normalize({ userEmail: "a@x.in", transactionId: "pay_1" }).txn, "pay_1");
+});

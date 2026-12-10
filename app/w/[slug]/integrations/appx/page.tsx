@@ -12,6 +12,7 @@ import { Badge, Card, Check, Empty, PageHeader, Select, Table, Note } from "@/co
 import { ActionButton, ActionForm, CopyButton, Submit, SwitchToggle } from "@/components/client";
 import { saveIntegration, sendSampleEvent } from "@/app/actions/account";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
+import { RejectedEvents } from "@/components/rejected-events";
 import { integrationStatus } from "@/lib/integration-status";
 
 export const metadata = { title: "Appx integration" };
@@ -21,11 +22,14 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
   const ctx = await wsPage(slug, "settings.manage");
   const integ = await integrationFor(ctx.ws);
   const base = `${APP_URL()}/api/integrations/appx/${integ.token}`;
-  const log = await q("SELECT e.*, l.email FROM inbound_events e LEFT JOIN leads l ON l.id=e.lead_id WHERE e.workspace_id=? AND e.source='appx' ORDER BY e.id DESC LIMIT 50", [ctx.ws.id]);
-  const seen = new Set((await q("SELECT DISTINCT event FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged','duplicate')", [ctx.ws.id])).map((r) => r.event));
+  const [log, seenRows, status] = await Promise.all([
+    q("SELECT e.id, e.event, e.status, e.note, e.lead_id, e.created_at, l.email FROM inbound_events e LEFT JOIN leads l ON l.id=e.lead_id WHERE e.workspace_id=? AND e.source='appx' ORDER BY e.id DESC LIMIT 50", [ctx.ws.id]),
+    q("SELECT DISTINCT event FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged','duplicate')", [ctx.ws.id]),
+    integrationStatus(ctx.ws),
+  ]);
+  const seen = new Set(seenRows.map((r) => r.event)), me = status.find((x) => x.key === "appx")!;
   const save = saveIntegration.bind(null, slug);
   const events = Object.keys(APPX_EVENTS) as AppxEvent[];
-  const status = await integrationStatus(ctx.ws), me = status.find((x) => x.key === "appx")!;
 
   return (
     <>
@@ -34,6 +38,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
       </PageHeader>
       <IntegrationsNav slug={slug} current="appx" status={status} />
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{me.state !== "off" && <ActionButton action={save} fields={{ intent: "rotate_url" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Appx? New URLs are created and the current Appx webhooks stop working at once. Payments already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
+      <RejectedEvents ws={ctx.ws} source="appx" />
       <Card title="How to connect" icon={<ListChecks />} className="mb-3">
         <ol className="list-decimal space-y-1 pl-5 text-[12.5px]">
           <li>In your Appx admin, open <b className="text-ink">Webhooks → Add Webhook</b>.</li>

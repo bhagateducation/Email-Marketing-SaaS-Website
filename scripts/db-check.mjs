@@ -22,7 +22,7 @@ const { q, one, run } = db;
 const results = [];
 const check = async (name, fn) => { try { await fn(); results.push(["PASS", name]); } catch (e) { results.push(["FAIL", name, e.message]); } };
 
-// Fresh schema, as production builds it (all migrations through 24).
+// Fresh schema, as production builds it (all migrations through 25).
 for (const t of (await q("SELECT table_name t FROM information_schema.tables WHERE table_schema=DATABASE()")).map((r) => r.t ?? r.TABLE_NAME)) await run(`DROP TABLE IF EXISTS \`${t}\``);
 await boot();
 const ver = await db.getSetting("schema_version", 0);
@@ -31,8 +31,8 @@ const ws = (await run("INSERT INTO workspaces (name, slug, timezone, status, aut
 const course = (await run("INSERT INTO courses (workspace_id, name, fee, purchase_url) VALUES (?, 'NDA 2027', 999, 'https://x.test/buy-old')", [ws])).insertId;
 const lead = async (email, status = "new") => (await run("INSERT INTO leads (workspace_id, email, name, status, course_id, consent) VALUES (?,?,?,?,?,1)", [ws, email, email.split("@")[0], status, course])).insertId;
 
-await check("schema built up to version 24 (recovery and sending engine present)", async () => {
-  assert.equal(Number(ver), 24);
+await check("schema built up to version 25 (recovery and sending engine present)", async () => {
+  assert.equal(Number(ver), 25);
   for (const [table, column] of [["messages", "step_id"], ["messages", "reviewed_at"], ["campaigns", "schedule_version"], ["workflow_runs", "next_run_at"]]) {
     assert.ok(await one("SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?", [table, column]));
   }
@@ -342,6 +342,31 @@ await check("removing staff keeps the client login, its workspace data and the a
   assert.equal((await q("SELECT id FROM tokens WHERE email=? AND kind='reset' AND used_at IS NULL", [email])).length, 2);
   assert.equal((await q("SELECT a.id FROM audit_logs a JOIN users u ON u.id=a.actor_id WHERE a.action='test.staff_action' AND u.email=?", [email])).length, 2);
   assert.equal(JSON.stringify([await one("SELECT * FROM users WHERE id=?", [client]), await q("SELECT * FROM memberships WHERE user_id=?", [client]), await one("SELECT (SELECT COUNT(*) FROM campaigns) c, (SELECT COUNT(*) FROM workflows) w, (SELECT COUNT(*) FROM leads) l")]), before);
+});
+
+await check("email revenue counts only clicks, once per purchase, by which email it was", async () => {
+  const { clickSales, BOUGHT_AFTER_CLICK } = await L("email-sales");
+  const w = (await run("INSERT INTO workspaces (name, slug, timezone, status) VALUES ('Sales', 'sales-inst', 'Asia/Kolkata', 'active')")).insertId;
+  let seq = 0;
+  const student = async () => (await run("INSERT INTO leads (workspace_id, email, name) VALUES (?,?,'S')", [w, `sale${++seq}@x.test`])).insertId;
+  // sent, clicked and ago are days before now.
+  const mail = (l, sent, clicked = null) => run(`INSERT INTO messages (workspace_id, lead_id, to_email, subject, status, track, sent_at, clicked_at) VALUES (?,?,'s@x.test','s','sent',?,
+    DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? HOUR), DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? HOUR))`, [w, l, String(++seq).padStart(32, "e"), sent * 24, clicked === null ? null : clicked * 24]);
+  const buy = (l, c, amount, ago, status = "active") => run("INSERT INTO enrollments (workspace_id, lead_id, course_id, amount, status, created_at) VALUES (?,?,?,?,?, DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? HOUR))", [w, l, c, amount, status, ago * 24]);
+  const [a, b, c, d, e, f, g] = [await student(), await student(), await student(), await student(), await student(), await student(), await student()];
+  await mail(a, 5, 4); await buy(a, 1, 100, 3);                                     // first email
+  await mail(b, 9); await mail(b, 5, 4); await buy(b, 1, 200, 3);                   // second email
+  await mail(c, 9, 8); await mail(c, 7); await mail(c, 5, 4); await buy(c, 1, 400, 3); // clicked two: one sale, for the third email
+  await mail(d, 5); await buy(d, 1, 1000, 3);                                       // got an email, never clicked
+  await mail(e, 5, 2); await buy(e, 1, 1000, 3);                                    // clicked after paying
+  await mail(f, 20, 19); await buy(f, 1, 1000, 3); await mail(f, 2, 1); await buy(f, 2, 1000, 0.5, "refunded"); await buy(f, 3, 0, 0.5); // too late, refunded, free
+  await mail(g, 20); await buy(g, 1, 1000, 15); await mail(g, 5, 4); await buy(g, 2, 800, 3); // the count starts again after a purchase
+  const s = await clickSales(w);
+  assert.deepEqual([s.purchases, s.people, s.revenue], [4, 4, 1500]);
+  assert.deepEqual(s.steps.map((x) => [x.purchases, x.revenue]), [[2, 900], [1, 200], [1, 400], [0, 0]]);
+  assert.equal((await clickSales(w, { from: new Date(Date.now() - 2 * 864e5), to: new Date() })).purchases, 0);
+  assert.equal((await clickSales(ws)).steps.length, 4);
+  assert.equal(Number((await one(`SELECT COUNT(DISTINCT m.lead_id) n FROM messages m WHERE m.workspace_id=? AND ${BOUGHT_AFTER_CLICK}`, [w])).n), 4);
 });
 
 for (const r of results) console.log(r.join("  "));

@@ -92,6 +92,10 @@ export const SCHEMA: string[] = [
 
 // Version 2: Appx integration. MariaDB's IF NOT EXISTS keeps these safe to re-run.
 export const MIGRATIONS: Record<number, string[]> = {
+  // The integration pages count events by status; without this they read every stored webhook payload.
+  25: ["SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE inbound_events ADD INDEX IF NOT EXISTS ws_src_status (workspace_id, source, status, created_at, event), ALGORITHM=INPLACE, LOCK=NONE",
+    // The email tiles and reports count every email of a period; this index holds all they read, so the stored email bodies stay untouched.
+    "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE messages ADD INDEX IF NOT EXISTS ws_stats (workspace_id, created_at, status, sent_at, opened_at, clicked_at, campaign_id, run_id, lead_id), ALGORITHM=INPLACE, LOCK=NONE"],
   24: [
     `CREATE TABLE IF NOT EXISTS email_send_days (workspace_id BIGINT UNSIGNED NOT NULL, day DATE NOT NULL, used BIGINT UNSIGNED NOT NULL DEFAULT 0, PRIMARY KEY (workspace_id,day)) ${T}`,
     `CREATE TABLE IF NOT EXISTS email_engine_state (workspace_id BIGINT UNSIGNED PRIMARY KEY, wake_at DATETIME NULL, check_at DATETIME NOT NULL, reason VARCHAR(20) NULL, KEY (check_at)) ${T}`,

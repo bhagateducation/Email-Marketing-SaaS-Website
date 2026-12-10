@@ -14,8 +14,9 @@ import { listDefault, spanOf, spanParams } from "@/lib/range";
 import { BadgeIndianRupee, Bot, CalendarClock, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert, ShoppingCart } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
+import { memo, memoTime } from "@/lib/memo";
 import { money, usageFor } from "@/lib/billing";
-import { dayNumbers, startOfDay } from "@/lib/reports";
+import { mailNumbers } from "@/lib/reports";
 import { fmtDate, readMailPrefs, zoneOffsetSql, hour12 } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from "@/components/ui";
 import { AreaChart } from "@/components/charts";
@@ -28,6 +29,8 @@ import { DeliveryRecovery } from "@/components/delivery-recovery";
 import { RETRYABLE } from "@/lib/delivery-recovery";
 import { deliveryUnknown } from "@/lib/bounce-parse";
 import { sendingStatus } from "@/lib/sending-engine";
+import { BOUGHT_AFTER_CLICK, clickSales } from "@/lib/email-sales";
+import { ClickSalesCard } from "@/components/click-sales";
 
 export const metadata = { title: "Email Marketing" };
 const PER = 50;
@@ -43,9 +46,6 @@ const HEAD: Record<string, [string, string, React.ReactNode]> = {
   settings: ["Email settings", "Set your daily email quota, sending hours and automatic resume.", <Settings2 key="i" />],
 };
 const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], paused: ["On hold", "orange"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
-// A purchase counts for an email when the same student bought (and did not refund) within 7 days after it was sent; matches the Email reports page.
-const BOUGHT_AFTER = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=m.workspace_id AND e.lead_id=m.lead_id AND e.status='active' AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))";
-
 export default async function Emails({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
   const { slug } = await params;
   const sp = await searchParams;
@@ -56,51 +56,45 @@ export default async function Emails({ params, searchParams }: { params: Promise
   if (sp.tab === "report") redirect(`/${slug}/reports?${new URLSearchParams({ ...(sp.range ? { range: sp.range } : {}), ...(sp.kind ? { kind: sp.kind } : {}) })}`);
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : sp.tab === "auto" || sp.tab === "campaign" ? "log" : "live"; // the Email Marketing menu opens on the live dashboard
   const kind = sp.kind === "campaign" || sp.kind === "auto" ? sp.kind : sp.tab === "auto" || sp.tab === "campaign" ? sp.tab : "";
-  const span = spanOf(sp, tz, listDefault(sp)); // date filter for the email log tabs; none = all time
+  const span = spanOf(sp, tz, tab === "live" ? "today" : listDefault(sp)); // date filter of the Live dashboard and the Email logs; none = all time
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", kind, ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
   const prefs = readMailPrefs(ctx.ws.mailprefs);
   const sending = tab === "settings" || tab === "overview" ? await sendingStatus(id) : null;
   const use = await usageFor(id);
   const scope = await readScope();
-  const today = await dayNumbers(ctx.ws as never, startOfDay(tz), scope);
   const mScope = scope && leadKindSql(scope) ? `EXISTS (SELECT 1 FROM leads kl WHERE kl.id=m.lead_id AND kl.workspace_id=m.workspace_id AND ${leadKindSql(scope, "kl")})` : "";
-  // Count each purchase once even when several emails preceded it. Use purchase
-  // time for the selected range and the same seven-day attribution as reports.
-  const purchaseRevenue = await one(`SELECT COUNT(*) purchases, COALESCE(SUM(e.amount),0) revenue
-    FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.amount > 0
-    ${span ? "AND e.created_at >= ? AND e.created_at < ?" : ""}
-    AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=e.workspace_id AND m.lead_id=e.lead_id
-      AND m.status='sent' AND m.sent_at <= e.created_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY)
-      ${mScope ? `AND ${mScope}` : ""})`, [id, ...(span ? [span.from, span.to] : [])]);
+  // The tiles above the Live dashboard and the Email logs: all six follow the same period, email type and product type.
+  const mailSql = `${mScope ? ` AND ${mScope}` : ""}${kind === "campaign" ? " AND m.campaign_id IS NOT NULL" : kind === "auto" ? " AND m.run_id IS NOT NULL" : ""}`;
+  const [t, sales] = tab === "live" || tab === "log" ? await Promise.all([
+    memo(`et|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 15_000, () => mailNumbers(id, span, mailSql)),
+    clickSales(id, { from: span?.from, to: span?.to, mail: mailSql }),
+  ]) : [null, null];
+  const logHref = (status: string) => `${base}?${new URLSearchParams({ tab: "log", status, ...(kind ? { kind } : {}), ...spanParams(span) })}`;
 
   let body: React.ReactNode = null;
   if (tab === "overview") {
     const ms = mScope ? ` AND ${mScope}` : ""; // the product-type switch in the top bar applies here too, like the stats above
-    const days = (await q(
+    const [days, mail, paid, failedPay] = await memo(`eo|${id}|${scope}`, 60_000, () => Promise.all([q(
       `SELECT DATE(CONVERT_TZ(m.created_at, '+00:00', ${zoneOffsetSql(tz, "m.created_at", new Date(Date.now() - 15 * 86400000), new Date())})) d, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status IN ('failed','bounced')) failed
-       FROM messages m WHERE m.workspace_id=? AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY)${ms} GROUP BY d ORDER BY d`, [id]));
+       FROM messages m WHERE m.workspace_id=? AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY)${ms} GROUP BY d ORDER BY d`, [id]),
+      // Money and clicks from email over 30 days: a sale or failed payment counts when it follows a click within 7 days.
+      one(`SELECT COUNT(*) sent, COUNT(DISTINCT IF(m.clicked_at IS NOT NULL, m.lead_id, NULL)) clickers FROM messages m WHERE m.workspace_id=? AND m.status='sent' AND m.sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)${ms}`, [id]).then((r) => r ?? {}),
+      one(`SELECT COUNT(DISTINCT e.lead_id) people, COALESCE(SUM(e.amount),0) rev FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.amount > 0 AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=e.workspace_id AND m.lead_id=e.lead_id AND m.clicked_at IS NOT NULL AND m.clicked_at <= e.created_at AND e.created_at < DATE_ADD(m.clicked_at, INTERVAL 7 DAY))`, [id]).then((r) => r ?? {}),
+      one(`SELECT COUNT(DISTINCT ie.lead_id) n FROM inbound_events ie WHERE ie.workspace_id=? AND ie.source IN ('appx','webhook','razorpay') AND ie.event='payment-cancelled' AND ie.status IN ('processed','logged') AND ie.lead_id IS NOT NULL AND ie.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=ie.workspace_id AND m.lead_id=ie.lead_id AND m.clicked_at IS NOT NULL AND m.clicked_at <= ie.created_at AND ie.created_at < DATE_ADD(m.clicked_at, INTERVAL 7 DAY))`, [id]).then((r) => r ?? {}),
+    ]));
     // Every one of the last 14 days, including days with no email.
     const byDay = new Map(days.map((d) => [new Date(d.d).toISOString().slice(0, 10), d]));
     const keys = Array.from({ length: 14 }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(Date.now() - (13 - i) * 864e5)));
     const series = keys.map((k) => byDay.get(k) ?? { sent: 0, opened: 0, clicked: 0, failed: 0 });
     const labels = keys.map((k) => `${k.slice(8)}/${k.slice(5, 7)}`);
-    // Money and clicks from email over 30 days: a sale or failed payment counts when it follows a sent email (7 days) or a click (7 days).
-    const [mail, earn, paid, failedPay] = (await Promise.all([
-      one(`SELECT COUNT(*) sent, COUNT(DISTINCT IF(m.clicked_at IS NOT NULL, m.lead_id, NULL)) clickers FROM messages m WHERE m.workspace_id=? AND m.status='sent' AND m.sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)${ms}`, [id]),
-      one(`SELECT COUNT(*) n, COALESCE(SUM(e.amount),0) rev FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.amount > 0 AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
-        AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=e.workspace_id AND m.lead_id=e.lead_id AND m.status='sent' AND m.sent_at <= e.created_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))`, [id]),
-      one(`SELECT COUNT(DISTINCT e.lead_id) people, COALESCE(SUM(e.amount),0) rev FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.amount > 0 AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
-        AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=e.workspace_id AND m.lead_id=e.lead_id AND m.clicked_at IS NOT NULL AND m.clicked_at <= e.created_at AND e.created_at < DATE_ADD(m.clicked_at, INTERVAL 7 DAY))`, [id]),
-      one(`SELECT COUNT(DISTINCT ie.lead_id) n FROM inbound_events ie WHERE ie.workspace_id=? AND ie.event='payment-cancelled' AND ie.status IN ('processed','logged') AND ie.lead_id IS NOT NULL AND ie.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
-        AND EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=ie.workspace_id AND m.lead_id=ie.lead_id AND m.clicked_at IS NOT NULL AND m.clicked_at <= ie.created_at AND ie.created_at < DATE_ADD(m.clicked_at, INTERVAL 7 DAY))`, [id]),
-    ])).map((r) => r ?? {}) as Record<string, unknown>[];
     body = (
       <>
-        <Card title="Money and clicks from email" icon={<BadgeIndianRupee />} sub="Last 30 days. A sale counts when it follows a delivered email or a click within 7 days. Sales inside this app only." className="mb-3">
-          <div className="stagger grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
+        <Card title="Money and clicks from email" icon={<BadgeIndianRupee />} sub="Last 30 days. A sale counts when the student clicked an email and paid within 7 days. Sales inside this app only." className="mb-3">
+          <div className="stagger grid grid-cols-2 gap-2.5 md:grid-cols-4">
             <Stat href={`${base}?tab=log&status=sent&range=30`} icon={<Mail />} tone="blue" label="Emails delivered" value={n(mail.sent)} sub="last 30 days" />
             <Stat href={`${base}?tab=log&status=clicked&range=30`} icon={<MousePointerClick />} tone="orange" label="Students who clicked" value={n(mail.clickers)} sub="clicked a link in an email" />
-            <Stat href={`${base}?tab=log&status=bought&range=30`} icon={<ShoppingCart />} tone="green" label="Earned after emails" value={money(Number(earn.rev))} sub={`${n(earn.n)} purchases within 7 days`} />
             <Stat icon={<BadgeIndianRupee />} tone="green" label="Paid after a click" value={money(Number(paid.rev))} sub={`${n(paid.people)} students clicked, then paid`} />
             <Stat icon={<CircleX />} tone="red" label="Payment failed after a click" value={n(failedPay.n)} sub="started to pay after clicking and did not finish" />
           </div>
@@ -202,7 +196,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
     if (sp.status === "undelivered") where.push("m.status IN ('failed','bounced')"); // failed + bounced, as the Failed tiles count them
     if (sp.status === "opened") where.push("m.opened_at IS NOT NULL");
     if (sp.status === "clicked") where.push("m.clicked_at IS NOT NULL");
-    if (sp.status === "bought") where.push(`m.status='sent' AND ${BOUGHT_AFTER}`);
+    if (sp.status === "bought") where.push(`m.status='sent' AND ${BOUGHT_AFTER_CLICK}`);
     if (search) { where.push("(m.to_email LIKE ? OR m.subject LIKE ?)"); p.push(`%${search}%`, `%${search}%`); }
     if (span) { where.push("m.created_at >= ? AND m.created_at < ?"); p.push(span.from, span.to); }
     const total = Number((await one(`SELECT COUNT(*) t FROM messages m WHERE ${where.join(" AND ")}`, p))?.t ?? 0);
@@ -210,7 +204,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
       `SELECT m.id, m.to_email, m.subject, m.status, m.error, m.reviewed_at, (${RETRYABLE}) retryable,
               EXISTS (SELECT 1 FROM leads l WHERE l.id=m.lead_id AND l.workspace_id=m.workspace_id AND l.email=m.to_email) correctable,
               m.created_at, m.sent_at, m.opened_at, m.clicked_at, m.lead_id, m.campaign_id, c.name campaign, w.name workflow,
-              (m.status='sent' AND ${BOUGHT_AFTER}) bought
+              (m.status='sent' AND ${BOUGHT_AFTER_CLICK}) bought
        FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
        WHERE ${where.join(" AND ")} ORDER BY m.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
     const pages = Math.max(1, Math.ceil(total / PER));
@@ -244,7 +238,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
                   <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span>{r.reviewed_at && <span className="block text-[11px] text-mute">Reviewed</span>}</td>
                   <td>{r.opened_at ? <Eye className="h-4 w-4 text-emerald-700" strokeWidth={2.4} aria-label="Opened" /> : <span className="text-mute">—</span>}</td>
                   <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-700" strokeWidth={2.4} aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>
-                  <td>{Number(r.bought) ? <Tick className="h-4 w-4" label="Bought within 7 days" /> : <span className="text-mute">—</span>}</td>
+                  <td>{Number(r.bought) ? <Tick className="h-4 w-4" label="Clicked, then bought within 7 days" /> : <span className="text-mute">—</span>}</td>
                   <td className="whitespace-nowrap">{fmtDate((r.sent_at ?? r.created_at) as Date, tz, true)}</td>
                   <td className="text-right"><span className="inline-flex items-center gap-1">{(r.status === "queued" || r.status === "paused") && <ActionButton action={resend} fields={{ op: "send_now", id: String(r.id) }} className="btn btn-sm h-7 px-2" confirm={`Send this email to ${String(r.to_email ?? "this student")} now, without waiting in the queue?`}>Send now</ActionButton>}<Modal label="View" title="Email sent to student" className="btn btn-sm h-7 px-2" wide><SentEmail load={viewMessage.bind(null, slug, Number(r.id))} /></Modal>{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}
                     {ctx.can("campaigns.manage") && ["failed", "bounced"].includes(r.status) && <div className="p-2"><DeliveryRecovery action={sendControl.bind(null, slug)} id={Number(r.id)} email={String(r.to_email)} retryable={Boolean(Number(r.retryable)) && ctx.can("campaigns.send")} canCorrect={Boolean(Number(r.correctable)) && ctx.can("leads.edit") && ctx.can("campaigns.send")} reviewed={Boolean(r.reviewed_at)} uncertain={deliveryUnknown(r.error)} /></div>}
@@ -269,21 +263,32 @@ export default async function Emails({ params, searchParams }: { params: Promise
       <PageHeader title={HEAD[tab][0]} icon={HEAD[tab][2]} tone="pink" desc={HEAD[tab][1]}>
         {tab === "log" && <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status, kind }} />}
         <Link href={`/${slug}/campaigns`} className="btn-primary"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
-        {tab !== "log" && tab !== "settings" && <FilterMenu bare />}
+        {tab === "live" && <>
+          <DateRange href={base} span={span} all keep={{ tab, kind }} />
+          <form className="filters" action={base}>
+            <input type="hidden" name="tab" value={tab} />
+            {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+            <FilterMenu count={kind ? 1 : 0} clearHref={qs({ kind: "" })}>
+              <label className="block"><span className="label"><LabelIcon text="Email type" />Email type</span><select name="kind" defaultValue={kind} className="input" aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaign emails</option><option value="auto">Automatic emails</option></select></label>
+            </FilterMenu>
+          </form>
+        </>}
+        {(tab === "overview" || tab === "target") && <FilterMenu bare />}
       </PageHeader>
       {tab === "overview" && <EmailNav slug={slug} section="reports" current="summary" can={ctx.can} />}
       {tab === "target" && <EmailNav slug={slug} section="campaigns" current="target" can={ctx.can} />}
       {tab === "settings" && <EmailNav slug={slug} section="settings" current="delivery" can={ctx.can} />}
-      {(tab === "live" || tab === "log") && (
+      {t && sales && (
         <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <Stat href={`${base}?tab=log&status=sent&range=today`} icon={<MailCheck />} tone="green" label="Delivered today" value={n(today.sent)} sub={`${n(today.auto)} automatic · ${n(today.campaign)} campaign`} />
-          <Stat href={`${base}?tab=log&status=opened&range=today`} icon={<Eye />} tone="teal" label="Opened today" value={n(today.opened)} sub={`${pct(today.opened, today.sent)}% of delivered`} />
-          <Stat href={`${base}?tab=log&status=clicked&range=today`} icon={<MousePointerClick />} tone="orange" label="Clicked today" value={n(today.clicked)} sub={`${pct(today.clicked, today.sent)}% of delivered`} />
-          <Stat href={`${base}?tab=log&status=queued&range=today`} icon={<Clock />} tone="blue" label="Waiting to send" value={n(today.waiting)} />
-          <Stat href={`${base}?tab=log&status=undelivered&range=today`} icon={<CircleX />} tone="red" label="Failed today" value={n(today.failed)} sub={`${n(today.skipped)} not sent`} />
-          <Stat href={`${base}?${new URLSearchParams({ tab: "log", status: "bought", ...(kind ? { kind } : {}), ...spanParams(span) })}`} icon={<ShoppingCart />} tone="purple" label="Purchase Revenue after Email" value={money(Number(purchaseRevenue?.revenue ?? 0))} sub={`${n(purchaseRevenue?.purchases)} purchase${Number(purchaseRevenue?.purchases) === 1 ? "" : "s"} · within 7 days · ${span?.label ?? "All time"}`} />
+          <Stat href={logHref("sent")} icon={<MailCheck />} tone="green" label="Delivered" value={n(t.sent)} sub={`${n(t.auto)} automatic · ${n(t.campaign)} campaign`} />
+          <Stat href={logHref("opened")} icon={<Eye />} tone="teal" label="Opened" value={n(t.opened)} sub={`${pct(t.opened, t.sent)}% of delivered`} />
+          <Stat href={logHref("clicked")} icon={<MousePointerClick />} tone="orange" label="Clicked" value={n(t.clicked)} sub={`${pct(t.clicked, t.sent)}% of delivered`} />
+          <Stat href={logHref("queued")} icon={<Clock />} tone="blue" label="Waiting to send" value={n(t.waiting)} />
+          <Stat href={logHref("undelivered")} icon={<CircleX />} tone="red" label="Failed" value={n(t.failed)} sub={`${n(t.skipped)} not sent`} />
+          <Stat href={logHref("bought")} icon={<ShoppingCart />} tone="purple" label="Revenue after a click" value={money(sales.revenue)} sub={`${n(sales.purchases)} purchase${sales.purchases === 1 ? "" : "s"}`} />
         </div>
       )}
+      {sales && <ClickSalesCard className="mb-3" sales={sales} sub={`${span?.label ?? "All time"} · clicked an email, then paid within 7 days`} />}
       {body}
     </>
   );

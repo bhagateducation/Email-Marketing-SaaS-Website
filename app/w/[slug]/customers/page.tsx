@@ -3,6 +3,7 @@ import { LabelIcon } from "@/components/icons";
 import { BadgeIndianRupee, Ban, Contact, Crown, Download, MailCheck, MailOpen, MailX, Repeat, Search, ShieldOff, Users } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
+import { memo } from "@/lib/memo";
 import { money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, NewBadge, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
@@ -39,18 +40,13 @@ export default async function Customers({ params, searchParams }: { params: Prom
   const scopeKind = await readScope(), scopeSql = scopeKind ? ` AND ${leadKindSql(scopeKind)}` : "";
   // KPI cards follow the same product-type scope as the tables below.
   const eScope = scopeKind ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = e.workspace_id AND ${kindSql("kc")} = '${scopeKind}')` : "";
-  const paid = `FROM enrollments e WHERE e.workspace_id=? AND e.status='active'${eScope}`;
-  const k = (await one(
-    `SELECT (SELECT COUNT(DISTINCT e.lead_id) ${paid}) customers,
-            (SELECT COALESCE(SUM(e.amount),0) ${paid}) revenue,
-            (SELECT COUNT(*) FROM (SELECT e.lead_id ${paid} GROUP BY e.lead_id HAVING COUNT(*)>1) x) repeaters,
-            (SELECT COUNT(*) FROM (SELECT e.lead_id ${paid} GROUP BY e.lead_id HAVING MIN(e.created_at) > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) x) new7,
-            (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=?${scopeSql}) emails,
-            (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=?${scopeSql} AND (${STATUS_SQL})='mailable') mailable,
-            (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=?${scopeSql} AND (${STATUS_SQL})='unsubscribed') unsub,
-            (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=?${scopeSql} AND l.bounced_at IS NOT NULL) bounced`,
-    [id, id, id, id, id, id, id, id],
-  ))!;
+  // Only the open tab's four tiles are counted, side by side with the table's own queries.
+  const tiles = memo(`ck|${id}|${tab === "emails"}|${scopeKind}`, 30_000, async () => (await one(tab === "emails"
+    ? `SELECT COUNT(*) emails, COALESCE(SUM(x.mail='mailable'),0) mailable, COALESCE(SUM(x.mail='unsubscribed'),0) unsub, COALESCE(SUM(x.mail='bounced'),0) bounced
+       FROM (SELECT ${STATUS_SQL} mail FROM leads l WHERE l.workspace_id=?${scopeSql}) x`
+    : `SELECT COUNT(*) customers, COALESCE(SUM(x.paid),0) revenue, COALESCE(SUM(x.orders>1),0) repeaters, COALESCE(SUM(x.first_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)),0) new7
+       FROM (SELECT SUM(e.amount) paid, COUNT(*) orders, MIN(e.created_at) first_at FROM enrollments e WHERE e.workspace_id=? AND e.status='active'${eScope} GROUP BY e.lead_id) x`, [id]))!);
+  tiles.catch(() => {}); // awaited below; if a table query fails first, this must not become an unhandled rejection
 
   let rows: Record<string, unknown>[] = [], total = 0;
   if (tab === "all") {
@@ -58,12 +54,12 @@ export default async function Customers({ params, searchParams }: { params: Prom
     const bought = sp.bought === "yes" ? " AND EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : sp.bought === "no" ? " AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : "";
     const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${bought}${hot}${scopeSql}${dateSql("l.created_at")}`;
     const p = [...(search ? [id, like, like, like] : [id]), ...dateP];
-    total = Number((await one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p))?.t ?? 0);
-    rows = await q(
+    const [t, list] = await Promise.all([one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p), q(
       `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.tags, l.created_at, ${STATUS_SQL} mail, ${SCORE_SQL} score,
          (SELECT COALESCE(SUM(e.amount),0) FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') spent,
          (SELECT GROUP_CONCAT(c.name SEPARATOR ' · ') FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') courses
-       FROM leads l WHERE ${where} ORDER BY ${sp.sort === "score" || sp.bought === "hot" ? "score DESC, l.id DESC" : "l.id DESC"} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
+       FROM leads l WHERE ${where} ORDER BY ${sp.sort === "score" || sp.bought === "hot" ? "score DESC, l.id DESC" : "l.id DESC"} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER])]);
+    total = Number(t?.t ?? 0); rows = list;
   } else if (tab === "customers") {
     const sort = sp.sort === "recent" ? "last_at DESC" : sp.sort === "orders" ? "orders DESC, spent DESC" : "spent DESC";
     const where = `l.workspace_id=? AND e.status='active'${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${scopeKind ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = l.workspace_id AND ${kindSql("kc")} = '${scopeKind}')` : ""}${dateSql("e.created_at")}`;
@@ -86,6 +82,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
        FROM messages WHERE workspace_id=? AND lead_id IN (?) AND status='sent' GROUP BY lead_id`, [id, ids])).map((r) => [r.lead_id, r]) : []);
     rows = rows.map((r) => ({ ...r, ...(eng.get(r.id) ?? {}) }));
   }
+  const k = await tiles;
   const pages = Math.max(1, Math.ceil(total / PER));
   const fresh = (d: unknown) => !!d && Date.now() - +new Date(d as string) < 7 * 864e5;
 
