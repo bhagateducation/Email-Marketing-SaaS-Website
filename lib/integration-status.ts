@@ -3,7 +3,7 @@ import { readAds } from "./ads";
 import { canSend } from "./mail";
 import { fmtDate } from "./pure";
 
-export type IntKey = "appx" | "webhooks" | "razorpay" | "email" | "meta" | "google";
+export type IntKey = "appx" | "webhooks" | "razorpay" | "email" | "meta" | "google" | "agent";
 export type IntState = "connected" | "attention" | "off";
 export type IntStatus = { key: IntKey; state: IntState; detail: string };
 
@@ -28,5 +28,7 @@ export async function integrationStatus(ws: Row): Promise<IntStatus[]> {
   const meta: { state: IntState; detail: string } = ads.meta ? (ads.meta.lastError ? { state: "attention", detail: ads.meta.lastError.slice(0, 120) } : { state: "connected", detail: `${ads.meta.name ?? ads.meta.account}${ads.meta.lastSync ? ` · synced ${fmtDate(ads.meta.lastSync, tz, true)}` : ""}` }) : { state: "off", detail: ads.metaPending ? "Facebook login done. Choose your ad account to finish." : "Not connected. Spend and sales are not synced." };
   const g = ads.google;
   const google: { state: IntState; detail: string } = g?.lastError ? { state: "attention", detail: g.lastError.slice(0, 120) } : g?.lastSync ? { state: "connected", detail: `${g.via === "api" ? `${g.name ?? g.customer} · synced` : "Script, last received"} ${fmtDate(g.lastSync, tz, true)}` } : { state: "off", detail: g ? (g.via === "api" ? "Connected. Waiting for the first sync." : "Script created. Waiting for its first run in Google Ads.") : ads.googlePending ? "Google login done. Choose your ad account to finish." : "Not connected. Cost is not synced." };
-  return [{ key: "appx", ...hook("appx", "events") }, { key: "webhooks", ...hook("webhook", "events") }, { key: "razorpay", ...razorpay }, { key: "email", ...email }, { key: "meta", ...meta }, { key: "google", ...google }];
+  const ai = pj<{ agent?: { drafts?: boolean } }>(ws.integration, {}).agent;
+  const agent: { state: IntState; detail: string } = ai ? { state: "connected", detail: ai.drafts ? "Link is on. It can read numbers and prepare drafts." : "Link is on. It can only read numbers." } : { state: "off", detail: "No link yet. Nothing outside the panel can read your numbers." };
+  return [{ key: "appx", ...hook("appx", "events") }, { key: "webhooks", ...hook("webhook", "events") }, { key: "razorpay", ...razorpay }, { key: "email", ...email }, { key: "meta", ...meta }, { key: "google", ...google }, { key: "agent", ...agent }];
 }

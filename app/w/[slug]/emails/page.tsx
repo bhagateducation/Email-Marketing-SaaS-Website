@@ -16,7 +16,9 @@ import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { memo, memoTime } from "@/lib/memo";
 import { money, usageFor } from "@/lib/billing";
-import { mailNumbers } from "@/lib/reports";
+import { mailNumbers, mailTimeline } from "@/lib/reports";
+import { bestAudience, emailAdvice } from "@/lib/email-advice";
+import { EmailCharts, NextSteps } from "@/components/email-insights";
 import { fmtDate, readMailPrefs, zoneOffsetSql, hour12 } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from "@/components/ui";
 import { AreaChart } from "@/components/charts";
@@ -115,7 +117,19 @@ export default async function Emails({ params, searchParams }: { params: Promise
       </>
     );
   } else if (tab === "live") {
-    body = <SendProgress slug={slug} tz={ctx.ws.timezone} initial={live} />;
+    const [time, led, audiences] = await Promise.all([
+      memo(`etl|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => mailTimeline(id, tz, span, mailSql)),
+      memo(`eled|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => one(`SELECT COUNT(*) n FROM messages m WHERE m.workspace_id=? AND m.status='sent'${span ? " AND m.created_at >= ? AND m.created_at < ?" : ""}${mailSql} AND ${BOUGHT_AFTER_CLICK}`, [id, ...(span ? [span.from, span.to] : [])])),
+      audienceCounts(id),
+    ]);
+    const next = bestAudience(audiences), u = live?.undelivered;
+    const steps = live && u ? emailAdvice({ ...t!, waiting: live.batches.reduce((a, b) => a + b.pending, 0), retry: u.retry, used: live.policy.used, limit: live.policy.limit, halted: !!live.halt, audience: next }) : [];
+    body = (
+      <SendProgress slug={slug} tz={ctx.ws.timezone} initial={live}>
+        <NextSteps slug={slug} items={steps} audience={next?.key} retry={u?.retry ?? 0} />
+        <EmailCharts period={span?.label ?? "All time"} {...time} total={t!} bought={Number(led?.n ?? 0)} />
+      </SendProgress>
+    );
   } else if (tab === "target") {
     // Expected sales from one email = students who can be emailed × how likely that audience is to buy × average order.
     const LIKELY: Record<string, number> = { cancelled_not_bought: 0.2, hot_score_not_bought: 0.15, hot_not_bought: 0.15, demo_not_bought: 0.1, high_score_not_bought: 0.08,

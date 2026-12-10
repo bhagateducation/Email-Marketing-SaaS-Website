@@ -401,6 +401,37 @@ await check("dashboard activity counted by the database matches the full event s
   assert.deepEqual(flat("", got.get("2026-03-01")), ["", 1499, 1, 1, 1]);
 });
 
+await check("email timeline and the AI agent read one business only, hide addresses and never send", async () => {
+  const { mailTimeline } = await L("reports"), { spanOf } = await L("range"), A = await L("agent-tools");
+  const w = (await run("INSERT INTO workspaces (name, slug, timezone, status, integration) VALUES ('Agent', 'agent-inst', 'Asia/Kolkata', 'active', ?)", [JSON.stringify({ agent: { token: "AbcdefghijKLMNOPqrst-1234", drafts: true } })])).insertId;
+  const msg = (wsId, status, error = null) => run("INSERT INTO messages (workspace_id, to_email, subject, html, status, error, sent_at) VALUES (?,?, 'S', 'H', ?, ?, UTC_TIMESTAMP())", [wsId, "secret.student@x.test", status, error]);
+  await msg(w, "sent"); await msg(w, "sent"); await msg(w, "failed", "550 <secret.student@x.test> refused"); await msg(ws, "sent");
+  const day = await mailTimeline(w, "Asia/Kolkata", spanOf({ range: "today" }, "Asia/Kolkata", null, new Date(Date.now() + 60_000)), "", new Date(Date.now() + 60_000)), week = await mailTimeline(w, "Asia/Kolkata", spanOf({ range: "7" }, "Asia/Kolkata", null, new Date(Date.now() + 60_000)));
+  assert.equal(day.hourly, true); assert.equal(week.rows.length, 7);
+  for (const t of [week]) assert.deepEqual([t.rows.reduce((a, r) => a + r.sent, 0), t.rows.reduce((a, r) => a + r.failed, 0)], [2, 1]);
+  // A period far in the past keeps its own days.
+  await run("INSERT INTO messages (workspace_id, to_email, subject, status, created_at) VALUES (?, 'old@x.test', 'S', 'sent', '2026-01-10 06:00:00')", [w]);
+  const old = await mailTimeline(w, "Asia/Kolkata", spanOf({ from: "2026-01-09", to: "2026-01-11" }, "Asia/Kolkata"));
+  assert.deepEqual(old.rows.map((r) => r.sent), [0, 1, 0]);
+  // One unsubscribed student who got an email does not hide the one who can still be emailed.
+  const { audienceCounts } = await L("audience-counts");
+  const gone = (await run("INSERT INTO leads (workspace_id, email, name, consent, tags, unsubscribed_at) VALUES (?, 'gone@x.test', 'G', 1, 'app-user', UTC_TIMESTAMP())", [w])).insertId;
+  await run("INSERT INTO leads (workspace_id, email, name, consent, tags) VALUES (?, 'free@x.test', 'F', 1, 'app-user')", [w]);
+  await run("INSERT INTO messages (workspace_id, lead_id, to_email, subject, status) VALUES (?, ?, 'gone@x.test', 'S', 'skipped')", [w, gone]);
+  const aud = (await audienceCounts(w)).find((x) => x.key === "signup_not_bought");
+  assert.deepEqual([aud.total, aud.mailable, aud.recent, aud.rested], [2, 1, 1, 1]);
+  assert.equal(await A.agentWs("abcdefghijklmnopqrst-1234"), null); // same letters, other capitals
+  const { ws: row, agent } = await A.agentWs("AbcdefghijKLMNOPqrst-1234");
+  for (const t of A.agentTools(agent).filter((x) => x.name !== "create_campaign_draft")) assert.ok(!(await A.callAgentTool(row, agent, t.name, {})).includes("secret.student"), t.name);
+  const before = Number((await one("SELECT COUNT(*) n FROM messages")).n), args = { audience: "signup_not_bought", subject: "Hello", message: "One\n\n<b>Two</b>" };
+  await A.callAgentTool(row, agent, "create_campaign_draft", args);
+  const c = await one("SELECT * FROM campaigns WHERE workspace_id=?", [w]);
+  assert.equal(c.status, "draft"); assert.ok(!c.html.includes("<b>")); assert.equal(Number((await one("SELECT COUNT(*) n FROM messages")).n), before);
+  await assert.rejects(A.callAgentTool(row, { ...agent, drafts: false }, "create_campaign_draft", args));
+  await run("UPDATE workspaces SET status='suspended' WHERE id=?", [w]);
+  assert.equal(await A.agentWs("AbcdefghijKLMNOPqrst-1234"), null);
+});
+
 for (const r of results) console.log(r.join("  "));
 console.log(`${results.filter((r) => r[0] === "PASS").length}/${results.length} passed`);
 await db.pool().end();

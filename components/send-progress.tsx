@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Activity, Archive, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, Loader2, MailX, Pause, Play, Power, Radio, RefreshCw, RotateCw, Search, Send, SkipForward, Square, Trash2, TriangleAlert, Users, Wrench } from "lucide-react";
+import { Activity, Archive, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, Loader2, MailX, Pause, Play, Power, Radio, RotateCw, Search, Send, SkipForward, Square, Trash2, TriangleAlert, Users, Wrench } from "lucide-react";
 import { sendProgress, type Batch, type Feed, type Item, type Person, type Progress, type Tab, type View } from "@/app/actions/progress";
 import { sendControl } from "@/app/actions/sendcontrol";
 import { ActionButton, CountUp, reloadIfStale } from "@/components/client";
+import { Chart } from "@/components/chart";
 import { DeliveryRecovery } from "@/components/delivery-recovery";
 import { DELETE_ASK, deliveryUnknown } from "@/lib/bounce-parse";
 
@@ -34,7 +35,7 @@ const durations = (): [string, number][] => {
  * Live sending report. Reads every 1.2 s while emails wait, every 2.5 s when idle, and right after every button press.
  * compact = one thin strip on the email pages; full = the Live sending page with every control.
  */
-export function SendProgress({ slug, compact = false, tz, initial = null }: { slug: string; compact?: boolean; tz?: string; initial?: Progress | null }) {
+export function SendProgress({ slug, compact = false, tz, initial = null, children }: { slug: string; compact?: boolean; tz?: string; initial?: Progress | null; children?: ReactNode }) {
   TZ = tz;
   const [p, setP] = useState<Progress | null>(initial);
   const [fresh, setFresh] = useState<Fresh>(new Map());
@@ -42,7 +43,6 @@ export function SendProgress({ slug, compact = false, tz, initial = null }: { sl
   const router = useRouter(), tiles = useRef({ at: Date.now(), sum: -1 });
   const [view, setView] = useState<View | null>(null);
   const [at, setAt] = useState(0);
-  const [busy, setBusy] = useState(false);
   const path = usePathname(), tab = useSearchParams().get("tab");
   // The thin strip belongs to the email pages only; elsewhere it is just noise. The live dashboard shows the full board, so no strip there.
   const here = !compact || (/\/(emails|campaigns|automations|email-automation|reports|appx-marketing)(\/|$)/.test(path) && !(/\/emails$/.test(path) && (!tab || tab === "live")));
@@ -53,12 +53,10 @@ export function SendProgress({ slug, compact = false, tz, initial = null }: { sl
     let stop = false, t: ReturnType<typeof setTimeout>;
     const tick = async () => {
       clearTimeout(t);
-      setBusy(true);
       let next: Progress | null = null;
       // After a new deploy this open page still calls the old build: reload once onto the new one. Offline or signed out: try again later.
       try { next = await sendProgress(slug, viewRef.current ?? undefined); } catch (e) { if (reloadIfStale(e)) return; }
       if (stop) return;
-      setBusy(false);
       if (next) {
         // What happened since the last reading: these rows and envelopes move once. The first reading only fills the screen.
         const now = Date.now(), news = seen.current ? next.activity.filter((x) => !seen.current!.has(keyOf(x))) : [];
@@ -87,7 +85,7 @@ export function SendProgress({ slug, compact = false, tz, initial = null }: { sl
   const live = p.batches.filter((b) => b.active); // waiting or on hold
   const t = sum(live), pct = pctOf(t);
   if (compact) return <Strip slug={slug} p={p} live={live} t={t} pct={pct} />;
-  return <LiveBoard slug={slug} p={p} fresh={fresh} act={act} busy={busy} at={at} refresh={() => nudge.current()} view={view} setView={setView} />;
+  return <LiveBoard slug={slug} p={p} fresh={fresh} act={act} at={at} view={view} setView={setView}>{children}</LiveBoard>;
 }
 
 /** One thing that just happened, kept for 5 seconds so its animation can finish. `i` = its place in that reading, for the delay. */
@@ -95,13 +93,13 @@ type Fresh = Map<string, { at: number; i: number; x: Item }>;
 const keyOf = (x: Item) => `${x.id}:${x.status}`;
 
 /** The whole Live sending page for one reading of the numbers. Kept apart from the polling so it renders the same from any data. */
-export function LiveBoard({ slug, p, fresh, act, busy, at, refresh, view, setView }: { slug: string; p: Progress; fresh: Fresh; act: Act; busy: boolean; at: number; refresh: () => void; view: View | null; setView: Dispatch<SetStateAction<View | null>> }) {
+export function LiveBoard({ slug, p, fresh, act, at, view, setView, children }: { slug: string; p: Progress; fresh: Fresh; act: Act; at: number; view: View | null; setView: Dispatch<SetStateAction<View | null>>; children?: ReactNode }) {
   const live = p.batches.filter((b) => b.active), t = sum(live), pct = pctOf(t);
   const slotFull = p.policy.reason === "quota", stalled = p.policy.allowed && p.engine != null && p.engine >= 3 && t.left > 0;
   const lastHour = p.minutes.ok.reduce((a, b) => a + b, 0), speed = p.minutes.ok.slice(-5).reduce((a, b) => a + b, 0) / 5;
   return (
     <div className="space-y-3">
-      <MasterSwitch p={p} t={t} act={act} busy={busy} at={at} refresh={refresh} stalled={stalled} slotFull={slotFull} />
+      <MasterSwitch p={p} t={t} act={act} at={at} stalled={stalled} slotFull={slotFull} />
       {p.paused && <Banner tone="amber" icon={TriangleAlert}><b>The mail provider refused sending.</b> Emails wait and retry on their own after {hm(p.paused)}. The reason is under Not delivered; check your mailbox in Integrations → Email sending.</Banner>}
       {stalled && <Banner tone="red" icon={TriangleAlert}><b>The sending engine has not run for {p.engine} minutes.</b> Waiting emails cannot go out until it runs again. The cron job that opens <code>/api/cron</code> every minute keeps it running: check it in your hosting panel.</Banner>}
 
@@ -109,7 +107,7 @@ export function LiveBoard({ slug, p, fresh, act, busy, at, refresh, view, setVie
 
       <div className="grid items-stretch gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="min-w-0 space-y-3" aria-label="Campaigns and batches">
-          <Throughput ok={p.minutes.ok} bad={p.minutes.bad} />
+          <Throughput {...p.minutes} />
           <div className="flex items-center gap-2 px-0.5"><Radio className="h-4 w-4 text-ink" /><h2 className="text-[14px] font-semibold text-ink">By campaign</h2>{live.length > 0 && <span className="text-[12px] text-mute">{n(t.left)} waiting · {pct}% done</span>}</div>
           {p.batches.length === 0 && <div className="card p-6 text-center text-[13px] text-mute"><Radio className="mx-auto mb-2 h-6 w-6" />Nothing sent in the last hour. When a campaign or automation sends, it shows here with every student live.</div>}
           {p.batches.map((b) => {
@@ -121,6 +119,7 @@ export function LiveBoard({ slug, p, fresh, act, busy, at, refresh, view, setVie
         {/* On wide screens the feed is exactly as tall as the column beside it and scrolls inside. */}
         <aside className="relative min-h-[320px] min-w-0"><ActivityCard rows={p.activity} fresh={fresh} /></aside>
       </div>
+      {children}
       <Undelivered p={p} act={act} slug={slug} />
     </div>
   );
@@ -199,7 +198,7 @@ function Banner({ tone, icon: I, children }: { tone: "amber" | "red"; icon: type
 }
 
 /** The account-wide switch: on, paused (for a set time or until switched on) or stopped. Also the hour's allowance, engine health and refresh. */
-function MasterSwitch({ p, t, act, busy, at, refresh, stalled, slotFull }: { p: Progress; t: ReturnType<typeof sum>; act: Act; busy: boolean; at: number; refresh: () => void; stalled: boolean; slotFull: boolean }) {
+function MasterSwitch({ p, t, act, at, stalled, slotFull }: { p: Progress; t: ReturnType<typeof sum>; act: Act; at: number; stalled: boolean; slotFull: boolean }) {
   const h = p.halt, left = h?.until ? Math.max(0, Math.ceil((Date.parse(h.until) - Date.now()) / 60_000)) : null;
   const tone = !h ? (p.policy.allowed ? "border-emerald-200 bg-white" : "border-amber-300 bg-amber-50/50") : h.mode === "pause" ? "border-amber-300 bg-amber-50/50" : "border-red-300 bg-red-50/50";
   const dot = !h ? (!p.policy.allowed ? "bg-amber-500" : t.left && !stalled ? "bg-emerald-500" : stalled ? "bg-red-500" : "bg-emerald-500") : h.mode === "pause" ? "bg-amber-500" : "bg-red-500";
@@ -233,9 +232,8 @@ function MasterSwitch({ p, t, act, busy, at, refresh, stalled, slotFull }: { p: 
         <span>Today <b className="tabular-nums text-ink">{n(p.policy.used)}</b> / {p.policy.limit ? n(p.policy.limit) : "Unlimited"}{slotFull ? " · daily quota reached" : ""}</span>
         <span>Engine <b className={stalled ? "text-red-700" : "text-ink"}>{!p.policy.allowed ? "sleeping" : p.engine == null ? "not seen yet" : p.engine < 2 ? "running" : `last ran ${p.engine} min ago`}</b></span>
         {t.stuck > 0 && <ActionButton action={act} fields={{ op: "unstick", key: "all" }} className="btn btn-sm"><Wrench className="h-3.5 w-3.5" />Fix {n(t.stuck)} stuck</ActionButton>}
-        {!h && t.queued > 0 && <ActionButton action={act} fields={{ op: "pause", key: "all" }} className="btn btn-sm" title="Hold only the emails waiting now; new ones still go"><Pause className="h-3.5 w-3.5" />Hold waiting ({n(t.queued)})</ActionButton>}
         {!h && t.held > 0 && <ActionButton action={act} fields={{ op: "resume", key: "all" }} className="btn btn-sm"><Play className="h-3.5 w-3.5" />Release held ({n(t.held)})</ActionButton>}
-        <span className="ml-auto flex items-center gap-2"><span className="tabular-nums text-mute">{at ? `Live · updated ${clockOf(at)}` : ""}</span><button type="button" onClick={refresh} className="btn btn-sm" disabled={busy}><RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />Refresh</button></span>
+        <span className="ml-auto tabular-nums text-mute">{at ? `Live · updated ${clockOf(at)}` : ""}</span>
       </div>
     </div>
   );
@@ -256,25 +254,15 @@ function SwitchMenu({ act, op, label, icon: I, danger, confirm }: { act: Act; op
   );
 }
 
-/** Delivered (green) and failed (red) per minute, the last 60 minutes. */
-function Throughput({ ok, bad }: { ok: number[]; bad: number[] }) {
-  const top = Math.max(1, ...ok.map((v, i) => v + bad[i]));
-  const total = ok.reduce((a, b) => a + b, 0), fails = bad.reduce((a, b) => a + b, 0);
+/** Delivered (green) and not delivered (red) for each of the last 60 minutes, with real clock times. */
+function Throughput({ ok, bad, at }: Progress["minutes"]) {
+  const total = ok.reduce((a, b) => a + b, 0), fails = bad.reduce((a, b) => a + b, 0), end = Date.parse(at);
   return (
     <div className="card p-3.5">
-      <div className="mb-2 flex flex-wrap items-center gap-2"><Activity className="h-4 w-4 text-ink" /><h2 className="text-[14px] font-semibold text-ink">Last 60 minutes</h2>
-        <span className="text-[12px] text-mute">{n(total)} delivered · {n(fails)} not delivered</span>
-        <span className="ml-auto flex items-center gap-3 text-[11.5px] text-mute"><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-emerald-500" />Delivered</span><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-red-500" />Not delivered</span></span>
-      </div>
-      <div className="flex h-20 items-end gap-[2px]" role="img" aria-label={`${total} delivered and ${fails} not delivered in the last 60 minutes`}>
-        {ok.map((v, i) => (
-          <div key={i} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${60 - i} min ago: ${v} delivered${bad[i] ? `, ${bad[i]} not delivered` : ""}`}>
-            {bad[i] > 0 && <span className="block rounded-t-[2px] bg-red-500 transition-[height] duration-500" style={{ height: `${(bad[i] / top) * 100}%` }} />}
-            <span className={`block bg-emerald-500 transition-[height] duration-500 ${bad[i] ? "" : "rounded-t-[2px]"}`} style={{ height: v ? `${(v / top) * 100}%` : "2px", opacity: v ? 1 : 0.18 }} />
-          </div>
-        ))}
-      </div>
-      <div className="mt-1 flex justify-between text-[11px] text-mute"><span>60 min ago</span><span>30 min</span><span>now</span></div>
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5"><Activity className="h-4 w-4 text-ink" /><h2 className="text-[14px] font-semibold text-ink">Emails per minute, last 60 minutes</h2>
+        <span className="text-[12px] text-mute">{total + fails ? `${Math.round((total / (total + fails)) * 1000) / 10}% arrived` : ""}</span></div>
+      <Chart kind="stacked" per="minute" height={190} labels={ok.map((_, i) => hm(new Date(end - (59 - i) * 60_000).toISOString()))} empty={<p className="rounded-xl bg-gray-50 px-3 py-8 text-center text-[12.5px] text-mute">No email went out in the last 60 minutes.</p>}
+        series={[{ name: "Delivered", color: "#10b981", values: ok }, { name: "Not delivered", color: "#ef4444", values: bad }]} />
     </div>
   );
 }
@@ -330,11 +318,11 @@ function Undelivered({ p, act, slug }: { p: Progress; act: Act; slug: string }) 
         </div>
         <ul className="max-h-[520px] divide-y divide-line/70 overflow-y-auto">
           {u.rows.map((x) => (
-            <li key={x.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3.5 py-2 text-[12.5px] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.3fr)_460px]">
+            <li key={x.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3.5 py-2 text-[12.5px] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_220px]">
               <input type="checkbox" aria-label={`Select ${x.email}`} checked={ticked.includes(x.id)} onChange={() => setTicked((v) => (v.includes(x.id) ? v.filter((k) => k !== x.id) : [...v, x.id]))} />
               <span className="min-w-0"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-[11.5px] text-mute">{x.email}</span></span>
               <span className="min-w-0 max-lg:col-start-2"><span className="block truncate text-[12px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span><span className="block truncate text-[11.5px] text-mute">{x.from} · <Ago at={x.at} /></span></span>
-              <span className="max-lg:col-start-2 lg:justify-self-end"><DeliveryRecovery action={act} id={x.id} email={x.email} retryable={x.retryable} canCorrect={u.canCorrect} uncertain={deliveryUnknown(x.error)} /></span>
+              <span className="max-lg:col-start-2 lg:justify-self-end"><DeliveryRecovery action={act} id={x.id} email={x.email} retryable={x.retryable} canCorrect={u.canCorrect} uncertain={deliveryUnknown(x.error)} compact /></span>
             </li>
           ))}
         </ul>

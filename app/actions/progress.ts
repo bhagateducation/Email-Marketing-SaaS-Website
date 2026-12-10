@@ -17,7 +17,7 @@ export type Feed = { view: View; total: number; per: number; rows: Person[] };
 export type Item = Person & { from: string };
 /** halt = the account-wide switch while it is on; minutes = delivered and failed per minute for the last 60 minutes (oldest first). */
 export type Progress = { batches: Batch[]; paused: string | null; reasons: { error: string; n: number }[]; policy: ReturnType<typeof publicSendingStatus>; engine: number | null; feed: Feed | null;
-  halt: Halt | null; minutes: { ok: number[]; bad: number[] }; activity: Item[]; undelivered: { total: number; retry: number; archived: number; canCorrect: boolean; rows: Item[] } };
+  halt: Halt | null; minutes: { ok: number[]; bad: number[]; at: string }; activity: Item[]; undelivered: { total: number; retry: number; archived: number; canCorrect: boolean; rows: Item[] } };
 
 const PER = 20;
 const TABS: Record<Tab, [string, string]> = {
@@ -91,7 +91,7 @@ export async function sendProgress(slug: string, view?: View): Promise<Progress 
   const ok = Array<number>(60).fill(0), bad = Array<number>(60).fill(0);
   for (const r of mins) { const k = Number(r.k); if (k >= 0 && k < 60) { ok[59 - k] += Number(r.ok); bad[59 - k] += Number(r.bad); } }
   const item = (r: Record<string, unknown>): Item => ({ ...person({ ...r, sent_at: r.at }), from: String(r.camp ?? r.flow ?? "Single email") });
-  return { halt: activeHalt(readMailPrefs(ctx.ws.mailprefs).halt), minutes: { ok, bad }, activity: activity.map(item), undelivered: { total: Number(und?.n ?? 0), retry: Number(und?.retry ?? 0), archived: Number(archived?.n ?? 0), canCorrect: ctx.can("leads.edit") && ctx.can("campaigns.send"), rows: undRows.map(item) },
+  return { halt: activeHalt(readMailPrefs(ctx.ws.mailprefs).halt), minutes: { ok, bad, at: now.toISOString() }, activity: activity.map(item), undelivered: { total: Number(und?.n ?? 0), retry: Number(und?.retry ?? 0), archived: Number(archived?.n ?? 0), canCorrect: ctx.can("leads.edit") && ctx.can("campaigns.send"), rows: undRows.map(item) },
     batches, paused: hold ? new Date(hold.reset_at).toISOString() : null, reasons: reasonRows.map((r) => ({ error: String(r.error), n: Number(r.n) })), policy, engine, feed };
 }
 
