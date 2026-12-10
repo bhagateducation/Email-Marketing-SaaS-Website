@@ -723,7 +723,8 @@ export function MoreMenu({ children, label = "More actions", icon }: { children:
     const opened = Date.now();
     const off = (event?: Event) => { if (event?.target instanceof Node && menu.current?.contains(event.target)) return; if (Date.now() - opened > 250) setPos(null); }; // ignore menu scrolling and the tail of a smooth scroll
     document.addEventListener("mousedown", close); document.addEventListener("keydown", close); window.addEventListener("scroll", off, true); window.addEventListener("resize", off);
-    const ro = new ResizeObserver(() => off()); ro.observe(btn.current?.closest("main") ?? document.body); // the page shrinks when the sidebar opens
+    const page = btn.current?.closest("main") ?? document.body, width = page.clientWidth;
+    const ro = new ResizeObserver(() => { if (page.clientWidth !== width) off(); }); ro.observe(page); // the page gets narrower when the sidebar opens; live pages change height all the time
     return () => { ro.disconnect(); document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); window.removeEventListener("scroll", off, true); window.removeEventListener("resize", off); };
   }, [pos]);
   return (
@@ -732,7 +733,7 @@ export function MoreMenu({ children, label = "More actions", icon }: { children:
         onClick={() => { if (pos) return setPos(null); const r = btn.current!.getBoundingClientRect(); setPos({ top: Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 240)), right: Math.max(8, Math.min(window.innerWidth - 288, window.innerWidth - r.right)) }); }}>
         {icon ?? <MoreVertical className="h-4 w-4" />}
       </button>
-      {pos && createPortal(<div ref={menu} role="menu" className="pop-in fixed z-[80] min-w-[180px] max-w-[280px] overflow-y-auto break-words rounded-xl border border-line bg-white p-1 shadow-xl [&_a]:menu-item [&_button]:menu-item" style={{ ...pos, maxHeight: `calc(100dvh - ${pos.top + 8}px)` }} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setPos(null); }}>{children}</div>, document.body)}
+      {pos && createPortal(<div ref={menu} role="menu" className="pop-in fixed z-[80] min-w-[180px] max-w-[280px] overflow-y-auto break-words rounded-xl border border-line bg-white p-1 shadow-xl [&_a:not(dialog_*)]:menu-item [&_button:not(dialog_*)]:menu-item" style={{ ...pos, maxHeight: `calc(100dvh - ${pos.top + 8}px)` }} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setPos(null); }}>{children}</div>, document.body)}
     </>
   );
 }

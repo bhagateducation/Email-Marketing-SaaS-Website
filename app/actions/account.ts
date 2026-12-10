@@ -357,6 +357,19 @@ export const saveHook = act(async (slug: string, _p: Result, fd: FormData) => {
   return { ok: intent === "rotate_url" ? "New webhook URLs created. Update them in the tool that sends events: the old ones stop working now." : intent === "rotate_secret" ? "New secret created. Update the header in the sending tool." : intent === "no_secret" ? "Secret check is off." : intent === "map" ? "Field map saved." : "Saved." };
 });
 
+/** The AI agent link: create, replace, remove, and whether the agent may prepare drafts. */
+export const saveAgent = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "integration.agent", { allowReadonly: true });
+  const { agentOf } = await import("@/lib/agent-tools"), { setIntegrationKey } = await import("@/lib/appx");
+  const cur = agentOf(ctx.ws), intent = s(fd, "intent");
+  if (!["create", "rotate", "remove", "drafts_on", "drafts_off"].includes(intent) || (intent !== "create" && !cur)) throw new Fail("Create the link first.");
+  if (intent === "create" && cur) throw new Fail("The link already exists. Refresh the page.");
+  await setIntegrationKey(ctx.ws.id, "agent", intent === "remove" ? undefined : { token: cur && intent !== "rotate" ? cur.token : randomToken(32), drafts: intent === "drafts_on" ? true : intent === "drafts_off" ? false : cur?.drafts ?? true });
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.agent_${intent}` });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: intent === "create" ? "Link created. Copy it into your AI agent." : intent === "rotate" ? "New link created. The old one stopped working: add the new one in your AI agent." : intent === "remove" ? "Link removed. The agent can no longer read anything." : intent === "drafts_on" ? "The agent can prepare drafts." : "The agent can only read." };
+});
+
 /** Razorpay: webhook secret, URL, consent, a signed test payment, and Disconnect (removes the receiver; old URLs stop working). */
 export const saveRazorpay = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "integration.razorpay", { allowReadonly: true });
