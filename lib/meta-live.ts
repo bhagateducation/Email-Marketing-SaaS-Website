@@ -1,14 +1,14 @@
-// Live Meta report: asks the Graph API on demand (cached 10 minutes per workspace and question), so nothing extra is stored.
+// Live Meta report: asks the Graph API on demand (cached 5 minutes per workspace and question, then shown while it is read again), so nothing extra is stored.
 import { decrypt } from "./mail";
 import { campaignResults, readAds } from "./ads";
 import { q } from "./db";
+import { forget, memo } from "./memo";
 import { courseKind, purchaseOrigin, toLocalInput, zoneOffsetSql, type PurchaseOrigin } from "./pure";
 import { metaNumbers, periodRange, todayIn, type AdPeriod, type MetaNumbers } from "./pure";
 
 const GRAPH = () => `https://graph.facebook.com/${process.env.META_GRAPH_VERSION || "v23.0"}`;
 const FIELDS = "spend,impressions,reach,frequency,clicks,inline_link_clicks,ctr,cpc,cpm,actions,action_values,video_thruplay_watched_actions";
 type Row = Record<string, unknown>;
-const cache = new Map<string, { at: number; data: unknown }>();
 
 async function get(path: string, token: string): Promise<Row> {
   const res = await fetch(`${GRAPH()}${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(25_000) });
@@ -16,17 +16,13 @@ async function get(path: string, token: string): Promise<Row> {
   if (!res.ok || body.error) throw new Error(body.error?.message ?? `Meta returned ${res.status}`);
   return body;
 }
-async function cached<T>(key: string, fresh: boolean, fn: () => Promise<T>): Promise<T> {
-  const hit = cache.get(key);
-  if (!fresh && hit && Date.now() - hit.at < 5 * 60_000) return hit.data as T;
-  const data = await fn();
-  cache.set(key, { at: Date.now(), data });
-  if (cache.size > 500) cache.delete(cache.keys().next().value!);
-  return data;
+function cached<T>(key: string, fresh: boolean, fn: () => Promise<T>): Promise<T> {
+  if (fresh) forget(key);
+  return memo(key, 5 * 60_000, fn, 30 * 60_000);
 }
 
 /** Forget what was read for this workspace, so a pause or budget change shows at once. */
-export function clearMetaCache(wsId: number) { for (const k of [...cache.keys()]) if (k.startsWith(`${wsId}|`) || k.startsWith(`c|${wsId}|`)) cache.delete(k); }
+export const clearMetaCache = (wsId: number) => forget(`meta|${wsId}|`);
 
 export type Period = AdPeriod;
 export type Slice = MetaNumbers & { label: string };
@@ -65,7 +61,7 @@ export async function liveReport(wsId: number, adsRaw: unknown, period: Period, 
   if (!m) return null;
   const token = decrypt(m.token), acc = m.account;
   const pr = periodRange(period, todayIn(tz)), R = range(pr.since, pr.until), P = range(pr.prevSince, pr.prevUntil);
-  return cached(`${wsId}|${acc}|${pr.since}|${pr.until}`, fresh, async () => {
+  return cached(`meta|${wsId}|${acc}|${pr.since}|${pr.until}`, fresh, async () => {
     const [now, prev, daily, adRows, adMeta, setRows, setMeta, campRows, campPrev, campMeta, recent, todayRows, accInfo, age, region, placement, device, hours] = await Promise.all([
       insights(acc, token, R), insights(acc, token, P), insights(acc, token, R, "&time_increment=1", `${FIELDS},date_start`),
       insights(acc, token, R, "&level=ad", `${FIELDS},ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name`),
@@ -200,7 +196,7 @@ export async function campaignDetail(wsId: number, adsRaw: unknown, period: Peri
   if (!m || !/^\d{5,25}$/.test(campaignId)) return null;
   const token = decrypt(m.token);
   const pr = periodRange(period, todayIn(tz)), R = range(pr.since, pr.until);
-  return cached(`c|${wsId}|${campaignId}|${pr.since}|${pr.until}`, fresh, async () => {
+  return cached(`meta|${wsId}|c|${campaignId}|${pr.since}|${pr.until}`, fresh, async () => {
     const ins = (extra: string, fields = FIELDS) => insights(campaignId, token, R, extra, fields).catch(() => [] as Row[]);
     const [total, daily, placement, adPlace, region, age, device, hours] = await Promise.all([
       ins(""), ins("&time_increment=1", `${FIELDS},date_start`), ins("&breakdowns=publisher_platform,platform_position"),

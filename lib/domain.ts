@@ -86,7 +86,7 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
     subject: "A new test is live", body: "A new test is live in the app. Attempt it this week and see where you stand." },
   app_users: { label: "All app signups", desc: "Everyone who signed up in your app", sql: TAG("app-user"), group: "App activity",
     subject: "News from {{institute}}", body: "Here is what is new in the app this week." },
-  hot_score_not_bought: { label: "Hot leads (score 50+), not bought", desc: "Most likely to buy soon: demos, cancelled payments, high scores, recent email clicks", sql: `${SCORE_SQL} >= 50 AND NOT ${BOUGHT}`, group: "Hot, warm and cold",
+  hot_score_not_bought: { label: "Hot leads (score 50+), not bought", desc: "Most likely to buy soon: demos, cancelled payments, high scores, recent email clicks", sql: `${SCORE_BASE} >= 30 AND ${SCORE_SQL} >= 50 AND NOT ${BOUGHT}`, group: "Hot, warm and cold",
     subject: "{{first_name|Hi}}, your seat is waiting", body: "You are very close to joining. Reply to this email or call us and we will help you finish enrolling today." },
   lapsed_buyers: { label: "Past buyers, nothing in 90 days", desc: "Bought before but not in the last 90 days: ready for the next course or a renewal", sql: `${BOUGHT} AND ${LAPSED}`, group: "Buyers",
     subject: "Your next step after {{course}}", body: "You did great with your last course. Here is what our students take next, with a loyalty price for you." },

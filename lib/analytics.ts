@@ -5,6 +5,7 @@ import { guessCategory } from "./insights";
 import { courseKind } from "./pure.ts";
 import type { WsCtx } from "./auth";
 import { eventPages as eventRows } from "./event-pages";
+import { memo } from "./memo";
 
 type Loaded = Awaited<ReturnType<typeof compute>>;
 const CACHE = new Map<string, { at: number; val: Loaded }>();
@@ -80,13 +81,17 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
   const goals = pj<{ monthly?: number }>(ctx.ws.goals, {});
   const courses = (await q("SELECT name FROM courses WHERE workspace_id=? ORDER BY name", [wsId])).map((r) => r.name as string);
   const categories = [...new Set(Object.values(categoryOf))].sort();
-  // Renewals due: the latest access expiry per student and course (a renewal replaces the older one), ending in the next 30 days.
+  const renewals = (await memo(`renew|${wsId}`, 600_000, () => renewalsDue(wsId), 1_800_000)).filter((x) => +x.expires > Date.now());
+  return { renewals, range, s, p, cur, opt, spend, spendTotal, prevSpend, goals, courses, categories, categoryOf, month: { net: month?.net ?? 0, start: monthStart, dayOfMonth, daysInMonth } };
+}
+
+/** Renewals due: the latest access expiry per student and course (a renewal replaces the older one), ending in the next 30 days. The same for every filter. */
+async function renewalsDue(wsId: number) {
   const latest = new Map<string, { email: string; name: string; phone: string; course: string; amount: number; expires: Date }>();
   for (const r of await eventRows("SELECT id, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event='purchase' AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 800 DAY) ", [wsId])) {
     const d = normalize(parseBody(r.payload || "")), exp = parseWhen(d.expiry);
     if (d.email && exp) latest.set(`${d.email}|${d.course}`, { email: d.email, name: d.name, phone: d.phone, course: d.course, amount: d.amount, expires: exp });
   }
   const soon = Date.now() + 30 * 864e5;
-  const renewals = [...latest.values()].filter((x) => +x.expires > Date.now() && +x.expires <= soon).sort((a, b) => +a.expires - +b.expires);
-  return { renewals, range, s, p, cur, opt, spend, spendTotal, prevSpend, goals, courses, categories, categoryOf, month: { net: month?.net ?? 0, start: monthStart, dayOfMonth, daysInMonth } };
+  return [...latest.values()].filter((x) => +x.expires > Date.now() && +x.expires <= soon).sort((a, b) => +a.expires - +b.expires);
 }
