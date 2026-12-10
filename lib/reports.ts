@@ -21,7 +21,7 @@ export async function mailNumbers(wsId: number, span: { from: Date; to?: Date } 
 export type MailBucket = { label: string; sent: number; failed: number; opened: number; clicked: number };
 /** The same emails over time: per hour when the period is one day, else per day (the newest 92 days). Hours and days with no email are there too. */
 export async function mailTimeline(wsId: number, tz: string, span: Span | null, mail = "", now = new Date()) {
-  const from = span && +now - +span.from < 92 * 864e5 ? span.from : new Date(+now - 91 * 864e5), to = span?.to ?? now, hourly = !!span && span.fromDay === span.toDay;
+  const to = span?.to ?? now, from = new Date(Math.max(span ? +span.from : 0, +to - 91 * 864e5)), hourly = !!span && span.fromDay === span.toDay;
   const at = `CONVERT_TZ(m.created_at, '+00:00', ${zoneOffsetSql(tz, "m.created_at", from, to)})`;
   const rows = new Map((await q(`SELECT DATE_FORMAT(${at}, '${hourly ? "%H" : "%Y-%m-%d"}') k, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked
      FROM messages m WHERE m.workspace_id=? AND m.created_at >= ? AND m.created_at < ?${mail} GROUP BY k`, [wsId, from, to])).map((r) => [String(r.k), r]));

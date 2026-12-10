@@ -69,7 +69,7 @@ export async function callAgentTool(ws: Row, agent: Agent, name: string, args: R
       return emailAdvice({ ...m, retry: Number(u?.retry ?? 0), used: st.used, limit: st.policy.dailyLimit, halted: !!activeHalt(readMailPrefs(ws.mailprefs).halt), audience: bestAudience(aud) })
         .map((a) => ({ what: a.title, why: a.detail, ...(a.act === "draft" ? { audience: bestAudience(aud)?.key } : {}) }));
     }
-    if (name === "list_audiences") return (await audienceCounts(id)).map((a) => ({ key: a.key, name: a.def.label, who: a.def.desc, students: a.total, can_email: a.mailable, emailed_in_last_3_days: a.recent }));
+    if (name === "list_audiences") return (await audienceCounts(id)).map((a) => ({ key: a.key, name: a.def.label, who: a.def.desc, students: a.total, can_email: a.mailable, emailed_in_last_3_days: a.recent, can_email_and_not_emailed_in_last_3_days: a.rested }));
     if (name === "list_campaigns") return (await q(
       `SELECT c.id, c.name, c.subject, c.status, c.sent_at, SUM(m.status='sent') delivered, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status IN ('failed','bounced')) failed
        FROM (SELECT * FROM campaigns WHERE workspace_id=? ORDER BY id DESC LIMIT 20) c LEFT JOIN messages m ON m.campaign_id=c.id AND m.workspace_id=c.workspace_id GROUP BY c.id, c.name, c.subject, c.status, c.sent_at ORDER BY c.id DESC`, [id]))

@@ -31,7 +31,7 @@ test("advice: urgent first, rates need 100 emails, quiet when all is well", () =
   assert.deepEqual(emailAdvice({ ...ok, failed: 100, clicked: 1, retry: 4, waiting: 2901 }).map((a) => a.key), ["bounce", "quota", "retry", "clicks"]);
   assert.equal(emailAdvice({ ...ok, halted: true })[0].key, "off");
   assert.equal(emailAdvice({ ...ok, limit: 0, waiting: 99999 }).length, 0); // no quota
-  const a = (key: string, mailable: number, recent: number) => ({ key, def: { label: key }, mailable, recent });
-  assert.equal(bestAudience([a("signup_not_bought", 50, 0), a("cancelled_not_bought", 5, 5), a("demo_not_bought", 5, 1)])?.key, "demo_not_bought");
+  const a = (key: string, rested: number) => ({ key, def: { label: key }, rested });
+  assert.equal(bestAudience([a("signup_not_bought", 50), a("cancelled_not_bought", 0), a("demo_not_bought", 4)])?.key, "demo_not_bought");
   assert.equal(bestAudience([]), null);
 });
