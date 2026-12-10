@@ -22,8 +22,8 @@ export const clearAnalyticsCache = (wsId: number, soft = false) => {
  * Under a minute old: served as is. Up to 30 minutes old: served at once and refreshed in the background, so nobody waits
  * for the heavy recount (it reads every app event in the range). Two requests for the same view share one recount.
  */
-export async function loadAnalytics(ctx: WsCtx, sp: Record<string, string>) {
-  const key = `${ctx.ws.id}|${ctx.ws.timezone}|${ctx.ws.goals ?? ""}|${["days", "from", "to", "course", "category", "kind"].map((k) => sp[k] ?? "").join("|")}`;
+export async function loadAnalytics(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>, wait = false) {
+  const key = `${ctx.ws.id}|${ctx.ws.timezone}|${ctx.ws.goals ?? ""}|${["days", "from", "to", "course", "category", "kind"].map((k) => sp[k] || (k === "days" ? "1" : "")).join("|")}`;
   const hit = CACHE.get(key), age = hit ? Date.now() - hit.at : Infinity;
   if (hit && age < FRESH) return hit.val;
   const run = () => {
@@ -38,22 +38,37 @@ export async function loadAnalytics(ctx: WsCtx, sp: Record<string, string>) {
     }
     return p;
   };
-  if (hit && age < STALE) { run().catch((e) => console.error("[analytics] refresh", e)); return hit.val; }
+  if (hit && age < STALE && !wait) { run().catch((e) => console.error("[analytics] refresh", e)); return hit.val; }
   return run();
 }
+/** Works out the usual views ahead of time, one after another, for businesses whose app sent something today.
+ *  shortcut: the first 3 businesses; store daily totals in a table when more of them are busy. */
+export async function warmReports() {
+  const { audienceCounts } = await import("./audience-counts");
+  for (const ws of await q("SELECT * FROM workspaces w WHERE EXISTS (SELECT 1 FROM inbound_events e WHERE e.workspace_id=w.id AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)) ORDER BY w.id LIMIT 3")) {
+    for (const days of ["1", "7", "30"]) await loadAnalytics({ ws: ws as WsCtx["ws"] }, { days }, true);
+    await audienceCounts(Number(ws.id));
+  }
+}
 
-
-async function compute(ctx: WsCtx, sp: Record<string, string>) {
+async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
   const wsId = ctx.ws.id, tz = ctx.ws.timezone;
   const range = appxRange(sp, tz);
   const span = +range.to - +range.from, prevFrom = new Date(+range.from - span);
+  // The heavy reads do not depend on each other, so they run side by side.
+  const [published, events, monthRows, due] = await Promise.all([
+    q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event='course-published' ORDER BY id DESC LIMIT 2000", [wsId]),
+    eventRows("SELECT id, event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ", [wsId, prevFrom, range.to]) as Promise<EventRow[]>,
+    eventRows("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY)", [wsId]) as Promise<EventRow[]>,
+    memo(`renew|${wsId}`, 600_000, () => renewalsDue(wsId), 1_800_000),
+  ]);
   // Category per course: Appx sends it with "course published"; courses created from it keep it in the description.
   const categoryOf: Record<string, string> = {};
   for (const r of await q("SELECT name, description FROM courses WHERE workspace_id=?", [wsId])) {
     const m = String(r.description ?? "").match(/^Category:\s*(.+)$/m);
     if (m) categoryOf[String(r.name).toLowerCase()] = m[1].trim();
   }
-  for (const r of await q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event='course-published' ORDER BY id DESC LIMIT 2000", [wsId])) {
+  for (const r of published) {
     const d = normalize(parseBody(r.payload || ""));
     if (d.course && d.category) categoryOf[d.course.toLowerCase()] ??= d.category;
   }
@@ -64,7 +79,7 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
   for (const c of allCourses) { const g = guessCategory(c); if (g) categoryOf[c.toLowerCase()] ??= g; }
   const opt = { course: sp.course || "", category: sp.category || "", kind: sp.kind || "", kindOf, tz, categoryOf, guess: guessCategory };
   // Read the full selected periods in bounded database pages.
-  const all = (await eventRows("SELECT id, event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ", [wsId, prevFrom, range.to])) as EventRow[];
+  const all = events;
   const cur = all.filter((r) => new Date(r.created_at) >= range.from), prev = all.filter((r) => new Date(r.created_at) < range.from);
   const s = appxStats(cur, opt), p = appxStats(prev, opt);
 
@@ -76,12 +91,11 @@ async function compute(ctx: WsCtx, sp: Record<string, string>) {
   // This calendar month in your business's zone, for the revenue goal.
   const now = new Date(), today = day(now), monthStart = `${today.slice(0, 7)}-01`;
   const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate(), dayOfMonth = Number(today.slice(8, 10));
-  const monthRows = (await eventRows("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY)", [wsId])) as EventRow[];
-  const month = appxStats(monthRows, { tz, categoryOf, guess: guessCategory }).months.find((x) => x.label === today.slice(0, 7));
+    const month = appxStats(monthRows, { tz, categoryOf, guess: guessCategory }).months.find((x) => x.label === today.slice(0, 7));
   const goals = pj<{ monthly?: number }>(ctx.ws.goals, {});
   const courses = (await q("SELECT name FROM courses WHERE workspace_id=? ORDER BY name", [wsId])).map((r) => r.name as string);
   const categories = [...new Set(Object.values(categoryOf))].sort();
-  const renewals = (await memo(`renew|${wsId}`, 600_000, () => renewalsDue(wsId), 1_800_000)).filter((x) => +x.expires > Date.now());
+  const renewals = due.filter((x) => +x.expires > Date.now());
   return { renewals, range, s, p, cur, opt, spend, spendTotal, prevSpend, goals, courses, categories, categoryOf, month: { net: month?.net ?? 0, start: monthStart, dayOfMonth, daysInMonth } };
 }
 

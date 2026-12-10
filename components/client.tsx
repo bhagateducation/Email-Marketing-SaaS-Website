@@ -245,7 +245,7 @@ export function InfoTip({ title, children }: { title: string; children: ReactNod
   );
 }
 
-/** Phone navigation: the four most used pages in a bottom tab bar. Everything else is in the menu (☰) that slides in from the left. */
+/** Phone navigation: the four most used pages in a bottom tab bar, fetched ahead (phones only: the bar is hidden on desktop) so a tap opens them at once. Everything else is in the menu (☰) that slides in from the left. */
 const PHONE_TABS = ["Dashboard", "Student database", "Email Marketing", "Analytics"];
 function MobileTabs({ nav }: { nav: NavItem[] }) {
   const path = publicPathname(usePathname());
@@ -256,8 +256,8 @@ function MobileTabs({ nav }: { nav: NavItem[] }) {
       {main.map((i) => {
         const on = navOn(i, path);
         return (
-          <Link key={i.href} href={i.href} prefetch={false} aria-current={on ? "page" : undefined} className="relative flex h-[58px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute transition active:scale-95 aria-[current]:text-brand">
-            <span className={cx("flex h-8 w-8 items-center justify-center rounded-full transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, on))}>{i.icon}</span>
+          <Link key={i.href} href={i.href} prefetch aria-current={on ? "page" : undefined} className="relative flex h-[58px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute transition active:scale-95 aria-[current]:text-brand">
+            <TabIcon className={cx("flex h-8 w-8 items-center justify-center rounded-full transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, on))}>{i.icon}</TabIcon>
             <span className="max-w-full truncate px-1">{i.label.replace(/ database$/, "").replace(/ Marketing$/, "")}</span>
             {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
           </Link>
@@ -461,6 +461,12 @@ export function PeriodPills({ items }: { items: { label: string; href: string; o
     return <Link key={i.href} href={i.href} aria-current={on ? "true" : undefined} onClick={() => setPicked(i.href)}
       className={cx("rounded-full px-3 py-1 text-[12px] font-semibold transition", on ? "bg-brand text-white shadow-[0_6px_14px_-5px_rgb(31_63_180/.7)]" : "text-copy hover:text-brand")}>{i.label}</Link>;
   })}</>;
+}
+
+/** A bottom-bar icon: answers the tap at once with a ring while the page comes. */
+function TabIcon({ className, children }: { className: string; children: ReactNode }) {
+  const { pending } = useLinkStatus();
+  return <span className={cx(className, pending && "scale-110 ring-4 ring-brand/20")}>{children}</span>;
 }
 
 /** Small spinner inside a tab link while its page loads. Not used in the sidebar menu. */

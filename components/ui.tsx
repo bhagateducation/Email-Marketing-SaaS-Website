@@ -38,11 +38,11 @@ const grad = (tone: string, first: Record<string, string>, fallback: string) => 
 export function PageHeader({ title, desc, children, icon, tone = "blue", info }: { title: string; desc?: string; children?: ReactNode; icon?: ReactNode; tone?: string; info?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex w-full min-w-0 items-center justify-center gap-3 text-center sm:w-auto sm:justify-start sm:text-left">
+      <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto">
         <span className={cx("flex h-11 w-11 shrink-0 items-center justify-center rounded-full ico text-white [&>svg]:h-[22px] [&>svg]:w-[22px]", grad(tone, ICON_TONE, ICON_TONE.blue))}>{icon ?? (() => { const I = headIcon(title); return <I />; })()}</span>
         <div className="min-w-0">
-          <h1 className="flex items-center justify-center gap-2 text-[22px] leading-tight sm:justify-start">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
-          {desc && <p className="mt-0.5 text-[12.5px] text-mute">{desc}</p>}
+          <h1 className="flex items-center gap-2 text-[22px] leading-tight">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
+          {desc && <p className="mt-0.5 line-clamp-2 text-[12.5px] text-mute">{desc}</p>}
         </div>
       </div>
       {children && <div className="ph-actions flex flex-wrap items-center gap-1.5">{children}</div>}
@@ -91,10 +91,9 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
   if (icon === undefined) { const I = iconFor(label); if (I !== ChevronRight) icon = <I />; }
   const body = (
     <div className={cx("card lift relative flex h-full items-start gap-2 overflow-hidden px-2.5 py-2 sm:gap-2.5 sm:px-3 sm:py-2.5", href && "transition hover:border-brand/50 hover:shadow-md")}>
-      <span className={cx("pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full ico opacity-[0.08]", grad(tone, ICON_TONE, ICON_TONE.blue))} />
       {icon && <span className={cx("flex h-6 w-6 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-full ico text-white [&>svg]:h-[14px] [&>svg]:w-[14px]", grad(tone, ICON_TONE, ICON_TONE.blue))}>{icon}</span>}
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-mute"><span className="line-clamp-2 leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
+        <div className="flex min-w-0 items-center gap-1.5 pr-3 text-[11.5px] font-medium text-mute"><span className="line-clamp-2 leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
         <div className="mt-0.5 flex items-end justify-between gap-2">
           <div className="min-w-0 truncate whitespace-nowrap text-[15px] font-bold leading-tight tracking-tight text-head tabular-nums sm:text-[18px]">{typeof value === "string" || typeof value === "number" ? <CountUp value={value} /> : value}</div>
           {spark}
@@ -102,13 +101,15 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
         {(sub || change != null) && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-mute">
             {change != null && (Number.isFinite(change) ? <span className={cx("inline-flex items-center gap-0.5 rounded-full px-1.5 font-semibold", (invert ? change <= 0 : change >= 0) ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span> : <span className={cx("inline-flex items-center gap-0.5 rounded-full px-1.5 font-semibold", invert ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700")} title="Nothing in the period before">New</span>)}
-            {sub && <span className="min-w-0 truncate">{sub}</span>}{href && <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 text-ink transition group-hover/stat:translate-x-0.5 group-hover/stat:text-brand" />}
+            {sub && <span className="min-w-0 truncate">{sub}</span>}
           </div>
         )}
       </div>
+      {/* Always in the same corner, so it never drops to a line of its own */}
+      {href && <ChevronRight className="absolute right-2 top-2.5 h-3.5 w-3.5 text-ink transition group-hover/stat:translate-x-0.5 group-hover/stat:text-brand" />}
     </div>
   );
-  return href ? <Link href={href} className="group/stat block rounded-[16px]" title={`Open: ${label}`}>{body}</Link> : body;
+  return href ? <Link href={href} className="group/stat block h-full rounded-[16px]" title={`Open: ${label}`}>{body}</Link> : body;
 }
 
 /** Shown instead of a premium page on the free plan: what the feature does, locked, with the way to unlock it. */

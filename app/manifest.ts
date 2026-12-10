@@ -11,7 +11,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     name, short_name: name.slice(0, 12), id: ws ? `/${ws.slug}` : "/app",
     description: "Admissions, analytics and marketing for your business",
     start_url: ws ? `/${ws.slug}` : "/app", scope: "/", display: "standalone", orientation: "any",
-    background_color: "#f7f8fc", theme_color: "#4f46e5",
+    background_color: "#f6f8fd", theme_color: "#f6f8fd",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

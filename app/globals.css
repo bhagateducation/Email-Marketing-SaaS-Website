@@ -199,7 +199,11 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 .info-pop { position: fixed; display: block; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; }
 @media (max-width: 639px) {
   .ph-actions { width: 100%; }
-  .ph-actions > * { flex: 1 1 0; justify-content: center; }
+  .ph-actions > * { flex: 1 1 0; min-width: max-content; justify-content: center; }
+  .ph-actions > form:has(> :only-child), .ph-actions > div { display: flex; }
+  .ph-actions > form > *, .ph-actions > div > * { flex: 1; }
+  /* The page is there at once; only a short slide shows that it changed. */
+  .page-in > *, .stagger > * { animation-duration: .22s; animation-delay: 0s !important; }
   /* Empty states, form footers and lone buttons sit in the middle on phones. */
   form > .btn-primary:last-child, form > div:last-child > .btn-primary:only-child { width: 100%; }
   dialog { margin: auto 0 0 !important; width: 100% !important; max-width: 100% !important; border-radius: 24px 24px 0 0 !important; transform: translateY(100%); transition: transform .32s cubic-bezier(.22,1,.36,1); opacity: 1; }
@@ -342,6 +346,40 @@ html[data-theme="dark"] .email-canvas { color-scheme: light; background-color: #
 /* Sliding highlight behind the open page in the sidebar (moves on click, eased like the rest of the menu). */
 .nav-ink { position: absolute; left: 12px; right: 12px; top: 0; height: 44px; border-radius: 12px; background: var(--color-indigo-100); opacity: 0; pointer-events: none;
   transition: transform .38s cubic-bezier(.22,.8,.24,1), height .38s cubic-bezier(.22,.8,.24,1), opacity .2s ease; will-change: transform; }
+/* Live dashboard. Only transform and opacity move, so it stays smooth on phones. */
+.live-dot { position: relative; }
+.live-dot::after, .live-radar::before, .live-radar::after { content: ""; position: absolute; inset: 0; border-radius: 999px; background: inherit; opacity: 0; animation: live-ping 2.4s cubic-bezier(0,0,.2,1) infinite; }
+.live-radar::before, .live-radar::after { background: var(--color-brand); z-index: -1; }
+.live-radar { z-index: 0; }
+.live-radar::after { animation-delay: 1.2s; }
+.live-track { position: absolute; left: 16.67%; right: 16.67%; top: 43px; height: 2px; background: var(--color-line); }
+.live-track::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .4s; background: repeating-linear-gradient(90deg, var(--color-brand) 0 8px, transparent 8px 16px); }
+.live-track[data-on]::before { opacity: .55; animation: live-flow .6s linear infinite; }
+.live-mail { position: absolute; inset: 0; opacity: 0; animation: live-send 1.7s cubic-bezier(.45,.05,.35,1) both; }
+.live-mail > svg { position: absolute; left: -11px; top: -10px; width: 22px; height: 22px; padding: 5px; border-radius: 999px; color: #fff; background: var(--color-brand); }
+.live-mail-bad { animation-name: live-refused; }
+.live-mail-bad > svg { background: #dc2626; }
+.live-plus { position: absolute; left: 100%; top: 2px; margin-left: 4px; font-size: 13px; color: #047857; opacity: 0; animation: live-plus 1.6s ease-out both; white-space: nowrap; }
+.live-row { animation: live-row 1.8s cubic-bezier(.22,1,.36,1) both; --flash: rgb(16 185 129 / .16); }
+.live-row-bad { --flash: rgb(239 68 68 / .14); }
+.live-bar { position: relative; overflow: hidden; }
+.live-bar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .55), transparent); animation: live-shine 1.6s linear infinite; }
+@keyframes live-ping { 0% { transform: scale(1); opacity: .45; } 80%, 100% { transform: scale(2); opacity: 0; } }
+@keyframes live-flow { to { background-position: 16px 0; } }
+@keyframes live-send { 0% { transform: none; opacity: 0; } 12%, 85% { opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+@keyframes live-refused { 0% { transform: none; opacity: 0; } 12% { opacity: 1; } 60% { transform: translateX(72%); opacity: 1; } 100% { transform: translate(72%, 34px); opacity: 0; } }
+@keyframes live-plus { 0% { transform: translateY(8px); opacity: 0; } 20%, 70% { transform: none; opacity: 1; } 100% { transform: translateY(-10px); opacity: 0; } }
+@keyframes live-row { 0% { transform: translateY(-14px); opacity: 0; background: var(--flash); } 25% { transform: none; opacity: 1; background: var(--flash); } 100% { background: transparent; } }
+@keyframes live-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+/* Touch screens: the panel behaves like an app. No grey tap flash, no double-tap zoom, no text selection on controls, a small press on every tap. */
+@media (hover: none) {
+  html { -webkit-tap-highlight-color: transparent; }
+  a, button, summary, label, select, input { touch-action: manipulation; }
+  nav a, button, summary, .btn, .btn-primary, .seg-tab { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .tbl a:active, .card a:active { opacity: .7; }
+  .lift:hover { transform: none; }
+}
 /* The phone menu has no sliding highlight, so the open page is marked directly. */
 dialog .nav-link:is([aria-current], [data-nav-current]) { background: var(--color-indigo-100); }
 /* Every spinner in the panel: a thin ring with a coloured head, turning fast. */

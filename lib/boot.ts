@@ -46,7 +46,18 @@ async function initialize() {
   // DISABLE_JOBS=1 keeps a local copy that shares the live database from sending live emails.
   if (process.env.DISABLE_JOBS === "1") return;
   const { tick } = await import("./jobs");
-  setInterval(() => tick().catch((e) => console.error("[jobs]", e)), 30000).unref();
+  // Looks for work every 5 seconds, so an email leaves moments after it is queued. After a full load it waits its turn
+  // (1.2 s per job), which keeps the old ceiling of 50 emails a minute: faster bursts get mailboxes blocked.
+  const loop = async () => {
+    const start = Date.now(), r = await tick().catch((e) => { console.error("[jobs]", e); return { claimed: 0 }; });
+    setTimeout(loop, Math.max(5000, r.claimed * 1200 - (Date.now() - start))).unref();
+  };
+  setTimeout(loop, 5000).unref();
+  // Deploys empty the in-memory reports. Fill them before anyone opens a page, and keep them filled.
+  const { warmReports } = await import("./analytics");
+  const warm = () => warmReports().catch((e) => console.error("[warm]", e));
+  setTimeout(warm, 15_000).unref();
+  setInterval(warm, 20 * 60_000).unref();
 }
 
 async function user(email: string, name: string, extra: Record<string, unknown> = {}) {

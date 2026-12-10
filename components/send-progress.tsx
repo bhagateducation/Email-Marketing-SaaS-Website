@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { Activity, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, Loader2, MailX, Pause, Play, Power, Radio, RefreshCw, RotateCw, Search, Send, SkipForward, Square, TriangleAlert, Users, Wrench } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Activity, Archive, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, Loader2, MailX, Pause, Play, Power, Radio, RefreshCw, RotateCw, Search, Send, SkipForward, Square, Trash2, TriangleAlert, Users, Wrench } from "lucide-react";
 import { sendProgress, type Batch, type Feed, type Item, type Person, type Progress, type Tab, type View } from "@/app/actions/progress";
 import { sendControl } from "@/app/actions/sendcontrol";
 import { ActionButton, CountUp, reloadIfStale } from "@/components/client";
-import { DeliveryRecovery } from "@/components/delivery-recovery";
+import { DELETE_ASK, DeliveryRecovery } from "@/components/delivery-recovery";
 import { deliveryUnknown } from "@/lib/bounce-parse";
 
 type Act = React.ComponentProps<typeof ActionButton>["action"];
@@ -31,12 +31,15 @@ const durations = (): [string, number][] => {
 };
 
 /**
- * Live sending report. Polls every 2.5 s while emails wait, slowly when idle, and right after every button press.
+ * Live sending report. Reads every 1.2 s while emails wait, every 2.5 s when idle, and right after every button press.
  * compact = one thin strip on the email pages; full = the Live sending page with every control.
  */
-export function SendProgress({ slug, compact = false, tz }: { slug: string; compact?: boolean; tz?: string }) {
+export function SendProgress({ slug, compact = false, tz, initial = null }: { slug: string; compact?: boolean; tz?: string; initial?: Progress | null }) {
   TZ = tz;
-  const [p, setP] = useState<Progress | null>(null);
+  const [p, setP] = useState<Progress | null>(initial);
+  const [fresh, setFresh] = useState<Fresh>(new Map());
+  const seen = useRef<Set<string> | null>(initial && new Set(initial.activity.map(keyOf)));
+  const router = useRouter(), tiles = useRef({ at: Date.now(), sum: -1 });
   const [view, setView] = useState<View | null>(null);
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -56,14 +59,25 @@ export function SendProgress({ slug, compact = false, tz }: { slug: string; comp
       try { next = await sendProgress(slug, viewRef.current ?? undefined); } catch (e) { if (reloadIfStale(e)) return; }
       if (stop) return;
       setBusy(false);
-      if (next) { setP(next); setAt(Date.now()); }
+      if (next) {
+        // What happened since the last reading: these rows and envelopes move once. The first reading only fills the screen.
+        const now = Date.now(), news = seen.current ? next.activity.filter((x) => !seen.current!.has(keyOf(x))) : [];
+        seen.current ??= new Set();
+        for (const x of next.activity) seen.current.add(keyOf(x));
+        setFresh((f) => new Map([...[...f].filter(([, v]) => now - v.at < 5000), ...news.map((x, i) => [keyOf(x), { at: now, i, x }] as const)]));
+        setP(next); setAt(now);
+        // The period tiles above come from the server: read them again when emails have moved, at most every 15 s.
+        const sum = next.policy.used + next.undelivered.total;
+        if (!compact && sum !== tiles.current.sum && now - tiles.current.at > 15_000) { if (tiles.current.sum >= 0) router.refresh(); tiles.current = { at: now, sum }; }
+        else if (tiles.current.sum < 0) tiles.current.sum = sum;
+      }
       const sleeping = next && (!next.policy.allowed || next.halt);
-      t = setTimeout(tick, sleeping && next ? Math.min(60000, Math.max(1000, next.policy.resumeAt ? Date.parse(next.policy.resumeAt) - Date.now() + 1000 : 60000)) : document.hidden ? 20000 : next?.batches.some((b) => b.active) ? 2500 : compact ? 15000 : 5000);
+      t = setTimeout(tick, sleeping && next ? Math.min(60000, Math.max(1000, next.policy.resumeAt ? Date.parse(next.policy.resumeAt) - Date.now() + 1000 : 60000)) : document.hidden ? 20000 : compact ? 15000 : next?.batches.some((b) => b.active) ? 1200 : 2500);
     };
     nudge.current = tick;
     tick();
     return () => { stop = true; clearTimeout(t); };
-  }, [slug, here, compact]);
+  }, [slug, here, compact, router]);
   useEffect(() => { if (view) nudge.current(); }, [view]);
   // Every button press re-reads the numbers at once, so the page never lags behind what was just done.
   const act: Act = useCallback(async (prev, fd) => { const r = await sendControl(slug, prev, fd); nudge.current(); return r; }, [slug]);
@@ -73,11 +87,15 @@ export function SendProgress({ slug, compact = false, tz }: { slug: string; comp
   const live = p.batches.filter((b) => b.active); // waiting or on hold
   const t = sum(live), pct = pctOf(t);
   if (compact) return <Strip slug={slug} p={p} live={live} t={t} pct={pct} />;
-  return <LiveBoard slug={slug} p={p} act={act} busy={busy} at={at} refresh={() => nudge.current()} view={view} setView={setView} />;
+  return <LiveBoard slug={slug} p={p} fresh={fresh} act={act} busy={busy} at={at} refresh={() => nudge.current()} view={view} setView={setView} />;
 }
 
+/** One thing that just happened, kept for 5 seconds so its animation can finish. `i` = its place in that reading, for the delay. */
+type Fresh = Map<string, { at: number; i: number; x: Item }>;
+const keyOf = (x: Item) => `${x.id}:${x.status}`;
+
 /** The whole Live sending page for one reading of the numbers. Kept apart from the polling so it renders the same from any data. */
-export function LiveBoard({ slug, p, act, busy, at, refresh, view, setView }: { slug: string; p: Progress; act: Act; busy: boolean; at: number; refresh: () => void; view: View | null; setView: Dispatch<SetStateAction<View | null>> }) {
+export function LiveBoard({ slug, p, fresh, act, busy, at, refresh, view, setView }: { slug: string; p: Progress; fresh: Fresh; act: Act; busy: boolean; at: number; refresh: () => void; view: View | null; setView: Dispatch<SetStateAction<View | null>> }) {
   const live = p.batches.filter((b) => b.active), t = sum(live), pct = pctOf(t);
   const slotFull = p.policy.reason === "quota", stalled = p.policy.allowed && p.engine != null && p.engine >= 3 && t.left > 0;
   const lastHour = p.minutes.ok.reduce((a, b) => a + b, 0), speed = p.minutes.ok.slice(-5).reduce((a, b) => a + b, 0) / 5;
@@ -87,19 +105,11 @@ export function LiveBoard({ slug, p, act, busy, at, refresh, view, setView }: { 
       {p.paused && <Banner tone="amber" icon={TriangleAlert}><b>The mail provider refused sending.</b> Emails wait and retry on their own after {hm(p.paused)}. The reason is under Not delivered; check your mailbox in Integrations → Email sending.</Banner>}
       {stalled && <Banner tone="red" icon={TriangleAlert}><b>The sending engine has not run for {p.engine} minutes.</b> Waiting emails cannot go out until it runs again. The cron job that opens <code>/api/cron</code> every minute keeps it running: check it in your hosting panel.</Banner>}
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-        <Kpi icon={Send} tone="text-sky-700" label="Sending now" v={n(t.inflight)} sub={t.running ? "going out" : t.left ? "waiting for a slot" : "idle"} />
-        <Kpi icon={Clock} tone="text-indigo-700" label="In queue" v={n(t.queued)} sub={t.eta && t.left ? `about ${dur(t.eta)}` : "nothing waiting"} />
-        <Kpi icon={Pause} tone="text-amber-700" label="On hold" v={n(t.held)} sub={p.halt ? "held by the switch" : "held by you"} />
-        <Kpi icon={CircleCheck} tone="text-emerald-700" label="Delivered" v={n(lastHour)} sub="last 60 minutes" />
-        <Kpi icon={MailX} tone="text-red-700" label="Not delivered" v={n(p.undelivered.total)} sub="last 7 days" />
-        <Kpi icon={Gauge} tone="text-ink" label="Speed" v={`${speed < 10 ? speed.toFixed(1) : Math.round(speed)}/min`} sub={`${n(p.policy.used)} attempts today`} />
-      </div>
+      <Pipeline p={p} t={t} fresh={fresh} lastHour={lastHour} speed={speed} />
 
-      <Throughput ok={p.minutes.ok} bad={p.minutes.bad} />
-
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid items-stretch gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="min-w-0 space-y-3" aria-label="Campaigns and batches">
+          <Throughput ok={p.minutes.ok} bad={p.minutes.bad} />
           <div className="flex items-center gap-2 px-0.5"><Radio className="h-4 w-4 text-ink" /><h2 className="text-[14px] font-semibold text-ink">By campaign</h2>{live.length > 0 && <span className="text-[12px] text-mute">{n(t.left)} waiting · {pct}% done</span>}</div>
           {p.batches.length === 0 && <div className="card p-6 text-center text-[13px] text-mute"><Radio className="mx-auto mb-2 h-6 w-6" />Nothing sent in the last hour. When a campaign or automation sends, it shows here with every student live.</div>}
           {p.batches.map((b) => {
@@ -108,13 +118,66 @@ export function LiveBoard({ slug, p, act, busy, at, refresh, view, setView }: { 
               onToggle={() => setView(open ? null : { key: b.key, tab: b.pending ? "next" : b.paused ? "hold" : "sent", q: "", page: 1 })} />;
           })}
         </section>
-        <aside className="min-w-0 space-y-3">
-          <ActivityCard rows={p.activity} />
-          <Undelivered p={p} act={act} slug={slug} />
-        </aside>
+        {/* On wide screens the feed is exactly as tall as the column beside it and scrolls inside. */}
+        <aside className="relative min-h-[320px] min-w-0"><ActivityCard rows={p.activity} fresh={fresh} /></aside>
       </div>
+      <Undelivered p={p} act={act} slug={slug} />
     </div>
   );
+}
+
+/** Queue → sending → delivered. Every envelope that travels is one real email that was just delivered (blue) or refused (red). */
+function Pipeline({ p, t, fresh, lastHour, speed }: { p: Progress; t: ReturnType<typeof sum>; fresh: Fresh; lastHour: number; speed: number }) {
+  const on = !p.halt && p.policy.allowed && !p.paused;
+  const moved = [...fresh.values()].filter((f) => f.x.status !== "sending");
+  const now = p.activity.find((x) => x.status === "sending" && !x.stuck), last = p.activity.find((x) => x.status === "sent");
+  const busy = on && (t.inflight > 0 || moved.length > 0);
+  const line = !on ? "Sending is not running now. Waiting emails stay safe in the queue."
+    : now ? <>Sending to <b className="text-ink">{now.name || now.email}</b></>
+    : last ? <>Last delivered to <b className="text-ink">{last.name || last.email}</b> <Ago at={last.at} /></> : "Ready. The next email shows here the moment it leaves.";
+  return (
+    <section className="card overflow-hidden" aria-label="Emails moving now">
+      <div className="relative grid grid-cols-3 px-2 pb-3 pt-5 sm:px-6">
+        <div className="live-track" data-on={busy || undefined} aria-hidden>
+          {moved.map((f) => <span key={keyOf(f.x)} className={`live-mail ${f.x.status === "sent" ? "" : "live-mail-bad"}`} style={{ animationDelay: `${Math.min(f.i, 12) * 140}ms` }}><Send /></span>)}
+        </div>
+        <Station icon={Clock} tone="ico-peri" label="In queue" v={t.queued} sub={t.eta && t.left ? `about ${dur(t.eta)}` : "nothing waiting"} />
+        <Station icon={Send} tone={on ? "ico-royal" : "ico-slate"} label="Sending now" v={t.inflight} sub={busy ? "going out" : on ? "watching the queue" : "not running"} radar={on} spin={busy} />
+        <Station icon={CircleCheck} tone="ico-sky" label="Delivered" v={lastHour} sub="last 60 minutes" plus />
+      </div>
+      <p className="truncate border-t border-line/70 bg-gray-50/60 px-3 py-2 text-center text-[12.5px] text-copy">{line}</p>
+      <div className="grid grid-cols-3 divide-x divide-line/70 border-t border-line/70">
+        <Mini icon={Gauge} label="Speed" v={`${speed < 10 ? speed.toFixed(1) : Math.round(speed)}/min`} />
+        <Mini icon={Pause} label="On hold" v={n(t.held)} />
+        <Mini icon={MailX} label="Not delivered" v={n(p.undelivered.total)} href="#not-delivered" />
+      </div>
+    </section>
+  );
+}
+
+function Station({ icon: I, tone, label, v, sub, radar, spin, plus }: { icon: typeof Clock; tone: string; label: string; v: number; sub: string; radar?: boolean; spin?: boolean; plus?: boolean }) {
+  const before = useRef(v), [up, setUp] = useState({ by: 0, k: 0 });
+  useEffect(() => { const by = v - before.current; before.current = v; if (by > 0) setUp((u) => ({ by, k: u.k + 1 })); }, [v]);
+  return (
+    <div className="relative flex min-w-0 flex-col items-center text-center">
+      <span className={`ico ${tone} relative flex h-12 w-12 items-center justify-center rounded-full text-white ${radar ? "live-radar" : ""}`}><I className="h-5 w-5" strokeWidth={2.3} />{spin && <span className="absolute -inset-1.5 animate-spin rounded-full border-2 border-transparent border-t-brand" aria-hidden />}</span>
+      <div className="relative mt-2 text-[24px] font-bold leading-tight tabular-nums text-head"><CountUp value={n(v)} />{plus && up.k > 0 && <span key={up.k} className="live-plus" aria-hidden>+{n(up.by)}</span>}</div>
+      <div className="text-[12.5px] font-semibold text-ink">{label}</div>
+      <div className="max-w-full truncate text-[11.5px] text-mute">{sub}</div>
+    </div>
+  );
+}
+
+function Mini({ icon: I, label, v, href }: { icon: typeof Clock; label: string; v: string; href?: string }) {
+  const body = <><span className="flex items-center justify-center gap-1.5 text-[11.5px] text-mute"><I className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} />{label}</span><b className="block text-[15px] tabular-nums text-head"><CountUp value={v} /></b></>;
+  return href ? <a href={href} className="block min-w-0 px-1 py-2 text-center transition hover:bg-gray-50">{body}</a> : <div className="min-w-0 px-1 py-2 text-center">{body}</div>;
+}
+
+/** "12s ago", counting on its own between readings. */
+function Ago({ at }: { at: string }) {
+  const [, beat] = useState(0);
+  useEffect(() => { const t = setInterval(() => beat((x) => x + 1), 1000); return () => clearInterval(t); }, []);
+  return <span className="tabular-nums" suppressHydrationWarning>{ago(at)}</span>;
 }
 
 /** The thin strip under the top bar on email pages: shown only when sending is switched off or not allowed. */
@@ -139,19 +202,19 @@ function Banner({ tone, icon: I, children }: { tone: "amber" | "red"; icon: type
 function MasterSwitch({ p, t, act, busy, at, refresh, stalled, slotFull }: { p: Progress; t: ReturnType<typeof sum>; act: Act; busy: boolean; at: number; refresh: () => void; stalled: boolean; slotFull: boolean }) {
   const h = p.halt, left = h?.until ? Math.max(0, Math.ceil((Date.parse(h.until) - Date.now()) / 60_000)) : null;
   const tone = !h ? (p.policy.allowed ? "border-emerald-200 bg-white" : "border-amber-300 bg-amber-50/50") : h.mode === "pause" ? "border-amber-300 bg-amber-50/50" : "border-red-300 bg-red-50/50";
-  const dot = !h ? (!p.policy.allowed ? "bg-amber-500" : t.left && !stalled ? "bg-emerald-500 animate-pulse" : "bg-emerald-500") : h.mode === "pause" ? "bg-amber-500" : "bg-red-500";
+  const dot = !h ? (!p.policy.allowed ? "bg-amber-500" : t.left && !stalled ? "bg-emerald-500" : stalled ? "bg-red-500" : "bg-emerald-500") : h.mode === "pause" ? "bg-amber-500" : "bg-red-500";
   const title = !h ? (p.policy.allowed ? "Email sending is on" : "Email engine sleeping") : h.mode === "pause" ? "All email sending is paused" : "All email sending is stopped";
   const sub = !h ? (!p.policy.allowed ? `${p.policy.reason === "quota" ? "Daily quota reached" : "Outside sending hours"}. Waiting emails stay queued. Resumes ${hm(p.policy.resumeAt!)} automatically.` : t.left ? `${n(t.left)} emails waiting · ${n(t.done)} of ${n(t.total)} done in the current batches` : "Emails go out during the hours and daily quota you choose in Email settings.")
     : `${h.mode === "pause" ? "Every email to students waits here, nothing is lost." : "Waiting emails were cancelled; new ones are cancelled too."} ${h.until ? `Switches back on at ${hm(h.until)} (in ${dur(left ?? 0)}).` : "Stays off until you switch it on."} Since ${hm(h.at)}.`;
   return (
     <div className={`rounded-2xl border p-4 ${tone}`}>
       <div className="flex flex-wrap items-start gap-3">
-        <span className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${dot}`} aria-hidden />
+        <span className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${dot} ${!h && p.policy.allowed && !stalled ? "live-dot" : ""}`} aria-hidden />
         <div className="min-w-0 flex-1">
           <h2 className="text-[16px] font-bold text-ink">{title}</h2>
           <p className="mt-0.5 text-[12.5px] text-copy">{sub}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1 max-sm:[&_button]:w-full max-sm:[&_summary]:w-full max-sm:[&_summary]:px-2">
           {h ? (
             <>
               <ActionButton action={act} fields={{ op: "halt_resume" }} className="btn-primary"><Power className="h-3.5 w-3.5" />Switch sending on</ActionButton>
@@ -165,7 +228,7 @@ function MasterSwitch({ p, t, act, busy, at, refresh, stalled, slotFull }: { p: 
           )}
         </div>
       </div>
-      {live(t) && <div className="mt-3 flex items-center gap-2"><span className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"><span className={`block h-full rounded-full transition-[width] duration-700 ease-out ${h ? "bg-amber-500" : "bg-emerald-600"}`} style={{ width: `${pctOf(t)}%` }} /></span><b className="w-10 text-right text-[12.5px] tabular-nums text-ink">{pctOf(t)}%</b></div>}
+      {live(t) && <div className="mt-3 flex items-center gap-2"><span className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"><span className={`block h-full rounded-full transition-[width] duration-700 ease-out ${h ? "bg-amber-500" : "live-bar bg-emerald-600"}`} style={{ width: `${pctOf(t)}%` }} /></span><b className="w-10 text-right text-[12.5px] tabular-nums text-ink">{pctOf(t)}%</b></div>}
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line/70 pt-2.5 text-[12px] text-copy">
         <span>Today <b className="tabular-nums text-ink">{n(p.policy.used)}</b> / {p.policy.limit ? n(p.policy.limit) : "Unlimited"}{slotFull ? " · daily quota reached" : ""}</span>
         <span>Engine <b className={stalled ? "text-red-700" : "text-ink"}>{!p.policy.allowed ? "sleeping" : p.engine == null ? "not seen yet" : p.engine < 2 ? "running" : `last ran ${p.engine} min ago`}</b></span>
@@ -184,22 +247,12 @@ function SwitchMenu({ act, op, label, icon: I, danger, confirm }: { act: Act; op
   return (
     <details className="group relative">
       <summary className={`btn cursor-pointer list-none [&::-webkit-details-marker]:hidden ${danger ? "btn-danger" : ""}`}><I className="h-3.5 w-3.5" />{label}<ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" /></summary>
-      <div className="absolute right-0 z-30 mt-1.5 w-60 rounded-xl border border-line bg-white p-1.5 shadow-lg [&_form]:flex [&_form]:w-full"
+      <div className="absolute right-0 z-30 mt-1.5 w-60 max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(68px+env(safe-area-inset-bottom))] max-sm:z-50 max-sm:w-auto rounded-xl border border-line bg-white p-1.5 shadow-lg [&_form]:flex [&_form]:w-full"
         onClick={(e) => { if ((e.target as HTMLElement).closest("button")) e.currentTarget.closest("details")?.removeAttribute("open"); }}>
         <div className="px-2 pb-1 pt-0.5 text-[11.5px] font-semibold text-mute">For how long?</div>
         {durations().map(([l, m]) => <ActionButton key={l} action={act} fields={{ op, minutes: m }} confirm={confirm} className="btn btn-sm w-full justify-start border-transparent">{l}</ActionButton>)}
       </div>
     </details>
-  );
-}
-
-function Kpi({ icon: I, label, v, tone, sub }: { icon: typeof Clock; label: string; v: string; tone: string; sub: string }) {
-  return (
-    <div className="card p-3">
-      <div className={`flex items-center gap-1.5 text-[12px] font-semibold ${tone}`}><I className="h-3.5 w-3.5" strokeWidth={2.3} />{label}</div>
-      <div className="mt-1 text-[22px] font-bold leading-tight tabular-nums text-ink"><CountUp value={v} /></div>
-      <div className="truncate text-[11.5px] text-mute">{sub}</div>
-    </div>
   );
 }
 
@@ -228,19 +281,19 @@ function Throughput({ ok, bad }: { ok: number[]; bad: number[] }) {
 
 const ICON: Record<string, [typeof Clock, string]> = { sent: [CircleCheck, "text-emerald-600"], failed: [CircleX, "text-red-600"], bounced: [MailX, "text-red-600"], sending: [Loader2, "text-sky-600 animate-spin"] };
 
-function ActivityCard({ rows }: { rows: Item[] }) {
+function ActivityCard({ rows, fresh }: { rows: Item[]; fresh: Fresh }) {
   return (
-    <div className="card">
-      <div className="flex items-center gap-2 border-b border-line px-3.5 py-2.5"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" aria-hidden /><h2 className="text-[13.5px] font-semibold text-ink">Live activity</h2><span className="ml-auto text-[11.5px] text-mute">last 2 hours</span></div>
+    <div className="card flex max-h-[420px] flex-col overflow-hidden xl:absolute xl:inset-0 xl:max-h-none">
+      <div className="flex items-center gap-2 border-b border-line px-3.5 py-2.5"><span className="live-dot h-2 w-2 rounded-full bg-emerald-500" aria-hidden /><h2 className="text-[13.5px] font-semibold text-ink">Live activity</h2><span className="ml-auto text-[11.5px] text-mute">last 2 hours</span></div>
       {rows.length === 0 ? <p className="px-3.5 py-5 text-center text-[12.5px] text-mute">Nothing went out in the last 2 hours.</p> : (
-        <ul className="max-h-[360px] divide-y divide-line/70 overflow-y-auto" aria-live="polite">
+        <ul className="min-h-0 flex-1 divide-y divide-line/70 overflow-y-auto">
           {rows.map((x) => {
-            const [I, c] = x.stuck ? [TriangleAlert, "text-red-600"] as const : ICON[x.status] ?? [Clock, "text-mute"];
+            const [I, c] = x.stuck ? [TriangleAlert, "text-red-600"] as const : ICON[x.status] ?? [Clock, "text-mute"], f = fresh.get(keyOf(x));
             return (
-              <li key={x.id} className="flex items-start gap-2 px-3.5 py-2 text-[12.5px]">
+              <li key={keyOf(x)} className={`flex items-start gap-2 px-3.5 py-2 text-[12.5px] ${f ? (x.status === "failed" || x.status === "bounced" ? "live-row live-row-bad" : "live-row") : ""}`}>
                 <I className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${c}`} strokeWidth={2.4} />
                 <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-[11px] text-mute">{x.status === "sent" ? "Delivered" : x.status === "sending" ? (x.stuck ? "Stuck while sending" : "Sending now") : "Not delivered"} · {x.from}</span></span>
-                <span className="shrink-0 text-[11px] tabular-nums text-mute">{ago(x.at)}</span>
+                <span className="shrink-0 text-[11px] text-mute"><Ago at={x.at} /></span>
               </li>
             );
           })}
@@ -250,29 +303,44 @@ function ActivityCard({ rows }: { rows: Item[] }) {
   );
 }
 
-/** Emails that did not reach the student in the last 7 days, with the reason and Resend. Replaces the "could not be delivered" notices in your inbox. */
+/** Emails that did not reach the student in the last 7 days, with the reason. Tick some (or all) to retry, archive or delete them together. */
 function Undelivered({ p, act, slug }: { p: Progress; act: Act; slug: string }) {
-  const u = p.undelivered;
+  const u = p.undelivered, [ticked, setTicked] = useState<number[]>([]);
+  const on = u.rows.filter((x) => ticked.includes(x.id)), ids = on.map((x) => x.id).join(","), again = on.filter((x) => x.retryable).length;
+  const log = `/${slug}/emails?tab=log&status=`;
   return (
-    <div className="card">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3.5 py-2.5"><MailX className="h-4 w-4 text-red-600" /><h2 className="text-[13.5px] font-semibold text-ink">Not delivered</h2><span className="text-[11.5px] text-mute">{n(u.total)} · 7 days</span>
-        {u.retry > 0 && <span className="ml-auto"><ActionButton action={act} fields={{ op: "resend", key: "all" }} className="btn-primary btn-sm" confirm={`Retry ${n(u.retry)} eligible emails?`}><RotateCw className="h-3.5 w-3.5" />Retry ({n(u.retry)})</ActionButton></span>}
-        {u.total > 0 && <ActionButton action={act} fields={{ op: "review_all" }} className="btn btn-sm" confirm="Mark these failures reviewed? Their history stays in the Email log and bounced addresses stay suppressed.">Mark all reviewed</ActionButton>}
+    <section id="not-delivered" className="card scroll-mt-20 overflow-hidden" aria-label="Not delivered">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3.5 py-2.5">
+        <MailX className="h-4 w-4 text-red-600" /><h2 className="text-[13.5px] font-semibold text-ink">Not delivered</h2><span className="text-[11.5px] text-mute">{n(u.total)} · 7 days</span>
+        <span className="ml-auto flex flex-wrap items-center gap-1.5">
+          {u.retry > 0 && <ActionButton action={act} fields={{ op: "resend", key: "all" }} className="btn-primary btn-sm" confirm={`Retry ${n(u.retry)} eligible emails?`}><RotateCw className="h-3.5 w-3.5" />Retry all ({n(u.retry)})</ActionButton>}
+          {u.total > 0 && <ActionButton action={act} fields={{ op: "archive", all: 1 }} confirm={`Move all ${n(u.total)} emails of this list to the Archive? They are not sent again, and you can restore them any time.`}><Archive className="h-3.5 w-3.5" />Archive all</ActionButton>}
+          <Link href={`${log}archived`} className="btn btn-sm"><Archive className="h-3.5 w-3.5" />Open Archive ({n(u.archived)})</Link>
+        </span>
       </div>
-      {u.total > 0 && <p className="border-b border-line/70 px-3.5 py-2 text-[12px] text-copy">Verify the address with the contact, then correct it and resend. Mark handled errors reviewed to clear this list. Delivery history stays in the Email log.</p>}
-      {p.reasons.length > 0 && <ul className="space-y-0.5 border-b border-line/70 bg-red-50/40 px-3.5 py-2 text-[11.5px]">{p.reasons.map((r) => <li key={r.error} className="flex gap-2"><b className="tabular-nums text-red-800">{n(r.n)}</b><span className="min-w-0 truncate text-copy" title={r.error}>{r.error}</span></li>)}</ul>}
-      {u.rows.length === 0 ? <p className="px-3.5 py-5 text-center text-[12.5px] text-mute">No unreviewed delivery failures in the last 7 days.</p> : (
-        <ul className="max-h-[420px] divide-y divide-line/70 overflow-y-auto">
+      {p.reasons.length > 0 && <ul className="grid gap-x-6 gap-y-0.5 border-b border-line/70 bg-red-50/40 px-3.5 py-2 text-[11.5px] lg:grid-cols-3">{p.reasons.map((r) => <li key={r.error} className="flex min-w-0 gap-2"><b className="tabular-nums text-red-800">{n(r.n)}</b><span className="min-w-0 truncate text-copy" title={r.error}>{r.error}</span></li>)}</ul>}
+      {u.rows.length === 0 ? <p className="px-3.5 py-6 text-center text-[12.5px] text-mute">Nothing to fix: every failed email of the last 7 days is handled.</p> : <>
+        <div className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line/70 px-3.5 py-1.5 text-[12.5px]">
+          <label className="flex items-center gap-2 font-semibold text-ink"><input type="checkbox" checked={on.length === u.rows.length} onChange={(e) => setTicked(e.target.checked ? u.rows.map((x) => x.id) : [])} />{on.length ? `${n(on.length)} selected` : `Select these ${n(u.rows.length)}`}</label>
+          {on.length > 0 && <span className="fade-in flex flex-wrap gap-1.5">
+            {again > 0 && <ActionButton action={act} fields={{ op: "resend_ids", ids }} confirm={`Send ${n(again)} of the selected emails again? Addresses that were refused are left out.`}><RotateCw className="h-3.5 w-3.5" />Retry ({n(again)})</ActionButton>}
+            <ActionButton action={act} fields={{ op: "archive", ids }}><Archive className="h-3.5 w-3.5" />Archive</ActionButton>
+            <ActionButton action={act} fields={{ op: "delete", ids }} className="btn btn-sm btn-danger" confirm={`Delete ${n(on.length)} failed emails? ${DELETE_ASK}`}><Trash2 className="h-3.5 w-3.5" />Delete</ActionButton>
+          </span>}
+        </div>
+        <ul className="max-h-[520px] divide-y divide-line/70 overflow-y-auto">
           {u.rows.map((x) => (
-            <li key={x.id} className="flex flex-wrap items-center gap-2 px-3.5 py-2 text-[12.5px]">
-              <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-[11px] text-mute">{x.email}</span><span className="block truncate text-[11px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span><span className="block truncate text-[11px] text-mute">{x.from} · {ago(x.at)}</span></span>
-              <DeliveryRecovery action={act} id={x.id} email={x.email} retryable={x.retryable} canCorrect={u.canCorrect} uncertain={deliveryUnknown(x.error)} />
+            <li key={x.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3.5 py-2 text-[12.5px] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.3fr)_460px]">
+              <input type="checkbox" aria-label={`Select ${x.email}`} checked={ticked.includes(x.id)} onChange={() => setTicked((v) => (v.includes(x.id) ? v.filter((k) => k !== x.id) : [...v, x.id]))} />
+              <span className="min-w-0"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-[11.5px] text-mute">{x.email}</span></span>
+              <span className="min-w-0 max-lg:col-start-2"><span className="block truncate text-[12px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span><span className="block truncate text-[11.5px] text-mute">{x.from} · <Ago at={x.at} /></span></span>
+              <span className="max-lg:col-start-2 lg:justify-self-end"><DeliveryRecovery action={act} id={x.id} email={x.email} retryable={x.retryable} canCorrect={u.canCorrect} uncertain={deliveryUnknown(x.error)} /></span>
             </li>
           ))}
         </ul>
-      )}
-      {u.total > u.rows.length && <div className="border-t border-line/70 px-3.5 py-2 text-[12px]"><Link href={`/${slug}/emails?tab=log&status=failed&range=7`} className="font-semibold text-brand hover:underline">See all {n(u.total)} in the Email log</Link></div>}
-    </div>
+      </>}
+      {u.total > u.rows.length && <div className="border-t border-line/70 px-3.5 py-2 text-[12px]"><Link href={`${log}undelivered&range=7`} className="font-semibold text-brand hover:underline">See all {n(u.total)} in the Email log</Link></div>}
+    </section>
   );
 }
 
@@ -300,7 +368,7 @@ function BatchCard({ slug, b, act, slotFull, halted, open, view, feed, setView, 
       <div className="mb-1 flex items-center gap-2">
         {/* Delivered, not delivered and not sent side by side, so a few failures show as a sliver instead of colouring the whole bar */}
         <span className="flex h-2.5 flex-1 overflow-hidden rounded-full bg-gray-100" role="img" aria-label={`${n(b.sent)} delivered, ${n(b.failed)} not delivered, ${n(b.skipped)} not sent of ${n(b.total)}`}>
-          {([[b.sent, "bg-emerald-600"], [b.failed, "bg-red-500"], [b.skipped, "bg-gray-400"]] as const).map(([v, c]) => <span key={c} className={`block h-full transition-[width] duration-700 ease-out ${c}`} style={{ width: `${b.total ? (v / b.total) * 100 : 0}%` }} />)}
+          {([[b.sent, "bg-emerald-600"], [b.failed, "bg-red-500"], [b.skipped, "bg-gray-400"]] as const).map(([v, c]) => <span key={c} className={`block h-full transition-[width] duration-700 ease-out ${c} ${running && c === "bg-emerald-600" ? "live-bar" : ""}`} style={{ width: `${b.total ? (v / b.total) * 100 : 0}%` }} />)}
         </span><b className="w-10 text-right text-[13px] tabular-nums text-ink">{pct}%</b>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
