@@ -6,7 +6,7 @@ import { LabelIcon } from "@/components/icons";
 import { Activity, BarChart3, Crosshair, Radio } from "lucide-react";
 import { SendProgress } from "@/components/send-progress";
 import { EmailNav } from "@/components/email-nav";
-import { leadWhere, MAILABLE, SMART_SEGMENTS } from "@/lib/domain";
+import { audienceCounts } from "@/lib/audience-counts";
 import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
@@ -125,12 +125,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
     const peak = await one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ${offset})) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ${offset})) h, COUNT(*) n FROM inbound_events WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [id]);
     const best = peak ? `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][Number(peak.wd) - 1]} ${hour12(Number(peak.h) + 23)}` : "Evenings";
     // Every category that can be emailed, counted side by side.
-    const rows = await Promise.all(Object.entries(SMART_SEGMENTS).filter(([, d]) => d.subject).map(async ([key, def]) => {
-      const { where, params } = leadWhere(id, { smart: key });
-      const r = (await one(`SELECT COUNT(*) total, SUM(${MAILABLE}) mailable, SUM(EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id AND m.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 DAY))) recent FROM leads l WHERE ${where}`, params).catch((e) => { console.error(`[segment ${key}]`, e); return null; })) ?? { total: 0, mailable: 0, recent: 0 };
-      const mailable = Number(r.mailable ?? 0);
-      return { key, def, total: Number(r.total), mailable, recent: Number(r.recent ?? 0), value: Math.round(mailable * (LIKELY[key] ?? 0.02) * avgOrder) };
-    }));
+    const rows = (await audienceCounts(id)).map((r) => ({ ...r, value: Math.round(r.mailable * (LIKELY[r.key] ?? 0.02) * avgOrder) }));
     rows.sort((a, b) => b.value - a.value);
     body = (
       <Card title="Who to email next" icon={<Crosshair />} pad={false} sub={`Ranked by expected sales · average order ${money(Math.round(avgOrder))} · best send time ${best}`}

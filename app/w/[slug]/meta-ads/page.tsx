@@ -66,7 +66,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
   return (
     <>
       <PageHeader title="Meta Ads" icon={<MetaMono />} tone="meta" desc={r ? `${r.account} · ${range} · from Meta ${fmtDate(r.fetchedAt, tz, true)}` : "Facebook and Instagram ads, live from your ad account"}
-        info={<><p>Read live from Meta (kept for 5 minutes; the page refreshes itself while open). Meta updates its numbers every 15–30 minutes.</p><ul><li><b>Change %</b> compares with the period just before, of the same length.</li><li><b>Leads and purchases</b> are what Meta counts. <b>Sales from ads</b> shows what your app really recorded.</li><li>Read-only: nothing here changes your ads.</li></ul></>}>
+        info={<><p>Read live from Meta (a copy up to 30 minutes old can show first while new numbers load; the page refreshes itself while open, and Refresh always reads Meta again). Meta updates its numbers every 15–30 minutes.</p><ul><li><b>Change %</b> compares with the period just before, of the same length.</li><li><b>Leads and purchases</b> are what Meta counts. <b>Sales from ads</b> shows what your app really recorded.</li><li>Read-only: nothing here changes your ads.</li></ul></>}>
         <PeriodTabs period={period} qs={qs} />
         <Link href={`${qs({})}${qs({}).includes("?") ? "&" : "?"}fresh=1`} className="btn !flex-none" aria-label="Refresh" prefetch={false}><RefreshCw className="h-3.5 w-3.5" /><span className="hidden sm:inline">Refresh</span></Link>
       </PageHeader>

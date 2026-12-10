@@ -69,7 +69,13 @@ export function parseBody(raw: string, contentType = ""): Record<string, string>
 }
 
 const UNFILLED = /^\{\{.*\}\}$/; // a placeholder Appx had no value for
-const squash = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+// The same few dozen keys come back in every event, so each is cleaned once. Capped: keys arrive from outside.
+const SQUASHED = new Map<string, string>();
+const squash = (k: string) => {
+  let v = SQUASHED.get(k);
+  if (v === undefined) { v = k.toLowerCase().replace(/[^a-z0-9]/g, ""); if (SQUASHED.size < 2000 && k.length <= 100) SQUASHED.set(k, v); }
+  return v;
+};
 const LOWERED = new WeakMap<Record<string, string>, Record<string, string>>();
 /** Body keys normalised once per body, so many picks on the same body stay cheap. */
 const lowered = (b: Record<string, string>) => {

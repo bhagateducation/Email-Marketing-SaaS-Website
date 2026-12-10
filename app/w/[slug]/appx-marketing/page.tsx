@@ -4,10 +4,11 @@ import { BarChart3, Smartphone } from "lucide-react";
 import { iconFor, toneOf } from "@/components/icons";
 import { wsPage } from "@/lib/auth";
 import { EmailNav } from "@/components/email-nav";
-import { one, q } from "@/lib/db";
+import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { readAutoMail } from "@/lib/pure";
-import { APPX_PACK, leadWhere, MAILABLE, SMART_SEGMENTS, TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
+import { audienceCounts } from "@/lib/audience-counts";
+import { APPX_PACK, TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { Badge, Card, Empty, PageHeader, SectionTitle, Table, Note, Upgrade } from "@/components/ui";
 import { UsersRound } from "lucide-react";
 import { ActionButton, SwitchToggle } from "@/components/client";
@@ -26,11 +27,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
   const installed = new Map((await q("SELECT id, name, status FROM workflows WHERE workspace_id=?", [wsId])).map((w) => [w.name as string, w]));
   const allOn = pack.every((t) => installed.get(t.name)?.status === "active");
 
-  const audiences = await Promise.all(Object.entries(SMART_SEGMENTS).filter(([, d]) => d.subject).map(async ([key, def]) => {
-    const { where, params: p } = leadWhere(wsId, { smart: key });
-    const r = await one(`SELECT COUNT(*) total, SUM(${MAILABLE}) mailable FROM leads l WHERE ${where}`, p).catch((e) => { console.error(`[segment ${key}]`, e); return null; });
-    return { key, ...def, total: Number(r?.total ?? 0), mailable: Number(r?.mailable ?? 0) };
-  }));
+  const audiences = (await audienceCounts(wsId)).map(({ def, ...r }) => ({ ...def, ...r }));
   const drafts = await q("SELECT id, name, created_at FROM campaigns WHERE workspace_id=? AND status='draft' AND (name LIKE 'New course:%' OR name LIKE 'New test:%') ORDER BY id DESC LIMIT 20", [wsId]);
   // Results per automation: a run "converts" when its student buys after the run started.
   const results = await q(
