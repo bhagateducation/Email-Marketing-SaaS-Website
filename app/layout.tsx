@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Roboto } from "next/font/google";
+import { Public_Sans, Source_Serif_4 } from "next/font/google";
 import { getSetting, platformBrand } from "@/lib/db";
 import "./globals.css";
 
-// Roboto: the Android system font, so the panel reads like a native app.
-const roboto = Roboto({ subsets: ["latin"], weight: ["400", "500", "700"], variable: "--font-app", display: "swap" });
+const body = Public_Sans({ subsets: ["latin"], variable: "--font-app", display: "swap" });
+const head = Source_Serif_4({ subsets: ["latin"], weight: ["600"], variable: "--font-head", display: "swap" });
 // Every page reads live data (plans, sessions, tenant records), so nothing is prerendered at build time.
 export const dynamic = "force-dynamic";
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f7f8fc" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f6f8fd" };
 
 export async function generateMetadata(): Promise<Metadata> {
   const b = await platformBrand();
@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={roboto.variable} suppressHydrationWarning>
+    <html lang="en" className={`${body.variable} ${head.variable}`} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

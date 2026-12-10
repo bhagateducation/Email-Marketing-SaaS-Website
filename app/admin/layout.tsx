@@ -33,9 +33,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       mark={<Link href="/admin" aria-label="Super Admin"><LogoMark name={b.name} color="#111827" logo={b.logo || undefined} /></Link>}
       footer={
         <>
-          <div className="nav-label rounded-xl bg-white/70 px-2 py-1.5 ring-1 ring-line"><div className="truncate text-[12px] font-semibold text-ink">{user.name}</div><div className="truncate text-[11px] text-mute">{user.email}</div></div>
-          <Link href="/admin/account" title="My account" className="nav-link mt-1 flex h-8 items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-white"><KeyRound className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">My account</span></Link>
-          <form action={ownerLogout}><button title="Sign out" className="nav-link flex h-8 w-full items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-white"><LogOut className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">Sign out</span></button></form>
+          <div className="nav-label rounded-xl bg-indigo-50 px-2 py-1.5 ring-1 ring-line"><div className="truncate text-[12px] font-semibold text-ink">{user.name}</div><div className="truncate text-[11px] text-mute">{user.email}</div></div>
+          <Link href="/admin/account" title="My account" className="nav-link mt-1 flex h-8 items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-indigo-50 hover:text-brand"><KeyRound className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">My account</span></Link>
+          <form action={ownerLogout}><button title="Sign out" className="nav-link flex h-8 w-full items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-indigo-50 hover:text-brand"><LogOut className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">Sign out</span></button></form>
         </>
       }
       top={<span className="text-[12.5px] font-semibold text-ink">Platform Super Admin</span>}

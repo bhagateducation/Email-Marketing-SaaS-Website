@@ -1,24 +1,29 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: var(--font-app), Roboto, ui-sans-serif, system-ui, sans-serif;
-  --color-ink: #111827;
-  --color-copy: #4b5563;
-  --color-mute: #6b7280;
-  --color-line: #e6e9f2;
-  --color-page: #f5f6fb;
+  --font-sans: var(--font-app), system-ui, sans-serif;
+  --font-serif: var(--font-head), Georgia, serif;
+  /* White, navy and royal blue with one raspberry accent. Solid colours only: depth comes from soft shadows. */
+  --color-ink: #0f1b3d;
+  --color-copy: #3a4566;
+  --color-mute: #5b6584;
+  --color-line: #e2e7f3;
+  --color-page: #f6f8fd;
+  --color-head: #132a7c;
+  --color-accent: #c0265f;
+  --color-bar: #f3f4ff;
   --color-surface: #ffffff;
   /* Borders of text fields: a step darker than card lines so fields stand out. */
   --color-field: #c3c9d8;
-  --color-brand: #4f46e5;
-  --color-brand-dark: #4338ca;
-  --shadow-soft: 0 10px 30px -12px rgba(30, 41, 99, 0.14), 0 2px 6px -2px rgba(30, 41, 99, 0.05);
-  --radius-card: 14px;
+  --color-brand: #1f3fb4;
+  --color-brand-dark: #132a7c;
+  --color-indigo-50: #f2f5ff; --color-indigo-100: #e2e8fe; --color-indigo-200: #c6d1fb; --color-indigo-300: #a9b1ff; --color-indigo-400: #7c86f6;
+  --color-indigo-500: #5a63ea; --color-indigo-600: #2f56d6; --color-indigo-700: #1f3fb4; --color-indigo-800: #132a7c; --color-indigo-900: #0b1a52;
+  --shadow-soft: 0 2px 6px rgb(15 27 61 / .04), 0 12px 32px -12px rgb(15 27 61 / .18);
+  --radius-card: 16px;
   /* One motion curve for every hover, tab and button: quick start, soft landing. */
-  --default-transition-duration: .25s;
+  --default-transition-duration: .3s;
   --default-transition-timing-function: cubic-bezier(.22,1,.36,1);
-  /* Roboto ships 400/500/700: "semibold" uses the real Medium face, like Android. */
-  --font-weight-semibold: 500;
 }
 
 @layer base {
@@ -28,12 +33,10 @@
   img, svg, video, canvas, iframe { max-width: 100%; }
   pre, code { overflow-wrap: anywhere; }
   body { @apply bg-page text-copy text-[13px] leading-normal antialiased; }
-  /* The soft page tint sits on its own fixed layer: as a fixed background of <body> the whole screen was repainted on every scroll step. */
-  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(1200px 500px at 100% -10%, rgba(99,102,241,.07), transparent 60%), radial-gradient(900px 400px at -10% 110%, rgba(236,72,153,.05), transparent 60%); }
   * { scrollbar-width: thin; scrollbar-color: #d5d9e6 transparent; }
   h1, h2, h3, h4 { @apply text-ink font-semibold; }
-  b, strong { font-weight: 500; }
-  h1 { font-weight: 700; }
+  h1, h2 { @apply font-serif text-head; letter-spacing: -.01em; }
+  b, strong { font-weight: 600; }
   /* Checkboxes: rounded box with a crisp white tick that pops in. */
   input[type="checkbox"]:not(.switch) { appearance: none; width: 17px; height: 17px; flex-shrink: 0; border: 1.5px solid var(--color-field); border-radius: 5px; background: var(--color-surface) center/12px no-repeat; cursor: pointer; transition: background-color .15s, border-color .15s, transform .1s; }
   input[type="checkbox"]:not(.switch):hover { border-color: var(--color-brand); }
@@ -60,7 +63,10 @@
   /* min-w-0: as a grid/flex item a card must shrink, so wide tables scroll inside it instead of widening the page */
   .card { @apply min-w-0 border border-line/80 rounded-[16px] shadow-soft; background-color: color-mix(in oklab, var(--color-surface) 95%, transparent); }
   .btn, .btn-primary, .btn-danger { @apply inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 h-8 text-[12.5px] font-semibold border border-line bg-surface text-ink whitespace-nowrap cursor-pointer transition hover:-translate-y-px hover:shadow-soft disabled:opacity-50 disabled:cursor-not-allowed disabled:translate-y-0; }
-  .btn-primary { @apply border-transparent bg-brand text-white hover:bg-brand-dark; }
+  .btn { @apply text-brand hover:border-indigo-200; box-shadow: 0 6px 18px -8px rgb(15 27 61 / .25); }
+  /* The main button glows in its own colour. */
+  .btn-primary { @apply border-transparent bg-brand text-white hover:bg-brand-dark; box-shadow: 0 8px 20px -6px rgb(31 63 180 / .55); }
+  .btn-primary:hover { box-shadow: 0 12px 26px -6px rgb(31 63 180 / .6); }
   .btn:active, .btn-primary:active, .btn-danger:active, .seg-tab:active, .nav-link:active, .lift:active { transform: scale(.97); transition-duration: 60ms; }
   .btn-danger { @apply border-red-200 text-red-700 hover:bg-red-50; }
   .btn-sm { @apply h-7 px-2.5 text-[12px]; }
@@ -143,11 +149,15 @@
   .chart-bar { transform-origin: left; animation: growx 0.4s cubic-bezier(.2,.8,.2,1) both; }
   .skeleton { @apply rounded-[12px] bg-[length:220%_100%]; background-color: var(--color-gray-100); background-image: linear-gradient(100deg, var(--color-gray-100) 30%, var(--color-gray-50) 50%, var(--color-gray-100) 70%); animation: shimmer 1.3s linear infinite; }
   @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
-  .seg-tabs { @apply mb-4 flex gap-2 overflow-x-auto rounded-2xl border border-line/80 p-2 shadow-soft; background-color: color-mix(in oklab, var(--color-surface) 90%, transparent); scrollbar-width: none; }
-  .seg-tab { @apply inline-flex h-11 shrink-0 items-center gap-2.5 rounded-xl py-0 pl-2 pr-4 text-[13.5px] font-semibold text-copy transition hover:bg-gray-50 hover:text-ink; }
-  .seg-tab > svg:first-child { box-sizing: content-box; width: 16px; height: 16px; padding: 6px; border-radius: 10px; transition: background-color .2s, color .2s; }
-  .seg-tab[aria-current] { @apply text-white shadow-md hover:text-white; background-image: linear-gradient(135deg, #4f46e5, #4338ca); }
-  .seg-tab[aria-current] > svg:first-child { background: rgb(255 255 255 / .2) !important; color: #fff !important; }
+  /* Tabs: a periwinkle bar; the open tab is a raised white pill with a raspberry dot. */
+  .seg-tabs { @apply mb-4 flex gap-1 overflow-x-auto rounded-2xl border border-indigo-100 bg-bar p-1.5; scrollbar-width: none; }
+  .seg-tab { @apply inline-flex h-10 shrink-0 items-center gap-2 rounded-xl py-0 pl-2 pr-4 text-[13px] font-semibold text-copy transition hover:bg-surface/70 hover:text-brand; }
+  .seg-tab > svg:first-child { box-sizing: content-box; width: 14px; height: 14px; padding: 6px; border-radius: 999px; color: #fff; }
+  .seg-tab[aria-current] { @apply bg-surface text-head; box-shadow: 0 2px 6px rgb(15 27 61 / .06), 0 8px 20px -8px rgb(15 27 61 / .22); }
+  .seg-tab[aria-current]::before { content: ""; @apply ml-1 size-1.5 shrink-0 rounded-full bg-accent; }
+  /* Round icon with a glow in its own colour; the tone classes only set the colour. */
+  .ico { @apply rounded-full text-white; background-color: var(--ico, #1f3fb4); box-shadow: 0 6px 14px -5px var(--ico, #1f3fb4); }
+  .ico-royal { --ico: #1f3fb4; } .ico-peri { --ico: #5a63ea; } .ico-rose { --ico: #c0265f; } .ico-violet { --ico: #6a3fd6; } .ico-sky { --ico: #0b6fb0; } .ico-slate { --ico: #3a4566; }
   .prose-lite p { @apply mb-3; }
   .prose-lite ul { @apply list-disc pl-5 mb-3; }
   .prose-lite ol { @apply list-decimal pl-5 mb-3; }
@@ -161,7 +171,8 @@
 
 /* Sidebar rail: icons never move; labels fade in and out and are clipped by the narrow rail, so nothing jumps. */
 /* One easing for the slide, the label fade and the group headings, so the rail opens as one movement. */
-.sidebar { width: 76px; transition: width .14s ease-out, box-shadow .14s ease-out; contain: layout; }
+/* The sidebar floats beside the page as a rounded white card. */
+.sidebar { width: 76px; border-radius: 24px; transition: width .14s ease-out, box-shadow .14s ease-out; contain: layout; }
 .sidebar[data-wide] { width: 248px; }
 .sidebar .nav-label { white-space: nowrap; opacity: 1; transition: opacity .1s ease-out; }
 .sidebar:not([data-wide]) .nav-label { opacity: 0; pointer-events: none; }
@@ -236,15 +247,12 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 /* Hovering the rail opens it over the page (no layout shift); only pinning pushes the page. */
 .sidebar[data-wide]:not([data-pinned]) { box-shadow: 10px 0 40px -14px rgba(15, 23, 42, .28); }
 
-/* Tab icons: solid colour by position, white icon, like the stat and menu icons. */
-.seg-tab:nth-child(8n+1) > svg:first-child { background: #4f46e5; color: #fff; }
-.seg-tab:nth-child(8n+2) > svg:first-child { background: #8a3f7b; color: #fff; }
-.seg-tab:nth-child(8n+3) > svg:first-child { background: #059669; color: #fff; }
-.seg-tab:nth-child(8n+4) > svg:first-child { background: #d97706; color: #fff; }
-.seg-tab:nth-child(8n+5) > svg:first-child { background: #db2777; color: #fff; }
-.seg-tab:nth-child(8n+6) > svg:first-child { background: #0284c7; color: #fff; }
-.seg-tab:nth-child(8n+7) > svg:first-child { background: #e11d48; color: #fff; }
-.seg-tab:nth-child(8n+8) > svg:first-child { background: #0d9488; color: #fff; }
+/* Tab icons: solid colour by position. */
+.seg-tab:nth-child(5n+1) > svg:first-child { background: #1f3fb4; }
+.seg-tab:nth-child(5n+2) > svg:first-child { background: #5a63ea; }
+.seg-tab:nth-child(5n+3) > svg:first-child { background: #c0265f; }
+.seg-tab:nth-child(5n+4) > svg:first-child { background: #6a3fd6; }
+.seg-tab:nth-child(5n+5) > svg:first-child { background: #0b6fb0; }
 .seg-tab:not(:has(> svg:first-child)) { padding-left: 1rem; }
 
 /* ---- public website motion */
@@ -253,8 +261,8 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 @keyframes marquee { to { transform: translateX(-50%); } }
 /* Card with a soft colour glow and lifted icon on hover */
 .glow-card { position: relative; transition: transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s, border-color .35s; }
-.glow-card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: rgba(79,70,229,.5); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .35s; pointer-events: none; }
-.glow-card:hover { box-shadow: 0 22px 50px -24px rgba(79,70,229,.45); border-color: transparent; }
+.glow-card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: rgba(31,63,180,.5); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .35s; pointer-events: none; }
+.glow-card:hover { box-shadow: 0 22px 50px -24px rgba(31,63,180,.45); border-color: transparent; }
 .glow-card:hover::before { opacity: 1; }
 .glow-card .glow-icon { transition: transform .35s cubic-bezier(.2,.7,.2,1); }
 .glow-card:hover .glow-icon { transform: translateY(-2px) rotate(-6deg) scale(1.08); }
@@ -268,7 +276,7 @@ details[open]::details-content { block-size: auto; opacity: 1; }
    dark text shades (-700/-800/-900) become light. */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --color-ink: #e9ecf5; --color-copy: #b7bdcf; --color-mute: #8d94aa; --color-line: #272d42; --color-page: #0c0f19; --color-surface: #151a29; --color-field: #3b435e;
+  --color-ink: #e9ecf5; --color-head: #e9ecf5; --color-accent: #f0709f; --color-bar: #121728; --color-brand: #5872ee; --color-brand-dark: #4a63dd; --color-copy: #b7bdcf; --color-mute: #8d94aa; --color-line: #272d42; --color-page: #0c0f19; --color-surface: #151a29; --color-field: #3b435e;
   --chart-grid: #232a3d; --chart-axis: #39415a;
   --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, .55), 0 2px 6px -2px rgba(0, 0, 0, .35);
   --color-gray-50: #181d2d; --color-gray-100: #1e2435; --color-gray-200: #2a3146; --color-gray-300: #3a4259; --color-gray-400: #5d6684; --color-gray-500: #8d94aa;
@@ -310,7 +318,6 @@ html[data-theme="dark"] {
   --color-rose-50: color-mix(in oklab, var(--color-rose-500) 13%, #151a29); --color-rose-100: color-mix(in oklab, var(--color-rose-500) 22%, #151a29); --color-rose-200: color-mix(in oklab, var(--color-rose-500) 34%, #151a29);
   --color-rose-700: color-mix(in oklab, var(--color-rose-400) 82%, white); --color-rose-800: color-mix(in oklab, var(--color-rose-300) 85%, white); --color-rose-900: color-mix(in oklab, var(--color-rose-300) 60%, white); --color-rose-950: color-mix(in oklab, var(--color-rose-300) 40%, white);
 }
-html[data-theme="dark"] body::before { background-image: radial-gradient(1200px 500px at 100% -10%, rgba(99,102,241,.12), transparent 60%), radial-gradient(900px 400px at -10% 110%, rgba(236,72,153,.07), transparent 60%); }
 html[data-theme="dark"] * { scrollbar-color: #343b52 transparent; }
 /* White surfaces (bg-white, bg-white/90...) become the dark card colour; white text on coloured buttons stays white. */
 html[data-theme="dark"] :is([class~="bg-white"], [class^="bg-white/"], [class*=" bg-white/"], dialog) { background-color: var(--color-surface); }
@@ -333,10 +340,11 @@ html[data-theme="dark"] :is([class*="bg-gray-900/"], [class*="bg-slate-900/"], [
 html[data-theme="dark"] .email-canvas { color-scheme: light; background-color: #fff !important; color: #1f2937; --color-ink: #111827; --color-copy: #4b5563; --color-mute: #6b7280; --color-line: #e6e9f2; --color-surface: #fff; --color-gray-800: #1f2937; --color-gray-50: #f9fafb; --color-gray-100: #f3f4f6; --color-gray-200: #e5e7eb; }
 
 /* Sliding highlight behind the open page in the sidebar (moves on click, eased like the rest of the menu). */
-.nav-ink { position: absolute; left: 12px; right: 12px; top: 0; height: 44px; border-radius: 12px; background: #fff; box-shadow: var(--shadow-soft, 0 4px 14px -6px rgba(15,23,42,.14)); outline: 1px solid var(--color-line, #e5e7eb); opacity: 0; pointer-events: none;
+.nav-ink { position: absolute; left: 12px; right: 12px; top: 0; height: 44px; border-radius: 12px; background: var(--color-indigo-100); opacity: 0; pointer-events: none;
   transition: transform .38s cubic-bezier(.22,.8,.24,1), height .38s cubic-bezier(.22,.8,.24,1), opacity .2s ease; will-change: transform; }
-html[data-theme=dark] .nav-ink { background: var(--color-surface); }
+/* The phone menu has no sliding highlight, so the open page is marked directly. */
+dialog .nav-link:is([aria-current], [data-nav-current]) { background: var(--color-indigo-100); }
 /* Every spinner in the panel: a thin ring with a coloured head, turning fast. */
-svg.lucide-loader-circle.animate-spin { border: 2px solid color-mix(in srgb, currentColor 18%, transparent); border-top-color: var(--color-brand, #4f46e5); border-radius: 50%; animation: spin .7s linear infinite; }
+svg.lucide-loader-circle.animate-spin { border: 2px solid color-mix(in srgb, currentColor 18%, transparent); border-top-color: var(--color-brand); border-radius: 50%; animation: spin .7s linear infinite; }
 svg.lucide-loader-circle.animate-spin > * { display: none; }
 @media (prefers-reduced-motion: reduce) { .nav-ink { transition: none; } }

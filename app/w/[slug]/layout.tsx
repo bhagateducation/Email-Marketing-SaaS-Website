@@ -95,13 +95,13 @@ export default async function WorkspaceLayout({ children, params }: { children: 
       mark={<Link href={base} aria-label={ws.name}><LogoMark name={ws.name} color={ctx.brand.color} logo={ctx.brand.logo} /></Link>}
       footer={
         <>
-          <div className="nav-label flex items-center gap-2 rounded-xl bg-white/70 px-2 py-1.5 ring-1 ring-line">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-pink-500 text-[11px] font-bold text-white">{user.name.slice(0, 1).toUpperCase()}</span>
+          <div className="nav-label flex items-center gap-2 rounded-xl bg-indigo-50 px-2 py-1.5 ring-1 ring-line">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full ico ico-royal text-[11px] font-bold text-white">{user.name.slice(0, 1).toUpperCase()}</span>
             <div className="min-w-0"><div className="truncate text-[12px] font-semibold text-ink">{user.name}</div><div className="truncate text-[11px] text-mute">{ctx.support ? "Platform support" : ROLES[ctx.role]?.label ?? ctx.role}</div></div>
           </div>
           {/* In a support view the person is an owner: no client account page, and Sign out ends the owner session. */}
-          {!ctx.support && <Link href="/account" title="My account" className="nav-link mt-1 flex h-8 items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-white"><KeyRound className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">My account</span></Link>}
-          <form action={ctx.support ? ownerLogout : logout}><button title="Sign out" className="nav-link flex h-8 w-full items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-white"><LogOut className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">Sign out</span></button></form>
+          {!ctx.support && <Link href="/account" title="My account" className="nav-link mt-1 flex h-8 items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-indigo-50 hover:text-brand"><KeyRound className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">My account</span></Link>}
+          <form action={ctx.support ? ownerLogout : logout}><button title="Sign out" className="nav-link flex h-8 w-full items-center gap-2.5 rounded-xl px-2.5 text-[12.5px] font-medium text-copy hover:bg-indigo-50 hover:text-brand"><LogOut className="h-[15px] w-[15px] shrink-0" /><span className="nav-label">Sign out</span></button></form>
         </>
       }
       top={

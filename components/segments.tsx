@@ -41,8 +41,8 @@ const ICONS: [RegExp, LucideIcon][] = [
 ];
 const iconFor = (k: string): LucideIcon => ICONS.find(([r]) => r.test(k))?.[1] ?? Users;
 const GROUP_TONE: Record<string, string> = {
-  "Buyers": "from-emerald-500 to-teal-600", "Not bought yet": "from-amber-500 to-orange-600", "Hot, warm and cold": "from-pink-500 to-rose-600",
-  "Email engagement": "from-sky-500 to-sky-700", "App activity": "from-blue-700 to-blue-900", "Contact and source": "from-slate-600 to-slate-800",
+  "Buyers": "ico-sky", "Not bought yet": "ico-peri", "Hot, warm and cold": "ico-rose",
+  "Email engagement": "ico-royal", "App activity": "ico-royal", "Contact and source": "ico-slate",
 };
 
 /** All categories, grouped, with the full name, what it means and whether it is about batches or test series. The open/closed state needs no script. */
@@ -66,7 +66,7 @@ export function SegmentChips({ href, active, clear }: { href: (key: string) => s
                 {list.map(([k, d]) => { const I = iconFor(k); return (
                   <Link key={k} href={href(k)} aria-current={active === k ? "page" : undefined}
                     className="group/c flex items-start gap-3 rounded-2xl border border-line bg-white p-3 transition hover:-translate-y-px hover:border-brand/50 hover:shadow-md aria-[current=page]:border-brand aria-[current=page]:bg-brand/5 aria-[current=page]:ring-1 aria-[current=page]:ring-brand/30">
-                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${GROUP_TONE[g] ?? GROUP_TONE["Contact and source"]}`}><I className="h-[18px] w-[18px]" strokeWidth={2.3} /></span>
+                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ico text-white ${GROUP_TONE[g] ?? GROUP_TONE["Contact and source"]}`}><I className="h-[18px] w-[18px]" strokeWidth={2.3} /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-semibold leading-snug text-ink">{segTitle(k)}</span>
                       <span className="mt-0.5 block text-[11.5px] leading-snug text-mute">{d.desc}</span>

@@ -107,7 +107,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
       {ctx.can("reports.view") && (
         <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
           <Card title="Your app activity" info={<ul><li>Per day in your timezone, from your Appx webhooks: sales (purchase amounts before refunds) and new app signups.</li><li>Covers the period picked above, and at least the last 7 days.</li><li>The tiles beside it add up the same events for the period only, with the change against the period before.</li></ul>} sub={`${chartDays[0].slice(8)}/${chartDays[0].slice(5, 7)} – ${chartDays[chartDays.length - 1].slice(8)}/${chartDays[chartDays.length - 1].slice(5, 7)}`} icon={<ChartPie />} actions={<Link href={`${base}/appx-analytics`} className="btn btn-sm">Analytics</Link>}>
-            {byDay.size === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart height={220} per="day" labels={chartDays.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: chartDays.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#6366f1", values: chartDays.map((d) => byDay.get(d)?.signups ?? 0), axis: "right" }]} />}
+            {byDay.size === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart height={220} per="day" labels={chartDays.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: chartDays.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#5a63ea", values: chartDays.map((d) => byDay.get(d)?.signups ?? 0), axis: "right" }]} />}
           </Card>
           <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-1">
             <Stat href={`${base}/enrollments?${per}`} label="Sales" change={chg(sum("revenue"), pSum("revenue"))} value={money(sum("revenue"))} sub={`${sum("purchases")} orders · ${span.label}`} icon={<BadgeIndianRupee />} tone="green" />
@@ -127,9 +127,9 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         </div>
       )}
       <div className="stagger mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {([["/growth", "Growth plan", "Ranked next steps", RocketI, "from-pink-500 to-rose-500"], ["/emails", "Email Marketing", "Live sending, reports and campaigns", Contact, "from-emerald-500 to-teal-500"], ["/campaigns", "New campaign", "Email a non-paid batch", Megaphone, "from-sky-500 to-blue-600"], ["/appx-analytics?tab=ads", "Ads & ROI", "See what ads return", ChartPie, "from-amber-500 to-orange-500"]] as const).map(([href, l, d, Icon, g]) => (
+        {([["/growth", "Growth plan", "Ranked next steps", RocketI, "ico-rose"], ["/emails", "Email Marketing", "Live sending, reports and campaigns", Contact, "ico-sky"], ["/campaigns", "New campaign", "Email a non-paid batch", Megaphone, "ico-royal"], ["/appx-analytics?tab=ads", "Ads & ROI", "See what ads return", ChartPie, "ico-peri"]] as const).map(([href, l, d, Icon, g]) => (
           <Link key={href} href={base + href} className="card lift group flex min-w-0 items-center gap-3 p-3">
-            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm transition group-hover:scale-105 ${g}`}><Icon className="h-[18px] w-[18px]" strokeWidth={2.3} /></span>
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ico text-white transition group-hover:scale-105 ${g}`}><Icon className="h-[18px] w-[18px]" strokeWidth={2.3} /></span>
             <span className="min-w-0"><span className="block truncate text-[13px] font-semibold text-ink">{l}</span><span className="block truncate text-[11.5px] text-mute">{d}</span></span>
           </Link>
         ))}
@@ -157,7 +157,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
                 {callList.map((l) => (
                   <li key={l.id} className="flex items-center gap-2 px-4 py-2.5">
                     <div className="min-w-0 flex-1"><Link href={`${base}/leads/${l.id}`} className="block truncate text-[12.5px] font-semibold text-ink hover:text-brand">{l.name || l.email}</Link><ScoreBadge score={Number(l.score)} /></div>
-                    <a href={`tel:${l.phone}`} aria-label={`Call ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm hover:brightness-110"><Phone className="h-4 w-4" strokeWidth={2.3} /></a>
+                    <a href={`tel:${l.phone}`} aria-label={`Call ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ico ico-sky text-white hover:brightness-110"><Phone className="h-4 w-4" strokeWidth={2.3} /></a>
                     <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-600 text-[11px] font-bold text-white shadow-sm hover:bg-green-700">WA</a>
                   </li>
                 ))}

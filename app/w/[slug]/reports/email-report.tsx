@@ -72,7 +72,7 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
   const bestHour = [...byHour].filter((r) => Number(r.sent) >= 20).sort((a, b) => pc(b.opened, b.sent) - pc(a.opened, a.sent))[0];
   const bestDay = [...byDay].filter((r) => Number(r.sent) >= 20).sort((a, b) => pc(b.opened, b.sent) - pc(a.opened, a.sent))[0];
   const hr = (v: unknown) => { const x = Number(v); return `${((x + 11) % 12) + 1} ${x < 12 ? "AM" : "PM"}`; };
-  const funnel = [["Emailed", Number(t.people), "#4f46e5"], ["Opened", Number(t.openers), "#06b6d4"], ["Clicked", Number(t.clickers), "#f59e0b"], ["Clicked, then bought", s.people, "#10b981"]] as const;
+  const funnel = [["Emailed", Number(t.people), "#2f56d6"], ["Opened", Number(t.openers), "#06b6d4"], ["Clicked", Number(t.clickers), "#f59e0b"], ["Clicked, then bought", s.people, "#10b981"]] as const;
   const rate = (a: unknown, b: unknown) => `${pc(a, b)}%`;
   // The email log with the same period and email type, filtered to one status.
   const log = (status = "") => `/${slug}/emails?${new URLSearchParams({ tab: "log", ...(status ? { status } : {}), ...(kind ? { kind } : {}), ...spanParams(span) })}`;
@@ -105,7 +105,7 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
       <div className="grid gap-3 xl:grid-cols-[1.6fr_1fr]">
         <Card title={oneDay ? "By hour" : "By day"} icon={<CalendarClock />} sub="Delivered, opened and clicked. Hover for numbers" info={<ul><li>Each point counts the emails created on that {oneDay ? "hour" : "day"} (your timezone): delivered, opened, clicked, and failed (failed plus bounced).</li><li>Only emails to a student in your list are counted.</li><li>Opens are approximate: some email apps block the tracking image.</li></ul>}>
           {series.length === 0 ? <Empty title="No emails in this period" desc="Pick a longer period." /> : (
-            <AreaChart per={oneDay ? "hour" : "day"} labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: val("sent") }, { name: "Opened", color: "#10b981", values: val("opened") }, { name: "Clicked", color: "#f59e0b", values: val("clicked") }, { name: "Failed", color: "#ef4444", values: val("failed") }]} />
+            <AreaChart per={oneDay ? "hour" : "day"} labels={labels} series={[{ name: "Delivered", color: "#2f56d6", values: val("sent") }, { name: "Opened", color: "#10b981", values: val("opened") }, { name: "Clicked", color: "#f59e0b", values: val("clicked") }, { name: "Failed", color: "#ef4444", values: val("failed") }]} />
           )}
         </Card>
         <Card title="From sent to sale" icon={<Users />} sub="Distinct people" info={<ul><li>Each student is counted once, however many emails they got in this period.</li><li><b>Emailed</b>: got at least one delivered email. <b>Opened</b> and <b>Clicked</b>: did that on at least one of them.</li><li><b>Clicked, then bought</b>: paid (not refunded) within 7 days after clicking one of these emails.</li></ul>}>

@@ -30,17 +30,17 @@ const MAP: [RegExp, LucideIcon][] = [
   [/landing|\bpages?\b/i, LayoutTemplate], [/conversion|convert/i, Percent], [/complete|setup|ready/i, BadgeCheck], [/\bjobs?\b|runner|worker/i, Cpu],
 ];
 
-// Solid, full-colour icon tiles (white icon on a gradient), the same look as the Overview stat icons. Never pale tints.
+// Solid, full-colour icon tiles (white icon on one colour), the same look as the Overview stat icons. Never pale tints.
 const TONES = [
-  "from-indigo-500 to-indigo-700", "from-emerald-500 to-teal-600", "from-amber-500 to-orange-600", "from-pink-500 to-rose-600", "from-sky-500 to-blue-600",
-  "from-[#9b4a8a] to-[#6d2f61]", "from-teal-500 to-cyan-600", "from-rose-500 to-red-600", "from-orange-500 to-amber-600", "from-blue-500 to-indigo-600",
+  "ico-royal", "ico-sky", "ico-peri", "ico-rose", "ico-royal",
+  "ico-violet", "ico-peri", "ico-rose", "ico-violet", "ico-royal",
 ];
-/** Gradient classes for an icon tile, stable for the same text. */
+/** Classes for an icon tile, stable for the same text. */
 export function toneOf(text: unknown) {
   const t = typeof text === "string" ? text : "";
   let h = 0;
   for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
-  return `bg-gradient-to-br ${TONES[h % TONES.length]} text-white shadow-sm`;
+  return `ico ${TONES[h % TONES.length]}`;
 }
 
 /** The icon for a piece of text, or a small arrow when nothing fits. */

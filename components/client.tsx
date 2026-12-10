@@ -236,7 +236,7 @@ export function InfoTip({ title, children }: { title: string; children: ReactNod
         className={cx("flex h-5 w-5 items-center justify-center rounded-full border transition", open ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:border-brand hover:text-brand")}><Info className="h-3 w-3" strokeWidth={2.5} /></button>
       {at && createPortal(
         <span ref={pop} role="dialog" aria-label={title} style={{ left: at.left, top: at.top }} className="info-pop pop-in z-[80] rounded-2xl border border-line bg-white p-4 text-left text-[13px] font-normal leading-relaxed text-copy shadow-2xl">
-          <span className="mb-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-indigo-700 text-white shadow-sm"><Info className="h-3.5 w-3.5" /></span>{title}</span>
+          <span className="mb-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full ico ico-royal text-white"><Info className="h-3.5 w-3.5" /></span>{title}</span>
           <span className="block space-y-1.5 [&_li]:ml-4 [&_li]:list-disc">{children}</span>
           <button type="button" className="btn btn-sm mt-3 w-full sm:hidden" onClick={() => setOpen(false)}>Got it</button>
         </span>, box.current?.closest("dialog") ?? document.body, // inside a popup it must sit in that popup, or the popup covers it
@@ -257,7 +257,7 @@ function MobileTabs({ nav }: { nav: NavItem[] }) {
         const on = navOn(i, path);
         return (
           <Link key={i.href} href={i.href} prefetch={false} aria-current={on ? "page" : undefined} className="relative flex h-[58px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute transition active:scale-95 aria-[current]:text-brand">
-            <span className={cx("flex h-8 w-8 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, on))}>{i.icon}</span>
+            <span className={cx("flex h-8 w-8 items-center justify-center rounded-full transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, on))}>{i.icon}</span>
             <span className="max-w-full truncate px-1">{i.label.replace(/ database$/, "").replace(/ Marketing$/, "")}</span>
             {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
           </Link>
@@ -290,7 +290,7 @@ function MobileDrawer({ nav, brand, footer }: { nav: NavItem[]; brand: ReactNode
       {open && createPortal(
         <dialog ref={drawer} onClose={() => setOpen(false)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 lg:hidden" aria-label="Menu">
           <button type="button" aria-label="Close menu" className="fade-bg absolute inset-0 bg-gray-900/45 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
-          <div className="drawer-in absolute inset-y-0 left-0 flex w-[86vw] max-w-[320px] flex-col bg-page shadow-2xl">
+          <div className="drawer-in absolute inset-y-0 left-0 flex w-[86vw] max-w-[320px] flex-col rounded-r-3xl bg-surface shadow-2xl">
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4"><div className="min-w-0 flex-1 overflow-hidden">{brand}</div><button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-ink hover:bg-gray-100"><X className="h-5 w-5" /></button></div>
             <nav className="nav-scroll flex-1 overflow-y-auto px-3 py-3" aria-label="Main">
               {groups.map((g) => (
@@ -309,11 +309,11 @@ function MobileDrawer({ nav, brand, footer }: { nav: NavItem[]; brand: ReactNode
 
 /** Light, dark or the phone's own setting. Saved in this browser; the page script in the root layout applies it before paint. */
 export function ThemeToggle() {
-  const [mode, setMode] = useState<"system" | "light" | "dark">("system");
-  useEffect(() => { try { const v = localStorage.getItem("theme"); if (v === "light" || v === "dark") setMode(v); } catch { /* private mode */ } }, []);
+  const [mode, setMode] = useState<"system" | "light" | "dark">("light");
+  useEffect(() => { try { const v = localStorage.getItem("theme"); if (v === "system" || v === "dark") setMode(v); } catch { /* private mode */ } }, []);
   useEffect(() => {
     const mq = matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => { const dark = mode === "dark" || (mode === "system" && mq.matches); document.documentElement.dataset.theme = dark ? "dark" : "light"; document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0f1320" : "#f7f8fc"); };
+    const apply = () => { const dark = mode === "dark" || (mode === "system" && mq.matches); document.documentElement.dataset.theme = dark ? "dark" : "light"; document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0f1320" : "#f6f8fd"); };
     apply(); mq.addEventListener("change", apply);
     return () => { mq.removeEventListener("change", apply); };
   }, [mode]);
@@ -322,20 +322,20 @@ export function ThemeToggle() {
   const next = { system: "light", light: "dark", dark: "system" } as const;
   const I = mode === "dark" ? Moon : mode === "light" ? Sun : Monitor;
   const label = `Theme: ${mode === "system" ? "same as device" : mode}. Click to change.`;
-  return <button type="button" title={label} aria-label={label} className="rounded-lg p-1.5 text-ink transition hover:bg-gray-100" onClick={() => { const v = next[mode]; setMode(v); try { if (v === "system") localStorage.removeItem("theme"); else localStorage.setItem("theme", v); } catch { /* ignore */ } }}><I className="h-[18px] w-[18px]" /></button>;
+  return <button type="button" title={label} aria-label={label} className="rounded-lg p-1.5 text-ink transition hover:bg-gray-100" onClick={() => { const v = next[mode]; setMode(v); try { localStorage.setItem("theme", v); } catch { /* ignore */ } }}><I className="h-[18px] w-[18px]" /></button>;
 }
 
 export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; locked?: boolean; exact?: boolean; count?: number; also?: string[]; children?: { href: string; label: string; group?: string; also?: string[] }[]; find?: { href: string; label: string }[] };
 
 // Menu icon tiles: solid colour with a white icon everywhere (rail, phone tabs, "More" sheet). The open page gets a ring.
 const TILE: Record<string, string> = {
-  indigo: "bg-gradient-to-br from-indigo-500 to-indigo-700 text-white", emerald: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white", amber: "bg-gradient-to-br from-amber-500 to-orange-600 text-white",
-  pink: "bg-gradient-to-br from-pink-500 to-rose-600 text-white", sky: "bg-gradient-to-br from-sky-500 to-blue-600 text-white", violet: "bg-gradient-to-br from-[#9b4a8a] to-[#6d2f61] text-white",
-  teal: "bg-gradient-to-br from-teal-500 to-cyan-600 text-white", rose: "bg-gradient-to-br from-rose-500 to-red-600 text-white", slate: "bg-gradient-to-br from-slate-500 to-slate-700 text-white",
-  orange: "bg-gradient-to-br from-orange-500 to-amber-600 text-white",
+  indigo: "ico ico-royal text-white", emerald: "ico ico-sky text-white", amber: "ico ico-peri text-white",
+  pink: "ico ico-rose text-white", sky: "ico ico-royal text-white", violet: "ico ico-violet text-white",
+  teal: "ico ico-peri text-white", rose: "ico ico-rose text-white", slate: "ico ico-slate text-white",
+  orange: "ico ico-violet text-white",
   meta: "bg-[#0866FF] text-white", gads: "bg-white text-ink ring-1 ring-gray-200",
 };
-const tile = (tone: string | undefined, on: boolean) => cx(TILE[tone ?? "indigo"], on ? "shadow-md ring-2 ring-white ring-offset-1 ring-offset-indigo-200" : "shadow-sm");
+const tile = (tone: string | undefined, on: boolean) => cx(TILE[tone ?? "indigo"], on && "ring-2 ring-white");
 const setCookie = (k: string, v: string) => { document.cookie = `${k}=${encodeURIComponent(v)}; path=/; max-age=31536000; samesite=lax`; };
 
 // Icons for the sub-pages under a menu item; anything else falls back to iconFor().
@@ -367,7 +367,7 @@ function SubLinks({ items, id, open }: { items: { href: string; label: string; g
     <div id={id} className="sub-wrap"><div className="sub-links nav-label relative ml-[26px] mt-0.5 space-y-px border-l border-line pl-2.5">
       {items.map((c, i) => {
         const on = i === active;
-        return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10.5px] font-semibold text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} prefetch={false} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition-colors", on ? "bg-white font-semibold text-brand shadow-sm ring-1 ring-line" : "text-copy hover:bg-white/70 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink")} strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link></Fragment>;
+        return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10.5px] font-semibold text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} prefetch={false} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition-colors", on ? "bg-indigo-50 font-semibold text-brand" : "text-copy hover:bg-indigo-50 hover:text-brand")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink")} strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link></Fragment>;
       })}
     </div></div>
   );
@@ -396,11 +396,11 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
 
 function NavLinkInner({ item, on, onMove, editing, onToggle, expanded, controls }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void; onToggle?: () => void; expanded?: boolean; controls?: string }) {
   const tone = item.tone ?? "indigo";
-  const className = cx("nav-link group/l relative flex h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-[13px] font-medium transition-colors", on ? "text-ink" : "text-copy hover:bg-white/70 hover:text-ink");
+  const className = cx("nav-link group/l relative flex h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-[13px] font-medium transition-colors", on ? "font-semibold text-brand" : "text-copy hover:bg-indigo-50 hover:text-brand");
   const content = <>
-      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(tone, on))}>{item.icon}</span>
+      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(tone, on))}>{item.icon}</span>
       <span className="nav-label min-w-0 flex-1 truncate">{item.label}</span>
-      {item.isNew && <span className="nav-label chip bg-gradient-to-r from-pink-500 to-orange-400 px-1.5 py-0 text-[9.5px] text-white">NEW</span>}
+      {item.isNew && <span className="nav-label chip bg-[#c0265f] px-1.5 py-0 text-[9.5px] text-white">NEW</span>}
       {item.isNew && <span className="nav-dot absolute left-9 top-1.5 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-white" />}
       {item.count ? <span className="nav-label chip bg-indigo-50 text-brand">{item.count}</span> : null}
       {item.locked && <Lock className="nav-label h-3.5 w-3.5 shrink-0 text-ink" aria-label="Paid plans" />}
@@ -459,7 +459,7 @@ export function PeriodPills({ items }: { items: { label: string; href: string; o
   return <>{items.map((i) => {
     const on = picked ? picked === i.href : i.on;
     return <Link key={i.href} href={i.href} aria-current={on ? "true" : undefined} onClick={() => setPicked(i.href)}
-      className={cx("rounded-full px-3 py-1 text-[12px] font-semibold transition", on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink")}>{i.label}</Link>;
+      className={cx("rounded-full px-3 py-1 text-[12px] font-semibold transition", on ? "bg-brand text-white shadow-[0_6px_14px_-5px_rgb(31_63_180/.7)]" : "text-copy hover:text-brand")}>{i.label}</Link>;
   })}</>;
 }
 
@@ -635,16 +635,16 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
   const leave = () => { clearTimeout(timer.current); if (!editing && !find) timer.current = setTimeout(() => setHover(false), 150); };
 
   return (
-    <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[248px]" : "lg:pl-[76px]")}>
+    <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[260px]" : "lg:pl-[88px]")}>
       <NavProgress />
       <Toaster />
       <aside ref={sidebar} data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setFocusWithin(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFocusWithin(false); }}
-        className={cx("sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-page lg:flex")}>
+        className={cx("sidebar fixed inset-y-3 left-3 z-40 hidden flex-col overflow-hidden border border-line bg-surface shadow-soft lg:flex")}>
         <SidebarMode.Provider value={sidebarMode}>
         <div className="relative flex h-14 shrink-0 items-center px-[22px]">
           <div className={cx("min-w-0 flex-1 overflow-hidden whitespace-nowrap", wide && "pr-8")}>{brand}</div>
-          <button type="button" onClick={() => pin(!pinned)} className="nav-label absolute right-3 rounded-lg p-1.5 text-ink hover:bg-white" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
+          <button type="button" onClick={() => pin(!pinned)} className="nav-label absolute right-3 rounded-full p-1.5 text-brand hover:bg-indigo-50" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
             {pinned ? <PanelLeftClose className="h-[18px] w-[18px]" /> : <PanelLeftOpen className="h-[18px] w-[18px]" />}
           </button>
         </div>
@@ -663,8 +663,8 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
             <div className="space-y-0.5" role="list" aria-label="Pages found">
               {hits.length === 0 && <p className="nav-label px-2 py-3 text-[12px] text-mute">No page called &ldquo;{find.trim()}&rdquo;.</p>}
               {hits.map((x, k) => (
-                <Link key={x.href} href={x.href} prefetch={false} role="listitem" onClick={() => setFind("")} className={cx("flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-[13px] text-copy hover:bg-white hover:text-ink", k === 0 && "bg-white text-ink ring-1 ring-line")}>
-                  <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] [&>svg]:h-4 [&>svg]:w-4", tile(x.item.tone, false))}>{x.item.icon}</span>
+                <Link key={x.href} href={x.href} prefetch={false} role="listitem" onClick={() => setFind("")} className={cx("flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-[13px] text-copy hover:bg-indigo-50 hover:text-brand", k === 0 && "bg-indigo-50 text-brand")}>
+                  <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-full [&>svg]:h-4 [&>svg]:w-4", tile(x.item.tone, false))}>{x.item.icon}</span>
                   <span className="nav-label min-w-0 flex-1"><span className="block truncate font-medium">{x.label}</span>{x.parent && <span className="block truncate text-[11px] text-mute">{x.parent}</span>}</span>
                 </Link>
               ))}
@@ -693,7 +693,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
       </aside>
       <MobileTabs nav={flat} />
       <div ref={content} className="min-w-0">
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-line bg-white/85 px-3 backdrop-blur-md sm:px-5">
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-line bg-white/95 px-3 sm:px-5 lg:border-transparent lg:bg-page/95">
         <MobileDrawer nav={flat} brand={brand} footer={footer} />
         <span className="lg:hidden">{mark}</span>
         {top}
@@ -1142,7 +1142,7 @@ export function InstallApp() {
       {help && (
         <div className="fixed inset-0 z-[90] flex items-end justify-center bg-gray-900/40 p-3 sm:items-center" role="dialog" aria-label="Install the app" onClick={() => setHelp(false)}>
           <div className="sheet-in w-full max-w-sm rounded-2xl bg-white p-4 text-[13px] shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-700 text-white shadow-sm"><Download className="h-4 w-4" aria-hidden /></span>Install AdmitFlow</h2><button type="button" aria-label="Close" className="rounded-full p-1 text-mute hover:bg-gray-100" onClick={() => setHelp(false)}><X className="h-4 w-4" /></button></div>
+            <div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><span className="flex h-7 w-7 items-center justify-center rounded-full ico ico-royal text-white"><Download className="h-4 w-4" aria-hidden /></span>Install AdmitFlow</h2><button type="button" aria-label="Close" className="rounded-full p-1 text-mute hover:bg-gray-100" onClick={() => setHelp(false)}><X className="h-4 w-4" /></button></div>
             <p className="mt-1 text-mute">Opens like an app, full screen, with its own icon.</p>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-ink">{steps.map((t) => <li key={t}>{t}</li>)}</ol>
             <button type="button" className="btn-primary btn-sm mt-4 w-full" onClick={() => setHelp(false)}>Got it</button>

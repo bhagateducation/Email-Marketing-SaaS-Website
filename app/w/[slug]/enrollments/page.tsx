@@ -82,7 +82,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
           <Card title="Sales per day" icon={<TrendingUp />} sub={span ? span.label : "Last 30 days"} info={<ul><li>Columns (left axis): money from enrollments recorded that day, in your timezone. Refunded orders are left out.</li><li>Lines (right axis): orders kept and orders refunded that day.</li><li>With no dates picked it shows the last 30 days.</li></ul>}>
             <Chart kind="bars" per="day" labels={cDays.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[
               { name: "Collected", color: "#10b981", values: cDays.map((d) => Number(dm.get(d)?.rev ?? 0)), money: true },
-              { name: "Orders", color: "#4f46e5", type: "line", axis: "right", values: cDays.map((d) => Number(dm.get(d)?.orders ?? 0)) },
+              { name: "Orders", color: "#2f56d6", type: "line", axis: "right", values: cDays.map((d) => Number(dm.get(d)?.orders ?? 0)) },
               { name: "Refunds", color: "#ef4444", type: "line", axis: "right", values: cDays.map((d) => Number(dm.get(d)?.refunds ?? 0)) },
             ]} />
           </Card>
