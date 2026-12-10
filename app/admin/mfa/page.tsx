@@ -57,12 +57,12 @@ export default async function Mfa({ searchParams }: { searchParams: Promise<{ vi
       <div className="space-y-2.5">
         <ActionForm action={mfaEmailStart}>
           <button className="flex w-full items-center gap-3 rounded-2xl border border-line bg-white p-3.5 text-left transition hover:border-brand hover:shadow-md">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white"><Mail className="h-5 w-5" /></span>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full ico ico-royal text-white"><Mail className="h-5 w-5" /></span>
             <span className="min-w-0"><b className="block text-[14px] text-ink">Email me a code</b><span className="block text-[12px] text-mute">Sent to {masked}</span></span>
           </button>
         </ActionForm>
         <Link href="/admin/mfa?via=app" className="flex w-full items-center gap-3 rounded-2xl border border-line bg-white p-3.5 transition hover:border-brand hover:shadow-md">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white"><Smartphone className="h-5 w-5" /></span>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full ico ico-sky text-white"><Smartphone className="h-5 w-5" /></span>
           <span className="min-w-0"><b className="block text-[14px] text-ink">Authenticator app</b><span className="block text-[12px] text-mute">{enabled ? "Google Authenticator, Authy or 1Password" : "Set it up now (takes a minute)"}</span></span>
         </Link>
       </div>

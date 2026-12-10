@@ -79,7 +79,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
             <Chart kind="stacked" per="day" labels={d30.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[{ name: "Delivered", color: "#10b981", values: d30.map((d) => Number(dayMap.get(d)?.sent ?? 0)) }, { name: "Failed", color: "#ef4444", values: d30.map((d) => Number(dayMap.get(d)?.failed ?? 0)) }]} />
           </Card>
           <Card title="Busiest automations" icon={<WorkflowIcon />} sub="Delivered in 30 days, with opens and clicks">
-            {perFlow.length === 0 ? <Empty title="Nothing sent yet" /> : <RankBars share color="#4f46e5" data={perFlow.map((r) => ({ key: String(r.label), label: String(r.label), value: Number(r.sent), sub: `· ${Number(r.sent) ? Math.round((Number(r.opened) / Number(r.sent)) * 100) : 0}% opened · ${Number(r.sent) ? ((Number(r.clicked) / Number(r.sent)) * 100).toFixed(1) : 0}% clicked` }))} />}
+            {perFlow.length === 0 ? <Empty title="Nothing sent yet" /> : <RankBars share color="#2f56d6" data={perFlow.map((r) => ({ key: String(r.label), label: String(r.label), value: Number(r.sent), sub: `· ${Number(r.sent) ? Math.round((Number(r.opened) / Number(r.sent)) * 100) : 0}% opened · ${Number(r.sent) ? ((Number(r.clicked) / Number(r.sent)) * 100).toFixed(1) : 0}% clicked` }))} />}
           </Card>
         </div>
       )}

@@ -53,7 +53,7 @@ export default async function AdminHome() {
 
       <div className="mt-3 grid items-start gap-3 lg:grid-cols-3">
         <Card title="New clients per day" sub="Last 30 days" className="lg:col-span-2">
-          <AreaChart labels={days.map((d) => d.slice(5))} series={[{ name: "New clients", color: "#6366f1", values: days.map((d) => sMap.get(d) ?? 0) }]} />
+          <AreaChart labels={days.map((d) => d.slice(5))} series={[{ name: "New clients", color: "#5a63ea", values: days.map((d) => sMap.get(d) ?? 0) }]} />
         </Card>
         <Card title="Clients by plan"><Donut data={plans.map((p) => ({ label: String(p.label), value: Number(p.value) }))} /></Card>
       </div>

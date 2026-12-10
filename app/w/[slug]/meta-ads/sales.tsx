@@ -82,7 +82,7 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
           </Table>}
         </Card>
         <Card title="How fast ad students buy" icon={<Timer />} sub="Days from signup to purchase" info={<p>For purchases tracked or likely from ads: the days between the student joining your list and the purchase, in five groups from same day to over 30 days. Most sales in the first days means quick follow-up emails and calls pay off.</p>}>
-          {ads.n === 0 ? <Empty title="No ad purchases yet" /> : <Columns data={app.lag.map(([label, value]) => ({ label, value }))} color="#4f46e5" height={150} />}
+          {ads.n === 0 ? <Empty title="No ad purchases yet" /> : <Columns data={app.lag.map(([label, value]) => ({ label, value }))} color="#2f56d6" height={150} />}
         </Card>
         <Card title="Your tagged links" icon={<Link2 />} pad={false} sub="Purchases from links with utm_campaign" info={<p>Purchases in the period by students who arrived through a link with utm_campaign, grouped by that value. These are exact, not estimated.</p>}>
           {app.utms.length === 0 ? <Empty title="No tagged purchases" desc="Add utm_campaign to ad links to see exact results." /> : (
