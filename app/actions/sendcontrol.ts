@@ -1,16 +1,24 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { run, q, one } from "@/lib/db";
-import { act, Fail, n, s, wsAction, type Result } from "@/lib/auth";
+import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { batchFilter, requeue, STUCK, BATCH_WINDOW } from "@/lib/batch";
 import { enqueue } from "@/lib/jobs";
-import { correctRecipient, RECENT_FAILURE, RETRYABLE, RECIPIENT_READY, UNKNOWN_OUTCOME } from "@/lib/delivery-recovery";
+import { forget } from "@/lib/memo";
+import { correctRecipient, fileFailures, RECENT_FAILURE, RETRYABLE, RECIPIENT_READY, UNKNOWN_OUTCOME } from "@/lib/delivery-recovery";
 import { SendingDeferred } from "@/lib/sending-engine";
 
 /**
  * Manage a sending batch: pause, resume, stop, start again, resend failed (one email or all). Emails already sent are never touched.
  * A campaign that is still being queued in chunks is paused and stopped as well, so it does not keep adding recipients.
  */
-export const sendControl = act(async (slug: string, _p: Result, fd: FormData) => {
+export const sendControl = act(async (slug: string, p: Result, fd: FormData) => {
+  try { return await control(slug, p, fd); } finally { forget("live"); } // the Live dashboard shows the change at once
+});
+
+const idList = (fd: FormData) => s(fd, "ids").split(",").map(Number).filter((x) => x > 0).slice(0, 5000);
+
+async function control(slug: string, _p: Result, fd: FormData): Promise<Result> {
   const ctx = await wsAction(slug, "campaigns.manage", "send.control");
   const op = s(fd, "op"), f = batchFilter(s(fd, "key"));
   if (op === "resend_uncertain") {
@@ -28,11 +36,16 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
     await correctRecipient(ctx.ws.id, id, s(fd, "email"), ctx.user.id);
     return { ok: "Address updated and one email queued. Previous failures remain in the Email log." };
   }
-  if (op === "review_one" || op === "review_all") {
-    const id = n(fd, "id");
-    if (op === "review_one" && !id) throw new Fail("Choose an email to mark reviewed.");
-    const r = await run(`UPDATE messages m SET m.reviewed_at=UTC_TIMESTAMP(),m.updated_at=m.updated_at WHERE m.workspace_id=? AND ${op === "review_one" ? "m.status IN ('failed','bounced') AND m.reviewed_at IS NULL AND m.id=?" : RECENT_FAILURE}`, [ctx.ws.id, ...(op === "review_one" ? [id] : [])]);
-    return { ok: `${r.affectedRows} failures marked reviewed. They remain in the Email log; bounced addresses stay suppressed.` };
+  // Failed emails: put aside in the Archive, brought back, or deleted for good. `ids` = the chosen ones; all=1 archives the whole Not delivered list.
+  if (op === "archive" || op === "restore" || op === "delete") {
+    const all = op === "archive" && s(fd, "all") === "1", ids = idList(fd);
+    if (!all && !ids.length) throw new Fail("Choose at least one email.");
+    const c = await fileFailures(ctx.ws.id, op, all ? "recent" : ids);
+    if (!c) throw new Fail("These emails have already changed. Refresh the list.");
+    revalidatePath(`/w/${slug}/emails`); // the Email logs list, its counts and the buttons' ids
+    const what = `${c.toLocaleString("en-IN")} email${c === 1 ? "" : "s"}`;
+    if (op === "delete") await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "email.failed_deleted", meta: { count: c, ids: ids.slice(0, 200) } });
+    return { ok: op === "archive" ? `${what} moved to the Archive.` : op === "restore" ? `${what} moved back to Not delivered.` : `${what} deleted.` };
   }
   const W = `m.workspace_id=?${f.sql}`, P = [ctx.ws.id, ...f.params];
   // Campaign status only changes for a campaign batch (or "all"): a single-email or automatic batch must not pause campaigns.
@@ -74,8 +87,8 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
   }
   if (op === "resend") {
     if (!ctx.can("campaigns.send")) throw new Fail("Email sending permission is required.");
-    const c = await requeue(`${W} AND ${RETRYABLE} AND ${s(fd, "key") === "all" ? RECENT_FAILURE : BATCH_WINDOW}`, P, true);
-    if (!c) return { ok: "No retryable emails remain. Refresh the list, correct a bounced address, or mark it reviewed." };
+    const c = await requeue(`${W} AND ${RETRYABLE} AND ${s(fd, "key") === "all" ? RECENT_FAILURE : `${BATCH_WINDOW} AND m.reviewed_at IS NULL`}`, P, true);
+    if (!c) return { ok: "No retryable emails remain. Refresh the list, correct a bounced address, or archive it." };
     return { ok: `${c} failed emails queued to send again.` };
   }
   // Emails left "sending" by a crashed worker, and queued ones that lost their send job: back in the queue with a fresh job.
@@ -125,10 +138,10 @@ export const sendControl = act(async (slug: string, _p: Result, fd: FormData) =>
   // A chosen set of failed emails (the Email logs list, a campaign page): rebuilt with today's data and sent again.
   if (op === "resend_ids") {
     if (!ctx.can("campaigns.send")) throw new Fail("Email sending permission is required.");
-    const ids = s(fd, "ids").split(",").map(Number).filter((x) => x > 0).slice(0, 5000);
+    const ids = idList(fd);
     const c = ids.length ? await requeue(`m.workspace_id=? AND m.id IN (?) AND ${RETRYABLE}`, [ctx.ws.id, ids], true) : 0;
-    if (!c) return { ok: "No retryable emails remain. Correct an address or mark handled failures reviewed." };
+    if (!c) return { ok: "No retryable emails remain. Correct an address, or archive the handled ones." };
     return { ok: `${c} failed emails queued to send again with the latest course links.` };
   }
   throw new Fail("Unknown action.");
-});
+}

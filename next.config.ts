@@ -14,7 +14,7 @@ const config: NextConfig = {
   deploymentId,
   serverExternalPackages: ["mysql2", "nodemailer", "sanitize-html", "imapflow"],
   // Shared hosting caps threads per account; a parallel build aborts with EAGAIN.
-  experimental: { serverActions: { bodySizeLimit: "4mb" }, cpus: 1, workerThreads: false, staleTimes: { dynamic: 30, static: 300 } },
+  experimental: { serverActions: { bodySizeLimit: "4mb" }, cpus: 1, workerThreads: false, staleTimes: { dynamic: 30, static: 120 } },
   async headers() {
     const developmentEval = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
     return [{ source: "/(.*)", headers: [

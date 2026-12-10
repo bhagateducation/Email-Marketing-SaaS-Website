@@ -4,7 +4,7 @@ import { one, pj, q } from "@/lib/db";
 import { batchFilter, STUCK, BATCH_WINDOW } from "@/lib/batch";
 import { memo } from "@/lib/memo";
 import { activeHalt, readMailPrefs, type Halt } from "@/lib/pure";
-import { RECENT_FAILURE, RETRYABLE } from "@/lib/delivery-recovery";
+import { ARCHIVED, RECENT_FAILURE, RETRYABLE } from "@/lib/delivery-recovery";
 import { publicSendingStatus, sendingStatus } from "@/lib/sending-engine";
 
 export type Batch = { key: string; name: string; wid: number | null; kind: "campaign" | "auto" | "other"; total: number; sent: number; failed: number; retryable: number; skipped: number; stopped: number; pending: number; inflight: number; stuck: number; paused: number; perMin: number; etaMin: number | null; startedAt: string; lastAt: string; active: boolean };
@@ -17,7 +17,7 @@ export type Feed = { view: View; total: number; per: number; rows: Person[] };
 export type Item = Person & { from: string };
 /** halt = the account-wide switch while it is on; minutes = delivered and failed per minute for the last 60 minutes (oldest first). */
 export type Progress = { batches: Batch[]; paused: string | null; reasons: { error: string; n: number }[]; policy: ReturnType<typeof publicSendingStatus>; engine: number | null; feed: Feed | null;
-  halt: Halt | null; minutes: { ok: number[]; bad: number[] }; activity: Item[]; undelivered: { total: number; retry: number; canCorrect: boolean; rows: Item[] } };
+  halt: Halt | null; minutes: { ok: number[]; bad: number[] }; activity: Item[]; undelivered: { total: number; retry: number; archived: number; canCorrect: boolean; rows: Item[] } };
 
 const PER = 20;
 const TABS: Record<Tab, [string, string]> = {
@@ -36,7 +36,7 @@ export async function sendProgress(slug: string, view?: View): Promise<Progress 
   if (!ctx.can("campaigns.manage")) return null;
   const id = ctx.ws.id;
   const rows = await q(
-    `SELECT COALESCE(m.campaign_id,0) cid, (m.run_id IS NOT NULL) auto, IF(m.campaign_id IS NULL, r.workflow_id, NULL) wid, MAX(c.name) cname, MAX(w.name) wname, MIN(r.is_test) test, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(${RETRYABLE}) retryable,
+    `SELECT COALESCE(m.campaign_id,0) cid, (m.run_id IS NOT NULL) auto, IF(m.campaign_id IS NULL, r.workflow_id, NULL) wid, MAX(c.name) cname, MAX(w.name) wname, MIN(r.is_test) test, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(${RETRYABLE} AND m.reviewed_at IS NULL) retryable,
             SUM(m.status='skipped') skipped, SUM(m.status='skipped' AND m.error='Stopped by you') stopped, SUM(m.status IN ('queued','sending')) pending, SUM(m.status='sending') inflight, SUM(${STUCK}) stuck, SUM(m.status='paused') paused,
             SUM(m.status='sent' AND m.sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)) recent, MIN(m.created_at) started,
             MAX(GREATEST(m.created_at, COALESCE(m.sent_at, m.created_at))) last
@@ -74,8 +74,8 @@ export async function sendProgress(slug: string, view?: View): Promise<Progress 
     ]);
     feed = { view: v, total: Number(count?.t ?? 0), per: PER, rows: list.map(person) };
   }
-  // Slower-moving parts, shared by every open tab of this business for a few seconds.
-  const [mins, activity, und, undRows] = await memo(`live|${id}`, 4000, () => Promise.all([
+  // Slower-moving parts, shared by every open tab of this business for a second.
+  const [mins, activity, und, undRows] = await memo(`live|${id}`, 1000, () => Promise.all([
     q(`SELECT TIMESTAMPDIFF(MINUTE, IF(m.status='sent', m.sent_at, m.updated_at), UTC_TIMESTAMP()) k, SUM(m.status='sent') ok, SUM(m.status IN ('failed','bounced')) bad FROM messages m
        WHERE m.workspace_id=? AND ((m.status='sent' AND m.sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 MINUTE)) OR (m.status IN ('failed','bounced') AND m.updated_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 MINUTE))) GROUP BY k`, [id]),
     q(`SELECT m.id, m.to_email, m.status, m.error, IF(m.status='sent', m.sent_at, m.updated_at) at, (${STUCK}) stuck, l.name, c.name camp, w.name flow FROM messages m LEFT JOIN leads l ON l.id=m.lead_id
@@ -87,10 +87,11 @@ export async function sendProgress(slug: string, view?: View): Promise<Progress 
        LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
        WHERE m.workspace_id=? AND ${RECENT_FAILURE} ORDER BY m.updated_at DESC LIMIT 25`, [id]),
   ]));
+  const archived = await memo(`livearch|${id}`, 60_000, () => one(`SELECT COUNT(*) n FROM messages m WHERE m.workspace_id=? AND ${ARCHIVED}`, [id]));
   const ok = Array<number>(60).fill(0), bad = Array<number>(60).fill(0);
   for (const r of mins) { const k = Number(r.k); if (k >= 0 && k < 60) { ok[59 - k] += Number(r.ok); bad[59 - k] += Number(r.bad); } }
   const item = (r: Record<string, unknown>): Item => ({ ...person({ ...r, sent_at: r.at }), from: String(r.camp ?? r.flow ?? "Single email") });
-  return { halt: activeHalt(readMailPrefs(ctx.ws.mailprefs).halt), minutes: { ok, bad }, activity: activity.map(item), undelivered: { total: Number(und?.n ?? 0), retry: Number(und?.retry ?? 0), canCorrect: ctx.can("leads.edit") && ctx.can("campaigns.send"), rows: undRows.map(item) },
+  return { halt: activeHalt(readMailPrefs(ctx.ws.mailprefs).halt), minutes: { ok, bad }, activity: activity.map(item), undelivered: { total: Number(und?.n ?? 0), retry: Number(und?.retry ?? 0), archived: Number(archived?.n ?? 0), canCorrect: ctx.can("leads.edit") && ctx.can("campaigns.send"), rows: undRows.map(item) },
     batches, paused: hold ? new Date(hold.reset_at).toISOString() : null, reasons: reasonRows.map((r) => ({ error: String(r.error), n: Number(r.n) })), policy, engine, feed };
 }
 

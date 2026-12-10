@@ -45,3 +45,6 @@ export function imapProblem(e: unknown, host: string) {
   if (x.code === "ECONNREFUSED" || x.code === "ETIMEDOUT" || /timeout/i.test(x.message ?? "")) return `${host} did not answer on port 993. Check the server name, and that IMAP is allowed for this mailbox.`;
   return (x.responseText || x.message || String(e)).slice(0, 200);
 }
+
+/** Asked before failed emails are deleted. Kept here, not in a client component: the Email logs page reads it on the server. */
+export const DELETE_ASK = "The email and its error are removed for good and leave the Failed numbers. This cannot be undone.";

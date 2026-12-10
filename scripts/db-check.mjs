@@ -169,6 +169,23 @@ await check("address correction rolls back atomically, queues once and keeps the
   assert.equal(+old.updated_at, +failureAt);
 });
 
+await check("failed emails: archive, restore and delete touch only this business's failures, and a deleted one is never queued again", async () => {
+  const { fileFailures, ARCHIVED, RECENT_FAILURE } = await L("delivery-recovery"), { queueMessage } = await L("mail");
+  const lid = await lead("file-failure@x.test");
+  const add = async (status, key, w = ws) => (await run("INSERT INTO messages(workspace_id,lead_id,to_email,subject,html,track,status,error,dedupe) VALUES (?,?,'file-failure@x.test','S','<p>Hi</p>',?,?,'x',?)", [w, lid, key.padEnd(32, "0"), status, `file:${key}`])).insertId;
+  const bad = await add("failed", "a1"), sent = await add("sent", "a2"), other = await add("failed", "a3", ws + 999), ids = [bad, sent, other];
+  const is = async (id, sql) => Boolean(await one(`SELECT 1 FROM messages m WHERE m.id=? AND ${sql}`, [id]));
+  assert.equal(await fileFailures(ws, "archive", []), 0);
+  assert.equal(await fileFailures(ws, "archive", ids), 1);
+  assert.ok(await is(bad, ARCHIVED)); assert.ok(!(await is(bad, RECENT_FAILURE)));
+  assert.equal(await fileFailures(ws, "restore", ids), 1);
+  assert.ok(await is(bad, RECENT_FAILURE));
+  assert.equal(await fileFailures(ws, "delete", ids), 1);
+  assert.ok(await is(bad, "m.workspace_id IS NULL AND m.lead_id IS NULL AND m.to_email='' AND m.html IS NULL AND m.status='deleted'"));
+  assert.ok(await is(sent, "m.status='sent'")); assert.ok(await is(other, "m.status='failed' AND m.reviewed_at IS NULL"));
+  assert.equal(await queueMessage({ wsId: ws, leadId: lid, to: "file-failure@x.test", subject: "S", html: "<p>Hi</p>", dedupe: "file:a1" }), null);
+});
+
 await check("bulk retry uses recent failure time and excludes unknown delivery and suppressed addresses", async () => {
   const { RETRYABLE, RECENT_FAILURE } = await L("delivery-recovery");
   const lid = await lead("retry-recovery@x.test");

@@ -8,6 +8,21 @@ export const RECIPIENT_READY = `NOT EXISTS (SELECT 1 FROM suppressions s WHERE s
 export const UNKNOWN_OUTCOME = "(m.error LIKE 'Delivery outcome unknown%' OR m.error LIKE 'Not sure it was sent%')";
 export const RETRYABLE = `m.status='failed' AND COALESCE(m.error,'') NOT LIKE 'Delivery outcome unknown%' AND COALESCE(m.error,'') NOT LIKE 'Not sure it was sent%' AND ${RECIPIENT_READY}`;
 
+/** Failed emails put aside by hand (reviewed_at is set): out of the Not delivered list and never part of a bulk resend. */
+export const ARCHIVED = "m.status IN ('failed','bounced') AND m.reviewed_at IS NOT NULL";
+
+/** Archive, restore or delete failed emails of one business. Emails that were sent or still wait are never touched. Returns how many changed. */
+export async function fileFailures(wsId: number, op: "archive" | "restore" | "delete", ids: number[] | "recent") {
+  if (ids !== "recent" && !ids.length) return 0;
+  const which = ids === "recent" ? RECENT_FAILURE : "m.status IN ('failed','bounced') AND m.id IN (?)";
+  const set = op === "archive" ? "m.reviewed_at=UTC_TIMESTAMP(), m.updated_at=m.updated_at"
+    : op === "restore" ? "m.reviewed_at=NULL, m.updated_at=m.updated_at"
+    // The row stays as an empty shell outside the business: its dedupe key is what stops a resumed campaign from emailing this student again.
+    : "m.workspace_id=NULL, m.lead_id=NULL, m.campaign_id=NULL, m.run_id=NULL, m.to_email='', m.subject='', m.html=NULL, m.error=NULL, m.provider_id=NULL, m.status='deleted'";
+  const only = op === "archive" ? " AND m.reviewed_at IS NULL" : op === "restore" ? " AND m.reviewed_at IS NOT NULL" : "";
+  return (await run(`UPDATE messages m SET ${set} WHERE m.workspace_id=? AND ${which}${only}`, [wsId, ...(ids === "recent" ? [] : [ids])])).affectedRows;
+}
+
 /** Keeps the original delivery and old address suppression as history. */
 export async function correctRecipient(wsId: number, messageId: number, email: string, actorId: number) {
   email = email.trim().toLowerCase();

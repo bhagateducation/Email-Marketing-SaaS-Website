@@ -11,7 +11,7 @@ import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
 import { listDefault, spanOf, spanParams } from "@/lib/range";
-import { BadgeIndianRupee, Bot, CalendarClock, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert, ShoppingCart } from "lucide-react";
+import { Archive, ArchiveRestore, MailX, Trash2, BadgeIndianRupee, Bot, CalendarClock, CircleX, Clock, Eye, Gauge, Inbox, Mail, MailCheck, Megaphone, MousePointerClick, Search, Settings2, ShieldAlert, ShoppingCart } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { memo, memoTime } from "@/lib/memo";
@@ -21,13 +21,13 @@ import { fmtDate, readMailPrefs, zoneOffsetSql, hour12 } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from "@/components/ui";
 import { AreaChart } from "@/components/charts";
 import { ActionForm, LinkSpinner, Modal, MoreMenu, SentEmail, Submit } from "@/components/client";
-import { viewMessage } from "@/app/actions/progress";
+import { sendProgress, viewMessage } from "@/app/actions/progress";
 import { saveMailPrefs, saveSendingPolicy } from "@/app/actions/email";
 import { sendControl } from "@/app/actions/sendcontrol";
 import { Tick } from "@/components/tick";
 import { DeliveryRecovery } from "@/components/delivery-recovery";
-import { RETRYABLE } from "@/lib/delivery-recovery";
-import { deliveryUnknown } from "@/lib/bounce-parse";
+import { ARCHIVED, RETRYABLE } from "@/lib/delivery-recovery";
+import { DELETE_ASK, deliveryUnknown } from "@/lib/bounce-parse";
 import { sendingStatus } from "@/lib/sending-engine";
 import { BOUGHT_AFTER_CLICK, clickSales } from "@/lib/email-sales";
 import { ClickSalesCard } from "@/components/click-sales";
@@ -65,10 +65,11 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const mScope = scope && leadKindSql(scope) ? `EXISTS (SELECT 1 FROM leads kl WHERE kl.id=m.lead_id AND kl.workspace_id=m.workspace_id AND ${leadKindSql(scope, "kl")})` : "";
   // The tiles above the Live dashboard and the Email logs: all six follow the same period, email type and product type.
   const mailSql = `${mScope ? ` AND ${mScope}` : ""}${kind === "campaign" ? " AND m.campaign_id IS NOT NULL" : kind === "auto" ? " AND m.run_id IS NOT NULL" : ""}`;
-  const [t, sales] = tab === "live" || tab === "log" ? await Promise.all([
+  const [t, sales, live] = tab === "live" || tab === "log" ? await Promise.all([
     memo(`et|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 15_000, () => mailNumbers(id, span, mailSql)),
     clickSales(id, { from: span?.from, to: span?.to, mail: mailSql }),
-  ]) : [null, null];
+    tab === "live" ? sendProgress(slug) : null, // the board is on screen with the page, not after a second request
+  ]) : [null, null, null];
   const logHref = (status: string) => `${base}?${new URLSearchParams({ tab: "log", status, ...(kind ? { kind } : {}), ...spanParams(span) })}`;
 
   let body: React.ReactNode = null;
@@ -114,7 +115,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
       </>
     );
   } else if (tab === "live") {
-    body = <SendProgress slug={slug} tz={ctx.ws.timezone} />;
+    body = <SendProgress slug={slug} tz={ctx.ws.timezone} initial={live} />;
   } else if (tab === "target") {
     // Expected sales from one email = students who can be emailed × how likely that audience is to buy × average order.
     const LIKELY: Record<string, number> = { cancelled_not_bought: 0.2, hot_score_not_bought: 0.15, hot_not_bought: 0.15, demo_not_bought: 0.1, high_score_not_bought: 0.08,
@@ -188,7 +189,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
     if (kind === "auto") where.push("m.run_id IS NOT NULL");
     if (kind === "campaign") where.push("m.campaign_id IS NOT NULL");
     if (STATUS[sp.status ?? ""]) { where.push("m.status=?"); p.push(sp.status); }
-    if (sp.status === "undelivered") where.push("m.status IN ('failed','bounced')"); // failed + bounced, as the Failed tiles count them
+    if (sp.status === "undelivered") where.push("m.status IN ('failed','bounced') AND m.reviewed_at IS NULL"); // still to handle
+    if (sp.status === "archived") where.push(ARCHIVED);
     if (sp.status === "opened") where.push("m.opened_at IS NOT NULL");
     if (sp.status === "clicked") where.push("m.clicked_at IS NOT NULL");
     if (sp.status === "bought") where.push(`m.status='sent' AND ${BOUGHT_AFTER_CLICK}`);
@@ -203,10 +205,15 @@ export default async function Emails({ params, searchParams }: { params: Promise
        FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
        WHERE ${where.join(" AND ")} ORDER BY m.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
     const pages = Math.max(1, Math.ceil(total / PER));
-    // Every failed email in this filter (not bounced: those addresses do not exist), for one-click Resend.
-    const failedIds = sp.status && !["failed", "undelivered", ""].includes(sp.status) ? [] : (await q(`SELECT m.id FROM messages m WHERE ${where.join(" AND ")} AND m.status='failed' ORDER BY m.id DESC LIMIT 5000`, p)).map((r) => Number(r.id));
+    // Every failed email in this filter, for the buttons that act on all of them at once. Resend leaves out bounced addresses (they do not exist) and archived emails.
+    const inArchive = sp.status === "archived", filing = inArchive || ["undelivered", "failed", "bounced"].includes(sp.status ?? "");
+    const failed = filing || !sp.status ? await q(`SELECT m.id, m.status, m.reviewed_at FROM messages m WHERE ${where.join(" AND ")} AND m.status IN ('failed','bounced') ORDER BY m.id DESC LIMIT 5000`, p) : [];
+    const open = failed.filter((r) => !r.reviewed_at), failedIds = open.filter((r) => r.status === "failed").map((r) => Number(r.id));
+    const fileIds = (inArchive ? failed : open).map((r) => Number(r.id)).join(","), fileN = inArchive ? failed.length : open.length;
+    const views = [["", "All emails", Inbox], ["undelivered", "Not delivered", MailX], ["archived", "Archive", Archive]] as const;
     const resend = sendControl.bind(null, slug);
-    body = (
+    body = (<>
+      <nav className="seg-tabs mb-3" aria-label="Email lists">{views.map(([k, l, I]) => <Link key={k} href={qs({ status: k })} aria-current={(sp.status ?? "") === k ? "page" : undefined} className="seg-tab"><I />{l}<LinkSpinner /></Link>)}</nav>
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
         <form className="filters min-w-[260px] flex-1" role="search">
@@ -215,13 +222,17 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search email address or subject" className="input pl-8" /></span></label>
           <FilterMenu count={(sp.status ? 1 : 0) + (kind ? 1 : 0)} clearHref={`${base}?tab=${tab}`}>
             <label className="block"><span className="label"><LabelIcon text="Email type" />Email type</span><select name="kind" defaultValue={kind} className="input" aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaign emails</option><option value="auto">Automatic emails</option></select></label>
-            <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="undelivered">Not delivered (failed + bounced)</option><option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select></label>
+            <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="undelivered">Not delivered (failed + bounced)</option><option value="archived">Archive</option><option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select></label>
           </FilterMenu>
           <span className="ml-auto text-[12px] text-mute">{n(total)} emails{span ? ` · ${span.label}` : ""}</span>
         </form>
         {failedIds.length > 0 && <ActionButton action={resend} fields={{ op: "resend_ids", ids: failedIds.join(",") }} className="btn-primary btn-sm" confirm={`Send ${n(failedIds.length)} failed emails again? Each one is rebuilt with today's course name and payment link, and students who have bought since are skipped.`}>Resend failed ({n(failedIds.length)}{failedIds.length === 5000 ? "+" : ""})</ActionButton>}
+        {filing && fileN > 0 && <span className="flex flex-wrap gap-1.5">
+          <ActionButton action={resend} fields={{ op: inArchive ? "restore" : "archive", ids: fileIds }} confirm={inArchive ? `Move ${n(fileN)} emails back to Not delivered?` : `Move ${n(fileN)} emails to the Archive? They are not sent again, and you can restore them any time.`}>{inArchive ? <ArchiveRestore className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}{inArchive ? "Restore" : "Archive"} all ({n(fileN)})</ActionButton>
+          {inArchive && <ActionButton action={resend} fields={{ op: "delete", ids: fileIds }} className="btn btn-sm btn-danger" confirm={`Delete ${n(fileN)} archived emails? ${DELETE_ASK}`}><Trash2 className="h-3.5 w-3.5" />Delete all ({n(fileN)})</ActionButton>}
+        </span>}
         </div>
-        {rows.length === 0 ? <Empty title="No emails match" desc="Emails appear here as soon as they are queued." /> : (
+        {rows.length === 0 ? (inArchive ? <Empty title="The Archive is empty" desc="Failed emails you archive are kept here until you restore or delete them." /> : <Empty title="No emails match" desc="Emails appear here as soon as they are queued." />) : (
           <Table start={(page - 1) * PER} head={["Student", "Subject", "From", "Status", "Opened", "Clicked", "Bought", "When", ""]}>
             {rows.map((r) => {
               const [l, t] = STATUS[String(r.status)] ?? [String(r.status), "gray"];
@@ -230,13 +241,13 @@ export default async function Emails({ params, searchParams }: { params: Promise
                   <td className="max-w-[200px] truncate">{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`} className="font-semibold text-ink hover:text-brand">{String(r.to_email)}</Link> : String(r.to_email)}</td>
                   <td className="max-w-[240px] truncate" title={String(r.subject)}>{String(r.subject)}</td>
                   <td className="max-w-[160px] truncate">{r.campaign ? <Link href={`/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex max-w-full items-center gap-1"><Bot className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} /><span className="truncate" title={String(r.workflow)}>{String(r.workflow)}</span></span> : "—"}</td>
-                  <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span>{r.reviewed_at && <span className="block text-[11px] text-mute">Reviewed</span>}</td>
+                  <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span>{r.reviewed_at && <span className="block text-[11px] text-mute">Archived</span>}</td>
                   <td>{r.opened_at ? <Eye className="h-4 w-4 text-emerald-700" strokeWidth={2.4} aria-label="Opened" /> : <span className="text-mute">—</span>}</td>
                   <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-700" strokeWidth={2.4} aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>
                   <td>{Number(r.bought) ? <Tick className="h-4 w-4" label="Clicked, then bought within 7 days" /> : <span className="text-mute">—</span>}</td>
                   <td className="whitespace-nowrap">{fmtDate((r.sent_at ?? r.created_at) as Date, tz, true)}</td>
                   <td className="text-right"><span className="inline-flex items-center gap-1">{(r.status === "queued" || r.status === "paused") && <ActionButton action={resend} fields={{ op: "send_now", id: String(r.id) }} className="btn btn-sm h-7 px-2" confirm={`Send this email to ${String(r.to_email ?? "this student")} now, without waiting in the queue?`}>Send now</ActionButton>}<Modal label="View" title="Email sent to student" className="btn btn-sm h-7 px-2" wide><SentEmail load={viewMessage.bind(null, slug, Number(r.id))} /></Modal>{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}
-                    {ctx.can("campaigns.manage") && ["failed", "bounced"].includes(r.status) && <div className="p-2"><DeliveryRecovery action={sendControl.bind(null, slug)} id={Number(r.id)} email={String(r.to_email)} retryable={Boolean(Number(r.retryable)) && ctx.can("campaigns.send")} canCorrect={Boolean(Number(r.correctable)) && ctx.can("leads.edit") && ctx.can("campaigns.send")} reviewed={Boolean(r.reviewed_at)} uncertain={deliveryUnknown(r.error)} /></div>}
+                    {ctx.can("campaigns.manage") && ["failed", "bounced"].includes(r.status) && <div className="p-2"><DeliveryRecovery action={sendControl.bind(null, slug)} id={Number(r.id)} email={String(r.to_email)} retryable={Boolean(Number(r.retryable)) && ctx.can("campaigns.send")} canCorrect={Boolean(Number(r.correctable)) && ctx.can("leads.edit") && ctx.can("campaigns.send")} archived={Boolean(r.reviewed_at)} uncertain={deliveryUnknown(r.error)} /></div>}
                   </MoreMenu> : null}</span></td>
                 </tr>
               );
@@ -250,7 +261,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           </div>
         )}
       </Card>
-    );
+    </>);
   }
 
   return (
@@ -283,8 +294,9 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <Stat href={logHref("bought")} icon={<ShoppingCart />} tone="purple" label="Revenue after a click" value={money(sales.revenue)} sub={`${n(sales.purchases)} purchase${sales.purchases === 1 ? "" : "s"}`} />
         </div>
       )}
-      {sales && <ClickSalesCard className="mb-3" sales={sales} sub={`${span?.label ?? "All time"} · clicked an email, then paid within 7 days`} />}
-      {body}
+      {tab === "live" && body}
+      {sales && <ClickSalesCard className={tab === "live" ? "mt-3" : "mb-3"} sales={sales} sub={`${span?.label ?? "All time"} · clicked an email, then paid within 7 days`} />}
+      {tab !== "live" && body}
     </>
   );
 }

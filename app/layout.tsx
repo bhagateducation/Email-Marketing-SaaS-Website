@@ -7,7 +7,7 @@ const body = Public_Sans({ subsets: ["latin"], variable: "--font-app", display: 
 const head = Source_Serif_4({ subsets: ["latin"], weight: ["600"], variable: "--font-head", display: "swap" });
 // Every page reads live data (plans, sessions, tenant records), so nothing is prerendered at build time.
 export const dynamic = "force-dynamic";
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f6f8fd" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f6f8fd" };
 
 export async function generateMetadata(): Promise<Metadata> {
   const b = await platformBrand();
