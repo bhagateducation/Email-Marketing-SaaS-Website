@@ -6,8 +6,8 @@ import { Activity, Archive, ChevronDown, ChevronLeft, ChevronRight, CircleCheck,
 import { sendProgress, type Batch, type Feed, type Item, type Person, type Progress, type Tab, type View } from "@/app/actions/progress";
 import { sendControl } from "@/app/actions/sendcontrol";
 import { ActionButton, CountUp, reloadIfStale } from "@/components/client";
-import { DELETE_ASK, DeliveryRecovery } from "@/components/delivery-recovery";
-import { deliveryUnknown } from "@/lib/bounce-parse";
+import { DeliveryRecovery } from "@/components/delivery-recovery";
+import { DELETE_ASK, deliveryUnknown } from "@/lib/bounce-parse";
 
 type Act = React.ComponentProps<typeof ActionButton>["action"];
 const n = (v: number) => v.toLocaleString("en-IN");

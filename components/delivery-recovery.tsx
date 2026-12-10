@@ -3,8 +3,7 @@ import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import { ActionButton, ActionForm, Modal, Submit } from "./client";
-
-export const DELETE_ASK = "The email and its error are removed for good and leave the Failed numbers. This cannot be undone.";
+import { DELETE_ASK } from "@/lib/bounce-parse";
 
 type Action = React.ComponentProps<typeof ActionButton>["action"];
 export function DeliveryRecovery({ action, id, email, retryable, canCorrect, archived = false, uncertain = false }: { action: Action; id: number; email: string; retryable: boolean; canCorrect: boolean; archived?: boolean; uncertain?: boolean }) {

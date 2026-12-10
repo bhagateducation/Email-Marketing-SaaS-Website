@@ -1,4 +1,5 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { run, q, one } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { batchFilter, requeue, STUCK, BATCH_WINDOW } from "@/lib/batch";
@@ -41,6 +42,7 @@ async function control(slug: string, _p: Result, fd: FormData): Promise<Result> 
     if (!all && !ids.length) throw new Fail("Choose at least one email.");
     const c = await fileFailures(ctx.ws.id, op, all ? "recent" : ids);
     if (!c) throw new Fail("These emails have already changed. Refresh the list.");
+    revalidatePath(`/w/${slug}/emails`); // the Email logs list, its counts and the buttons' ids
     const what = `${c.toLocaleString("en-IN")} email${c === 1 ? "" : "s"}`;
     if (op === "delete") await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "email.failed_deleted", meta: { count: c, ids: ids.slice(0, 200) } });
     return { ok: op === "archive" ? `${what} moved to the Archive.` : op === "restore" ? `${what} moved back to Not delivered.` : `${what} deleted.` };
