@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { readScope } from "@/lib/scope";
@@ -117,17 +118,23 @@ export default async function Emails({ params, searchParams }: { params: Promise
       </>
     );
   } else if (tab === "live") {
-    const [time, led, audiences] = await Promise.all([
-      memo(`etl|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => mailTimeline(id, tz, span, mailSql)),
-      memo(`eled|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => one(`SELECT COUNT(*) n FROM messages m WHERE m.workspace_id=? AND m.status='sent'${span ? " AND m.created_at >= ? AND m.created_at < ?" : ""}${mailSql} AND ${BOUGHT_AFTER_CLICK}`, [id, ...(span ? [span.from, span.to] : [])])),
-      audienceCounts(id),
-    ]);
-    const next = bestAudience(audiences), u = live?.undelivered;
-    const steps = live && u ? emailAdvice({ ...t!, waiting: live.batches.reduce((a, b) => a + b.pending, 0), retry: u.retry, used: live.policy.used, limit: live.policy.limit, halted: !!live.halt, audience: next }) : [];
+    // The board shows at once. Counting audiences and emails over time can take seconds after a restart, so those cards fill in when ready.
+    const Next = async () => {
+      const next = bestAudience(await audienceCounts(id)), u = live?.undelivered;
+      const steps = live && u ? emailAdvice({ ...t!, waiting: live.batches.reduce((a, b) => a + b.pending, 0), retry: u.retry, used: live.policy.used, limit: live.policy.limit, halted: !!live.halt, audience: next }) : [];
+      return <NextSteps slug={slug} items={steps} audience={next?.key} retry={u?.retry ?? 0} />;
+    };
+    const Charts = async () => {
+      const [time, led] = await Promise.all([
+        memo(`etl|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => mailTimeline(id, tz, span, mailSql)),
+        memo(`eled|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => one(`SELECT COUNT(*) n FROM messages m WHERE m.workspace_id=? AND m.status='sent'${span ? " AND m.created_at >= ? AND m.created_at < ?" : ""}${mailSql} AND ${BOUGHT_AFTER_CLICK}`, [id, ...(span ? [span.from, span.to] : [])])),
+      ]);
+      return <EmailCharts period={span?.label ?? "All time"} {...time} total={t!} bought={Number(led?.n ?? 0)} />;
+    };
     body = (
       <SendProgress slug={slug} tz={ctx.ws.timezone} initial={live}>
-        <NextSteps slug={slug} items={steps} audience={next?.key} retry={u?.retry ?? 0} />
-        <EmailCharts period={span?.label ?? "All time"} {...time} total={t!} bought={Number(led?.n ?? 0)} />
+        <Suspense fallback={<div className="skeleton h-40" role="status" aria-label="Loading what to do next" />}>{Next()}</Suspense>
+        <Suspense fallback={<div className="skeleton h-80" role="status" aria-label="Loading charts" />}>{Charts()}</Suspense>
       </SendProgress>
     );
   } else if (tab === "target") {
