@@ -3,12 +3,13 @@ import { HELP } from "@/components/help";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { money } from "@/lib/billing";
-import { courseKind, KINDS } from "@/lib/pure";
+import { courseKind } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
 import { RankBars, Donut } from "@/components/charts";
-import { Area, Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Tile } from "@/components/ui";
-import { ActionButton, ActionForm, Modal, Submit, FilterMenu, SwitchToggle } from "@/components/client";
-import { refreshCourses, saveCourse, setCourseActive } from "@/app/actions/content";
+import { Badge, Card, Empty, PageHeader, Table, Tile } from "@/components/ui";
+import { ActionButton, Modal, FilterMenu, SwitchToggle } from "@/components/client";
+import { CourseForm } from "@/components/course-form";
+import { refreshCourses, setCourseActive } from "@/app/actions/content";
 import { DateRange } from "@/components/date-range";
 import { spanOf, spanParams } from "@/lib/range";
 
@@ -22,11 +23,10 @@ export default async function Courses({ params, searchParams }: { params: Promis
   // Leads, purchases and sales of each course in the picked period (all time when none). Refunded enrolments are not students any more, so only active ones count.
   const span = spanOf(sp, ctx.ws.timezone, null);
   const inSpan = (col: string) => (span ? ` AND ${col} >= ? AND ${col} < ?` : ""), sv = span ? [span.from, span.to] : [];
-  const courses = await q(`SELECT c.*, (SELECT COUNT(*) FROM leads l WHERE l.workspace_id=c.workspace_id AND l.course_id=c.id${inSpan("l.created_at")}) leads,
-    (SELECT COUNT(*) FROM enrollments e WHERE e.workspace_id=c.workspace_id AND e.course_id=c.id AND e.status='active'${inSpan("e.created_at")}) enrolled,
-    (SELECT COALESCE(SUM(e.amount),0) FROM enrollments e WHERE e.workspace_id=c.workspace_id AND e.course_id=c.id AND e.status='active'${inSpan("e.created_at")}) sales,
-    (SELECT COUNT(*) FROM enrollments e WHERE e.workspace_id=c.workspace_id AND e.course_id=c.id AND e.status='refunded'${inSpan("e.created_at")}) refunds
-    FROM courses c WHERE c.workspace_id=? ORDER BY c.active DESC, c.name`, [...sv, ...sv, ...sv, ...sv, id]);
+  const courses = await q(`SELECT c.*, COALESCE(l.n,0) leads, COALESCE(e.enrolled,0) enrolled, COALESCE(e.sales,0) sales, COALESCE(e.refunds,0) refunds FROM courses c
+    LEFT JOIN (SELECT course_id, COUNT(*) n FROM leads WHERE workspace_id=?${inSpan("created_at")} GROUP BY course_id) l ON l.course_id=c.id
+    LEFT JOIN (SELECT course_id, SUM(status='active') enrolled, SUM(IF(status='active', amount, 0)) sales, SUM(status='refunded') refunds FROM enrollments WHERE workspace_id=?${inSpan("created_at")} GROUP BY course_id) e ON e.course_id=c.id
+    WHERE c.workspace_id=? ORDER BY c.active DESC, c.name`, [id, ...sv, id, ...sv, id]);
   const keep = spanParams(span), link = (x: Record<string, string>) => `/${slug}/courses?${new URLSearchParams({ ...keep, ...x })}`;
   // Tiles on top: each product type with its count, students and sales; click one to manage just those.
   const TYPES: [string, string, typeof BookOpen, string][] = [["all", "All products", Layers, "indigo"], ["course", "Courses", BookOpen, "emerald"], ["test", "Test series", ClipboardCheck, "sky"], ["digital", "Digital products", FileText, "amber"], ["other", "Other", Package, "slate"], ["nolink", "Need purchase link", Link2Off, "rose"]];
@@ -36,25 +36,12 @@ export default async function Courses({ params, searchParams }: { params: Promis
   const shown = courses.filter((c) => inType(c, type));
   const [, current, CurrentIcon] = TYPES.find(([k]) => k === type)!;
 
-  const CourseForm = ({ c }: { c?: Row }) => (
-    <ActionForm action={saveCourse.bind(null, slug)} reset={!c} className="space-y-3">
-      {c && <input type="hidden" name="id" value={c.id} />}
-      <Field label="Course name" name="name" required defaultValue={c?.name} maxLength={160} />
-      <Field label="Fee (₹)" name="fee" type="number" min={0} defaultValue={c?.fee ?? 0} hint="Shown on landing pages and used for offer pricing." />
-      <Field label="Purchase link in your app" name="purchase_url" type="url" defaultValue={c?.purchase_url ?? ""} placeholder="https://" hint="Where students buy this course (your Appx course link). Used by landing pages and the {{purchase_link}} email field." />
-      <Select label="Product type" name="kind" defaultValue={c?.kind ?? ""} blank="Automatic (from the name)" options={KINDS} hint="Decides which tile and which automations this belongs to." />
-      <Field label="Category" name="category" defaultValue={String(c?.description ?? "").match(/^Category:\s*(.+)$/m)?.[1] ?? ""} maxLength={80} placeholder="For example Science, Commerce, Foundation" hint="Groups this course in Analytics. Leave empty to group it automatically from its name." />
-      <Area label="Description" name="description" defaultValue={String(c?.description ?? "").replace(/^Category:.*\n?/m, "")} rows={3} />
-      {c && <Check toggle name="active" defaultChecked={!!c.active} label="Active (shown in forms and filters, gets automatic emails)" />}
-      <Submit>{c ? "Save course" : "Add course"}</Submit>
-    </ActionForm>
-  );
   return (
     <>
       <PageHeader info={HELP.courses} icon={<BookOpen />} tone="orange" title="Courses" desc="The courses, test series and digital products you sell, with the leads and students of each.">
         <ActionButton action={refreshCourses.bind(null, slug)} className="btn" title="Take the newest purchase links and prices from the app and webhook events already received"><RefreshCw className="h-3.5 w-3.5" />Refresh from app</ActionButton>
         <DateRange href={`/${slug}/courses`} span={span} keep={{ type: sp.type }} all />
-        <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm /></Modal>
+        <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm slug={slug} /></Modal>
               <FilterMenu bare />
       </PageHeader>
       <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6" role="tablist" aria-label="Product type">
@@ -84,7 +71,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
                   <td className="max-w-[220px]"><span className="block truncate font-semibold text-ink" title={c.name}>{c.name}</span>{!c.active && <Badge tone="gray">inactive</Badge>}{c.purchase_url ? <a href={c.purchase_url} target="_blank" rel="noreferrer" className="block truncate text-[11px] text-brand">{c.purchase_url}</a> : <span className="block text-[11px] text-amber-700">No purchase link</span>}</td>
                   <td className="whitespace-nowrap">{money(c.fee)}</td><td>{c.leads}</td><td>{c.enrolled}{Number(c.refunds) > 0 && <span className="ml-1 text-[11px] text-red-700" title="Refunded in this period">({c.refunds} refunded)</span>}</td><td className="whitespace-nowrap">{money(c.sales)}</td>
                   <td><SwitchToggle action={setCourseActive.bind(null, slug)} fields={{ id: c.id }} on={!!c.active} label={`${c.name}: ${c.active ? "active" : "inactive"}`} confirmOff={`"${c.name}" बंद करें? इस course की कोई automatic email नहीं जाएगी (जो line में हैं वो भी रुक जाएँगी)।`} /></td>
-                  <td className="text-right"><Modal label="Edit" title="Edit course"><CourseForm c={c} /></Modal></td>
+                  <td className="text-right"><Modal label="Edit" title="Edit course"><CourseForm slug={slug} c={{ id: c.id, name: c.name, fee: c.fee, purchase_url: c.purchase_url, kind: c.kind, description: c.description, active: !!c.active }} /></Modal></td>
                 </tr>
               ))}
             </Table>

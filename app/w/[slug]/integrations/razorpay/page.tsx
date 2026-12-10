@@ -11,6 +11,7 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, PageHeader, Table, Note } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, Submit } from "@/components/client";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
+import { RejectedEvents } from "@/components/rejected-events";
 import { saveRazorpay } from "@/app/actions/account";
 
 export const metadata = { title: "Razorpay" };
@@ -20,7 +21,7 @@ export default async function RazorpayIntegration({ params }: { params: Promise<
   const ctx = await wsPage(slug, "settings.manage");
   const rz = await razorpayFor(ctx.ws), status = await integrationStatus(ctx.ws), me = status.find((x) => x.key === "razorpay")!;
   const url = `${APP_URL()}/api/integrations/razorpay/${rz.token}`, save = saveRazorpay.bind(null, slug);
-  const log = await q("SELECT e.*, l.email FROM inbound_events e LEFT JOIN leads l ON l.id=e.lead_id WHERE e.workspace_id=? AND e.source='razorpay' ORDER BY e.id DESC LIMIT 50", [ctx.ws.id]);
+  const log = await q("SELECT e.id, e.event, e.status, e.note, e.lead_id, e.created_at, l.email FROM inbound_events e LEFT JOIN leads l ON l.id=e.lead_id WHERE e.workspace_id=? AND e.source='razorpay' ORDER BY e.id DESC LIMIT 50", [ctx.ws.id]);
   const connected = me.state !== "off" || log.length > 0;
   return (
     <>
@@ -33,6 +34,7 @@ export default async function RazorpayIntegration({ params }: { params: Promise<
         {connected && <ActionButton action={save} fields={{ intent: "disconnect" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Razorpay? The webhook URL stops working at once. Payments already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}
       </div>
 
+      <RejectedEvents ws={ctx.ws} source="razorpay" />
       <Card title="How to connect" icon={<ListChecks />} sub="About 3 minutes. This is for payments from your own students, not your panel subscription." className="mb-3">
         <ol className="list-decimal space-y-1.5 pl-5 text-[12.5px]">
           <li>Open the <a className="text-brand underline" href="https://dashboard.razorpay.com/app/webhooks" target="_blank" rel="noreferrer">Razorpay Dashboard → Settings → Webhooks</a> and press <b className="text-ink">Add New Webhook</b>.</li>

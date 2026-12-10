@@ -11,6 +11,7 @@ import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Note } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, Submit, SwitchToggle } from "@/components/client";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
+import { RejectedEvents } from "@/components/rejected-events";
 import { saveHook, sendSampleEvent } from "@/app/actions/account";
 
 export const metadata = { title: "Webhooks" };
@@ -20,7 +21,7 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
   const ctx = await wsPage(slug, "settings.manage");
   const hook = await hookFor(ctx.ws), status = await integrationStatus(ctx.ws), me = status.find((x) => x.key === "webhooks")!;
   const base = `${APP_URL()}/api/integrations/webhook/${hook.token}`;
-  const log = await q("SELECT e.*, l.email FROM inbound_events e LEFT JOIN leads l ON l.id=e.lead_id WHERE e.workspace_id=? AND e.source='webhook' ORDER BY e.id DESC LIMIT 50", [ctx.ws.id]);
+  const log = await q("SELECT e.id, e.event, e.status, e.note, e.lead_id, e.created_at, l.email FROM inbound_events e LEFT JOIN leads l ON l.id=e.lead_id WHERE e.workspace_id=? AND e.source='webhook' ORDER BY e.id DESC LIMIT 50", [ctx.ws.id]);
   const save = saveHook.bind(null, slug);
   const events = Object.keys(APPX_EVENTS) as AppxEvent[];
   return (
@@ -31,6 +32,7 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
       <IntegrationsNav slug={slug} current="webhooks" status={status} />
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{me.state !== "off" && <ActionButton action={save} fields={{ intent: "rotate_url" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect this webhook? New URLs are created and the current ones stop working at once. Events already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
 
+      <RejectedEvents ws={ctx.ws} source="webhook" />
       <Card title="How to connect" icon={<ListChecks />} className="mb-3">
         <ol className="list-decimal space-y-1 pl-5 text-[12.5px]">
           <li>In the tool that should send events, add a <b className="text-ink">Webhook</b> that sends a <b className="text-ink">POST</b> request (JSON or form data).</li>

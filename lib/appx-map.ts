@@ -119,7 +119,8 @@ export function normalize(b: Record<string, string>) {
     district: pick(b, "district", "city"),
     course: pick(b, "courseName", "itemName", "title", "testSeriesName"),
     courseId: pick(b, "courseId", "itemId"),
-    txn: pick(b, "transactionId", "orderId", "invoiceNumber", "paymentId"),
+    // Appx sends the same text "free_course" for every free order: as an ID it made each one after the first look like a duplicate.
+    txn: pick(b, "transactionId", "orderId", "invoiceNumber", "paymentId").replace(/^free_course$/i, ""),
     amount: amountOf(pick(b, "paymentAmount", "amount", "price")),
     price: amountOf(pick(b, "price", "mrp")),
     link: withScheme(pick(b, "purchaseLink", "link", "url")),
@@ -140,6 +141,15 @@ export function normalize(b: Record<string, string>) {
   };
 }
 
+
+/** What to do about a refused webhook call, from the reason stored with it. */
+export function rejectFix(note: string) {
+  if (/X-(Webhook-Secret|Razorpay-Signature)/i.test(note)) return "Copy the secret from this page into the webhook in the sending tool.";
+  if (/valid email/i.test(note)) return "The student has no valid email, or the email key is missing in the webhook. Check the key, then add the student by hand in Leads.";
+  if (/No course/i.test(note)) return "Add the course name key (itemName, or title for a new course) to the webhook.";
+  if (/limit reached/i.test(note)) return "Your plan is full. Upgrade it on Billing or remove old leads.";
+  return "Check the reason, correct it in the sending tool and send the event again.";
+}
 
 export type EventRow = { event: string; created_at: Date; payload: string };
 const inc = <T extends Record<string, number>>(m: Map<string, T>, k: string, blank: T, add: Partial<T>) => {

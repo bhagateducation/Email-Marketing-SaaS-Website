@@ -14,6 +14,9 @@
   --color-brand-dark: #4338ca;
   --shadow-soft: 0 10px 30px -12px rgba(30, 41, 99, 0.14), 0 2px 6px -2px rgba(30, 41, 99, 0.05);
   --radius-card: 14px;
+  /* One motion curve for every hover, tab and button: quick start, soft landing. */
+  --default-transition-duration: .25s;
+  --default-transition-timing-function: cubic-bezier(.22,1,.36,1);
   /* Roboto ships 400/500/700: "semibold" uses the real Medium face, like Android. */
   --font-weight-semibold: 500;
 }
@@ -24,7 +27,9 @@
   html, body { max-width: 100%; overflow-x: clip; }
   img, svg, video, canvas, iframe { max-width: 100%; }
   pre, code { overflow-wrap: anywhere; }
-  body { @apply bg-page text-copy text-[13px] leading-normal antialiased; background-image: radial-gradient(1200px 500px at 100% -10%, rgba(99,102,241,.07), transparent 60%), radial-gradient(900px 400px at -10% 110%, rgba(236,72,153,.05), transparent 60%); background-attachment: fixed; }
+  body { @apply bg-page text-copy text-[13px] leading-normal antialiased; }
+  /* The soft page tint sits on its own fixed layer: as a fixed background of <body> the whole screen was repainted on every scroll step. */
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(1200px 500px at 100% -10%, rgba(99,102,241,.07), transparent 60%), radial-gradient(900px 400px at -10% 110%, rgba(236,72,153,.05), transparent 60%); }
   * { scrollbar-width: thin; scrollbar-color: #d5d9e6 transparent; }
   h1, h2, h3, h4 { @apply text-ink font-semibold; }
   b, strong { font-weight: 500; }
@@ -119,7 +124,7 @@
   .fade-in { animation: fade 0.35s ease-out both; }
   .page-in { animation: fade 0.18s ease-out backwards; }
   /* Children appear one after another: cards, stat grids and table rows. */
-  .page-in > *, .stagger > * { animation: rise 0.24s cubic-bezier(.2,.7,.2,1) backwards; }
+  .page-in > *, .stagger > * { animation: rise 0.4s cubic-bezier(.22,1,.36,1) backwards; }
   .page-in > *:nth-child(2), .stagger > *:nth-child(2) { animation-delay: 15ms; }
   .page-in > *:nth-child(3), .stagger > *:nth-child(3) { animation-delay: 30ms; }
   .page-in > *:nth-child(4), .stagger > *:nth-child(4) { animation-delay: 45ms; }
@@ -305,7 +310,7 @@ html[data-theme="dark"] {
   --color-rose-50: color-mix(in oklab, var(--color-rose-500) 13%, #151a29); --color-rose-100: color-mix(in oklab, var(--color-rose-500) 22%, #151a29); --color-rose-200: color-mix(in oklab, var(--color-rose-500) 34%, #151a29);
   --color-rose-700: color-mix(in oklab, var(--color-rose-400) 82%, white); --color-rose-800: color-mix(in oklab, var(--color-rose-300) 85%, white); --color-rose-900: color-mix(in oklab, var(--color-rose-300) 60%, white); --color-rose-950: color-mix(in oklab, var(--color-rose-300) 40%, white);
 }
-html[data-theme="dark"] body { background-image: radial-gradient(1200px 500px at 100% -10%, rgba(99,102,241,.12), transparent 60%), radial-gradient(900px 400px at -10% 110%, rgba(236,72,153,.07), transparent 60%); }
+html[data-theme="dark"] body::before { background-image: radial-gradient(1200px 500px at 100% -10%, rgba(99,102,241,.12), transparent 60%), radial-gradient(900px 400px at -10% 110%, rgba(236,72,153,.07), transparent 60%); }
 html[data-theme="dark"] * { scrollbar-color: #343b52 transparent; }
 /* White surfaces (bg-white, bg-white/90...) become the dark card colour; white text on coloured buttons stays white. */
 html[data-theme="dark"] :is([class~="bg-white"], [class^="bg-white/"], [class*=" bg-white/"], dialog) { background-color: var(--color-surface); }

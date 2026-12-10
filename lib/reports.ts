@@ -1,5 +1,4 @@
 import { one, q, run } from "./db";
-import { leadKindSql } from "./pure.ts";
 import { sendSystem } from "./mail";
 import { APP_URL, money } from "./billing";
 import { appxStats, type EventRow } from "./appx-map";
@@ -8,17 +7,23 @@ import { eventPages } from "./event-pages";
 import { sendingDecision } from "./sending-policy";
 import { createHash } from "node:crypto";
 
-/** Today's numbers for one workspace, in its own timezone. Used by the daily email and the Email hub. */
-export async function dayNumbers(ws: { id: number; timezone: string }, since: Date, kind = "") {
+/** Email counts of one workspace for emails created in a period (all time when none). `mail` = extra SQL on `m`, starting with AND. */
+export async function mailNumbers(wsId: number, span: { from: Date; to?: Date } | null, mail = "") {
   const m = (await one(
-    `SELECT COUNT(*) total, SUM(status='sent') sent, SUM(status IN ('failed','bounced')) failed, SUM(status='skipped') skipped, SUM(status IN ('queued','sending')) waiting,
-            SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked, SUM(campaign_id IS NOT NULL AND status='sent') campaign, SUM(run_id IS NOT NULL AND status='sent') auto
-     FROM messages WHERE workspace_id=? AND created_at >= ?${kind && leadKindSql(kind) ? ` AND EXISTS (SELECT 1 FROM leads l WHERE l.id=messages.lead_id AND l.workspace_id=messages.workspace_id AND ${leadKindSql(kind)})` : ""}`, [ws.id, since]))!;
+    `SELECT SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.status='skipped') skipped, SUM(m.status IN ('queued','sending')) waiting,
+            SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.campaign_id IS NOT NULL AND m.status='sent') campaign, SUM(m.run_id IS NOT NULL AND m.status='sent') auto
+     FROM messages m WHERE m.workspace_id=?${span ? " AND m.created_at >= ?" : ""}${span?.to ? " AND m.created_at < ?" : ""}${mail}`, [wsId, ...(span ? [span.from] : []), ...(span?.to ? [span.to] : [])]))!;
+  const num = (k: string) => Number(m[k] ?? 0);
+  return { sent: num("sent"), failed: num("failed"), skipped: num("skipped"), waiting: num("waiting"), opened: num("opened"), clicked: num("clicked"), campaign: num("campaign"), auto: num("auto") };
+}
+
+/** Today's numbers for one workspace, in its own timezone, for the daily email. */
+export async function dayNumbers(ws: { id: number; timezone: string }, since: Date) {
+  const mail = await mailNumbers(ws.id, { from: since });
   const leads = Number((await one("SELECT COUNT(*) n FROM leads WHERE workspace_id=? AND created_at >= ?", [ws.id, since]))?.n ?? 0);
   const ev = (await eventPages("SELECT id, event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND status IN ('processed','logged') AND created_at >= ? AND event IN ('purchase','refund','signup','payment-cancelled','demo-lead')", [ws.id, since])) as EventRow[];
   const st = appxStats(ev, { tz: ws.timezone });
-  const num = (k: string) => Number(m[k] ?? 0);
-  return { sent: num("sent"), failed: num("failed"), skipped: num("skipped"), waiting: num("waiting"), opened: num("opened"), clicked: num("clicked"), campaign: num("campaign"), auto: num("auto"), leads,
+  return { ...mail, leads,
     purchases: st.count.purchase ?? 0, revenue: st.net, signups: st.count.signup ?? 0, cancelled: st.recovery.cancelled, demos: st.count["demo-lead"] ?? 0 };
 }
 

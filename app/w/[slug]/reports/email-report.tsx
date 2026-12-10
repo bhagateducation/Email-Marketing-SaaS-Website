@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { memo } from "@/lib/memo";
+import { memo, memoTime } from "@/lib/memo";
 import type { ReactNode } from "react";
 import { ActionForm, Submit } from "@/components/client";
 import { RETARGET } from "@/lib/domain";
 import { retargetCampaign, retryWorkflowFailed } from "@/app/actions/email";
 import { AtSign, CalendarClock, CircleX, Clock, Eye, Mail, MailCheck, MousePointerClick, ShoppingCart, UserMinus, Users } from "lucide-react";
 import { q } from "@/lib/db";
+import { BOUGHT_AFTER_CLICK, clickSales } from "@/lib/email-sales";
+import { ClickSalesCard } from "@/components/click-sales";
 import { money } from "@/lib/billing";
 import { zoneOffsetSql, KINDS, kindSql, leadKindSql, fmtDate } from "@/lib/pure";
 import { daysOf, spanParams, type Span } from "@/lib/range";
@@ -14,7 +16,6 @@ import { AreaChart, Funnel, Heatmap, RankBars } from "@/components/charts";
 
 const n = (v: unknown) => Math.round(Number(v) || 0).toLocaleString("en-IN");
 const pc = (a: unknown, b: unknown) => (Number(b) ? Math.round((Number(a) / Number(b)) * 1000) / 10 : 0);
-const BOUGHT = (a = "m") => `EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=${a}.workspace_id AND e.lead_id=${a}.lead_id AND e.status='active' AND e.created_at >= ${a}.sent_at AND e.created_at < DATE_ADD(${a}.sent_at, INTERVAL 7 DAY))`;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 type Row = Record<string, unknown>;
@@ -36,16 +37,16 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
     COUNT(DISTINCT IF(m.clicked_at IS NOT NULL, m.lead_id, NULL)) clickers`;
   const oneDay = span.fromDay === span.toDay;
 
-  const [now, prev, series, camps, autos, byHour, byDay, heat, domains, subjects, kinds, health, unsubs, bought, reasons] = await memo(`er|${id}|${+span.from}|${+span.to}|${scope}|${kind}`, 60_000, () => Promise.all([
+  const [now, prev, series, camps, autos, byHour, byDay, heat, domains, subjects, kinds, health, unsubs, bought, reasons] = await memo(`er|${id}|${memoTime(span.from)}|${memoTime(span.to)}|${scope}|${kind}`, 60_000, () => Promise.all([
     safe("totals", q(`SELECT ${NUM} FROM messages m WHERE ${W}`, P), bad),
     safe("previous", q(`SELECT ${NUM} FROM messages m WHERE m.workspace_id=? AND m.lead_id IS NOT NULL AND m.created_at >= ? AND m.created_at < ?${sc}${kc}`, [id, prevFrom, span.from]), bad),
     safe("trend", q(`SELECT ${oneDay ? "HOUR" : "DATE"}(CONVERT_TZ(m.created_at, '+00:00', ${createdOffset})) b, SUM(m.status='sent') sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked, SUM(m.status IN ('failed','bounced')) failed
       FROM messages m WHERE ${W} GROUP BY b ORDER BY b`, P), bad),
     safe("campaigns", q(`SELECT c.id, c.name, MAX(c.status) cstatus, MAX(m.sent_at) last_at, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked,
-        COUNT(DISTINCT IF(m.status='sent' AND ${BOUGHT()}, m.lead_id, NULL)) buyers
+        COUNT(DISTINCT IF(m.status='sent' AND ${BOUGHT_AFTER_CLICK}, m.lead_id, NULL)) buyers
       FROM messages m JOIN campaigns c ON c.id=m.campaign_id WHERE ${W} GROUP BY c.id, c.name ORDER BY sent DESC LIMIT 50`, P), bad),
     safe("automations", q(`SELECT w.id, w.name, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked,
-        COUNT(DISTINCT IF(m.status='sent' AND ${BOUGHT()}, m.lead_id, NULL)) buyers
+        COUNT(DISTINCT IF(m.status='sent' AND ${BOUGHT_AFTER_CLICK}, m.lead_id, NULL)) buyers
       FROM messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id WHERE ${W} AND r.is_test=0 GROUP BY w.id, w.name ORDER BY sent DESC LIMIT 15`, P), bad),
     safe("hours", q(`SELECT HOUR(CONVERT_TZ(m.sent_at, '+00:00', ${sentOffset})) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, P), bad),
     safe("weekdays", q(`SELECT WEEKDAY(CONVERT_TZ(m.sent_at, '+00:00', ${sentOffset})) b, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m WHERE ${W} AND m.status='sent' AND m.sent_at IS NOT NULL GROUP BY b ORDER BY b`, P), bad),
@@ -55,13 +56,12 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
     safe("types", q(`SELECT ${kindSql("c")} k, COUNT(*) sent, SUM(m.opened_at IS NOT NULL) opened, SUM(m.clicked_at IS NOT NULL) clicked FROM messages m JOIN leads l ON l.id=m.lead_id LEFT JOIN courses c ON c.id=l.course_id WHERE ${W} AND m.status='sent' GROUP BY k`, P), bad),
     safe("health", q("SELECT COUNT(*) leads, SUM(consent=1 AND unsubscribed_at IS NULL AND bounced_at IS NULL) mailable, SUM(unsubscribed_at IS NOT NULL) unsub, SUM(bounced_at IS NOT NULL) bounced FROM leads WHERE workspace_id=?", [id]), bad),
     safe("unsubscribed", q("SELECT COUNT(*) n FROM leads WHERE workspace_id=? AND unsubscribed_at >= ? AND unsubscribed_at < ?", P), bad),
-    // EXISTS, not a join: a purchase after two emails must be counted (and its amount summed) once.
-    safe("sales", q(`SELECT COUNT(*) n, COUNT(DISTINCT e.lead_id) people, COALESCE(SUM(e.amount),0) rev FROM enrollments e WHERE e.workspace_id=? AND e.status='active' AND e.amount > 0
-      AND EXISTS (SELECT 1 FROM messages m WHERE ${W} AND m.status='sent' AND m.lead_id=e.lead_id AND e.created_at >= m.sent_at AND e.created_at < DATE_ADD(m.sent_at, INTERVAL 7 DAY))`, [id, ...P]), bad),
+    // Purchases after a click on one of this period's emails.
+    clickSales(id, { mail: ` AND ${W}`, mailParams: P }).catch((e) => { console.error("[email-report] sales", e); bad.push("sales"); return { purchases: 0, people: 0, revenue: 0, steps: [] }; }),
     safe("failures", q(`SELECT LEFT(m.error, 140) reason, COUNT(*) cnt, COUNT(DISTINCT m.to_email) people FROM messages m WHERE ${W} AND m.status IN ('failed','bounced') GROUP BY reason ORDER BY cnt DESC LIMIT 6`, P), bad),
   ]));
 
-  const t = now[0] ?? {}, p = prev[0] ?? {}, h = health[0] ?? {}, s = bought[0] ?? { n: 0, people: 0, rev: 0 };
+  const t = now[0] ?? {}, p = prev[0] ?? {}, h = health[0] ?? {}, s = bought;
   const ch = (a: unknown, b: unknown) => (Number(b) ? Math.round(((Number(a) - Number(b)) / Number(b)) * 100) : Number(a) > 0 ? Infinity : null);
   // Every hour or day of the period, so quiet days show as zero instead of being skipped.
   const keys: (number | string)[] = oneDay ? Array.from({ length: 24 }, (_, i) => i) : daysOf(span.from, span.to, tz, 400);
@@ -72,12 +72,12 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
   const bestHour = [...byHour].filter((r) => Number(r.sent) >= 20).sort((a, b) => pc(b.opened, b.sent) - pc(a.opened, a.sent))[0];
   const bestDay = [...byDay].filter((r) => Number(r.sent) >= 20).sort((a, b) => pc(b.opened, b.sent) - pc(a.opened, a.sent))[0];
   const hr = (v: unknown) => { const x = Number(v); return `${((x + 11) % 12) + 1} ${x < 12 ? "AM" : "PM"}`; };
-  const funnel = [["Emailed", Number(t.people), "#4f46e5"], ["Opened", Number(t.openers), "#06b6d4"], ["Clicked", Number(t.clickers), "#f59e0b"], ["Bought within 7 days", Number(s.people), "#10b981"]] as const;
+  const funnel = [["Emailed", Number(t.people), "#4f46e5"], ["Opened", Number(t.openers), "#06b6d4"], ["Clicked", Number(t.clickers), "#f59e0b"], ["Clicked, then bought", s.people, "#10b981"]] as const;
   const rate = (a: unknown, b: unknown) => `${pc(a, b)}%`;
   // The email log with the same period and email type, filtered to one status.
   const log = (status = "") => `/${slug}/emails?${new URLSearchParams({ tab: "log", ...(status ? { status } : {}), ...(kind ? { kind } : {}), ...spanParams(span) })}`;
   const perf = (rows: Row[], key: string, href?: (r: Row) => string, action?: (r: Row) => ReactNode) => (
-    <Table head={["Name", "Sent", "Opened", "Clicked", "Failed", "Bought within 7 days", ...(action ? ["Follow up"] : [])]}>
+    <Table head={["Name", "Sent", "Opened", "Clicked", "Failed", "Bought after a click", ...(action ? ["Follow up"] : [])]}>
       {rows.map((r) => (
         <tr key={String(r.id)}>
           <td className="max-w-[260px] truncate font-semibold text-ink" title={String(r[key])}>{href ? <Link href={href(r)} className="hover:text-brand">{String(r[key])}</Link> : String(r[key])}</td>
@@ -98,7 +98,7 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
         <Stat href={log("sent")} icon={<MailCheck />} tone="green" label="Delivered" value={n(t.sent)} change={ch(t.sent, p.sent)} sub={`${pc(t.sent, t.total)}% of emails`} />
         <Stat href={log("opened")} icon={<Eye />} tone="teal" label="Opened" value={n(t.opened)} change={ch(pc(t.opened, t.sent), pc(p.opened, p.sent))} sub={`${openRate}% of delivered`} />
         <Stat href={log("clicked")} icon={<MousePointerClick />} tone="orange" label="Clicked" value={n(t.clicked)} change={ch(pc(t.clicked, t.sent), pc(p.clicked, p.sent))} sub={`${clickRate}% of delivered`} />
-        <Stat href={log("bought")} icon={<ShoppingCart />} tone="green" label="Sales after emails" value={money(Number(s.rev))} sub={`${n(s.n)} purchases within 7 days`} />
+        <Stat href={log("bought")} icon={<ShoppingCart />} tone="green" label="Revenue after a click" value={money(s.revenue)} sub={`${n(s.purchases)} purchases within 7 days`} />
         <Stat icon={<CircleX />} tone="red" invert label="Failed" value={n(t.failed)} change={ch(t.failed, p.failed)} sub={`${failRate}% · ${n(t.bounced)} bounced · ${n(t.skipped)} not sent`} href={log("undelivered")} />
       </div>
 
@@ -108,18 +108,20 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
             <AreaChart per={oneDay ? "hour" : "day"} labels={labels} series={[{ name: "Delivered", color: "#4f46e5", values: val("sent") }, { name: "Opened", color: "#10b981", values: val("opened") }, { name: "Clicked", color: "#f59e0b", values: val("clicked") }, { name: "Failed", color: "#ef4444", values: val("failed") }]} />
           )}
         </Card>
-        <Card title="From sent to sale" icon={<Users />} sub="Distinct people" info={<ul><li>Each student is counted once, however many emails they got in this period.</li><li><b>Emailed</b>: got at least one delivered email. <b>Opened</b> and <b>Clicked</b>: did that on at least one of them.</li><li><b>Bought within 7 days</b>: has a paid enrollment (not refunded) made within 7 days after one of these emails was delivered.</li></ul>}>
+        <Card title="From sent to sale" icon={<Users />} sub="Distinct people" info={<ul><li>Each student is counted once, however many emails they got in this period.</li><li><b>Emailed</b>: got at least one delivered email. <b>Opened</b> and <b>Clicked</b>: did that on at least one of them.</li><li><b>Clicked, then bought</b>: paid (not refunded) within 7 days after clicking one of these emails.</li></ul>}>
           {Number(t.people) === 0 ? <Empty title="Nothing sent" /> : <Funnel steps={funnel.map(([label, v, color]) => ({ label, value: v, color }))} />}
         </Card>
       </div>
 
-      <Card title="Campaigns" pad={false} sub="Every campaign sent in this period. “Bought” counts purchases within 7 days after the email." info={<ul><li>Campaign emails created in this period, grouped by campaign (up to 50, most delivered first).</li><li><b>Failed</b> includes bounced. <b>Bought within 7 days</b>: students who got the email and enrolled (not refunded) within 7 days after it.</li><li>Click a name for its full report. <b>Retarget</b> opens a new draft for students who, for example, opened but did not click.</li></ul>}>
+      <ClickSalesCard sales={s} sub="Emails of this period · clicked, then paid within 7 days" />
+
+      <Card title="Campaigns" pad={false} sub="Every campaign sent in this period. “Bought” counts students who clicked the email and paid within 7 days." info={<ul><li>Campaign emails created in this period, grouped by campaign (up to 50, most delivered first).</li><li><b>Failed</b> includes bounced. <b>Bought after a click</b>: students who clicked the email and paid (not refunded) within 7 days.</li><li>Click a name for its full report. <b>Retarget</b> opens a new draft for students who, for example, opened but did not click.</li></ul>}>
         {camps.length === 0 ? <Empty title="No campaign emails in this period" /> : perf(camps, "name", (r) => `/${slug}/campaigns/${r.id}`, canAct ? (r) => (["sent", "sending"].includes(String(r.cstatus)) ? (
           <ActionForm action={retargetCampaign.bind(null, slug)} className="flex items-center gap-1.5"><input type="hidden" name="campaign_id" value={String(r.id)} />
             <select name="state" className="input" style={{ width: 175 }} aria-label={`Retarget ${r.name}`}>{Object.entries(RETARGET).map(([k, v]) => <option key={k} value={k}>{v.label[0].toUpperCase() + v.label.slice(1)}</option>)}</select><Submit className="btn btn-sm">Retarget</Submit></ActionForm>
         ) : null) : undefined)}
       </Card>
-      <Card title="Automatic emails" pad={false} sub="Each automation, all its emails together" info={<ul><li>Emails sent by workflows in this period, all steps of one workflow added together. Test runs are left out.</li><li>Counts work the same as for campaigns: failed includes bounced, bought means enrolled within 7 days after the email.</li><li><b>Retry failed</b> queues that workflow&apos;s failed emails again.</li></ul>}>
+      <Card title="Automatic emails" pad={false} sub="Each automation, all its emails together" info={<ul><li>Emails sent by workflows in this period, all steps of one workflow added together. Test runs are left out.</li><li>Counts work the same as for campaigns: failed includes bounced, bought means paid within 7 days after clicking the email.</li><li><b>Retry failed</b> queues that workflow&apos;s failed emails again.</li></ul>}>
         {autos.length === 0 ? <Empty title="No automatic emails in this period" /> : perf(autos, "name", (r) => `/${slug}/automations/${r.id}`, canAct ? (r) => (Number(r.failed) > 0 ? (
           <ActionForm action={retryWorkflowFailed.bind(null, slug)} className="flex items-center gap-1.5"><input type="hidden" name="workflow_id" value={String(r.id)} /><Submit className="btn btn-sm">Retry {n(r.failed)} failed</Submit></ActionForm>
         ) : null) : undefined)}
