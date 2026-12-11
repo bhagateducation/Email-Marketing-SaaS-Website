@@ -12,6 +12,7 @@ import { timerHours } from "./pure";
 import { emailWorkReady } from "./sending-engine";
 export { timerHours };
 import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind, randomToken } from "./pure";
+import { searchSql } from "./search";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
@@ -150,7 +151,7 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
 export function leadWhere(wsId: number, f: LeadFilter = {}) {
   const w = ["l.workspace_id = ?"], p: unknown[] = [wsId];
   if (f.smart && SMART_SEGMENTS[f.smart]) w.push(`(${SMART_SEGMENTS[f.smart].sql})`);
-  if (f.q) { w.push("(l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)"); const s = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`; p.push(s, s, s); } // typed % and _ are plain characters
+  if (f.q) { const sq = searchSql(f.q); if (sq) { w.push(`(${sq.sql})`); p.push(...sq.params); } } // indexed: email prefix, phone digits or full-text words (lib/search.ts)
   if (f.status) { w.push("l.status = ?"); p.push(f.status); }
   if (f.source) { w.push("l.source = ?"); p.push(f.source); }
   if (f.course_id) { w.push("l.course_id = ?"); p.push(Number(f.course_id)); }

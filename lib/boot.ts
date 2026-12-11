@@ -4,7 +4,7 @@ import { hashPassword, randomToken } from "./pure";
 import { ALL_PLATFORM } from "./perm";
 import { WORKFLOW_TEMPLATES, defaultPage } from "./domain";
 
-const SCHEMA_VERSION = 25;
+const SCHEMA_VERSION = 26;
 const g = globalThis as unknown as { __booted?: boolean; __booting?: Promise<void> };
 
 export async function boot() {
@@ -46,11 +46,12 @@ async function initialize() {
   // DISABLE_JOBS=1 keeps a local copy that shares the live database from sending live emails.
   if (process.env.DISABLE_JOBS === "1") return;
   const { tick } = await import("./jobs");
-  // Looks for work every 5 seconds, so an email leaves moments after it is queued. After a full load it waits its turn
-  // (1.2 s per job), which keeps the old ceiling of 50 emails a minute: faster bursts get mailboxes blocked.
+  // Looks for work every 5 seconds, so an email leaves moments after it is queued. While there is a backlog it goes
+  // straight on to the next round. Speed is not limited here: each mailbox keeps its own safe pace (lib/mail.ts), so a
+  // busy business never slows the others.
   const loop = async () => {
-    const start = Date.now(), r = await tick().catch((e) => { console.error("[jobs]", e); return { claimed: 0 }; });
-    setTimeout(loop, Math.max(5000, r.claimed * 1200 - (Date.now() - start))).unref();
+    const r = await tick().catch((e) => { console.error("[jobs]", e); return { claimed: 0 }; });
+    setTimeout(loop, r.claimed > 0 ? 200 : 5000).unref();
   };
   setTimeout(loop, 5000).unref();
   // Deploys empty the in-memory reports. Fill them before anyone opens a page, and keep them filled.

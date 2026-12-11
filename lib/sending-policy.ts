@@ -1,17 +1,24 @@
-export type SendingPolicy = { dailyLimit: number; window: boolean; start: string; end: string };
+/** perMinute: how fast this business's mailbox may send (0 = the platform default, MAIL_PER_MINUTE). Mail providers block bursts, so it is a ceiling per mailbox, never shared between businesses. */
+export type SendingPolicy = { dailyLimit: number; window: boolean; start: string; end: string; perMinute: number };
+/** Hard ceiling for one mailbox. Above this, shared mail hosts (Hostinger, Zoho, GoDaddy...) start refusing or flagging mail. */
+export const MAX_PER_MINUTE = 300;
+/** Default speed per mailbox when the business has not chosen one. */
+export const defaultPerMinute = (env: Record<string, string | undefined> = process.env) => { const n = Number(env.MAIL_PER_MINUTE); return Number.isSafeInteger(n) && n > 0 ? Math.min(n, MAX_PER_MINUTE) : 30; };
+export const effectivePerMinute = (p: Pick<SendingPolicy, "perMinute">, env: Record<string, string | undefined> = process.env) => (p.perMinute > 0 ? Math.min(p.perMinute, MAX_PER_MINUTE) : defaultPerMinute(env));
 export type SendingDecision = { allowed: boolean; reason: "quota" | "window" | null; resumeAt: Date | null; checkAt: Date; day: string; dayStart: Date; dayEnd: Date; used: number; policy: SendingPolicy };
 const time = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 export function readSendingPolicy(raw: unknown): SendingPolicy {
   let v: Record<string, unknown> = {};
   try { const p = typeof raw === "string" ? JSON.parse(raw) : raw; v = p?.sending ?? {}; } catch { /* legacy settings */ }
-  const limit = Number(v.dailyLimit);
-  return { dailyLimit: Number.isSafeInteger(limit) && limit >= 0 ? limit : 0, window: v.window === true, start: time(v.start) ? v.start : "09:00", end: time(v.end) ? v.end : "18:00" };
+  const limit = Number(v.dailyLimit), pm = Number(v.perMinute);
+  return { dailyLimit: Number.isSafeInteger(limit) && limit >= 0 ? limit : 0, window: v.window === true, start: time(v.start) ? v.start : "09:00", end: time(v.end) ? v.end : "18:00", perMinute: Number.isSafeInteger(pm) && pm >= 0 ? Math.min(pm, MAX_PER_MINUTE) : 0 };
 }
 export function validateSendingPolicy(p: SendingPolicy): SendingPolicy {
   if (!Number.isSafeInteger(p.dailyLimit) || p.dailyLimit < 0) throw new Error("Daily quota must be a whole number, or 0 for unlimited.");
   if (!time(p.start) || !time(p.end)) throw new Error("Choose valid opening and closing times.");
   if (p.window && p.start === p.end) throw new Error("Opening and closing times must differ. Switch off the time window for 24-hour sending.");
+  if (!Number.isSafeInteger(p.perMinute) || p.perMinute < 0 || p.perMinute > MAX_PER_MINUTE) throw new Error(`Emails per minute must be a whole number from 0 to ${MAX_PER_MINUTE} (0 = recommended speed).`);
   return p;
 }
 

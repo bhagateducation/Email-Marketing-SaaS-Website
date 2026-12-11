@@ -4,14 +4,12 @@ import { Fail, audit } from "./auth";
 import { accessFor, discounted, hmac, randomToken, sha256, verifyHmac } from "./pure";
 import { fmtMb, storageOf, storageOverride, usedMb } from "./storage";
 
-/** storage is in MB. */
-export type Limits = { contacts: number; seats: number; sends: number; pages: number; workflows: number; storage: number };
+import { FREE_LIMITS, type Limits } from "./plan-limits";
+export { FREE_LIMITS, type Limits };
 export const LIMIT_LABELS: Record<keyof Limits, string> = { contacts: "Contacts", seats: "Team seats", sends: "Emails this month", pages: "Published pages", workflows: "Active workflows", storage: "Storage" };
 const ZERO: Limits = { contacts: 0, seats: 0, sends: 0, pages: 0, workflows: 0, storage: 0 };
 /** Storage for a plan saved before storage existed: 1 GB. */
 export const DEFAULT_STORAGE_MB = 1024;
-/** What a workspace without a live subscription may use: enough to try the panel, not to run on it. */
-export const FREE_LIMITS: Limits = { contacts: 100, seats: 1, sends: 1_000_000_000, pages: 1, workflows: 0, storage: 100 };
 /** A plan with "unlimited" set gets this for every limit: high enough never to be reached, and still a plain number for SQL. */
 export const UNLIMITED = 1_000_000_000;
 /** A Lifetime plan is valid this long from activation, and has this much storage (MB). */

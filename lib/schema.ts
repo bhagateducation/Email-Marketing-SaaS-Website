@@ -92,6 +92,14 @@ export const SCHEMA: string[] = [
 
 // Version 2: Appx integration. MariaDB's IF NOT EXISTS keeps these safe to re-run.
 export const MIGRATIONS: Record<number, string[]> = {
+  // Student search at any size (lib/search.ts): phone_key holds a number's last 10 digits, and a full-text index finds words in names and emails.
+  // Generated columns fill themselves for every old and new row; nothing in the app writes them.
+  26: [
+    "ALTER TABLE leads ADD COLUMN IF NOT EXISTS phone_key VARCHAR(10) AS (RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', ''), 10)) STORED",
+    "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE leads ADD INDEX IF NOT EXISTS ws_phone_key (workspace_id, phone_key)",
+    "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE leads ADD INDEX IF NOT EXISTS ws_name (workspace_id, name)",
+    "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE leads ADD FULLTEXT INDEX IF NOT EXISTS ft_name_email (name, email)",
+  ],
   // The integration pages count events by status; without this they read every stored webhook payload.
   25: ["SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE inbound_events ADD INDEX IF NOT EXISTS ws_src_status (workspace_id, source, status, created_at, event), ALGORITHM=INPLACE, LOCK=NONE",
     // The email tiles and reports count every email of a period; this index holds all they read, so the stored email bodies stay untouched.
