@@ -15,6 +15,7 @@ import { endSupport } from "@/app/actions/admin";
 import { SendProgress } from "@/components/send-progress";
 import { EMAIL_SECTIONS } from "@/components/email-nav";
 import { GoogleAdsLogo, MetaMono } from "@/components/brand-icons";
+import { FREE_LIMITS } from "@/lib/plan-limits";
 
 // [href, label, icon, permission, colour, section, sub-pages]
 type Sub = [string, string][];
@@ -85,7 +86,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
     : ws.status === "trialing" && ctx.access === "full" ? `Free trial ends ${fmtDate(ws.trial_ends_at, tz)}.`
     : ws.status === "past_due" && ctx.access === "full" ? `Your last payment failed. Update your payment method before ${fmtDate(ws.grace_ends_at, tz)} to avoid interruption.`
     : ws.cancel_at_period_end && ctx.access === "full" ? `Your subscription ends on ${fmtDate(ws.current_period_end, tz)}.`
-    : ctx.access === "free" ? "Free plan: 100 students, email sending without a plan cap, 1 landing page. Ads reports, automations and growth tools unlock with a paid plan." : "";
+    : ctx.access === "free" ? `Free plan: ${FREE_LIMITS.contacts.toLocaleString("en-IN")} students, email sending without a plan cap, ${FREE_LIMITS.pages} landing page${FREE_LIMITS.pages === 1 ? "" : "s"}. Ads reports, automations and growth tools unlock with a paid plan.` : "";
 
   return (
     <><ThemeScript />
