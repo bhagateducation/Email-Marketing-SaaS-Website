@@ -9,7 +9,7 @@ import { RankBars, Donut } from "@/components/charts";
 import { Badge, Card, Empty, PageHeader, Table, Tile } from "@/components/ui";
 import { ActionButton, Modal, FilterMenu, SwitchToggle } from "@/components/client";
 import { CourseForm } from "@/components/course-form";
-import { refreshCourses, setCourseActive } from "@/app/actions/content";
+import { bulkCourses, refreshCourses, setCourseActive } from "@/app/actions/content";
 import { DateRange } from "@/components/date-range";
 import { spanOf, spanParams } from "@/lib/range";
 
@@ -65,9 +65,9 @@ export default async function Courses({ params, searchParams }: { params: Promis
       )}
       <Card title={current} icon={<CurrentIcon />} sub={`${shown.length} ${shown.length === 1 ? "product" : "products"} · ${span ? span.label : "All time"}`} pad={false}>
           {shown.length === 0 ? <Empty title={courses.length ? "Nothing in this group" : "No courses yet"} desc={courses.length ? "Pick another tile above." : "Add the courses your business offers to track interest and enrollments."} /> : (
-            <Table head={["Course", "Fee", "Leads", "Enrolled", "Sales", "Active", ""]}>
+            <Table bulk={ctx.can("courses.manage") ? { action: bulkCourses.bind(null, slug), noun: "courses", options: [["on", "Switch on"], ["off", "Switch off (stops their emails)"]] } : undefined} head={["Course", "Fee", "Leads", "Enrolled", "Sales", "Active", ""]}>
               {shown.map((c) => (
-                <tr key={c.id}>
+                <tr key={c.id} data-id={c.id}>
                   <td className="max-w-[220px]"><span className="block truncate font-semibold text-ink" title={c.name}>{c.name}</span>{!c.active && <Badge tone="gray">inactive</Badge>}{c.purchase_url ? <a href={c.purchase_url} target="_blank" rel="noreferrer" className="block truncate text-[11px] text-brand">{c.purchase_url}</a> : <span className="block text-[11px] text-amber-700">No purchase link</span>}</td>
                   <td className="whitespace-nowrap">{money(c.fee)}</td><td>{c.leads}</td><td>{c.enrolled}{Number(c.refunds) > 0 && <span className="ml-1 text-[11px] text-red-700" title="Refunded in this period">({c.refunds} refunded)</span>}</td><td className="whitespace-nowrap">{money(c.sales)}</td>
                   <td><SwitchToggle action={setCourseActive.bind(null, slug)} fields={{ id: c.id }} on={!!c.active} label={`${c.name}: ${c.active ? "active" : "inactive"}`} confirmOff={`"${c.name}" बंद करें? इस course की कोई automatic email नहीं जाएगी (जो line में हैं वो भी रुक जाएँगी)।`} /></td>
