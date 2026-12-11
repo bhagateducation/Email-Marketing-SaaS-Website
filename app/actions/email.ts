@@ -271,7 +271,7 @@ export const saveSendingPolicy = act(async (slug: string, _p: Result, fd: FormDa
   let sending;
   try {
     if (!raw.trim()) throw new Error("Enter a daily quota, or 0 for unlimited.");
-    sending = validateSendingPolicy({ dailyLimit: Number(raw), window: fd.get("sending_window") === "1", start: s(fd, "sending_start"), end: s(fd, "sending_end") });
+    sending = validateSendingPolicy({ dailyLimit: Number(raw), window: fd.get("sending_window") === "1", start: s(fd, "sending_start"), end: s(fd, "sending_end"), perMinute: Number(s(fd, "per_minute") || 0) });
   } catch (e) { throw new Fail((e as Error).message); }
   await tx(async () => {
     await one("SELECT id FROM workspaces WHERE id=? FOR UPDATE", [ctx.ws.id]);
@@ -280,7 +280,8 @@ export const saveSendingPolicy = act(async (slug: string, _p: Result, fd: FormDa
   });
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "mail.sending_policy_saved", meta: sending });
   revalidatePath(`/w/${slug}`, "layout");
-  return { ok: "Daily quota and sending hours saved. Waiting emails resume automatically when allowed." };
+  (await import("@/lib/mail")).dropTransports(); // the new speed applies from the next email
+  return { ok: "Speed, daily quota and sending hours saved. Waiting emails resume automatically when allowed." };
 });
 
 /** One click from a suggestion (cross-sell, course batch): a draft campaign aimed at that audience, opened in the editor. */

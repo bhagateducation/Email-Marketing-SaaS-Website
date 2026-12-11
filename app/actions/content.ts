@@ -40,6 +40,16 @@ export const setCourseActive = act(async (slug: string, _p: Result, fd: FormData
   revalidatePath(`/w/${slug}/courses`);
   return { ok: on ? "Course is active again. New emails for it will go." : "Course switched off. No more emails go for it." };
 });
+/** Bulk switch for the courses ticked in the list: same rules as the single switch. */
+export const bulkCourses = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "courses.manage", "course.save");
+  const op = s(fd, "op"), ids = fd.getAll("ids").map(Number).filter((x) => Number.isSafeInteger(x) && x > 0).slice(0, 2000);
+  if (!ids.length) throw new Fail("Tick at least one course.");
+  if (op !== "on" && op !== "off") throw new Fail("Choose an action.");
+  const r = await run("UPDATE courses SET active=? WHERE workspace_id=? AND id IN (?)", [op === "on" ? 1 : 0, ctx.ws.id, ids]);
+  revalidatePath(`/w/${slug}/courses`);
+  return { ok: `${r.affectedRows} course${r.affectedRows === 1 ? "" : "s"} ${op === "on" ? "switched on: new emails for them will go" : "switched off: no more emails go for them"}.` };
+});
 export const saveBatch = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "courses.manage", "batch.save");
   const id = n(fd, "id"), courseId = n(fd, "course_id"), name = s(fd, "name").slice(0, 160);
