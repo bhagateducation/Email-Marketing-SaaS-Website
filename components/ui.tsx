@@ -5,6 +5,7 @@ import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
 import { headIcon, iconFor, LabelIcon, toneOf } from "./icons";
 import { fmtMb, sentence } from "@/lib/fmt";
 import { Tick } from "@/components/tick";
+import { FREE_LIMITS } from "@/lib/plan-limits";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export const PRODUCT = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow";
@@ -120,7 +121,7 @@ export function Upgrade({ slug, feature, points = [] }: { slug: string; feature:
         <span className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full ico ico-royal opacity-10" />
         <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full ico ico-royal text-white"><Lock className="h-7 w-7" /></span>
         <h1 className="mt-3 text-[20px] font-bold text-ink">{feature} is a paid feature</h1>
-        <p className="mt-1 text-[13px] text-copy">You are on the free plan: 100 students, email sending without a plan cap and 1 landing page. Choose a plan to unlock {feature.toLowerCase()} and everything else. It opens the moment your payment goes through.</p>
+        <p className="mt-1 text-[13px] text-copy">You are on the free plan: {FREE_LIMITS.contacts.toLocaleString("en-IN")} students, email sending without a plan cap and {FREE_LIMITS.pages} landing page{FREE_LIMITS.pages === 1 ? "" : "s"}. Choose a plan to unlock {feature.toLowerCase()} and everything else. It opens the moment your payment goes through.</p>
         {points.length > 0 && <ul className="mx-auto mt-3 max-w-sm space-y-1 text-left text-[12.5px] text-ink">{points.map((p) => <li key={p} className="flex gap-2"><Tick className="mt-0.5 h-4 w-4" />{p}</li>)}</ul>}
         <div className="mt-4 flex flex-wrap justify-center gap-2"><Link href={`/${slug}/billing`} className="btn-primary">See plans and upgrade</Link><Link href={`/${slug}`} className="btn">Back to dashboard</Link></div>
       </section>
@@ -258,15 +259,15 @@ export function LogoMark({ name = PRODUCT, color = "#1f3fb4", logo }: { name?: s
 }
 
 /** Image field: shows the current image, lets you upload a new one or remove it. Posts `<name>_file`, `<name>` (kept value) and `<name>_clear`. */
-export function ImagePick({ label, name, value, hint }: { label: string; name: string; value?: string; hint?: string }) {
+export function ImagePick({ label, name, value, hint, wrap = "sm:col-span-2" }: { label: string; name: string; value?: string; hint?: string; wrap?: string }) {
   return (
-    <div className="sm:col-span-2">
+    <div className={wrap}>
       <span className="label"><LabelIcon text={label} />{label}{hint && <> <InfoTip title={label}>{hint}</InfoTip></>}</span>
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line p-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line p-2.5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {value ? <img src={value} alt="" className="h-12 w-12 rounded-xl bg-white object-contain ring-1 ring-line" /> : <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-50 text-[11px] text-mute ring-1 ring-line">None</span>}
         <input type="hidden" name={name} value={value ?? ""} />
-        <input type="file" name={`${name}_file`} accept="image/png,image/jpeg,image/webp,image/x-icon" className="min-w-0 flex-1 text-[12.5px] file:mr-2 file:cursor-pointer file:rounded-full file:border file:border-line file:bg-white file:px-3 file:py-1 file:text-[12px] file:font-semibold file:text-ink" />
+        <input type="file" name={`${name}_file`} aria-label={`Upload ${label}`} accept="image/png,image/jpeg,image/webp,image/x-icon" className="min-w-0 flex-1 text-[12.5px] file:mr-2 file:cursor-pointer file:rounded-full file:border file:border-line file:bg-white file:px-3 file:py-1 file:text-[12px] file:font-semibold file:text-ink" />
         {value && <Check name={`${name}_clear`} value="1" label="Remove" />}
       </div>
     </div>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IntegrationGuide } from "@/components/integration-guide";
 import { LabelIcon } from "@/components/icons";
 import { ListChecks, Unplug, Webhook } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -9,10 +10,10 @@ import { APPX_EVENTS, MAP_FIELDS, type AppxEvent } from "@/lib/appx-map";
 import { integrationStatus } from "@/lib/integration-status";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Field, PageHeader, Select, Table, Note } from "@/components/ui";
-import { ActionButton, ActionForm, CopyButton, Submit, SwitchToggle } from "@/components/client";
+import { ActionButton, ActionForm, CopyButton, SecretField, Submit, SwitchToggle } from "@/components/client";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
 import { RejectedEvents } from "@/components/rejected-events";
-import { saveHook, sendSampleEvent } from "@/app/actions/account";
+import { revealSecret, saveHook, sendSampleEvent } from "@/app/actions/account";
 
 export const metadata = { title: "Webhooks" };
 
@@ -27,7 +28,8 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
   return (
     <>
       <PageHeader icon={<Webhook />} tone="indigo" title="Webhooks" desc="Connect any tool that can send a webhook: forms, payment gateways, CRMs, Zapier or Make, or your own website.">
-        <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
+
+        <IntegrationGuide k="webhooks" label="Webhooks" href={`/${slug}/integrations/webhooks`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="webhooks" status={status} />
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{me.state !== "off" && <ActionButton action={save} fields={{ intent: "rotate_url" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect this webhook? New URLs are created and the current ones stop working at once. Events already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
@@ -48,8 +50,8 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
           <div className="space-y-2.5 text-[12.5px]">
             {hook.secret ? (
               <div>
-                <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="X-Webhook-Secret value" />X-Webhook-Secret value <Note title="Secret header">Requests without this header are refused.</Note></span><CopyButton text={hook.secret} label="Copy" /></div>
-                <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{hook.secret}</code>
+                <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="X-Webhook-Secret value" />X-Webhook-Secret value <Note title="Secret header">Requests without this header are refused.</Note></span></div>
+                <SecretField reveal={revealSecret.bind(null, slug, "webhook")} />
               </div>
             ) : <p className="rounded-lg bg-amber-50 p-2 text-amber-900">Secret header is off. Anyone with your URLs could send events. Turn it on below.</p>}
             <label className="flex items-center gap-2 font-semibold text-ink"><SwitchToggle action={save} fields={{ intent: hook.secret ? "no_secret" : "rotate_secret" }} on={!!hook.secret} label="Secret header check" confirmOn="Create a new secret? Update the header in your sending tool." confirmOff="Turn the secret check off? Anyone with your URLs could send events." />Require the secret header</label>

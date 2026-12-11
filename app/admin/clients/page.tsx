@@ -40,7 +40,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
       </PageHeader>
       {sp.deleted && <p role="status" className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-[12.5px] text-emerald-800">Client deleted.</p>}
       <Card pad={false}>
-        <form className="flex flex-wrap gap-2 border-b border-line p-2.5" role="search">
+        <form className="flex flex-wrap gap-2 border-b border-line p-2.5" role="search" aria-label="Search clients">
           <label className="min-w-[180px] flex-1"><span className="sr-only">Search clients</span><input name="q" defaultValue={sp.q} placeholder="Search by institute, URL name or member email" className="input" /></label>
           <select name="status" defaultValue={sp.status ?? ""} aria-label="Status" className="input w-auto"><option value="">Any status</option>{STATUSES.map((s) => <option key={s} value={s}>{s.replace("_", " ")}</option>)}</select>
           <button className="btn">Search</button>{(sp.q || sp.status) && <Link href="/admin/clients" className="btn">Clear</Link>}

@@ -92,6 +92,35 @@ export const SCHEMA: string[] = [
 
 // Version 2: Appx integration. MariaDB's IF NOT EXISTS keeps these safe to re-run.
 export const MIGRATIONS: Record<number, string[]> = {
+  // Every link that receives calls from outside is found through its own indexed column, filled by the database from the
+  // JSON settings (nothing in the app writes them). Before, each call scanned (and, in a transaction, locked) every business's row,
+  // so one busy or attacked endpoint slowed every other business. Binary collation: links are compared exactly, capitals included.
+  27: [
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS appx_token VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN JSON_VALID(integration) AND JSON_VALUE(integration, '$.token') REGEXP '^[A-Za-z0-9_-]{16,100}$' THEN JSON_VALUE(integration, '$.token') END) STORED",
+    "ALTER TABLE workspaces ADD UNIQUE INDEX IF NOT EXISTS appx_token (appx_token)",
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS hook_token VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN JSON_VALID(integration) AND JSON_VALUE(integration, '$.hook.token') REGEXP '^[A-Za-z0-9_-]{16,100}$' THEN JSON_VALUE(integration, '$.hook.token') END) STORED",
+    "ALTER TABLE workspaces ADD UNIQUE INDEX IF NOT EXISTS hook_token (hook_token)",
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS rzp_token VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN JSON_VALID(integration) AND JSON_VALUE(integration, '$.razorpay.token') REGEXP '^[A-Za-z0-9_-]{16,100}$' THEN JSON_VALUE(integration, '$.razorpay.token') END) STORED",
+    "ALTER TABLE workspaces ADD UNIQUE INDEX IF NOT EXISTS rzp_token (rzp_token)",
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS agent_token VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN JSON_VALID(integration) AND JSON_VALUE(integration, '$.agent.token') REGEXP '^[A-Za-z0-9_-]{16,100}$' THEN JSON_VALUE(integration, '$.agent.token') END) STORED",
+    "ALTER TABLE workspaces ADD UNIQUE INDEX IF NOT EXISTS agent_token (agent_token)",
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS gads_token VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN JSON_VALID(ads) AND JSON_VALUE(ads, '$.google.token') REGEXP '^[A-Za-z0-9_-]{16,100}$' THEN JSON_VALUE(ads, '$.google.token') END) STORED",
+    "ALTER TABLE workspaces ADD UNIQUE INDEX IF NOT EXISTS gads_token (gads_token)",
+  ],
+  // 28: live updates. One tiny row per business whose number goes up when its data changes, so open pages know when to refresh.
+  28: [
+    "CREATE TABLE IF NOT EXISTS live_ver (workspace_id INT UNSIGNED NOT NULL PRIMARY KEY, v BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB",
+  ],
+  // Student search at any size (lib/search.ts): phone_key holds a number's last 10 digits, and a full-text index finds words in names and emails.
+  // Generated columns fill themselves for every old and new row; nothing in the app writes them.
+  26: [
+    "ALTER TABLE leads ADD COLUMN IF NOT EXISTS phone_key VARCHAR(10) AS (RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', ''), 10)) STORED",
+    "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE leads ADD INDEX IF NOT EXISTS ws_phone_key (workspace_id, phone_key)",
+    "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE leads ADD INDEX IF NOT EXISTS ws_name (workspace_id, name)",
+    "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE leads ADD FULLTEXT INDEX IF NOT EXISTS ft_name_email (name, email)",
+    // The job runner finds which businesses have due work, and each one's oldest due jobs, straight from this index (lib/jobs.ts).
+    "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE jobs ADD INDEX IF NOT EXISTS status_ws_run (status, workspace_id, run_at), ALGORITHM=INPLACE, LOCK=NONE",
+  ],
   // The integration pages count events by status; without this they read every stored webhook payload.
   25: ["SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE inbound_events ADD INDEX IF NOT EXISTS ws_src_status (workspace_id, source, status, created_at, event), ALGORITHM=INPLACE, LOCK=NONE",
     // The email tiles and reports count every email of a period; this index holds all they read, so the stored email bodies stay untouched.

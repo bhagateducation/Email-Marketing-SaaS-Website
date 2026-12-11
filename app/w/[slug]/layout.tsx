@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, CreditCard, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, UsersRound, Workflow, Contact, Rocket, Smartphone, BadgeIndianRupee, Infinity as MetaIcon, Target, HardDrive } from "lucide-react";
+import { ToggleRight, BarChart3, BookOpen, ChartPie, Megaphone, Plug, GraduationCap, LayoutDashboard, LayoutTemplate, LifeBuoy, KeyRound, LogOut, Mail, Settings, Tag, TriangleAlert, Users, Workflow, Contact, Rocket, Smartphone, BadgeIndianRupee, Infinity as MetaIcon, Target } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
 import { one, pj, run } from "@/lib/db";
 import { canSend } from "@/lib/mail";
@@ -15,15 +15,17 @@ import { endSupport } from "@/app/actions/admin";
 import { SendProgress } from "@/components/send-progress";
 import { EMAIL_SECTIONS } from "@/components/email-nav";
 import { GoogleAdsLogo, MetaMono } from "@/components/brand-icons";
+import { FREE_LIMITS } from "@/lib/plan-limits";
 
-// [href, label, icon, permission, colour, section, sub-pages]
-type Sub = [string, string][];
+// [href, label, icon, permission, colour, section, sub-pages]. A sub-page path starting with "~" is its own page
+// (for example ~/leads under Student database); otherwise it is a tab of the item's page. The optional third value is the
+// permission a sub-page needs; the item shows when its own permission or any sub-page's permission is held.
+type Sub = [string, string, Perm?][];
 const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] = [
   ["", "Dashboard", LayoutDashboard, null, "indigo", "Overview"],
   ["/appx-analytics", "Analytics", ChartPie, "reports.view", "sky", "Overview", [["", "Overview"], ["?tab=metrics", "All metrics"], ["?tab=revenue", "Revenue"], ["?tab=products", "Products & categories"], ["?tab=students", "Students & funnel"], ["?tab=tests", "Tests"], ["?tab=ads", "Ads & ROI"]]],
   ["/growth", "Growth plan", Rocket, "reports.view", "pink", "Overview"],
-  ["/customers", "Student database", Contact, "leads.view", "emerald", "Students", [["", "All students"], ["?tab=customers", "Paid customers"], ["?tab=emails", "Email database"]]],
-  ["/leads", "Leads", Users, "leads.view", "sky", "Students"],
+  ["/customers", "Student database", Contact, "leads.view", "emerald", "Students", [["", "All students"], ["~/leads", "Leads & follow-up"], ["?tab=customers", "Paid customers"], ["?tab=emails", "Email database"], ["~/leads/import", "Import students"]]],
   ["/enrollments", "Enrollments", GraduationCap, "enrollments.manage", "teal", "Students"],
   ["/courses", "Courses", BookOpen, "courses.manage", "amber", "Students"],
   ["/emails", "Email Marketing", Mail, null, "rose", "Email"],
@@ -32,11 +34,8 @@ const NAV: [string, string, typeof Users, Perm | null, string, string, Sub?][] =
   ["/meta-ads", "Meta Ads", MetaMono as unknown as typeof Users, "settings.manage", "meta", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adsets", "Ad sets"], ["?tab=ads", "Ads"], ["?tab=creatives", "Creatives"], ["?tab=audience", "Audience & placements"], ["?tab=sales", "Sales from ads"]]],
   ["/google-ads", "Google Ads", GoogleAdsLogo as unknown as typeof Users, "settings.manage", "gads", "Ads", [["", "Overview"], ["?tab=campaigns", "Campaigns"], ["?tab=adgroups", "Ad groups"], ["?tab=ads", "Ads"], ["?tab=keywords", "Keywords & searches"], ["?tab=assets", "Images, videos & text"], ["?tab=audience", "Networks, devices & places"], ["?tab=conversions", "Conversions"]]],
   ["/ads", "Ad spend & ROI", BadgeIndianRupee, "settings.manage", "amber", "Ads"],
-  ["/team", "Team", UsersRound, "team.manage", "slate", "Workspace"],
   ["/integrations", "Integrations", Plug, "settings.manage", "teal", "Workspace", [["", "All integrations"], ["/appx", "Appx app"], ["/webhooks", "Webhooks"], ["/razorpay", "Razorpay"], ["/email", "Email sending"], ["/meta", "Meta Ads"], ["/google", "Google Ads"]]],
-  ["/billing", "Billing", CreditCard, "billing.manage", "amber", "Workspace"],
-  ["/storage", "Storage", HardDrive, "settings.manage", "slate", "Workspace"],
-  ["/settings", "Settings", Settings, "settings.manage", "slate", "Workspace"],
+  ["/settings", "Settings", Settings, "settings.manage", "slate", "Workspace", [["", "Business & branding", "settings.manage"], ["~/team", "Team & roles", "team.manage"], ["~/billing", "Plan & billing", "billing.manage"], ["~/storage", "Storage & data", "settings.manage"]]],
 ];
 
 // Email Marketing has five places. [path, label, permission, pages it also covers]. Every other email page is a tab inside one of them (components/email-nav.tsx).
@@ -45,7 +44,7 @@ const EMAIL_SUB: [string, string, Perm, string[]][] = [
   ["/reports", "Email reports", "reports.view", ["/emails?tab=overview"]],
   ["/campaigns", "Email campaigns", "campaigns.manage", ["/emails?tab=target", "/automations", "/email-automation", "/appx-marketing"]],
   ["/emails?tab=log", "Email logs", "campaigns.manage", []],
-  ["/emails?tab=settings", "Email settings", "campaigns.manage", []],
+  ["/emails?tab=settings", "Email settings", "campaigns.manage", ["/emails?tab=design"]],
 ];
 const EMAIL_PAGES = ["/campaigns", "/automations", "/email-automation", "/reports", "/appx-marketing"];
 
@@ -67,8 +66,10 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   if (pwNotice) await run("UPDATE users SET password_notice=NULL WHERE id=?", [user.id]);
   const tz = ws.timezone;
   // Scholarship reviewers without offers.manage still need the Offers page.
-  const visible = NAV.filter(([href, , , perm]) => (href === "/emails" ? EMAIL_SUB.some(([, , p]) => ctx.can(p)) || ctx.can("automations.manage") : !perm || ctx.can(perm)) || (href === "/offers" && ctx.can("scholarships.review")));
-  const nav: NavItem[] = visible.map(([href, label, Icon, , tone, group, sub]) => ({ href: base + href, label, icon: <Icon />, tone, group, exact: !href, locked: ctx.access === "free" && href in PREMIUM_PAGES, also: href === "/emails" ? EMAIL_PAGES.map((h) => base + h) : undefined, find: href === "/emails" ? Object.values(EMAIL_SECTIONS).flat().filter(([, , , , p]) => ctx.can(p)).map(([, h, l]) => ({ href: base + h, label: l })) : undefined, children: href === "/emails" ? EMAIL_SUB.filter(([h, , p]) => ctx.can(p) || (h === "/campaigns" && ctx.can("automations.manage"))).map(([h, l, p, also]) => ({ href: base + (ctx.can(p) ? h : "/automations"), label: l, also: also.map((x) => base + x) })) : ctx.access === "free" && href in PREMIUM_PAGES ? undefined : sub?.map(([h, l]) => ({ href: base + href + h, label: l })) }));
+  const canSub = (x: Sub[number]) => !x[2] || ctx.can(x[2]);
+  const visible = NAV.filter(([href, , , perm, , , sub]) => (href === "/emails" ? EMAIL_SUB.some(([, , p]) => ctx.can(p)) || ctx.can("automations.manage") : !perm || ctx.can(perm) || !!sub?.some((x) => x[2] && ctx.can(x[2]))) || (href === "/offers" && ctx.can("scholarships.review")));
+  const subHref = (href: string, h: string) => base + (h.startsWith("~") ? h.slice(1) : href + h);
+  const nav: NavItem[] = visible.map(([href, label, Icon, perm, tone, group, sub]) => ({ href: perm && !ctx.can(perm) && sub ? subHref(href, sub.find(canSub)?.[0] ?? "") : base + href, label, icon: <Icon />, tone, group, exact: !href, locked: ctx.access === "free" && href in PREMIUM_PAGES, also: href === "/emails" ? EMAIL_PAGES.map((h) => base + h) : sub?.some(([h]) => h.startsWith("~")) ? sub.filter(([h]) => h.startsWith("~")).map(([h]) => subHref(href, h)) : undefined, find: href === "/emails" ? Object.values(EMAIL_SECTIONS).flat().filter(([, , , , p]) => ctx.can(p)).map(([, h, l]) => ({ href: base + h, label: l })) : undefined, children: href === "/emails" ? EMAIL_SUB.filter(([h, , p]) => ctx.can(p) || (h === "/campaigns" && ctx.can("automations.manage"))).map(([h, l, p, also]) => ({ href: base + (ctx.can(p) ? h : "/automations"), label: l, also: also.map((x) => base + x) })) : ctx.access === "free" && href in PREMIUM_PAGES ? undefined : sub?.filter(canSub).map(([h, l]) => ({ href: subHref(href, h), label: l })) }));
   const jar = await cookies();
   // Items the person dragged into another section: { "/slug/leads": "Marketing" }
   const moved: Record<string, string> = {};
@@ -85,12 +86,12 @@ export default async function WorkspaceLayout({ children, params }: { children: 
     : ws.status === "trialing" && ctx.access === "full" ? `Free trial ends ${fmtDate(ws.trial_ends_at, tz)}.`
     : ws.status === "past_due" && ctx.access === "full" ? `Your last payment failed. Update your payment method before ${fmtDate(ws.grace_ends_at, tz)} to avoid interruption.`
     : ws.cancel_at_period_end && ctx.access === "full" ? `Your subscription ends on ${fmtDate(ws.current_period_end, tz)}.`
-    : ctx.access === "free" ? "Free plan: 100 students, email sending without a plan cap, 1 landing page. Ads reports, automations and growth tools unlock with a paid plan." : "";
+    : ctx.access === "free" ? `Free plan: ${FREE_LIMITS.contacts.toLocaleString("en-IN")} students, email sending without a plan cap, ${FREE_LIMITS.pages} landing page${FREE_LIMITS.pages === 1 ? "" : "s"}. Ads reports, automations and growth tools unlock with a paid plan.` : "";
 
   return (
     <><ThemeScript />
     <Shell
-      scope="ws" nav={nav} initialPinned={jar.get("nav_pin")?.value === "1"} initialOrder={order} initialGroups={moved}
+      scope="ws" live={slug} nav={nav} initialPinned={jar.get("nav_pin")?.value === "1"} initialOrder={order} initialGroups={moved}
       brand={<Link href={base} className="block min-w-0"><Logo name={ws.name} color={ctx.brand.color} logo={ctx.brand.logo} /></Link>}
       mark={<Link href={base} aria-label={ws.name}><LogoMark name={ws.name} color={ctx.brand.color} logo={ctx.brand.logo} /></Link>}
       footer={
@@ -108,7 +109,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
         <>
           <span className="truncate text-[12.5px] font-semibold text-ink lg:hidden">{ws.name}</span>
           {ctx.can("leads.view") && (
-            <form action={`${base}/leads`} role="search" className="hidden min-w-0 max-w-xs grow sm:block">
+            <form action={`${base}/leads`} role="search" aria-label="Find a student anywhere in the workspace" className="hidden min-w-0 max-w-xs grow sm:block">
               <label><span className="sr-only">Find a student</span><input name="q" type="search" placeholder="Find a student: name, email or phone" className="input h-8 w-full text-[12.5px]" /></label>
             </form>
           )}
@@ -146,7 +147,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
           {!canSend(ws) && (
             <div className="flex flex-wrap items-center gap-2 bg-amber-50 px-3 py-1.5 text-[12.5px] text-amber-900" role="status">
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" /><span><b>Emails are off</b> until you connect your own email account (for example admissions@yourinstitute.in). It takes 2 minutes.</span>
-              {ctx.can("settings.manage") && <Link href={`${base}/settings`} className="btn-primary btn-sm ml-auto">Connect email</Link>}
+              {ctx.can("settings.manage") && <Link href={`${base}/integrations/email`} className="btn-primary btn-sm ml-auto">Connect email</Link>}
             </div>
           )}
           {billingNote && (

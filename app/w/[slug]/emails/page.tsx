@@ -4,9 +4,10 @@ import { redirect } from "next/navigation";
 import { readScope } from "@/lib/scope";
 import { leadKindSql } from "@/lib/pure";
 import { LabelIcon } from "@/components/icons";
-import { Activity, BarChart3, Crosshair, Radio } from "lucide-react";
+import { Activity, BarChart3, Crosshair, Radio, Palette } from "lucide-react";
 import { SendProgress } from "@/components/send-progress";
 import { EmailNav } from "@/components/email-nav";
+import { EmailDesignCards } from "@/components/email-design";
 import { audienceCounts } from "@/lib/audience-counts";
 import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
@@ -26,20 +27,20 @@ import { AreaChart } from "@/components/charts";
 import { ActionForm, LinkSpinner, Modal, MoreMenu, SentEmail, Submit } from "@/components/client";
 import { sendProgress, viewMessage } from "@/app/actions/progress";
 import { saveMailPrefs, saveSendingPolicy } from "@/app/actions/email";
-import { sendControl } from "@/app/actions/sendcontrol";
+import { bulkEmails, sendControl } from "@/app/actions/sendcontrol";
 import { Tick } from "@/components/tick";
 import { DeliveryRecovery } from "@/components/delivery-recovery";
 import { ARCHIVED, RETRYABLE } from "@/lib/delivery-recovery";
 import { DELETE_ASK, deliveryUnknown } from "@/lib/bounce-parse";
 import { sendingStatus } from "@/lib/sending-engine";
+import { defaultPerMinute, MAX_PER_MINUTE } from "@/lib/sending-policy";
 import { BOUGHT_AFTER_CLICK, clickSales } from "@/lib/email-sales";
-import { ClickSalesCard } from "@/components/click-sales";
 
 export const metadata = { title: "Email Marketing" };
 const PER = 50;
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
-const TABS = [["overview", "Summary", Gauge], ["live", "Live dashboard", Radio], ["target", "Who to email", Crosshair], ["log", "Email logs", Inbox], ["settings", "Email settings", Settings2]] as const;
+const TABS = [["overview", "Summary", Gauge], ["live", "Live dashboard", Radio], ["target", "Who to email", Crosshair], ["log", "Email logs", Inbox], ["settings", "Email settings", Settings2], ["design", "Email design", Palette]] as const;
 // Each tab of this page belongs to one place in the Email Marketing menu: its title, line and icon.
 const HEAD: Record<string, [string, string, React.ReactNode]> = {
   live: ["Live dashboard", "What is sending right now: switch all sending off or on, each campaign's queue, and what did not arrive.", <Radio key="i" />],
@@ -47,6 +48,7 @@ const HEAD: Record<string, [string, string, React.ReactNode]> = {
   target: ["Email campaigns", "Every audience you can email, ranked by the sales one email is likely to bring.", <Megaphone key="i" />],
   log: ["Email logs", "Every email sent, with its status, opens, clicks and sales after it.", <Inbox key="i" />],
   settings: ["Email settings", "Set your daily email quota, sending hours and automatic resume.", <Settings2 key="i" />],
+  design: ["Email settings", "How every email looks: header, colours, signature and the footer, with a live preview. The mailbox connection is under Integrations.", <Palette key="i" />],
 };
 const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], paused: ["On hold", "orange"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
 export default async function Emails({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
@@ -178,6 +180,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <ActionForm action={saveSendingPolicy.bind(null, slug)} className="space-y-3">
             <fieldset disabled={!ctx.can("settings.manage")} className="space-y-3 disabled:opacity-70">
               <div><label className="block"><span className="label">Daily email quota</span><input name="daily_limit" type="number" min={0} step={1} required defaultValue={sending!.policy.dailyLimit} aria-describedby="daily-quota-help" className="input" /></label><p id="daily-quota-help" className="hint">0 = unlimited. Applies to campaigns, automations, test emails and Send now. Each SMTP attempt counts, including rejected or uncertain deliveries.</p></div>
+              <div><label className="block"><span className="label">Emails per minute</span><input name="per_minute" type="number" min={0} max={MAX_PER_MINUTE} step={1} defaultValue={sending!.policy.perMinute} aria-describedby="per-minute-help" className="input" /></label><p id="per-minute-help" className="hint">0 = recommended ({defaultPerMinute()} a minute). Your mail provider decides the safe speed: raise it only if your plan allows more. Emails are spread evenly, so a big campaign never arrives as one burst that gets the mailbox blocked.</p></div>
               <Check toggle name="sending_window" value="1" defaultChecked={sending!.policy.window} label="Send only during selected hours" />
               <div className="grid grid-cols-2 gap-3">
                 <label><span className="label">Sending starts at</span><input name="sending_start" type="time" required defaultValue={sending!.policy.start} className="input" /></label>
@@ -203,6 +206,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
         </Card>
       </div>
     );
+  } else if (tab === "design") {
+    body = null; // the design cards are drawn above, under their tabs
   } else {
     const page = Math.max(1, Number(sp.page) || 1), search = (sp.q ?? "").trim().slice(0, 100);
     const where = ["m.workspace_id=?"], p: unknown[] = [id];
@@ -237,7 +242,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
       <nav className="seg-tabs mb-3" aria-label="Email lists">{views.map(([k, l, I]) => <Link key={k} href={qs({ status: k })} aria-current={(sp.status ?? "") === k ? "page" : undefined} className="seg-tab"><I />{l}<LinkSpinner /></Link>)}</nav>
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
-        <form className="filters min-w-[260px] flex-1" role="search">
+        <form className="filters min-w-[260px] flex-1" role="search" aria-label="Search the email log">
           <input type="hidden" name="tab" value={tab} />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search email address or subject" className="input pl-8" /></span></label>
@@ -254,11 +259,11 @@ export default async function Emails({ params, searchParams }: { params: Promise
         </span>}
         </div>
         {rows.length === 0 ? (inArchive ? <Empty title="The Archive is empty" desc="Failed emails you archive are kept here until you restore or delete them." /> : <Empty title="No emails match" desc="Emails appear here as soon as they are queued." />) : (
-          <Table start={(page - 1) * PER} head={["Student", "Subject", "From", "Status", "Opened", "Clicked", "Bought", "When", ""]}>
+          <Table start={(page - 1) * PER} bulk={ctx.can("campaigns.manage") ? { action: bulkEmails.bind(null, slug), noun: "emails", options: [["pause", "Pause waiting emails"], ["resume", "Resume paused emails"], ["cancel", "Cancel waiting emails"], ["archive", "Archive failed emails"], ["restore", "Bring archived back"], ["delete", "Delete failed emails"]] } : undefined} head={["Student", "Subject", "From", "Status", "Opened", "Clicked", "Bought", "When", ""]}>
             {rows.map((r) => {
               const [l, t] = STATUS[String(r.status)] ?? [String(r.status), "gray"];
               return (
-                <tr key={String(r.id)}>
+                <tr key={String(r.id)} data-id={String(r.id)}>
                   <td className="max-w-[200px] truncate">{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`} className="font-semibold text-ink hover:text-brand">{String(r.to_email)}</Link> : String(r.to_email)}</td>
                   <td className="max-w-[240px] truncate" title={String(r.subject)}>{String(r.subject)}</td>
                   <td className="max-w-[160px] truncate">{r.campaign ? <Link href={`/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex max-w-full items-center gap-1"><Bot className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} /><span className="truncate" title={String(r.workflow)}>{String(r.workflow)}</span></span> : "—"}</td>
@@ -304,7 +309,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
       </PageHeader>
       {tab === "overview" && <EmailNav slug={slug} section="reports" current="summary" can={ctx.can} />}
       {tab === "target" && <EmailNav slug={slug} section="campaigns" current="target" can={ctx.can} />}
-      {tab === "settings" && <EmailNav slug={slug} section="settings" current="delivery" can={ctx.can} />}
+      {(tab === "settings" || tab === "design") && <EmailNav slug={slug} section="settings" current={tab === "design" ? "design" : "delivery"} can={ctx.can} />}
+      {tab === "design" && (ctx.can("settings.manage") ? <EmailDesignCards slug={slug} ws={ctx.ws} brand={ctx.brand} /> : <Empty title="Only people who manage settings can change the email design" />)}
       {t && sales && (
         <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <Stat href={logHref("sent")} icon={<MailCheck />} tone="green" label="Delivered" value={n(t.sent)} sub={`${n(t.auto)} automatic · ${n(t.campaign)} campaign`} />
@@ -316,7 +322,6 @@ export default async function Emails({ params, searchParams }: { params: Promise
         </div>
       )}
       {tab === "live" && body}
-      {sales && <ClickSalesCard className={tab === "live" ? "mt-3" : "mb-3"} sales={sales} sub={`${span?.label ?? "All time"} · clicked an email, then paid within 7 days`} />}
       {tab !== "live" && body}
     </>
   );

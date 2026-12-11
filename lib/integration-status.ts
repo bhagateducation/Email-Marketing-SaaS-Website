@@ -12,11 +12,15 @@ export async function integrationStatus(ws: Row): Promise<IntStatus[]> {
   const tz = String(ws.timezone ?? "Asia/Kolkata");
   const ev = await q(
     `SELECT source, SUM(status IN ('processed','logged','duplicate')) ok, SUM(status='rejected' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)) rejected,
-            MAX(CASE WHEN status IN ('processed','logged','duplicate') THEN created_at END) last FROM inbound_events WHERE workspace_id=? GROUP BY source`, [ws.id]);
+            MAX(CASE WHEN status IN ('processed','logged','duplicate') THEN created_at END) last,
+            MAX(CASE WHEN status='rejected' THEN created_at END) last_bad FROM inbound_events WHERE workspace_id=? GROUP BY source`, [ws.id]);
   const hook = (src: string, noun: string): { state: IntState; detail: string } => {
     const r = ev.find((x) => x.source === src), ok = Number(r?.ok ?? 0), rej = Number(r?.rejected ?? 0);
-    if (rej > 0) return { state: "attention", detail: `${rej} ${noun} rejected in the last 24 hours. Open it to see why.` };
-    if (ok > 0) return { state: "connected", detail: `Last event ${fmtDate(r!.last as Date, tz, true)} · ${ok.toLocaleString("en-IN")} received` };
+    // Broken = the newest event was refused. Refusals followed by a good event mean it was fixed: still connected, with a note.
+    const brokenNow = rej > 0 && (!r?.last || +new Date(r.last_bad as Date) > +new Date(r.last as Date));
+    const refused = `${rej.toLocaleString("en-IN")} ${rej === 1 ? noun.replace(/s$/, "") : noun} rejected in the last 24 hours`;
+    if (brokenNow) return { state: "attention", detail: `${refused}. The latest one was refused: open it to see why.` };
+    if (ok > 0) return { state: "connected", detail: `Last event ${fmtDate(r!.last as Date, tz, true)} · ${ok.toLocaleString("en-IN")} received${rej ? ` · ${refused}` : ""}` };
     return { state: "off", detail: "No event received yet. Add the webhook link in the sending tool." };
   };
   const rz = pj<{ razorpay?: { token?: string } }>(ws.integration, {}).razorpay;

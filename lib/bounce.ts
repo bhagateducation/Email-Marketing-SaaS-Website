@@ -1,4 +1,5 @@
 import { one, pj, q, run, getSetting, setSetting, type Row } from "./db";
+import { bump } from "./live";
 import { decrypt } from "./mail";
 import { ImapFlow, type SearchObject } from "imapflow";
 import { assertPublicMailHost } from "./net-guard";
@@ -29,6 +30,7 @@ async function record(m: Row, b: Bounce) {
   if (m.status !== "sent") return;
   const error = `Returned by the receiving mail server: ${b.reason}`.slice(0, 480);
   await run("UPDATE messages SET status=?, error=? WHERE id=? AND status='sent'", [b.hard ? "bounced" : "failed", error, m.id]);
+  bump(m.workspace_id as number);
   if (!b.hard) return;
   await run("INSERT IGNORE INTO suppressions (workspace_id, email, reason) VALUES (?,?, 'bounce')", [m.workspace_id, m.to_email]);
   if (m.lead_id) await run("UPDATE leads SET bounced_at=UTC_TIMESTAMP() WHERE id=? AND workspace_id=? AND email=?", [m.lead_id, m.workspace_id, m.to_email]);

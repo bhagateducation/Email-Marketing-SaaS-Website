@@ -17,6 +17,8 @@
   --color-field: #c3c9d8;
   --color-brand: #1f3fb4;
   --color-brand-dark: #132a7c;
+  /* Behind white text on filled brand buttons and badges; the same blue in light mode, a deeper one in dark mode. */
+  --color-brand-fill: #1f3fb4;
   --color-indigo-50: #f2f5ff; --color-indigo-100: #e2e8fe; --color-indigo-200: #c6d1fb; --color-indigo-300: #a9b1ff; --color-indigo-400: #7c86f6;
   --color-indigo-500: #5a63ea; --color-indigo-600: #2f56d6; --color-indigo-700: #1f3fb4; --color-indigo-800: #132a7c; --color-indigo-900: #0b1a52;
   --shadow-soft: 0 2px 6px rgb(15 27 61 / .04), 0 12px 32px -12px rgb(15 27 61 / .18);
@@ -140,7 +142,9 @@
   .pop-in { animation: pop 0.2s cubic-bezier(.22,1,.36,1) both; transform-origin: top right; }
   .toast-in { animation: toast 0.25s cubic-bezier(.2,.9,.3,1.2) both; }
   .sheet-in { animation: sheet 0.32s cubic-bezier(.22,1,.36,1) both; }
-  .drawer-in { animation: drawer 0.3s cubic-bezier(.22,1,.36,1) both; }
+  .drawer-in { animation: drawer 0.34s cubic-bezier(.22,1,.36,1) both; }
+  .drawer-out { animation: drawer-out 0.24s cubic-bezier(.4,0,.6,1) both; }
+  .fade-out { animation: fadebg 0.24s ease reverse both; }
   .fade-bg { animation: fadebg 0.25s ease both; }
   .nav-progress { animation: progress 6s cubic-bezier(.05,.8,.2,1) forwards; }
   .chart-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .6s cubic-bezier(.4,0,.2,1) forwards; }
@@ -172,11 +176,12 @@
 /* Sidebar rail: icons never move; labels fade in and out and are clipped by the narrow rail, so nothing jumps. */
 /* One easing for the slide, the label fade and the group headings, so the rail opens as one movement. */
 /* The sidebar floats beside the page as a rounded white card. */
-.sidebar { width: 76px; border-radius: 24px; transition: width .14s ease-out, box-shadow .14s ease-out; contain: layout; }
+/* Opening: the rail widens on a soft ease-out curve and the labels fade in just after it starts. Closing: labels fade first, then it narrows. */
+.sidebar { --nav-ease: cubic-bezier(.22,1,.36,1); width: 68px; border-radius: 24px; transition: width .3s var(--nav-ease), box-shadow .3s var(--nav-ease); contain: layout; will-change: width; }
 .sidebar[data-wide] { width: 248px; }
-.sidebar .nav-label { white-space: nowrap; opacity: 1; transition: opacity .1s ease-out; }
-.sidebar:not([data-wide]) .nav-label { opacity: 0; pointer-events: none; }
-.sidebar .nav-group + .nav-group { margin-top: 10px; }
+.sidebar .nav-label { white-space: nowrap; opacity: 1; transform: none; transition: opacity .22s ease .08s, transform .3s var(--nav-ease) .04s; }
+.sidebar:not([data-wide]) .nav-label { opacity: 0; transform: translateX(-6px); pointer-events: none; transition: opacity .1s ease, transform .15s ease; }
+.sidebar .nav-group + .nav-group { margin-top: 8px; }
 .sidebar .nav-group-label { height: 20px; line-height: 20px; overflow: hidden; transition: color .16s ease .06s; }
 /* Rail: each heading folds into a thin divider, so icons sit evenly with no empty rows. */
 .sidebar:not([data-wide]) .nav-group-label { color: transparent; background: linear-gradient(var(--color-line, #e5e7eb), var(--color-line, #e5e7eb)) center / calc(100% - 20px) 1px no-repeat; transition: color .08s ease; }
@@ -225,13 +230,37 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   .tbl.cards td[data-label]:not(:first-child)::before { content: attr(data-label); color: var(--color-mute); font-size: 11.5px; text-align: left; flex-shrink: 0; }
   .tbl.cards td:empty { display: none; }
   .tbl.cards td > * { min-width: 0; }
+  /* The row menu (⋮) and the open/close button sit in the card's top-right corner instead of taking a line of their own. */
+  .tbl.cards tr { position: relative; }
+  .tbl.cards td[data-menu] { position: absolute; top: 8px; right: 8px; width: auto; padding: 0; }
+  .tbl.cards td[data-menu]::before { display: none; }
+  .tbl.cards tr:has(> td[data-menu]:not(:empty)) > td[data-peek]:is(:first-child, [data-n] + td) { padding-right: 44px; }
+  /* Short card: title, one key detail, then the rest on tap in a two-column grid (label above value). */
+  .tbl.cards tr[data-c] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; padding: 10px 12px 8px 44px; }
+  .tbl.cards tr[data-c] > td[data-n] { position: absolute; left: 12px; top: 11px; margin: 0; }
+  .tbl.cards tr[data-c] > td[data-peek] { grid-column: 1 / -1; padding: 0 84px 2px 0; }
+  .tbl.cards tr[data-c] > td[data-peek] + td[data-peek] { justify-content: flex-start; gap: 6px; font-size: 12px; padding-bottom: 4px; }
+  .tbl.cards tr[data-c] > td[data-peek] + td[data-peek]::before { font-size: 11px; }
+  .tbl.cards tr[data-c] > td[data-menu] { right: 44px; }
+  .tbl.cards tr[data-c] > td[data-toggle] { position: absolute; top: 6px; right: 6px; width: auto; padding: 0; display: block; }
+  .tbl.cards tr[data-c]:not([data-open]) > td[data-x] { display: none; }
+  .tbl.cards tr[data-c] > td[data-x] { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 1px; text-align: left; padding: 6px 0; border-top: 1px dashed var(--color-line); animation: fade .2s ease-out both; }
+  .tbl.cards tr[data-c] > td[data-x]::before { font-size: 10.5px; }
+  .tbl.cards tr[data-c] { cursor: pointer; }
+  .filter-sheet:not([hidden]) { animation: sheet .32s cubic-bezier(.22,1,.36,1) both; box-shadow: 0 -12px 40px rgba(0,0,0,.2); }
 }
+/* Open/close button of a phone card; on wider screens the row is a normal table row and the button is not shown. */
+.tbl td[data-toggle] { display: none; }
+.row-toggle { display: inline-flex; height: 30px; width: 30px; align-items: center; justify-content: center; border-radius: 999px; color: var(--color-ink); transition: background-color .2s, transform .3s cubic-bezier(.22,1,.36,1); }
+.row-toggle:hover { background: var(--color-gray-100); }
+.row-toggle[aria-expanded="true"] { transform: rotate(180deg); }
 .nav-scroll { scrollbar-width: none; }
 
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes sheet { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes drawer { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes drawer-out { from { transform: none; } to { transform: translateX(-100%); } }
 @keyframes fadebg { from { opacity: 0; } to { opacity: 1; } }
 @keyframes tick { from { transform: scale(.7); } to { transform: none; } }
 @keyframes toast { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
@@ -246,8 +275,28 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   html { scroll-behavior: auto; }
   .chart-draw { stroke-dashoffset: 0; }
 }
-.sub-wrap[hidden], .sidebar:not([data-wide]) .sub-wrap { display: none; }
-/* Disclosure state controls visibility directly; no hidden "open" panel or height animation. */
+/* Sub-menus open by animating a grid row from 0fr to 1fr: real height, no measuring, GPU-cheap. A line on the left joins
+   the sub-pages; the open one carries a short brand marker on that line. */
+.sub-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .32s cubic-bezier(.22,1,.36,1), opacity .2s ease; }
+.sub-wrap[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.sub-inner { min-height: 0; overflow: hidden; }
+.sidebar:not([data-wide]) .sub-wrap { display: none; }
+.sub-links::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--color-line); }
+.sub-link[aria-current]::before { content: ""; position: absolute; left: -13px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--color-brand); }
+.sub-wrap[data-open] .sub-link { animation: sub-in .32s cubic-bezier(.22,1,.36,1) both; }
+.sub-wrap[data-open] .sub-link:nth-child(n+3) { animation-delay: 30ms; } .sub-wrap[data-open] .sub-link:nth-child(n+5) { animation-delay: 60ms; } .sub-wrap[data-open] .sub-link:nth-child(n+7) { animation-delay: 90ms; }
+@keyframes sub-in { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
+
+/* Menu icon tiles: solid colour with a white icon (the look of the brand), a soft coloured glow, a ring on the open page. */
+.nt { --t: #1f3fb4; background: var(--t); color: #fff; box-shadow: 0 6px 14px -6px var(--t); transition: box-shadow .2s ease, transform .2s cubic-bezier(.22,1,.36,1); }
+.nt-royal { --t: #1f3fb4; } .nt-peri { --t: #5a63ea; } .nt-rose { --t: #c0265f; } .nt-violet { --t: #6a3fd6; } .nt-sky { --t: #0b6fb0; } .nt-slate { --t: #3a4566; } .nt-meta { --t: #0866ff; }
+.nt.nt-on { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px color-mix(in oklab, var(--t) 45%, transparent), 0 8px 16px -6px var(--t); }
+.nav-link:hover .nt { transform: scale(1.07); }
+.nt-gads { background: #fff; color: inherit; box-shadow: inset 0 0 0 1px var(--color-line); }
+.nt-gads.nt-on { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px #fbbc0466; }
+/* Sub-page icons: small solid tiles in their own colours, so a sub-menu reads as quickly as the main one. */
+.sub-ico { display: inline-flex; width: 22px; height: 22px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; color: #fff; background: var(--ico, #1f3fb4); }
+.sub-ico > svg { width: 13px; height: 13px; }
 /* Hovering the rail opens it over the page (no layout shift); only pinning pushes the page. */
 .sidebar[data-wide]:not([data-pinned]) { box-shadow: 10px 0 40px -14px rgba(15, 23, 42, .28); }
 
@@ -280,7 +329,7 @@ details[open]::details-content { block-size: auto; opacity: 1; }
    dark text shades (-700/-800/-900) become light. */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --color-ink: #e9ecf5; --color-head: #e9ecf5; --color-accent: #f0709f; --color-bar: #121728; --color-brand: #5872ee; --color-brand-dark: #4a63dd; --color-copy: #b7bdcf; --color-mute: #8d94aa; --color-line: #272d42; --color-page: #0c0f19; --color-surface: #151a29; --color-field: #3b435e;
+  --color-ink: #e9ecf5; --color-head: #e9ecf5; --color-accent: #f0709f; --color-bar: #121728; --color-brand: #7c8ff7; --color-brand-dark: #3f53cf; --color-brand-fill: #4a5fd9; --color-copy: #b7bdcf; --color-mute: #8d94aa; --color-line: #272d42; --color-page: #0c0f19; --color-surface: #151a29; --color-field: #3b435e;
   --chart-grid: #232a3d; --chart-axis: #39415a;
   --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, .55), 0 2px 6px -2px rgba(0, 0, 0, .35);
   --color-gray-50: #181d2d; --color-gray-100: #1e2435; --color-gray-200: #2a3146; --color-gray-300: #3a4259; --color-gray-400: #5d6684; --color-gray-500: #8d94aa;
@@ -323,6 +372,30 @@ html[data-theme="dark"] {
   --color-rose-700: color-mix(in oklab, var(--color-rose-400) 82%, white); --color-rose-800: color-mix(in oklab, var(--color-rose-300) 85%, white); --color-rose-900: color-mix(in oklab, var(--color-rose-300) 60%, white); --color-rose-950: color-mix(in oklab, var(--color-rose-300) 40%, white);
 }
 html[data-theme="dark"] * { scrollbar-color: #343b52 transparent; }
+/* Dark mode needs two blues: a light one for brand text, links and rings (at least 5.2:1 on every dark surface) and a deeper
+   one behind white text on filled buttons and badges (5.3:1). One shared blue cannot pass both, so filled brand surfaces use the fill tone. */
+html[data-theme="dark"] :is(.bg-brand, .btn-primary):not(:hover) { background-color: var(--color-brand-fill); }
+/* Dark mode turns deep shades (-700 to -950) light so they work as TEXT. When one is the FILL behind white text (a badge, a
+   button), the fill must stay deep: it is mixed from the colour's -500 with black, which keeps white text above 4.5:1. */
+html[data-theme="dark"] .text-white:is(.bg-red-700, .bg-red-800, .bg-red-900, .bg-red-950, .bg-orange-700, .bg-orange-800, .bg-orange-900, .bg-orange-950, .bg-amber-700, .bg-amber-800, .bg-amber-900, .bg-amber-950, .bg-yellow-700, .bg-yellow-800, .bg-yellow-900, .bg-yellow-950, .bg-lime-700, .bg-lime-800, .bg-lime-900, .bg-lime-950, .bg-green-700, .bg-green-800, .bg-green-900, .bg-green-950, .bg-emerald-700, .bg-emerald-800, .bg-emerald-900, .bg-emerald-950, .bg-teal-700, .bg-teal-800, .bg-teal-900, .bg-teal-950, .bg-cyan-700, .bg-cyan-800, .bg-cyan-900, .bg-cyan-950, .bg-sky-700, .bg-sky-800, .bg-sky-900, .bg-sky-950, .bg-blue-700, .bg-blue-800, .bg-blue-900, .bg-blue-950, .bg-indigo-700, .bg-indigo-800, .bg-indigo-900, .bg-indigo-950, .bg-violet-700, .bg-violet-800, .bg-violet-900, .bg-violet-950, .bg-purple-700, .bg-purple-800, .bg-purple-900, .bg-purple-950, .bg-fuchsia-700, .bg-fuchsia-800, .bg-fuchsia-900, .bg-fuchsia-950, .bg-pink-700, .bg-pink-800, .bg-pink-900, .bg-pink-950, .bg-rose-700, .bg-rose-800, .bg-rose-900, .bg-rose-950) { background-color: var(--dark-fill); }
+html[data-theme="dark"] .text-white:is(.bg-red-700, .bg-red-800, .bg-red-900, .bg-red-950) { --dark-fill: color-mix(in oklab, var(--color-red-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-orange-700, .bg-orange-800, .bg-orange-900, .bg-orange-950) { --dark-fill: color-mix(in oklab, var(--color-orange-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-amber-700, .bg-amber-800, .bg-amber-900, .bg-amber-950) { --dark-fill: color-mix(in oklab, var(--color-amber-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-yellow-700, .bg-yellow-800, .bg-yellow-900, .bg-yellow-950) { --dark-fill: color-mix(in oklab, var(--color-yellow-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-lime-700, .bg-lime-800, .bg-lime-900, .bg-lime-950) { --dark-fill: color-mix(in oklab, var(--color-lime-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-green-700, .bg-green-800, .bg-green-900, .bg-green-950) { --dark-fill: color-mix(in oklab, var(--color-green-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-emerald-700, .bg-emerald-800, .bg-emerald-900, .bg-emerald-950) { --dark-fill: color-mix(in oklab, var(--color-emerald-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-teal-700, .bg-teal-800, .bg-teal-900, .bg-teal-950) { --dark-fill: color-mix(in oklab, var(--color-teal-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-cyan-700, .bg-cyan-800, .bg-cyan-900, .bg-cyan-950) { --dark-fill: color-mix(in oklab, var(--color-cyan-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-sky-700, .bg-sky-800, .bg-sky-900, .bg-sky-950) { --dark-fill: color-mix(in oklab, var(--color-sky-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-blue-700, .bg-blue-800, .bg-blue-900, .bg-blue-950) { --dark-fill: color-mix(in oklab, var(--color-blue-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-indigo-700, .bg-indigo-800, .bg-indigo-900, .bg-indigo-950) { --dark-fill: color-mix(in oklab, var(--color-indigo-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-violet-700, .bg-violet-800, .bg-violet-900, .bg-violet-950) { --dark-fill: color-mix(in oklab, var(--color-violet-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-purple-700, .bg-purple-800, .bg-purple-900, .bg-purple-950) { --dark-fill: color-mix(in oklab, var(--color-purple-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-fuchsia-700, .bg-fuchsia-800, .bg-fuchsia-900, .bg-fuchsia-950) { --dark-fill: color-mix(in oklab, var(--color-fuchsia-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-pink-700, .bg-pink-800, .bg-pink-900, .bg-pink-950) { --dark-fill: color-mix(in oklab, var(--color-pink-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-rose-700, .bg-rose-800, .bg-rose-900, .bg-rose-950) { --dark-fill: color-mix(in oklab, var(--color-rose-500) 55%, black); }
+
 /* White surfaces (bg-white, bg-white/90...) become the dark card colour; white text on coloured buttons stays white. */
 html[data-theme="dark"] :is([class~="bg-white"], [class^="bg-white/"], [class*=" bg-white/"], dialog) { background-color: var(--color-surface); }
 html[data-theme="dark"] [class*="hover:bg-white"]:hover { background-color: var(--color-gray-100); }
@@ -344,7 +417,7 @@ html[data-theme="dark"] :is([class*="bg-gray-900/"], [class*="bg-slate-900/"], [
 html[data-theme="dark"] .email-canvas { color-scheme: light; background-color: #fff !important; color: #1f2937; --color-ink: #111827; --color-copy: #4b5563; --color-mute: #6b7280; --color-line: #e6e9f2; --color-surface: #fff; --color-gray-800: #1f2937; --color-gray-50: #f9fafb; --color-gray-100: #f3f4f6; --color-gray-200: #e5e7eb; }
 
 /* Sliding highlight behind the open page in the sidebar (moves on click, eased like the rest of the menu). */
-.nav-ink { position: absolute; left: 12px; right: 12px; top: 0; height: 44px; border-radius: 12px; background: var(--color-indigo-100); opacity: 0; pointer-events: none;
+.nav-ink { position: absolute; left: 12px; right: 12px; top: 0; height: 40px; border-radius: 12px; background: var(--color-indigo-50); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-brand) 14%, transparent); opacity: 0; pointer-events: none;
   transition: transform .38s cubic-bezier(.22,.8,.24,1), height .38s cubic-bezier(.22,.8,.24,1), opacity .2s ease; will-change: transform; }
 /* Live dashboard. Only transform and opacity move, so it stays smooth on phones. */
 .live-dot { position: relative; }
@@ -386,3 +459,63 @@ dialog .nav-link:is([aria-current], [data-nav-current]) { background: var(--colo
 svg.lucide-loader-circle.animate-spin { border: 2px solid color-mix(in srgb, currentColor 18%, transparent); border-top-color: var(--color-brand); border-radius: 50%; animation: spin .7s linear infinite; }
 svg.lucide-loader-circle.animate-spin > * { display: none; }
 @media (prefers-reduced-motion: reduce) { .nav-ink { transition: none; } }
+
+/* A secret shown as dots until asked for; a soft flash when it appears. */
+.secret-field { display: flex; align-items: center; gap: .5rem; border-radius: .5rem; background: var(--color-gray-50); padding: .375rem .375rem .375rem .625rem; color: var(--color-ink); }
+.secret-field[data-shown] code { animation: secret-in .25s ease-out; }
+@keyframes secret-in { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
+@media (max-width: 479px) { .secret-field { flex-wrap: wrap; } }
+
+/* Integrations: health meter, live status pills and a quiet "data flowing" line on live connections. */
+.int-meter { display: flex; gap: 3px; height: 6px; }
+.int-meter > span { flex: 1; border-radius: 999px; background: var(--color-gray-200); }
+.int-meter > span[data-state="connected"] { background: var(--color-emerald-500); }
+.int-meter > span[data-state="attention"] { background: var(--color-amber-500); }
+.int-dot { position: relative; display: inline-block; width: 8px; height: 8px; flex-shrink: 0; border-radius: 999px; background: var(--color-gray-300); }
+.int-dot[data-state="connected"] { background: var(--color-emerald-500); }
+.int-dot[data-state="attention"] { background: var(--color-amber-500); }
+.int-pill .int-dot[data-state="connected"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: int-ping 2s cubic-bezier(0, 0, .2, 1) infinite; }
+@keyframes int-ping { 75%, 100% { transform: scale(2.4); opacity: 0; } }
+.int-pill { display: inline-flex; flex-shrink: 0; align-items: center; gap: .375rem; border-radius: 999px; padding: .125rem .5rem; font-size: 11.5px; font-weight: 600; background: var(--color-gray-100); color: var(--color-copy); }
+.int-pill[data-state="connected"] { background: var(--color-emerald-50); color: var(--color-emerald-800); }
+.int-pill[data-state="attention"] { background: var(--color-amber-50); color: var(--color-amber-900); }
+.int-card { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: .875rem 1rem; transition: box-shadow .2s ease, transform .2s ease; }
+.int-card:hover { box-shadow: var(--shadow-md, 0 4px 14px rgb(0 0 0 / .08)); }
+.int-card::after { content: ""; position: absolute; inset: auto 0 0 0; height: 2px; opacity: 0; }
+.int-card[data-state="attention"]::after { opacity: 1; background: var(--color-amber-500); }
+.int-card[data-state="connected"]::after { opacity: 1; background: linear-gradient(90deg, transparent, var(--color-emerald-500), transparent) 0 0 / 40% 100% no-repeat; animation: int-flow 2.8s linear infinite; }
+@keyframes int-flow { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+html[data-theme="dark"] .int-pill[data-state="connected"] { background: color-mix(in oklab, var(--color-emerald-500) 18%, transparent); color: var(--color-emerald-300); }
+html[data-theme="dark"] .int-pill[data-state="attention"] { background: color-mix(in oklab, var(--color-amber-500) 18%, transparent); color: var(--color-amber-300); }
+html[data-theme="dark"] .int-pill, html[data-theme="dark"] .int-meter > span:not([data-state="connected"]):not([data-state="attention"]) { background-color: color-mix(in oklab, var(--color-gray-500) 25%, transparent); }
+@media (prefers-reduced-motion: reduce) { .int-card::after, .int-pill .int-dot::after { animation: none; } }
+
+/* The collapsed rail keeps its whole height for menu items: the footer (arrange, account, sign out) shows when it opens. */
+.sidebar:not([data-wide]) .nav-foot { padding: 0; border-color: transparent; }
+.sidebar:not([data-wide]) .nav-foot > * { display: none; }
+/* Collapsed rail: the page finder folds away and section titles shrink to a thin divider, so every item fits without
+   scrolling; both unfold in step with the width when the rail opens, so the rows glide instead of jumping. */
+.sidebar .nav-find { height: 40px; overflow: hidden; transition: height .3s var(--nav-ease), padding .3s var(--nav-ease); }
+.sidebar:not([data-wide]) .nav-find { height: 0; padding-bottom: 0; }
+.sidebar:not([data-wide]) .nav-group-label { height: 9px; }
+.sidebar .nav-group-label { transition: height .3s var(--nav-ease), color .16s ease .06s; }
+/* Second row of tabs (parts of one tab): small pills, quieter than the main tabs. */
+.sub-pills { display: flex; gap: .375rem; overflow-x: auto; scrollbar-width: none; padding: 1px; }
+.sub-pill { position: relative; display: inline-flex; flex-shrink: 0; align-items: center; gap: .375rem; height: 30px; border-radius: 999px; border: 1px solid var(--color-line); background: var(--color-surface); padding: 0 .75rem; font-size: 12.5px; font-weight: 500; color: var(--color-copy); transition: background-color .15s, color .15s, border-color .15s; }
+.sub-pill > svg { width: 14px; height: 14px; }
+.sub-pill:hover { color: var(--color-ink); border-color: color-mix(in oklab, var(--color-brand) 30%, var(--color-line)); }
+.sub-pill[aria-current] { background: var(--color-brand); border-color: var(--color-brand); color: #fff; }
+html[data-theme="dark"] .sub-pill[aria-current] { background: var(--color-brand-fill); border-color: var(--color-brand-fill); }
+/* Short screens: the collapsed rail tightens its rows so every item stays visible without scrolling. */
+@media (max-height: 820px) { .sidebar:not([data-wide]) .nav-link { height: 36px; } .sidebar:not([data-wide]) .nav-group + .nav-group { margin-top: 4px; } }
+@media (max-height: 720px) { .sidebar:not([data-wide]) .nav-link { height: 32px; } .sidebar:not([data-wide]) .nav-link .nt { width: 28px; height: 28px; } .sidebar:not([data-wide]) .nav-group-label { height: 6px; } }
+/* Live updates chip in the top bar. */
+.live-chip { display: inline-flex; flex-shrink: 0; align-items: center; gap: .375rem; height: 28px; border-radius: 999px; padding: 0 .625rem; font-size: 11.5px; font-weight: 600; color: var(--color-emerald-800); background: var(--color-emerald-50); border: 1px solid color-mix(in oklab, var(--color-emerald-500) 25%, transparent); transition: background-color .3s, color .3s; }
+.live-chip-dot { position: relative; width: 7px; height: 7px; border-radius: 999px; background: var(--color-emerald-500); }
+.live-chip-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: int-ping 2.4s cubic-bezier(0,0,.2,1) infinite; }
+.live-chip[data-state="new"] { background: var(--color-emerald-100); }
+.live-chip[data-state="new"] .live-chip-dot::after { animation-duration: .8s; }
+.live-chip[data-state="off"] { color: var(--color-copy); background: var(--color-gray-100); border-color: var(--color-line); }
+.live-chip[data-state="off"] .live-chip-dot { background: var(--color-gray-400); }
+.live-chip[data-state="off"] .live-chip-dot::after { animation: none; }
+html[data-theme="dark"] .live-chip:not([data-state="off"]) { color: var(--color-emerald-300); background: color-mix(in oklab, var(--color-emerald-500) 16%, transparent); }

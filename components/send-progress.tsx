@@ -117,7 +117,7 @@ export function LiveBoard({ slug, p, fresh, act, at, view, setView, children }: 
           })}
         </section>
         {/* On wide screens the feed is exactly as tall as the column beside it and scrolls inside. */}
-        <aside className="relative min-h-[320px] min-w-0"><ActivityCard rows={p.activity} fresh={fresh} /></aside>
+        <aside aria-label="Sending activity" className="relative min-h-[320px] min-w-0"><ActivityCard rows={p.activity} fresh={fresh} /></aside>
       </div>
       {children}
       <Undelivered p={p} act={act} slug={slug} />

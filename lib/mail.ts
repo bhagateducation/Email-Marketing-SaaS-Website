@@ -9,6 +9,8 @@ import { accessFor, activeHalt, escapeHtml, fmtDate, hmac, randomToken, readMail
 import { Fail } from "./auth";
 import { missingRecipient, UNKNOWN_DELIVERY } from "./bounce-parse";
 import { assertSendingOpen, claimSendingSlot, emailWorkReady } from "./sending-engine";
+import { defaultPerMinute, effectivePerMinute, MAX_PER_MINUTE, readSendingPolicy } from "./sending-policy";
+import { createHash } from "node:crypto";
 
 export { decrypt, encrypt, onCurrentKey } from "./secret-box";
 
@@ -49,18 +51,60 @@ export const smtpConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP
 export const mailSimulated = () => process.env.MAIL_SIMULATE === "1" && process.env.NODE_ENV !== "production";
 const platformFrom = () => process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@example.test";
 
-type Transport = { send: (m: { from: string; to: string; replyTo?: string; subject: string; html: string; headers?: Record<string, string> }) => Promise<string>; from: string; verify: () => Promise<unknown> };
-function transportFor(sender: Row | null): Transport | null {
+/** wait(): holds until this mailbox's next free slot. It comes BEFORE the final quota/hours check and the message claim,
+ *  so an email that waited past closing time (or past midnight) is checked against the rules as they are when it really goes. */
+type Transport = { send: (m: { from: string; to: string; replyTo?: string; subject: string; html: string; headers?: Record<string, string> }) => Promise<string>; from: string; verify: () => Promise<unknown>; wait: () => Promise<void> };
+
+/**
+ * One pooled SMTP connection set per mailbox, kept open between emails: no new TLS handshake and login for every email
+ * (that is slow, and repeated logins are what gets a mailbox flagged). Emails of one mailbox are spaced evenly at its
+ * "emails per minute" speed, so a campaign never leaves as a burst. Different businesses never share a pace.
+ */
+type Pooled = { t: ReturnType<typeof nodemailer.createTransport>; last: number; next: number; gap: number };
+const mg = globalThis as unknown as { __mailPools?: Map<string, Pooled>; __mailSweep?: ReturnType<typeof setInterval> };
+const pools = () => (mg.__mailPools ??= new Map());
+/** Closes every pooled connection (after a mailbox or speed change, so the next email uses the new settings). */
+export function dropTransports() { for (const p of pools().values()) p.t.close(); pools().clear(); }
+function sweepIdle() {
+  if (mg.__mailSweep) return;
+  mg.__mailSweep = setInterval(() => { const now = Date.now(); for (const [k, p] of pools()) if (now - p.last > 5 * 60_000) { p.t.close(); pools().delete(k); } }, 60_000);
+  mg.__mailSweep.unref?.();
+}
+/** Waits for this mailbox's next free slot. Slots are reserved in order, so parallel workers never send two emails at once to one mailbox's pace. */
+async function pace(p: Pooled) {
+  const now = Date.now(), at = Math.max(now, p.next);
+  p.next = at + p.gap; p.last = now;
+  if (at > now) await new Promise((r) => setTimeout(r, at - now));
+}
+function transportFor(sender: Row | null, perMinute = defaultPerMinute()): Transport | null {
   const own = sender?.smtp_host && sender?.smtp_user && sender?.smtp_pass;
   if (!own && !smtpConfigured()) return null;
   const port = Number(own ? sender!.smtp_port : process.env.SMTP_PORT) || 465;
-  const t = nodemailer.createTransport({
-    host: own ? sender!.smtp_host : process.env.SMTP_HOST, port, secure: port === 465,
-    // A mail server that does not answer must not hold a send job for minutes (nodemailer's default waits 2 minutes).
-    connectionTimeout: 20_000, greetingTimeout: 15_000, socketTimeout: 60_000,
-    auth: { user: own ? sender!.smtp_user : process.env.SMTP_USER, pass: own ? decrypt(sender!.smtp_pass) : process.env.SMTP_PASS },
-  });
-  return { from: own ? sender!.from_email || sender!.smtp_user : platformFrom(), send: async (m) => (await t.sendMail(m)).messageId, verify: () => t.verify() };
+  const host = String(own ? sender!.smtp_host : process.env.SMTP_HOST), user = String(own ? sender!.smtp_user : process.env.SMTP_USER);
+  const pass = own ? decrypt(sender!.smtp_pass) : String(process.env.SMTP_PASS);
+  const rate = Math.max(1, Math.min(MAX_PER_MINUTE, Math.round(perMinute)));
+  const key = createHash("sha256").update([host, port, user, pass, rate].join("|")).digest("hex");
+  let p = pools().get(key);
+  if (!p) {
+    const t = nodemailer.createTransport({
+      host, port, secure: port === 465, auth: { user, pass },
+      // A mail server that does not answer must not hold a send job for minutes (nodemailer's default waits 2 minutes).
+      connectionTimeout: 20_000, greetingTimeout: 15_000, socketTimeout: 60_000,
+      // Few connections, reused: 1 per 60 emails a minute, at most 3. A fresh connection after 100 emails, as mail hosts expect.
+      pool: true, maxConnections: Math.min(3, Math.ceil(rate / 60)), maxMessages: 100,
+      // Backstop for the even spacing below: never more than this many emails in any minute.
+      rateDelta: 60_000, rateLimit: rate,
+    });
+    p = { t, last: Date.now(), next: 0, gap: Math.floor(60_000 / rate) };
+    pools().set(key, p); sweepIdle();
+  }
+  const pooled = p;
+  return {
+    from: own ? sender!.from_email || sender!.smtp_user : platformFrom(),
+    wait: () => pace(pooled),
+    send: async (m) => (await pooled.t.sendMail(m)).messageId,
+    verify: () => pooled.t.verify(),
+  };
 }
 
 const sign = (s: string) => hmac(appSecret(), s).slice(0, 20);
@@ -156,7 +200,7 @@ export async function deliver(id: number, byHand = false) {
   if (now.to_email !== m.to_email && (await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email=?", [ws.id, now.to_email]))) return skip(id, "Suppressed address");
   Object.assign(m, now);
   if (!String(m.subject ?? "").trim() || !/<img|[^\s<>]/.test(String(m.html ?? "").replace(/<[^>]*>/g, (t) => (/^<img/i.test(t) ? "<img" : "")))) return skip(id, "Empty email: no subject or text");
-  if (!canSend(ws)) return skip(id, "Connect your own email in Settings → Email sender to send emails");
+  if (!canSend(ws)) return skip(id, "Connect your own email in Integrations → Email sending to send emails");
   // The account-wide switch (Live sending page). Emails to students wait or are cancelled; tests and internal emails without a student still go.
   const halt = m.lead_id && !byHand ? activeHalt(readMailPrefs(ws.mailprefs).halt) : null;
   if (halt) return halt.mode === "pause"
@@ -169,7 +213,7 @@ export async function deliver(id: number, byHand = false) {
     if (bad) return skip(id, bad);
   }
   const sender = own;
-  const t = transportFor(sender);
+  const t = transportFor(sender, effectivePerMinute(readSendingPolicy(ws.mailprefs)));
   if (!t) {
     if (mailSimulated()) return run("UPDATE messages SET status='simulated',provider_id='simulated' WHERE id=? AND status='queued'", [id]);
     return skip(id, "Email sender is not configured");
@@ -185,6 +229,7 @@ export async function deliver(id: number, byHand = false) {
     await run("UPDATE messages SET error=? WHERE id=?", [`Waiting: mail connection check failed (${bad})`.slice(0, 480), id]);
     return later(id, ws.id, new Date(Date.now() + 600_000 + Math.random() * 300_000));
   }
+  await t.wait(); // the mailbox's even pace; the sending rules below are checked after it, at the moment the email really goes
   if (!(await claimSendingSlot(id))) return;
   await takeSend(ws.id); // Reporting only; no subscription or monthly sending cap.
 
@@ -251,7 +296,7 @@ const sender_lane = (ws: Row) => (pj<Row>(ws.sender, {}).smtp_host ? `ws${ws.id}
  * A failure holds every email of that mailbox for 10 minutes. With no mail server set up (local or test runs) there is nothing to check.
  */
 export async function mailConnection(ws: Row, force = false): Promise<string | null> {
-  const conn = transportFor(pj<Row>(ws.sender, {}));
+  const conn = transportFor(pj<Row>(ws.sender, {}), effectivePerMinute(readSendingPolicy(ws.mailprefs)));
   if (!conn) return null;
   const lane = sender_lane(ws);
   if (!force && (await one("SELECT 1 FROM rate_limits WHERE k=? AND reset_at > UTC_TIMESTAMP()", [`mailok:${lane}`]))) return null;
@@ -286,6 +331,7 @@ export async function sendSystem(to: string, subject: string, body: string) {
   const t = transportFor(null);
   try {
     if (!t && !(process.env.MAIL_SIMULATE === "1" && process.env.NODE_ENV !== "production")) throw new Fail("Platform email is unavailable. Configure the system mailbox before sending account emails.");
+    if (t) await t.wait();
     const pid = t ? await t.send({ from: `"${process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow"}" <${t.from}>`, to, subject, html: emailDocument(shell(body, null, track, false)) }) : "simulated";
     await run("UPDATE messages SET status=?, provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [t ? "sent" : "simulated", pid, r.insertId]);
   } catch (e) {

@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { bump } from "@/lib/live";
 import { run, q, one } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { batchFilter, requeue, STUCK, BATCH_WINDOW } from "@/lib/batch";
@@ -131,7 +132,7 @@ async function control(slug: string, _p: Result, fd: FormData): Promise<Result> 
       await enqueue("message.send", { id }, { wsId: ctx.ws.id, dedupe: `msg:${id}:policy:${+e.decision.resumeAt!}` });
       return { ok: "Queued. Daily quota and sending hours apply to Send now too; it will resume automatically." };
     }
-    const m = await one("SELECT status, error FROM messages WHERE id=?", [id]);
+    const m = await one("SELECT status, error FROM messages WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
     if (m?.status === "sent") return { ok: "Sent." };
     throw new Fail(`Not sent: ${m?.error || "it is back in the queue"}.`);
   }
@@ -145,3 +146,26 @@ async function control(slug: string, _p: Result, fd: FormData): Promise<Result> 
   }
   throw new Fail("Unknown action.");
 }
+
+/**
+ * Bulk actions for the rows ticked in the Email log. Each op only touches emails in the state it applies to
+ * (failed ones for archive/restore/delete, waiting ones for pause/resume/cancel); sent emails are never changed.
+ */
+export const bulkEmails = act(async (slug: string, _p: Result, fd: FormData) => {
+  try {
+    const ctx = await wsAction(slug, "campaigns.manage", "send.bulk");
+    const op = s(fd, "op"), ids = fd.getAll("ids").map(Number).filter((x) => Number.isSafeInteger(x) && x > 0).slice(0, 5000);
+    if (!ids.length) throw new Fail("Tick at least one email.");
+    let c = 0;
+    if (op === "archive" || op === "restore" || op === "delete") c = await fileFailures(ctx.ws.id, op, ids);
+    else if (op === "pause") c = (await run("UPDATE messages SET status='paused', error=NULL WHERE workspace_id=? AND id IN (?) AND status='queued'", [ctx.ws.id, ids])).affectedRows;
+    else if (op === "resume") c = await requeue("m.workspace_id=? AND m.id IN (?) AND m.status='paused'", [ctx.ws.id, ids]);
+    else if (op === "cancel") c = (await run("UPDATE messages SET status='skipped', error='Cancelled by you' WHERE workspace_id=? AND id IN (?) AND status IN ('queued','paused')", [ctx.ws.id, ids])).affectedRows;
+    else throw new Fail("Choose an action.");
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `email.bulk_${op}`, meta: { asked: ids.length, changed: c } });
+    if (c) bump(ctx.ws.id); // teammates looking at the same lists see it too
+    revalidatePath(`/w/${slug}/emails`);
+    const skipped = ids.length - c;
+    return { ok: `${c.toLocaleString("en-IN")} email${c === 1 ? "" : "s"} updated.${skipped ? ` ${skipped.toLocaleString("en-IN")} were not in a state this applies to and were left as they are.` : ""}` };
+  } finally { forget("live"); }
+});

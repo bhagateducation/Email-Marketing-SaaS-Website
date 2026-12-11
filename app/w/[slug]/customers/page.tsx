@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { StudentTabs } from "@/components/student-tabs";
 import { LabelIcon } from "@/components/icons";
 import { BadgeIndianRupee, Ban, Contact, Crown, Download, MailCheck, MailOpen, MailX, Repeat, Search, ShieldOff, Users } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -16,6 +17,7 @@ import { bulkLeads } from "@/app/actions/leads";
 import { LEAD_STATUSES, SCORE_SQL } from "@/lib/domain";
 import { SegmentChips } from "@/components/segments";
 import { sentence } from "@/lib/fmt";
+import { searchSql } from "@/lib/search";
 
 export const metadata = { title: "Student database" };
 const PER = 50;
@@ -32,7 +34,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
   const ctx = await wsPage(slug, "leads.view");
   const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}`;
   const tab = sp.tab === "emails" ? "emails" : sp.tab === "customers" ? "customers" : "all";
-  const page = Math.max(1, Number(sp.page) || 1), search = (sp.q ?? "").trim().slice(0, 100), like = `%${search}%`;
+  const page = Math.max(1, Number(sp.page) || 1), search = (sp.q ?? "").trim().slice(0, 100), find = searchSql(search); // indexed search: see lib/search.ts
   const span = spanOf(sp, tz, listDefault(sp)); // date filter: students added (or, for paid customers, purchases made) in the period; none = all time
   const dateSql = (col: string) => (span ? ` AND ${col} >= ? AND ${col} < ?` : ""), dateP = span ? [span.from, span.to] : [];
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: search, status: sp.status ?? "", sort: sp.sort ?? "", bought: sp.bought ?? "", ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
@@ -52,8 +54,8 @@ export default async function Customers({ params, searchParams }: { params: Prom
   if (tab === "all") {
     const hot = sp.bought === "hot" ? ` AND ${SCORE_SQL} >= 50 AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')` : "";
     const bought = sp.bought === "yes" ? " AND EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : sp.bought === "no" ? " AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : "";
-    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${bought}${hot}${scopeSql}${dateSql("l.created_at")}`;
-    const p = [...(search ? [id, like, like, like] : [id]), ...dateP];
+    const where = `l.workspace_id=?${find ? ` AND ${find.sql}` : ""}${bought}${hot}${scopeSql}${dateSql("l.created_at")}`;
+    const p = [id, ...(find?.params ?? []), ...dateP];
     const [t, list] = await Promise.all([one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p), q(
       `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.tags, l.created_at, ${STATUS_SQL} mail, ${SCORE_SQL} score,
          (SELECT COALESCE(SUM(e.amount),0) FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') spent,
@@ -62,8 +64,8 @@ export default async function Customers({ params, searchParams }: { params: Prom
     total = Number(t?.t ?? 0); rows = list;
   } else if (tab === "customers") {
     const sort = sp.sort === "recent" ? "last_at DESC" : sp.sort === "orders" ? "orders DESC, spent DESC" : "spent DESC";
-    const where = `l.workspace_id=? AND e.status='active'${search ? " AND (l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)" : ""}${scopeKind ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = l.workspace_id AND ${kindSql("kc")} = '${scopeKind}')` : ""}${dateSql("e.created_at")}`;
-    const p = [...(search ? [id, like, like, like] : [id]), ...dateP];
+    const where = `l.workspace_id=? AND e.status='active'${find ? ` AND ${find.sql}` : ""}${scopeKind ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = l.workspace_id AND ${kindSql("kc")} = '${scopeKind}')` : ""}${dateSql("e.created_at")}`;
+    const p = [id, ...(find?.params ?? []), ...dateP];
     total = Number((await one(`SELECT COUNT(DISTINCT l.id) t FROM leads l JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id WHERE ${where}`, p))?.t ?? 0);
     rows = await q(
       `SELECT l.id, MAX(l.name) name, MAX(l.email) email, MAX(l.phone) phone, COUNT(e.id) orders, COALESCE(SUM(e.amount),0) spent, MIN(e.created_at) first_at, MAX(e.created_at) last_at,
@@ -72,8 +74,8 @@ export default async function Customers({ params, searchParams }: { params: Prom
        WHERE ${where} GROUP BY l.id ORDER BY ${sort} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
   } else {
     const st = MAIL_STATUS[sp.status ?? ""] ? sp.status : "";
-    const where = `l.workspace_id=?${search ? " AND (l.email LIKE ? OR l.name LIKE ?)" : ""}${st ? ` AND (${STATUS_SQL})=?` : ""}${scopeSql}${dateSql("l.created_at")}`;
-    const p = [id, ...(search ? [like, like] : []), ...(st ? [st] : []), ...dateP];
+    const where = `l.workspace_id=?${find ? ` AND ${find.sql}` : ""}${st ? ` AND (${STATUS_SQL})=?` : ""}${scopeSql}${dateSql("l.created_at")}`;
+    const p = [id, ...(find?.params ?? []), ...(st ? [st] : []), ...dateP];
     total = Number((await one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p))?.t ?? 0);
     rows = await q(`SELECT l.id, l.name, l.email, l.source, l.created_at, ${STATUS_SQL} mail FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
     const ids = rows.map((r) => r.id);
@@ -107,16 +109,12 @@ export default async function Customers({ params, searchParams }: { params: Prom
         </>}
       </div>
 
-      <nav className="seg-tabs" aria-label="Sections">
-        <Link href={`${base}/customers${qs({ tab: "" })}`} aria-current={tab === "all" ? "page" : undefined} className="seg-tab"><Users />All students<LinkSpinner /></Link>
-        <Link href={`${base}/customers${qs({ tab: "customers" })}`} aria-current={tab === "customers" ? "page" : undefined} className="seg-tab"><Crown />Paid customers<LinkSpinner /></Link>
-        <Link href={`${base}/customers${qs({ tab: "emails" })}`} aria-current={tab === "emails" ? "page" : undefined} className="seg-tab"><MailOpen />Email database<LinkSpinner /></Link>
-      </nav>
+      <StudentTabs slug={slug} current={tab} qs={new URLSearchParams(Object.entries({ q: search, ...spanParams(span) }).filter(([, v]) => v)).toString()} />
       <SegmentChips href={(k) => `${base}/leads?smart=${k}`} />
 
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
-        <form className="filters min-w-[260px] flex-1" role="search">
+        <form className="filters min-w-[260px] flex-1" role="search" aria-label="Search and filter students">
           <input type="hidden" name="tab" value={tab} />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search name, email or phone" className="input pl-8" /></span></label>

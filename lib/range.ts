@@ -37,11 +37,36 @@ export function spanOf(sp: Record<string, string | undefined>, tz: string, def: 
 /** Default period of a list page: Today when opened plainly; a link that already filters the list (status, search...) shows all of it. */
 export const listDefault = (sp: Record<string, string | undefined>, ignore: string[] = []) => (Object.entries(sp).some(([k, v]) => v && !["page", "tab", "new", ...ignore].includes(k)) ? null : "today");
 
-/** Day keys (YYYY-MM-DD) from the start of the span to its end, newest `cap` days at most. */
+/**
+ * Day keys (YYYY-MM-DD) of every calendar day the span touches, in the business's time zone, newest `cap` days at most.
+ * Counted on calendar dates, not 24-hour steps from `from`: a span starting mid-day (for example "the last 7 days
+ * from now") still ends with today.
+ */
 export function daysOf(from: Date, to: Date, tz: string, cap = 92): string[] {
-  const out: string[] = [];
-  for (let t = +from + 12 * 36e5; t < +to + 12 * 36e5; t += 864e5) { const k = dayKey(new Date(t), tz); if (out[out.length - 1] !== k) out.push(k); }
+  const first = dayKey(from, tz), last = dayKey(new Date(Math.max(+from, +to - 1)), tz), out: string[] = [];
+  for (let d = Date.parse(`${first}T12:00:00Z`), guard = 0; guard < 4000; d += 864e5, guard++) {
+    const k = new Date(d).toISOString().slice(0, 10);
+    if (k > last) break;
+    out.push(k);
+  }
   return out.slice(-cap);
+}
+
+/**
+ * The time steps a chart of this span uses. One calendar day is shown hour by hour (up to the current hour when it is
+ * today), so "Today" is a live line and not a single dot; longer spans are shown day by day. `fmt` is the matching MySQL
+ * DATE_FORMAT pattern, so a query groups rows into exactly these keys.
+ */
+export type Buckets = { hourly: boolean; keys: string[]; labels: string[]; fmt: string; per: "hour" | "day" };
+export function bucketsOf(from: Date, to: Date, tz: string, cap = 92): Buckets {
+  const days = daysOf(from, to, tz, cap);
+  if (days.length === 1) {
+    const end = new Date(Math.max(+from, +to - 1));
+    const lastHour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(end));
+    const hours = Array.from({ length: lastHour + 1 }, (_, h) => String(h).padStart(2, "0"));
+    return { hourly: true, per: "hour", fmt: "%Y-%m-%d %H", keys: hours.map((h) => `${days[0]} ${h}`), labels: hours.map((h) => { const n = Number(h); return `${n % 12 || 12} ${n < 12 ? "AM" : "PM"}`; }) };
+  }
+  return { hourly: false, per: "day", fmt: "%Y-%m-%d", keys: days, labels: days.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`) };
 }
 
 /** URL parameters that carry a span to another page. */

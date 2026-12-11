@@ -57,5 +57,6 @@ export function headIcon(text: unknown): LucideIcon {
 /** Small icon shown before a form label. */
 export function LabelIcon({ text }: { text: unknown }) {
   const I = iconFor(text);
+  if (I === ChevronRight) return null; // no fitting icon: an arrow before a field name reads like a menu, so show none
   return <I className="mr-1 inline h-3.5 w-3.5 -translate-y-px text-ink" strokeWidth={2.2} aria-hidden />;
 }

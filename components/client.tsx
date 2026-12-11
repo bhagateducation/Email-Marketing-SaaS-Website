@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { publicPathname } from "@/lib/paths";
 import { headIcon, iconFor, toneOf } from "./icons";
-import { Search as SearchIcon, Activity, BarChart3, CreditCard as CreditCardIcon, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock, Sun, Moon, Monitor } from "lucide-react";
+import { Search as SearchIcon, Activity, BarChart3, CreditCard as CreditCardIcon, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock, Sun, Moon, Monitor, Eye, EyeOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { ScopeField, useScope } from "@/components/scope-picker";
 import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
@@ -161,6 +161,39 @@ export function CopyButton({ text, label = "Copy link" }: { text: string; label?
   );
 }
 
+/**
+ * A secret the page never holds: dots until someone presses Show or Copy, then it is fetched once from the server
+ * (permission-checked and logged) and hidden again after 30 seconds. `reveal` is a bound server action.
+ */
+export function SecretField({ reveal, label = "Copy", hint = "Hidden for safety" }: { reveal: () => Promise<{ value?: string; error?: string }>; label?: string; hint?: string }) {
+  const [value, setValue] = useState(""), [busy, setBusy] = useState(false), [done, setDone] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const get = async () => {
+    if (value) return value;
+    setBusy(true);
+    try {
+      const r = await reveal();
+      if (r.error || !r.value) { toast({ error: r.error ?? "Could not load the secret." }); return ""; }
+      return r.value;
+    } finally { setBusy(false); }
+  };
+  const hideLater = (v: string) => { setValue(v); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setValue(""), 30_000); };
+  return (
+    <div className="secret-field" data-shown={value ? "" : undefined}>
+      <code className="min-w-0 flex-1 break-all text-[11.5px]" aria-live="polite">{value || <span className="tracking-[.25em] text-mute" aria-label={hint}>••••••••••••••••</span>}</code>
+      <span className="flex shrink-0 gap-1">
+        <button type="button" className="btn btn-sm" aria-pressed={!!value} disabled={busy} onClick={async () => { if (value) { setValue(""); return; } const v = await get(); if (v) hideLater(v); }}>
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : value ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}{value ? "Hide" : "Show"}
+        </button>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => { const v = await get(); if (!v) return; await navigator.clipboard.writeText(v); setDone(true); setTimeout(() => setDone(false), 1500); }}>
+          {done ? <Tick className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{done ? "Copied" : label}
+        </button>
+      </span>
+    </div>
+  );
+}
+
 /** Shows a server action's result as a toast. Every ActionForm and ActionButton calls it. */
 /** After a new version goes live, a tab still running the old one asks for code that no longer exists
  *  (old server action ids, deleted script chunks). Reload once onto the new version instead of failing.
@@ -252,12 +285,12 @@ function MobileTabs({ nav }: { nav: NavItem[] }) {
   const picked = PHONE_TABS.map((l) => nav.find((n) => n.label === l)).filter(Boolean) as NavItem[];
   const main = [...picked, ...nav.filter((n) => !picked.includes(n))].slice(0, 4); // pages this person cannot open are replaced by the next ones
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(0_0_0/.18)] backdrop-blur-md lg:hidden">
+    <nav aria-label="Shortcuts" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(0_0_0/.18)] backdrop-blur-md lg:hidden">
       {main.map((i) => {
         const on = navOn(i, path);
         return (
           <Link key={i.href} href={i.href} prefetch aria-current={on ? "page" : undefined} className="relative flex h-[58px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute transition active:scale-95 aria-[current]:text-brand">
-            <TabIcon className={cx("flex h-8 w-8 items-center justify-center rounded-full transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, on))}>{i.icon}</TabIcon>
+            <TabIcon className={cx("flex h-8 w-8 items-center justify-center rounded-full [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, on))}>{i.icon}</TabIcon>
             <span className="max-w-full truncate px-1">{i.label.replace(/ database$/, "").replace(/ Marketing$/, "")}</span>
             {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
           </Link>
@@ -269,7 +302,15 @@ function MobileTabs({ nav }: { nav: NavItem[] }) {
 
 /** Phone sidebar: the full menu slides in from the left, with every section and its sub-pages (tap the arrow to open them). */
 function MobileDrawer({ nav, brand, footer }: { nav: NavItem[]; brand: ReactNode; footer?: ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenNow] = useState(false), [closing, setClosing] = useState(false), isOpen = useRef(false);
+  isOpen.current = open;
+  // Closing slides the menu back out before it is removed, so it leaves the way it came in.
+  const setOpen = useCallback((v: boolean) => {
+    if (v) { setClosing(false); setOpenNow(true); return; }
+    if (!isOpen.current) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setOpenNow(false); return; }
+    setClosing(true); setTimeout(() => { setOpenNow(false); setClosing(false); }, 230);
+  }, []);
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (open && drawer.current && !drawer.current.open) drawer.current.showModal();
@@ -289,8 +330,8 @@ function MobileDrawer({ nav, brand, footer }: { nav: NavItem[]; brand: ReactNode
       <button type="button" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} className="-ml-1 rounded-lg p-1.5 text-ink hover:bg-gray-100 lg:hidden"><Menu className="h-5 w-5" /></button>
       {open && createPortal(
         <dialog ref={drawer} onClose={() => setOpen(false)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 lg:hidden" aria-label="Menu">
-          <button type="button" aria-label="Close menu" className="fade-bg absolute inset-0 bg-gray-900/45 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
-          <div className="drawer-in absolute inset-y-0 left-0 flex w-[86vw] max-w-[320px] flex-col rounded-r-3xl bg-surface shadow-2xl">
+          <button type="button" aria-label="Close menu" className={cx(closing ? "fade-out" : "fade-bg", "absolute inset-0 bg-gray-900/45 backdrop-blur-[2px]")} onClick={() => setOpen(false)} />
+          <div className={cx(closing ? "drawer-out" : "drawer-in", "absolute inset-y-0 left-0 flex w-[86vw] max-w-[320px] flex-col rounded-r-3xl bg-surface shadow-2xl")}>
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4"><div className="min-w-0 flex-1 overflow-hidden">{brand}</div><button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-ink hover:bg-gray-100"><X className="h-5 w-5" /></button></div>
             <nav className="nav-scroll flex-1 overflow-y-auto px-3 py-3" aria-label="Main">
               {groups.map((g) => (
@@ -322,20 +363,18 @@ export function ThemeToggle() {
   const next = { system: "light", light: "dark", dark: "system" } as const;
   const I = mode === "dark" ? Moon : mode === "light" ? Sun : Monitor;
   const label = `Theme: ${mode === "system" ? "same as device" : mode}. Click to change.`;
-  return <button type="button" title={label} aria-label={label} className="rounded-lg p-1.5 text-ink transition hover:bg-gray-100" onClick={() => { const v = next[mode]; setMode(v); try { localStorage.setItem("theme", v); } catch { /* ignore */ } }}><I className="h-[18px] w-[18px]" /></button>;
+  return <button type="button" title={label} aria-label={label} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition hover:border-indigo-200 hover:text-brand" onClick={() => { const v = next[mode]; setMode(v); try { localStorage.setItem("theme", v); } catch { /* ignore */ } }}><I className="h-[18px] w-[18px]" /></button>;
 }
 
 export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; locked?: boolean; exact?: boolean; count?: number; also?: string[]; children?: { href: string; label: string; group?: string; also?: string[] }[]; find?: { href: string; label: string }[] };
 
-// Menu icon tiles: solid colour with a white icon everywhere (rail, phone tabs, "More" sheet). The open page gets a ring.
+// Menu icon tiles: a soft tint of the item's colour with the icon in that colour, so the menu reads calmly; the open page
+// (and the hovered row) fills with the colour. Same tiles in the rail, phone tabs, "More" sheet and page finder.
 const TILE: Record<string, string> = {
-  indigo: "ico ico-royal text-white", emerald: "ico ico-sky text-white", amber: "ico ico-peri text-white",
-  pink: "ico ico-rose text-white", sky: "ico ico-royal text-white", violet: "ico ico-violet text-white",
-  teal: "ico ico-peri text-white", rose: "ico ico-rose text-white", slate: "ico ico-slate text-white",
-  orange: "ico ico-violet text-white",
-  meta: "bg-[#0866FF] text-white", gads: "bg-white text-ink ring-1 ring-gray-200",
+  indigo: "nt-royal", emerald: "nt-sky", amber: "nt-peri", pink: "nt-rose", sky: "nt-royal", violet: "nt-violet",
+  teal: "nt-peri", rose: "nt-rose", slate: "nt-slate", orange: "nt-violet", meta: "nt-meta", gads: "nt-gads",
 };
-const tile = (tone: string | undefined, on: boolean) => cx(TILE[tone ?? "indigo"], on && "ring-2 ring-white");
+const tile = (tone: string | undefined, on: boolean) => cx("nt", TILE[tone ?? "indigo"] ?? "nt-royal", on && "nt-on");
 const setCookie = (k: string, v: string) => { document.cookie = `${k}=${encodeURIComponent(v)}; path=/; max-age=31536000; samesite=lax`; };
 
 // Icons for the sub-pages under a menu item; anything else falls back to iconFor().
@@ -344,6 +383,7 @@ const SUB_ICON: Record<string, LucideIcon> = {
   "All students": Users, "Paid customers": Crown, "Email database": MailOpen, "Who to email": Crosshair, "Every email": Inbox, "Automatic emails": Bot, "Campaign emails": Megaphone,
   "Delivery settings": Settings2, "Live sending": Radio, "Live dashboard": Radio, "Email campaigns": Megaphone, "Email logs": Inbox, "Email settings": Settings2, "Email reports": BarChart3, "All campaigns": Megaphone, Templates: LayoutTemplate, "Connect & results": Plug, "Live report": Radio,
   Campaigns: Megaphone, "Ad sets": Layers, "Ad groups": Layers, Ads: Flame, Creatives: ImageIcon, "Images, videos & text": ImageIcon, "Audience & placements": Users, "Networks, devices & places": Radio,
+  "Leads & follow-up": UserRound, "Import students": Download, "Business & branding": Building2, "Team & roles": Users, "Plan & billing": CreditCardIcon, "Storage & data": Layers,
   "Sales from ads": BadgeIndianRupee, "All integrations": Plug, "Appx app": Smartphone, Webhooks: Webhook, Razorpay: CreditCardIcon, "Email sending": MailIcon, "Meta Ads": MetaLogo as unknown as LucideIcon, "Google Ads": GoogleAdsLogo as unknown as LucideIcon, Conversions: ListChecks,
 };
 /** A menu item is open on its own page and on the other pages it groups (Email Marketing covers campaigns, automations and reports). */
@@ -353,7 +393,6 @@ const SidebarMode = createContext({ compact: false, expanded: true, expand: () =
 /** Sub-pages under a menu item. A child is active when its path and its ?tab match the current page. */
 function SubLinks({ items, id, open }: { items: { href: string; label: string; group?: string; also?: string[] }[]; id: string; open: boolean }) {
   const path = publicPathname(usePathname()), sp = useSearchParams();
-  if (!open) return <div id={id} className="sub-wrap" hidden />;
   // Exactly one sub-page is marked: a link to this page's own ?tab wins; otherwise the longest path that contains this page
   // (so /integrations/email marks "Email sending", not "All integrations", and a workflow page marks "Email campaigns").
   const active = (() => {
@@ -364,12 +403,13 @@ function SubLinks({ items, id, open }: { items: { href: string; label: string; g
     return pats.filter((x) => !x.t && (path === x.p || path.startsWith(x.p + "/"))).sort((a, b) => b.p.length - a.p.length)[0]?.i ?? -1;
   })();
   return (
-    <div id={id} className="sub-wrap"><div className="sub-links nav-label relative ml-[26px] mt-0.5 space-y-px border-l border-line pl-2.5">
+    // Always in the page, so opening and closing can animate its height; `inert` keeps a closed one out of tab order and screen readers.
+    <div id={id} className="sub-wrap" data-open={open || undefined} inert={!open}><div className="sub-inner"><div className="sub-links nav-label relative ml-[21px] mt-0.5 space-y-px pl-3">
       {items.map((c, i) => {
         const on = i === active;
-        return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10.5px] font-semibold text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} prefetch={false} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition-colors", on ? "bg-indigo-50 font-semibold text-brand" : "text-copy hover:bg-indigo-50 hover:text-brand")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink")} strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link></Fragment>;
+        return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wide text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} prefetch={false} aria-current={on ? "page" : undefined} className={cx("sub-link relative flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition-colors", on ? "bg-indigo-50 font-semibold text-brand" : "text-copy hover:bg-gray-50 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <span className={cx("sub-ico", toneOf(c.label).replace("ico ", ""))} aria-hidden><I strokeWidth={2.3} /></span>; })()}<span className="truncate">{c.label}</span></Link></Fragment>;
       })}
-    </div></div>
+    </div></div></div>
   );
 }
 
@@ -396,15 +436,15 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
 
 function NavLinkInner({ item, on, onMove, editing, onToggle, expanded, controls }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void; onToggle?: () => void; expanded?: boolean; controls?: string }) {
   const tone = item.tone ?? "indigo";
-  const className = cx("nav-link group/l relative flex h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-[13px] font-medium transition-colors", on ? "font-semibold text-brand" : "text-copy hover:bg-indigo-50 hover:text-brand");
+  const className = cx("nav-link group/l relative flex h-10 w-full items-center gap-2.5 rounded-xl px-1.5 text-left text-[13px] font-medium transition-colors", on ? "font-semibold text-ink" : "text-copy hover:text-ink");
   const content = <>
-      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(tone, on))}>{item.icon}</span>
+      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-full [&>svg]:h-[17px] [&>svg]:w-[17px]", tile(tone, on))}>{item.icon}</span>
       <span className="nav-label min-w-0 flex-1 truncate">{item.label}</span>
       {item.isNew && <span className="nav-label chip bg-[#c0265f] px-1.5 py-0 text-[9.5px] text-white">NEW</span>}
       {item.isNew && <span className="nav-dot absolute left-9 top-1.5 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-white" />}
       {item.count ? <span className="nav-label chip bg-indigo-50 text-brand">{item.count}</span> : null}
       {item.locked && <Lock className="nav-label h-3.5 w-3.5 shrink-0 text-ink" aria-label="Paid plans" />}
-      {onToggle && <ChevronDown className={cx("nav-label h-4 w-4 shrink-0 transition-transform duration-100", expanded && "rotate-180")} aria-hidden />}
+      {onToggle && <ChevronDown className={cx("nav-label h-4 w-4 shrink-0 text-mute transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)]", expanded && "rotate-180")} aria-hidden />}
       {editing && onMove && (
         <span className="nav-label flex shrink-0 items-center gap-0.5">
           <GripVertical className="h-4 w-4 cursor-grab text-mute" aria-hidden />
@@ -479,8 +519,8 @@ export function LinkSpinner() {
  * App frame. Desktop: an icon rail that opens on hover, or stays open when pinned. Mobile: a slide-over drawer.
  * Pin state and menu order live in cookies so the server renders the same layout (no flash).
  */
-export function Shell({ nav, brand, mark, footer, top, banner, children, scope, initialPinned = false, initialOrder = [], initialGroups = {} }: {
-  nav: NavItem[]; brand: ReactNode; mark: ReactNode; footer?: ReactNode; top: ReactNode; banner?: ReactNode; children: ReactNode; scope: string; initialPinned?: boolean; initialOrder?: string[]; initialGroups?: Record<string, string>;
+export function Shell({ nav, brand, mark, footer, top, banner, children, scope, live: liveSlug, initialPinned = false, initialOrder = [], initialGroups = {} }: {
+  live?: string; nav: NavItem[]; brand: ReactNode; mark: ReactNode; footer?: ReactNode; top: ReactNode; banner?: ReactNode; children: ReactNode; scope: string; initialPinned?: boolean; initialOrder?: string[]; initialGroups?: Record<string, string>;
 }) {
   const [pinned, setPinned] = useState(initialPinned);
   const [hover, setHover] = useState(false);
@@ -606,9 +646,12 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
     const box = navBox.current;
     if (!box) return;
     inkTo();
-    const mo = new MutationObserver(() => requestAnimationFrame(() => inkTo()));
-    mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-current", "data-nav-current"] });
-    return () => mo.disconnect();
+    // While a sub-menu opens or closes, the rows below it slide; the highlight follows them frame by frame until it settles.
+    let raf = 0, until = 0;
+    const follow = () => { inkTo(); if (performance.now() < until) raf = requestAnimationFrame(follow); };
+    const mo = new MutationObserver(() => { until = performance.now() + 380; cancelAnimationFrame(raf); raf = requestAnimationFrame(follow); });
+    mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-current", "data-nav-current", "data-open"] });
+    return () => { mo.disconnect(); cancelAnimationFrame(raf); };
   }, [path, inkTo]);
   // The open page's menu item stays in view: a long menu scrolls to it on every page change.
   useEffect(() => {
@@ -637,25 +680,25 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
     return () => a.cancel();
   }, [pinned]);
   // Hover intent: opens after a short rest, closes shortly after the pointer leaves. The page shrinks beside it, sliding in step.
-  const enter = expandSidebar;
+  const enter = () => { clearTimeout(timer.current); if (!hover) timer.current = setTimeout(() => setHover(true), 120); };
   const leave = () => { clearTimeout(timer.current); if (!editing && !find) timer.current = setTimeout(() => setHover(false), 150); };
 
   return (
-    <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[260px]" : "lg:pl-[88px]")}>
+    <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[260px]" : "lg:pl-[80px]")}>
       <NavProgress />
       <Toaster />
-      <aside ref={sidebar} data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
+      <aside ref={sidebar} aria-label="Sidebar" data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setFocusWithin(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFocusWithin(false); }}
         className={cx("sidebar fixed inset-y-3 left-3 z-40 hidden flex-col overflow-hidden border border-line bg-surface shadow-soft lg:flex")}>
         <SidebarMode.Provider value={sidebarMode}>
-        <div className="relative flex h-14 shrink-0 items-center px-[22px]">
+        <div className="relative flex h-14 shrink-0 items-center px-[18px]">
           <div className={cx("min-w-0 flex-1 overflow-hidden whitespace-nowrap", wide && "pr-8")}>{brand}</div>
           <button type="button" onClick={() => pin(!pinned)} className="nav-label absolute right-3 rounded-full p-1.5 text-brand hover:bg-indigo-50" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
             {pinned ? <PanelLeftClose className="h-[18px] w-[18px]" /> : <PanelLeftOpen className="h-[18px] w-[18px]" />}
           </button>
         </div>
         {!editing && (
-          <div className="nav-label shrink-0 px-3 pb-2">
+          <div className="nav-find nav-label shrink-0 px-3 pb-2">
             <label className="relative block"><span className="sr-only">Find a page</span><SearchIcon className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" aria-hidden />
               <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a page" className="input h-8 pl-8 text-[12.5px]" autoComplete="off"
                 onKeyDown={(e) => { if (e.key === "Enter" && hits[0]) { e.preventDefault(); router.push(hits[0].href); setFind(""); } else if (e.key === "Escape") setFind(""); }} />
@@ -677,7 +720,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
             </div>
           ) : sorted.map(([g, items]) => (!items.length && !editing ? null : (
             <div key={g} ref={(z) => { if (z) zones.current.set(g, z); else zones.current.delete(g); }} className="nav-group space-y-0.5">
-              {g && <div className="nav-group-label truncate px-2 text-[11px] font-semibold text-mute/80">{g}</div>}
+              {g && <div className="nav-group-label truncate px-2.5 text-[10.5px] font-semibold uppercase tracking-[.08em] text-mute/80">{g}</div>}
               {items.map((item) => (
                 <div key={item.href} ref={(r) => { if (r) rows.current.set(item.href, r); else rows.current.delete(item.href); }} onPointerDown={(e) => startDrag(e, item.href)}
                   className={cx(editing && "touch-none select-none", dragging === item.href && "relative z-50 cursor-grabbing rounded-xl bg-white shadow-lg ring-1 ring-brand/30")}>
@@ -688,7 +731,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
             </div>
           )))}
         </nav>
-        <div className="shrink-0 border-t border-line p-3">
+        <div className="nav-foot shrink-0 border-t border-line p-3">
           <div className="nav-label mb-1 flex gap-1">
             <button type="button" onClick={() => setEditing(!editing)} className={cx("btn btn-sm flex-1", editing && "border-brand text-brand")}><ArrowUpDown className="h-3.5 w-3.5" />{editing ? "Done" : "Arrange menu"}</button>
             {editing && (order.length > 0 || Object.keys(ov).length > 0) && <button type="button" className="btn btn-sm" onClick={() => { setOrder([]); setOv({}); setCookie(`nav_order_${scope}`, ""); setCookie(`nav_group_${scope}`, ""); }}>Reset</button>}
@@ -701,15 +744,75 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
       <div ref={content} className="min-w-0">
       <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-line bg-white/95 px-3 sm:px-5 lg:border-transparent lg:bg-page/95">
         <MobileDrawer nav={flat} brand={brand} footer={footer} />
-        <span className="lg:hidden">{mark}</span>
-        {top}
-        <ThemeToggle />
-        <InstallApp />
+        <span className="shrink-0 lg:hidden">{mark}</span>
+        {/* Page-specific items take the free space; the theme and install buttons always end the bar, the same size, side by side. */}
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">{top}</div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {liveSlug && <LiveSync slug={liveSlug} />}
+          <ThemeToggle />
+          <InstallApp />
+        </div>
       </header>
       {banner}
       <main key={path} className="page-in mx-auto min-w-0 max-w-[1680px] px-3 py-4 sm:px-4 sm:py-5 xl:px-6">{children}</main>
       </div>
     </div>
+  );
+}
+
+/**
+ * Keeps every open page of a business up to date without reloading. Every few seconds (only while the tab is visible) it
+ * asks for the business's live version; when that moved, the page's numbers, charts and lists refresh in place, keeping
+ * scroll, open menus and anything typed. While someone is typing or has a dialog open it waits and refreshes right after.
+ * A small "Live" dot in the top bar shows it is connected and pulses when new data arrives.
+ */
+export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number }) {
+  const router = useRouter();
+  const [state, setState] = useState<"live" | "off" | "new">("live");
+  const [at, setAt] = useState<string>("");
+  const ver = useRef<number | null>(null), pending = useRef(false);
+  useEffect(() => {
+    let stop = false, timer: ReturnType<typeof setTimeout> | undefined, fails = 0;
+    const busy = () => {
+      const a = document.activeElement as HTMLElement | null;
+      return !!(document.querySelector("dialog[open]") || (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))));
+    };
+    const apply = () => {
+      if (!pending.current) return;
+      if (busy()) return; // tried again on the next tick or when focus leaves the field
+      pending.current = false;
+      startTransition(() => router.refresh());
+      setState("new"); setAt(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }));
+      setTimeout(() => setState("live"), 1600);
+    };
+    const tick = async () => {
+      if (stop) return;
+      if (document.visibilityState === "visible") {
+        try {
+          const r = await fetch(`/api/live/${encodeURIComponent(slug)}`, { cache: "no-store", credentials: "same-origin" });
+          if (!r.ok) throw new Error(String(r.status));
+          const { v } = (await r.json()) as { v: number };
+          fails = 0;
+          setState((x) => (x === "off" ? "live" : x));
+          if (ver.current !== null && v !== ver.current) pending.current = true;
+          ver.current = v;
+          apply();
+        } catch { fails++; if (fails >= 2) setState("off"); }
+      }
+      timer = setTimeout(tick, fails ? Math.min(60_000, every * 2 ** fails) : every); // back off while the server is unreachable
+    };
+    const wake = () => { if (document.visibilityState === "visible") { clearTimeout(timer); tick(); } };
+    const leave = () => setTimeout(apply, 0);
+    tick();
+    document.addEventListener("visibilitychange", wake);
+    document.addEventListener("focusout", leave);
+    return () => { stop = true; clearTimeout(timer); document.removeEventListener("visibilitychange", wake); document.removeEventListener("focusout", leave); };
+  }, [slug, every, router]);
+  const label = state === "off" ? "Live updates paused: reconnecting" : at ? `Live: updated at ${at}` : "Live: updates by itself";
+  return (
+    <span className="live-chip" data-state={state} title={label} role="status" aria-label={label}>
+      <span className="live-chip-dot" aria-hidden /><span className="hidden sm:inline">{state === "off" ? "Offline" : "Live"}</span>
+    </span>
   );
 }
 
@@ -781,6 +884,7 @@ export type Bulk = { action: Action; options: [string, string][]; withText?: str
 function ThIcon({ h }: { h: ReactNode }) {
   if (typeof h !== "string" || !h.trim()) return null;
   const I = iconFor(h);
+  if (I === ChevronRight) return null; // no fitting icon: an arrow in a column title looks like a button
   return <I className="h-3 w-3 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />;
 }
 
@@ -907,11 +1011,25 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const ids = selecting ? rows.map(rowId).filter(Boolean) : [];
   const all = ids.length > 0 && ids.every((i) => picked.includes(i));
   const pick = (id: string, on: boolean) => setPicked((p) => (on ? [...new Set([...p, id])] : p.filter((x) => x !== id)));
+  // Phones: a row with many fields is a short card (title, one key detail, menu) that opens on tap to show the rest in a two-column grid.
+  const collapsible = labels.filter(Boolean).length > 3;
+  const [openRows, setOpenRows] = useState<Set<string>>(new Set());
+  const flip = (k: string) => setOpenRows((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const body = rows.map((r, ri) => {
+    const rk = String(r.key ?? ri), open = openRows.has(rk);
     const cells = Children.toArray(r.props.children).filter(isValidElement).map((td, ci) => {
-      const c = cloneElement(td as React.ReactElement<Record<string, unknown>>, { "data-label": labels[ci] || undefined });
+      const role = lastBlank && ci === head.length - 1 ? "menu" : !collapsible || ci < 2 ? "peek" : "x";
+      const c = cloneElement(td as React.ReactElement<Record<string, unknown>>, { "data-label": labels[ci] || undefined, [`data-${role}`]: "" });
       return kinds[ci] ? withCellIcon(c, kinds[ci]!) : c;
     });
+    const extra = collapsible ? cells.length - 2 - (lastBlank ? 1 : 0) : 0;
+    const toggle = extra > 0 ? (
+      <td key="_t" data-toggle>
+        <button type="button" className="row-toggle" aria-expanded={open} aria-label={open ? "Hide details" : `Show ${extra} more details`} onClick={(e) => { e.stopPropagation(); flip(rk); }}>
+          <ChevronDown className="h-4 w-4" aria-hidden />
+        </button>
+      </td>
+    ) : null;
     const id = rowId(r);
     const lead = (
       <td key="_n" className="w-px whitespace-nowrap pr-0 text-[11px] tabular-nums text-mute" data-n>
@@ -921,7 +1039,8 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
         </span>
       </td>
     );
-    return cloneElement(r, { key: r.key ?? ri, "data-row": selecting && id ? id : undefined, className: cx((r.props as { className?: string }).className, picked.includes(id) && "bg-indigo-50/60"), onClick: selecting && id ? (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("a,button,input,select,label")) pick(id, !picked.includes(id)); } : undefined } as never, ...[(numbered || bulk || selecting) ? lead : null, ...cells].filter(Boolean));
+    const tapOpen = (e: React.MouseEvent) => { if (toggle && !(e.target as HTMLElement).closest("a,button,input,select,label,summary,dialog") && matchMedia("(max-width: 639px)").matches) flip(rk); };
+    return cloneElement(r, { key: r.key ?? ri, "data-row": selecting && id ? id : undefined, "data-c": toggle ? "" : undefined, "data-open": toggle && open ? "" : undefined, className: cx((r.props as { className?: string }).className, picked.includes(id) && "bg-indigo-50/60"), onClick: selecting && id ? (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("a,button,input,select,label")) pick(id, !picked.includes(id)); } : toggle ? tapOpen : undefined } as never, ...[(numbered || bulk || selecting) ? lead : null, ...cells, toggle].filter(Boolean));
   });
   const named = head.map((h, i) => [i, labels[i]] as const).filter(([, l]) => l);
   const off = numbered || bulk || selecting ? 2 : 1; // nth-child offset for the number column
@@ -994,7 +1113,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
                     </button>
                   ) : lastBlank && i === head.length - 1 ? ctl : <span className="inline-flex items-center gap-1"><ThIcon h={h} />{h}</span>}
                   {i < flexIdx && <span role="separator" aria-orientation="vertical" aria-label={`Resize ${labels[i] || "column"}: drag, arrow keys, double-click to reset`} title="Drag to resize · double-click to reset"
-                    tabIndex={0} data-on={dragging === i ? "" : undefined} onPointerDown={(e) => drag(i, e)} onDoubleClick={() => setWidth(i, null)} onKeyDown={(e) => keyResize(i, e)} onClick={(e) => e.stopPropagation()} className="col-grip" />}
+                    tabIndex={0} aria-valuemin={56} aria-valuemax={900} aria-valuenow={widths[i] ?? 120} aria-valuetext={widths[i] ? `${widths[i]} pixels wide` : "Automatic width"} data-on={dragging === i ? "" : undefined} onPointerDown={(e) => drag(i, e)} onDoubleClick={() => setWidth(i, null)} onKeyDown={(e) => keyResize(i, e)} onClick={(e) => e.stopPropagation()} className="col-grip" />}
                 </th>
               ))}
             </tr>
@@ -1110,6 +1229,7 @@ export function CustomDates({ from, to, on, days, apply }: { from: string; to: s
   );
 }
 
+const PRODUCT_NAME = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow"; // one place: rename the product with NEXT_PUBLIC_PRODUCT_NAME
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 let installEvent: InstallEvent | null = null; // the browser fires this once, maybe before the button exists
 if (typeof window !== "undefined") addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e as InstallEvent; });
@@ -1140,16 +1260,16 @@ export function InstallApp() {
     : env === "android"
       ? ["Open the browser menu (three dots) at the top right.", "Tap Install app or Add to Home screen."]
       : mac ? ["In Safari choose File, then Add to Dock.", "In Chrome or Edge use the install icon at the right end of the address bar."]
-        : ["Look for the install icon at the right end of the address bar, or open the browser menu.", "Choose Install AdmitFlow."];
+        : ["Look for the install icon at the right end of the address bar, or open the browser menu.", `Choose Install ${PRODUCT_NAME}.`];
   return (
     <>
-      <button type="button" onClick={go} className="btn btn-sm pop-in ml-auto shrink-0 border-brand/30 bg-brand/5 text-brand hover:bg-brand/10" title={env === "desktop" ? "Install on this computer" : "Install on this phone"}>
+      <button type="button" onClick={go} className="btn pop-in h-8 shrink-0 border-brand/30 bg-brand/5 px-2.5 text-[12px] text-brand hover:bg-brand/10 min-[420px]:px-3" title={env === "desktop" ? "Install on this computer" : "Install on this phone"}>
         <Download className="h-3.5 w-3.5" /><span className="hidden min-[420px]:inline">{env === "desktop" ? "Install on computer" : "Install app"}</span>
       </button>
       {help && (
         <div className="fixed inset-0 z-[90] flex items-end justify-center bg-gray-900/40 p-3 sm:items-center" role="dialog" aria-label="Install the app" onClick={() => setHelp(false)}>
           <div className="sheet-in w-full max-w-sm rounded-2xl bg-white p-4 text-[13px] shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><span className="flex h-7 w-7 items-center justify-center rounded-full ico ico-royal text-white"><Download className="h-4 w-4" aria-hidden /></span>Install AdmitFlow</h2><button type="button" aria-label="Close" className="rounded-full p-1 text-mute hover:bg-gray-100" onClick={() => setHelp(false)}><X className="h-4 w-4" /></button></div>
+            <div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><span className="flex h-7 w-7 items-center justify-center rounded-full ico ico-royal text-white"><Download className="h-4 w-4" aria-hidden /></span>Install {PRODUCT_NAME}</h2><button type="button" aria-label="Close" className="rounded-full p-1 text-mute hover:bg-gray-100" onClick={() => setHelp(false)}><X className="h-4 w-4" /></button></div>
             <p className="mt-1 text-mute">Opens like an app, full screen, with its own icon.</p>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-ink">{steps.map((t) => <li key={t}>{t}</li>)}</ol>
             <button type="button" className="btn-primary btn-sm mt-4 w-full" onClick={() => setHelp(false)}>Got it</button>
@@ -1167,24 +1287,40 @@ export function FilterMenu({ count = 0, clearHref, children, bare }: { count?: n
   const [open, setOpen] = useState(false);
   const [scope] = useScope();
   const box = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  useBackClose(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("mousedown", close); document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+    // Phones: the page behind the sheet stays still while filters are open.
+    const phone = matchMedia("(max-width: 639px)").matches, root = document.documentElement, was = root.style.overflow;
+    if (phone) root.style.overflow = "hidden";
+    // Keyboard and screen-reader users land inside the panel (on its close button, so a phone keyboard does not pop up).
+    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>("[data-filter-panel] [data-close]")?.focus({ preventScroll: true }));
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); if (phone) root.style.overflow = was; };
   }, [open]);
+  const n = count + (scope ? 1 : 0);
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cx("btn", (open || count > 0 || !!scope) && "border-brand text-brand")}>
-        <SlidersHorizontal className="h-3.5 w-3.5" />Filters{count + (scope ? 1 : 0) > 0 && <span className="chip bg-brand px-1.5 py-0 text-[10.5px] text-white">{count + (scope ? 1 : 0)}</span>}
+      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)} className={cx("btn", (open || n > 0) && "border-brand text-brand")}>
+        <SlidersHorizontal className="h-3.5 w-3.5" />Filters{n > 0 && <span className="chip bg-brand px-1.5 py-0 text-[10.5px] text-white">{n}</span>}
       </button>
-      {/* Phones: a bottom sheet, since a panel hung off a button on the left half of the screen would run off its edge. */}
-      <div hidden={!open} className="pop-in absolute right-0 top-10 z-40 w-[min(300px,calc(100vw-24px))] space-y-2.5 rounded-2xl border border-line bg-white p-3 text-left shadow-2xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:z-[60] max-sm:max-h-[80vh] max-sm:w-full max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:pb-[calc(12px+env(safe-area-inset-bottom))] [&_.input]:w-full [&_select]:max-w-none">
-        <ScopeField />
-        {children}
-        {!bare && <div className="flex gap-2 border-t border-line pt-2.5">
-          <button className="btn-primary btn-sm flex-1">Apply filters</button>
-          {clearHref && count > 0 && <a href={clearHref} className="btn btn-sm">Clear all</a>}
+      {/* Phones: a bottom sheet over a dimmed page, with its own title, close button and a footer that stays in view. Wider screens: a panel under the button. */}
+      {open && <div className="fade-bg fixed inset-0 z-[59] bg-gray-900/45 backdrop-blur-[2px] sm:hidden" aria-hidden onClick={() => setOpen(false)} />}
+      <div id={panelId} data-filter-panel hidden={!open} role="dialog" aria-label="Filters" className="filter-sheet pop-in absolute right-0 top-10 z-40 flex w-[min(320px,calc(100vw-24px))] flex-col rounded-2xl border border-line bg-white text-left shadow-2xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:z-[60] max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none [&_.input]:w-full [&_select]:max-w-none">
+        <span className="mx-auto mt-2 block h-1 w-10 shrink-0 rounded-full bg-gray-300 sm:hidden" aria-hidden />
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-2">
+          <span className="flex items-center gap-2 text-[13.5px] font-semibold text-ink"><SlidersHorizontal className="h-4 w-4" aria-hidden />Filters{n > 0 && <span className="text-[11.5px] font-medium text-mute">· {n} on</span>}</span>
+          <button type="button" data-close aria-label="Close filters" className="rounded-full p-1.5 text-mute hover:bg-gray-100 hover:text-ink" onClick={() => setOpen(false)}><X className="h-4 w-4" /></button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3">
+          <ScopeField />
+          {children}
+        </div>
+        {!bare && <div className="flex shrink-0 gap-2 border-t border-line bg-white p-3 max-sm:pb-[calc(12px+env(safe-area-inset-bottom))]">
+          <button className="btn-primary btn-sm flex-1 max-sm:h-10">Apply filters</button>
+          {clearHref && count > 0 && <a href={clearHref} className="btn btn-sm max-sm:h-10">Clear all</a>}
         </div>}
       </div>
     </div>

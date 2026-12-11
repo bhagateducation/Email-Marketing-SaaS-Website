@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { HardDrive, Image as ImageIcon, Database, Trash2, Eraser } from "lucide-react";
+import { HardDrive, Image as ImageIcon, Database, Trash2, Eraser, CalendarRange, Download, Timer } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { limitsFor, isUnlimited } from "@/lib/billing";
 import { fmtBytes, fmtMb, storageOf, storageOverride, usedMb } from "@/lib/storage";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Meter, PageHeader, Stat, Table } from "@/components/ui";
-import { ActionButton, ActionForm, Submit } from "@/components/client";
-import { cleanData, deleteFile } from "@/app/actions/storage";
+import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
+import { cleanData, deleteFile, deleteYearData, saveRetentionPolicy } from "@/app/actions/storage";
+import { RETENTION_DAYS, retentionOf, yearCounts } from "@/lib/retention";
 
 export const metadata = { title: "Storage" };
 
@@ -15,14 +16,17 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
   const { slug } = await params;
   const ctx = await wsPage(slug, "settings.manage");
   const id = ctx.ws.id;
-  const [use, lim, own, counts, files] = await Promise.all([
+  const [use, lim, own, counts, files, years, keep] = await Promise.all([
     storageOf(id), limitsFor(id), storageOverride(id),
     one(`SELECT (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND html IS NOT NULL AND status IN ('sent','bounced','skipped')) bodies,
                 (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status IN ('sent','failed','bounced','skipped')) emails,
                 (SELECT COUNT(*) FROM inbound_events WHERE workspace_id=? AND status IN ('duplicate','rejected','ignored')) events,
                 (SELECT COUNT(*) FROM imports WHERE workspace_id=?) imports`, [id, id, id, id]),
     q("SELECT hash, mime, LENGTH(data) size, created_at FROM assets WHERE workspace_id=? ORDER BY LENGTH(data) DESC LIMIT 60", [id]),
+    yearCounts(id), retentionOf(id),
   ]);
+  const thisYear = new Date().getUTCFullYear(), base = `/${slug}/storage/archive`;
+  const age = (d: number) => (d === 0 ? "Keep for ever" : d % 365 === 0 ? `After ${d / 365} year${d > 365 ? "s" : ""}` : `After ${d} days`);
   const used = usedMb(use), max = lim.storage, unl = isUnlimited(max);
   const pct = unl || !max ? 0 : Math.round((used / max) * 100);
   const parts = Object.entries(use.parts).filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1]);
@@ -85,13 +89,64 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
               <div className="min-w-[220px] flex-1"><div className="text-[13px] font-semibold text-ink">{title}</div><div className="text-[12px] text-mute">{count}</div><p className="mt-0.5 text-[12px]">{desc}</p></div>
               <ActionForm action={clean} className="flex items-center gap-2">
                 <input type="hidden" name="kind" value={kind} />
-                <label className="inline-label">Older than<select name="days" defaultValue="90" className="input" aria-label={`${title}: older than`}>{[30, 90, 180, 365].map((d) => <option key={d} value={d}>{d} days</option>)}</select></label>
+                <label className="inline-label whitespace-nowrap">Older than<select name="days" defaultValue="90" className="input" aria-label={`${title}: older than`}>{[30, 90, 180, 365].map((d) => <option key={d} value={d}>{d} days</option>)}</select></label>
                 <Submit className="btn-danger btn-sm" confirm={`Clear ${title.toLowerCase()} older than the chosen age? This cannot be undone.`}><Trash2 className="h-3.5 w-3.5" />Clear</Submit>
               </ActionForm>
             </li>
           ))}
         </ul>
       </Card>
+
+      <div className="mt-3 grid items-start gap-3 lg:grid-cols-[1.4fr_1fr]">
+        <Card title="Data by year" icon={<CalendarRange />} pad={false} sub="Download a year to keep it on your computer, then delete it here to free space"
+          info={<ul><li>How many emails and app events each year holds (calendar years, UTC).</li><li><b>Download</b> saves that year as a CSV file you can open in Excel. The email file has the log (who, subject, status, opens, clicks) without the email text.</li><li><b>Delete</b> is for past years only and cannot be undone. Deleting app events also removes that year from Analytics; students, courses and enrollments are never deleted here.</li></ul>}>
+          {years.length === 0 ? <Empty title="No emails or app events yet" /> : (
+            <ul className="divide-y divide-line/70">
+              {years.map((y) => (
+                <li key={y.year} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
+                  <span className="flex min-w-[150px] flex-1 items-baseline gap-3">
+                    <b className="text-[14px] text-ink tabular-nums">{y.year}</b>
+                    <span className="text-[12px] text-mute">{n(y.emails)} emails · {n(y.events)} app events{y.year === thisYear && " · this year"}</span>
+                  </span>
+                  <span className="flex flex-wrap gap-1.5">
+                    {y.emails > 0 && <a className="btn btn-sm" href={`${base}?kind=emails&year=${y.year}`} download aria-label={`Download ${y.year} emails as CSV`}><Download className="h-3.5 w-3.5" />Emails</a>}
+                    {y.events > 0 && <a className="btn btn-sm" href={`${base}?kind=events&year=${y.year}`} download aria-label={`Download ${y.year} app events as CSV`}><Download className="h-3.5 w-3.5" />Events</a>}
+                    {y.year < thisYear && (
+                      <Modal label={<><Trash2 className="h-3.5 w-3.5" />Delete</>} title={`Delete data from ${y.year}`} className="btn-danger btn-sm">
+                        <ActionForm action={deleteYearData.bind(null, slug)} className="space-y-3">
+                          <input type="hidden" name="year" value={y.year} />
+                          <label className="block"><span className="label">What to delete</span>
+                            <select name="kind" className="input" defaultValue={y.emails ? "emails" : "events"}>
+                              {y.emails > 0 && <option value="emails">Email log: {n(y.emails)} emails</option>}
+                              {y.events > 0 && <option value="events">App events: {n(y.events)} events (Analytics for {y.year} goes too)</option>}
+                            </select>
+                          </label>
+                          <p className="rounded-xl bg-amber-50 p-2.5 text-[12px] text-amber-900">Download the year first if you may need it. This cannot be undone.</p>
+                          <label className="block"><span className="label">Type {y.year} to confirm</span><input name="confirm" required inputMode="numeric" autoComplete="off" pattern={String(y.year)} className="input" /></label>
+                          <Submit className="btn-danger w-full"><Trash2 className="h-3.5 w-3.5" />Delete permanently</Submit>
+                        </ActionForm>
+                      </Modal>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Automatic clean-up" icon={<Timer />} sub="Old logs clear themselves every night, so storage and speed stay steady"
+          info={<ul><li>Runs once a night in small batches, so the panel never slows down.</li><li>Only logs are cleared. Students, courses, enrollments, sales, signups and pages are always kept.</li><li>Download a year under Data by year before it is cleared if you want a copy.</li></ul>}>
+          <ActionForm action={saveRetentionPolicy.bind(null, slug)} className="space-y-3">
+            {([["bodies", "Saved email text", "The text and pictures of sent emails. The log, opens and clicks stay."], ["emails", "Email log", "Whole email records, with their opens and clicks."], ["events", "Failed app events", "App calls that created nothing (duplicates, rejected, ignored)."]] as const).map(([k, l, h]) => (
+              <label key={k} className="block"><span className="label">{l}</span>
+                <select name={k} defaultValue={keep[k]} className="input">{RETENTION_DAYS.map((d) => <option key={d} value={d}>{age(d)}</option>)}</select>
+                <span className="hint block">{h}</span>
+              </label>
+            ))}
+            <Submit>Save clean-up</Submit>
+          </ActionForm>
+        </Card>
+      </div>
     </>
   );
 }

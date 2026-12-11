@@ -1,4 +1,5 @@
 import { escapeHtml } from "./pure.ts";
+import { readBody } from "./body.ts";
 
 /** A small MCP server: streamable HTTP, JSON replies, no sessions. Used by the public site's server and by each business's AI agent link. */
 export type Tool = { name: string; description: string; inputSchema: object; annotations?: object };
@@ -11,7 +12,9 @@ export async function mcpReply(req: Request, o: Server): Promise<Response> {
   const reply = (id: unknown, result: unknown) => Response.json({ jsonrpc: "2.0", id, result }, { headers });
   const fail = (id: unknown, code: number, message: string) => Response.json({ jsonrpc: "2.0", id, error: { code, message } }, { headers });
   let m: { id?: unknown; method?: string; params?: { name?: string; arguments?: unknown; protocolVersion?: string } };
-  try { const raw = await req.text(); if (raw.length > 64_000) return fail(null, -32600, "Request too large"); m = JSON.parse(raw); } catch { return fail(null, -32700, "Parse error"); }
+  let raw: string;
+  try { raw = await readBody(req, 64_000); } catch { return fail(null, -32600, "Request too large"); }
+  try { m = JSON.parse(raw); } catch { return fail(null, -32700, "Parse error"); }
   if (!m || Array.isArray(m) || typeof m.method !== "string") return fail(null, -32600, "Invalid request");
   if (m.id === undefined) return new Response(null, { status: 202, headers }); // notification
   switch (m.method) {

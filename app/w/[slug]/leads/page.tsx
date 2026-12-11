@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { StudentTabs } from "@/components/student-tabs";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
 import { Users as UsersIcon } from "lucide-react";
@@ -13,7 +14,7 @@ import { Badge, Card, Check, Empty, Field, NewBadge, PageHeader, Select, Table }
 import { ActionButton, ActionForm, Modal, MoreMenu, Submit, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
 import { readScope } from "@/lib/scope";
-import { daysOf, listDefault, spanOf, spanParams } from "@/lib/range";
+import { bucketsOf, daysOf, listDefault, spanOf, spanParams } from "@/lib/range";
 import { deleteSegment, saveLead, saveSegment, bulkLeads } from "@/app/actions/leads";
 import { SegmentChips, SegmentOptions } from "@/components/segments";
 import { sentence } from "@/lib/fmt";
@@ -53,15 +54,19 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const canEdit = ctx.can("leads.edit");
   // Charts follow the same filters as the table. Period: the one picked, or the last 30 days when showing all time.
   const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), len = +cTo - +cFrom, pFrom = new Date(+cFrom - len);
+  const bk = bucketsOf(cFrom, cTo, tz);
+  // The comparison line: one day is compared with the same hours yesterday; longer periods with the period just before.
+  const [pA, pB] = bk.hourly ? [new Date(+cFrom - 864e5), new Date(+cTo - 864e5)] : [pFrom, cFrom];
   const win = (a: Date, b: Date) => leadWhere(id, { ...f, created_from: a.toISOString(), created_to: b.toISOString() });
-  const perDay = async (w: ReturnType<typeof win>, a: Date, b: Date) => new Map((await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ${zoneOffsetSql(tz, "l.created_at", a, b)}), '%Y-%m-%d') d, COUNT(*) n FROM leads l WHERE ${w.where} GROUP BY d`, w.params)).map((r) => [String(r.d), Number(r.n)] as const));
+  const perDay = async (w: ReturnType<typeof win>, a: Date, b: Date) => new Map((await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ${zoneOffsetSql(tz, "l.created_at", a, b)}), '${bk.fmt}') d, COUNT(*) n FROM leads l WHERE ${w.where} GROUP BY d`, w.params)).map((r) => [String(r.d), Number(r.n)] as const));
   const [now, before, bySource, byStatus] = await memo(`lc|${id}|${where}|${JSON.stringify(p)}|${+cFrom}|${+cTo}`, 60_000, () => Promise.all([
-    perDay(win(cFrom, cTo), cFrom, cTo), perDay(win(pFrom, cFrom), pFrom, cFrom),
+    perDay(win(cFrom, cTo), cFrom, cTo), perDay(win(pA, pB), pA, pB),
     q(`SELECT l.source label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.source ORDER BY n DESC LIMIT 12`, p),
     q(`SELECT l.status label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.status ORDER BY n DESC`, p),
   ]));
-  const cDays = daysOf(cFrom, cTo, tz), pDays = daysOf(pFrom, cFrom, tz);
-  const trend = cDays.map((d) => now.get(d) ?? 0), trendPrev = cDays.map((_, i) => before.get(pDays[i]) ?? 0);
+  // One day: hour by hour, against the same hours the day before. Longer: day by day, against the period before.
+  const cDays = bk.keys, pKeys = bk.hourly ? bucketsOf(pA, pB, tz).keys : daysOf(pA, pB, tz);
+  const trend = cDays.map((d) => now.get(d) ?? 0), trendPrev = bk.hourly ? cDays.map((d) => before.get(`${pKeys[0]?.slice(0, 10)} ${d.slice(11)}`) ?? 0) : cDays.map((_, i) => before.get(pKeys[i]) ?? 0);
 
   // Emails sent column: the latest email's state, with delivered / opened counts; links to this student's emails in the log.
   const MAIL: Record<string, [string, "green" | "blue" | "red" | "gray" | "orange" | "teal" | "purple"]> = { queued: ["Waiting", "blue"], sending: ["Sending", "blue"], sent: ["Delivered", "green"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"], paused: ["On hold", "orange"] };
@@ -80,7 +85,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
 
   return (
     <>
-      <PageHeader info={HELP.leads} icon={<UsersIcon />} tone="blue" title="Leads" desc={`${total.toLocaleString("en-IN")} ${active.length || span ? "matching" : "total"}${span ? ` · ${span.label}` : ""}`}>
+      <PageHeader info={HELP.leads} icon={<UsersIcon />} tone="blue" title="Leads & follow-up" desc={`${total.toLocaleString("en-IN")} ${active.length || span ? "matching" : "total"}${span ? ` · ${span.label}` : ""}`}>
         <DateRange href={base} span={span} all keep={seg ? { segment: String(seg.id) } : Object.fromEntries(active)} />
         {ctx.can("leads.export") && <a href={`${base}/export${qs({})}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
         {canEdit && <Link href={`${base}/import`} className="btn"><Upload className="h-3.5 w-3.5" />Import</Link>}
@@ -99,12 +104,13 @@ export default async function Leads({ params, searchParams }: { params: Promise<
           </Modal>
         )}
       </PageHeader>
+      <StudentTabs slug={slug} current="leads" />
       <SegmentChips href={(k) => `${base}?smart=${k}`} active={seg ? undefined : sp.smart} clear={base} />
 
       {(total > 0 || trend.some(Boolean)) && (
         <div className="mb-3 grid gap-3 xl:grid-cols-[1.7fr_1fr]">
-          <Card title="New leads per day" icon={<TrendingUp />} sub={`${span ? span.label : "Last 30 days"}${active.length || seg ? " · same filters as the table" : ""}`} info={<ul><li>Leads added each day (your timezone) that match the filters below.</li><li>The dashed line is the period just before, the same length, so you can see if enquiries are rising or falling.</li><li>With no dates picked it shows the last 30 days.</li></ul>}>
-            <AreaChart per="day" labels={cDays.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[{ name: "New leads", color: "#2f56d6", values: trend }, { name: "Previous period", color: "#94a3b8", values: trendPrev, dashed: true }]} />
+          <Card title={bk.hourly ? "New leads by hour" : "New leads per day"} icon={<TrendingUp />} sub={`${span ? span.label : "Last 30 days"}${active.length || seg ? " · same filters as the table" : ""}`} info={<ul><li>Leads added each day (your timezone) that match the filters below.</li><li>The dashed line is the period just before, the same length, so you can see if enquiries are rising or falling.</li><li>With no dates picked it shows the last 30 days.</li></ul>}>
+            <AreaChart per={bk.per} labels={bk.labels} series={[{ name: "New leads", color: "#2f56d6", values: trend }, { name: bk.hourly ? "Same hours yesterday" : "Previous period", color: "#94a3b8", values: trendPrev, dashed: true }]} />
           </Card>
           <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-1">
             <Card title="Where they came from" info={<p>The leads matching your filters and dates, split by source: a landing page&apos;s UTM source, the Appx event that created them, an import or manual entry. Top 12 sources. Filter by one with the Source filter.</p>} sub={`${total.toLocaleString("en-IN")} matching leads`}><Donut sub="leads" data={bySource.map((r) => ({ label: sentence(String(r.label)), value: Number(r.n) }))} /></Card>
@@ -114,7 +120,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
       )}
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line p-2.5">
-        <form className="filters min-w-[240px] flex-1" role="search">
+        <form className="filters min-w-[240px] flex-1" role="search" aria-label="Search and filter leads">
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={seg ? "" : sp.q} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
           <FilterMenu count={seg ? 1 : [sp.status, sp.course_id, sp.source, sp.consent, sp.tag, sp.smart].filter(Boolean).length} clearHref={base}>
@@ -158,7 +164,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
                 <td className="whitespace-nowrap">{l.phone ?? "—"}</td>
                 <td className="max-w-[150px] truncate">{l.course ?? "—"}</td>
                 <td className="whitespace-nowrap">{sentence(l.source)}</td>
-                <td className="max-w-[150px]"><div className="flex flex-wrap items-center gap-1">{String(l.tags).split(",").filter(Boolean).slice(0, 2).map((t) => <Badge key={t} tone="gray">{t}</Badge>)}{String(l.tags).split(",").filter(Boolean).length > 2 && <MoreMenu label="All tags" icon={<span className="chip bg-gray-100 text-gray-700">+{String(l.tags).split(",").filter(Boolean).length - 2}</span>}><div className="flex max-w-[260px] flex-wrap gap-1 p-2">{String(l.tags).split(",").filter(Boolean).map((t) => <Link key={t} href={`${base}?tag=${encodeURIComponent(t)}`} className="chip bg-gray-100 text-gray-700 hover:bg-indigo-50">{t}</Link>)}</div></MoreMenu>}</div></td>
+                <td className="max-w-[150px]">{!String(l.tags ?? "").split(",").filter(Boolean).length ? <span className="text-mute">—</span> : <div className="flex flex-wrap items-center gap-1">{String(l.tags).split(",").filter(Boolean).slice(0, 2).map((t) => <Badge key={t} tone="gray">{t}</Badge>)}{String(l.tags).split(",").filter(Boolean).length > 2 && <MoreMenu label="All tags" icon={<span className="chip bg-gray-100 text-gray-700">+{String(l.tags).split(",").filter(Boolean).length - 2}</span>}><div className="flex max-w-[260px] flex-wrap gap-1 p-2">{String(l.tags).split(",").filter(Boolean).map((t) => <Link key={t} href={`${base}?tag=${encodeURIComponent(t)}`} className="chip bg-gray-100 text-gray-700 hover:bg-indigo-50">{t}</Link>)}</div></MoreMenu>}</div>}</td>
                 <td>{l.bounced_at ? <Badge tone="red">bounced</Badge> : l.unsubscribed_at ? <Badge tone="orange">unsubscribed</Badge> : l.consent ? <Badge tone="green">can email</Badge> : <Badge tone="gray">no consent</Badge>}</td>
                 <td className="whitespace-nowrap">{mailCell(l)}</td>
                 <td className="whitespace-nowrap">{buyCell(l)}</td>

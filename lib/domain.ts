@@ -1,4 +1,5 @@
 import type { PoolConnection } from "mysql2/promise";
+import { bump } from "./live";
 import { one, q, run, tx, pj, isDup, type Row } from "./db";
 import { Fail } from "./auth";
 import { APP_URL, withLimit, money } from "./billing";
@@ -12,6 +13,7 @@ import { timerHours } from "./pure";
 import { emailWorkReady } from "./sending-engine";
 export { timerHours };
 import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind, randomToken } from "./pure";
+import { searchSql } from "./search";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
@@ -150,7 +152,7 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
 export function leadWhere(wsId: number, f: LeadFilter = {}) {
   const w = ["l.workspace_id = ?"], p: unknown[] = [wsId];
   if (f.smart && SMART_SEGMENTS[f.smart]) w.push(`(${SMART_SEGMENTS[f.smart].sql})`);
-  if (f.q) { w.push("(l.email LIKE ? OR l.name LIKE ? OR l.phone LIKE ?)"); const s = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`; p.push(s, s, s); } // typed % and _ are plain characters
+  if (f.q) { const sq = searchSql(f.q); if (sq) { w.push(`(${sq.sql})`); p.push(...sq.params); } } // indexed: email prefix, phone digits or full-text words (lib/search.ts)
   if (f.status) { w.push("l.status = ?"); p.push(f.status); }
   if (f.source) { w.push("l.source = ?"); p.push(f.source); }
   if (f.course_id) { w.push("l.course_id = ?"); p.push(Number(f.course_id)); }
@@ -184,6 +186,7 @@ export type LeadInput = { email: string; name?: string; phone?: string; source?:
 export async function upsertLead(wsId: number, d: LeadInput): Promise<{ id: number; created: boolean }> {
   const email = d.email.trim().toLowerCase();
   if (!isEmail(email)) throw new Fail("Enter a valid email address.");
+  bump(wsId); // new or updated student: open pages of this business refresh (after this write commits)
   const existing = await one("SELECT id, consent, tags FROM leads WHERE workspace_id=? AND email=?", [wsId, email]);
   const tags = (t: string) => [...new Set(t.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))].join(",").slice(0, 490);
   if (existing) {
@@ -259,6 +262,7 @@ export async function validateManualEnrollment(wsId: number, input: { courseId: 
   return { courseId, batchId, offerId, amount };
 }
 export async function enroll(wsId: number, e: { leadId: number; courseId: number; batchId?: number | null; offerId?: number | null; amount?: number; source: "manual" | "checkout" | "appx"; paymentRef?: string | null }) {
+  bump(wsId);
   const lead = await one("SELECT id FROM leads WHERE id=? AND workspace_id=?", [e.leadId, wsId]);
   const course = await one("SELECT id, name FROM courses WHERE id=? AND workspace_id=?", [e.courseId, wsId]);
   if (!lead || !course) throw new Fail("Lead or course not found.");

@@ -4,6 +4,7 @@ import { one, run } from "@/lib/db";
 import { act, adminCtx, audit, Fail, s, wsAction, type Result } from "@/lib/auth";
 import { UNLIMITED } from "@/lib/billing";
 import { fmtMb, setStorageOverride, storageAll } from "@/lib/storage";
+import { deleteYear, readRetention, saveRetention } from "@/lib/retention";
 
 /** Client: delete one uploaded file of their own to free space. */
 export const deleteFile = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -66,4 +67,28 @@ export const cleanData = act(async (slug: string, _p: Result, fd: FormData) => {
   await storageAll(true);
   revalidatePath(`/w/${slug}/storage`);
   return { ok: rows ? `Cleared ${rows.toLocaleString("en-IN")} ${c.what} older than ${days} days.${last === 5000 ? " More remain: run it again." : ""}` : `Nothing older than ${days} days to clear.` };
+});
+
+/** Client: delete one past year of the email log or app events (after downloading it). Up to 200,000 rows per click, in batches. */
+export const deleteYearData = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "storage.delete_year", { allowReadonly: true });
+  const kind = s(fd, "kind"), year = Number(s(fd, "year"));
+  if (kind !== "emails" && kind !== "events") throw new Fail("Choose what to delete.");
+  if (!Number.isInteger(year) || year >= new Date().getUTCFullYear()) throw new Fail("Only past years can be deleted.");
+  if (s(fd, "confirm") !== String(year)) throw new Fail(`Type ${year} to confirm.`);
+  const { rows, more } = await deleteYear(ctx.ws.id, kind, year);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "storage.year_deleted", target: kind, meta: { year, rows } });
+  await storageAll(true);
+  revalidatePath(`/w/${slug}/storage`);
+  return { ok: rows ? `Deleted ${rows.toLocaleString("en-IN")} rows from ${year}.${more ? " More remain: run it again." : ""}` : `Nothing from ${year} to delete.` };
+});
+
+/** Client: automatic clean-up ages (days, 0 = keep). The daily sweep applies them. */
+export const saveRetentionPolicy = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "storage.retention");
+  const r = readRetention({ bodies: s(fd, "bodies"), emails: s(fd, "emails"), events: s(fd, "events") });
+  await saveRetention(ctx.ws.id, r);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "storage.retention_saved", meta: r });
+  revalidatePath(`/w/${slug}/storage`);
+  return { ok: r.bodies || r.emails || r.events ? "Automatic clean-up saved. It runs once a night, a little at a time." : "Automatic clean-up is off: everything is kept." };
 });

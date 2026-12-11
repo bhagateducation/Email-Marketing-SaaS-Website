@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IntegrationGuide } from "@/components/integration-guide";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
 import { ClipboardCheck, ListChecks, Plug as PlugIcon, Unplug, UserPlus } from "lucide-react";
@@ -9,8 +10,8 @@ import { integrationFor } from "@/lib/appx";
 import { APPX_EVENTS, APPX_KEYS, type AppxEvent } from "@/lib/appx-map";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, PageHeader, Select, Table, Note } from "@/components/ui";
-import { ActionButton, ActionForm, CopyButton, Submit, SwitchToggle } from "@/components/client";
-import { saveIntegration, sendSampleEvent } from "@/app/actions/account";
+import { ActionButton, ActionForm, CopyButton, SecretField, Submit, SwitchToggle } from "@/components/client";
+import { revealSecret, saveIntegration, sendSampleEvent } from "@/app/actions/account";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
 import { RejectedEvents } from "@/components/rejected-events";
 import { integrationStatus } from "@/lib/integration-status";
@@ -35,6 +36,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
     <>
       <PageHeader info={HELP.integrations} icon={<PlugIcon />} tone="teal" title="Appx integration" desc="Connect your Appx app so signups, demo leads, purchases, cancelled payments, tests and new courses flow in automatically.">
         <Link href={`/${slug}/appx-analytics`} className="btn">View analytics</Link>
+        <IntegrationGuide k="appx" label="Appx app" href={`/${slug}/integrations/appx`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="appx" status={status} />
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{me.state !== "off" && <ActionButton action={save} fields={{ intent: "rotate_url" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Appx? New URLs are created and the current Appx webhooks stop working at once. Payments already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
@@ -53,8 +55,8 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
           <div className="space-y-2.5 text-[12.5px]">
             {integ.secret ? (
               <div>
-                <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="X-Webhook-Secret value" />X-Webhook-Secret value <Note title="Secret header">Requests without this header are refused.</Note></span><CopyButton text={integ.secret} label="Copy" /></div>
-                <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{integ.secret}</code>
+                <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="X-Webhook-Secret value" />X-Webhook-Secret value <Note title="Secret header">Requests without this header are refused.</Note></span></div>
+                <SecretField reveal={revealSecret.bind(null, slug, "appx")} />
               </div>
             ) : <p className="rounded-lg bg-amber-50 p-2 text-amber-900">Secret header is off. Anyone with your URLs could send events. Turn it on below.</p>}
             {/* The switch posts the intent for the flip it makes: on creates a secret, off clears it. */}

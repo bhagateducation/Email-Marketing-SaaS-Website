@@ -17,7 +17,7 @@ export function useScope() {
 export function ScopeField() {
   const [v, set] = useScope();
   return (
-    <label className="block"><span className="label"><Layers className="h-3.5 w-3.5" strokeWidth={2.3} aria-hidden />Product type</span>
+    <label className="block"><span className="label"><Layers className="mr-1 inline h-3.5 w-3.5 -translate-y-px text-ink" strokeWidth={2.2} aria-hidden />Product type</span>
       <select value={v} onChange={(e) => set(e.target.value)} className="input" aria-label="Product type to show">
         <option value="">All (combined)</option>
         {KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}

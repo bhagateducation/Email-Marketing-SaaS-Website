@@ -156,7 +156,7 @@ export async function adsSync() {
 /** Receives the Google Ads Script's daily post. */
 export async function googleIngest(token: string, body: Row) {
   if (!/^[0-9a-f]{40}$/.test(token)) return null;
-  const ws = await one("SELECT id, ads FROM workspaces WHERE ads LIKE ?", [`%${token}%`]);
+  const ws = await one("SELECT id, ads FROM workspaces WHERE gads_token=?", [token]);
   const cfg = readAds(ws?.ads);
   if (!ws || cfg.google?.token !== token) return null;
   const rows = await googleApply(ws.id, cfg, body);

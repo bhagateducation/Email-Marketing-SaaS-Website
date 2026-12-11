@@ -99,7 +99,8 @@ export function RankBars({ data, money, color = "#10b981", share, unit = "" }: {
 
 /** Tiny trend line for stat tiles. */
 export function Spark({ values, color = "#2f56d6" }: { values: number[]; color?: string }) {
-  if (values.length < 2) return null;
+  // Fewer than 3 points, or a line that never moves, says nothing: leave the tile clean instead.
+  if (values.length < 3 || values.every((v) => v === values[0])) return null;
   const max = Math.max(1, ...values), W = 80, H = 24;
   const d = values.map((v, i) => `${i ? "L" : "M"}${(i / (values.length - 1)) * W},${H - 2 - (v / max) * (H - 4)}`).join(" ");
   return <svg viewBox={`0 0 ${W} ${H}`} className="h-6 w-20" aria-hidden><path d={d} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" pathLength={1} className="chart-draw" /></svg>;
@@ -161,7 +162,7 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
             return (
               <span key={i} title={`${st[1]}: ${p} purchases${v ? ` · ${fmtMoney(v.revenue)} · ${v.signups} signups` : ""}`}
                 className="chart-fade flex aspect-square flex-col items-center justify-center rounded-[7px] text-[9.5px] font-bold leading-none transition hover:z-10 hover:scale-110 hover:shadow-lg"
-                style={{ background: shade(p), color: p / max > 0.35 ? "#fff" : "#475569" }}>
+                style={{ background: shade(p), color: p / max > 0.35 ? "#fff" : "var(--color-copy)" }}>
                 {st[0]}{p > 0 && <span className="mt-0.5 text-[8.5px] font-semibold opacity-90">{p >= 1000 ? `${(p / 1000).toFixed(1)}k` : p}</span>}
               </span>
             );

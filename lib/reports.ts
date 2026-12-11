@@ -42,7 +42,7 @@ export async function dayNumbers(ws: { id: number; timezone: string }, since: Da
 
 /** Start of "today" in a timezone, as a UTC Date. */
 export function startOfDay(tz: string, now = new Date()) {
-  return sendingDecision({ dailyLimit: 0, window: false, start: "09:00", end: "18:00" }, tz, 0, now).dayStart;
+  return sendingDecision({ dailyLimit: 0, window: false, start: "09:00", end: "18:00", perMinute: 0 }, tz, 0, now).dayStart;
 }
 
 /** Runs every minute from the job loop. Sends each workspace its report once a day, at or after the chosen time. */

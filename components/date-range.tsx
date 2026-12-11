@@ -9,7 +9,7 @@ export function DateRange({ href, span, keep = {}, all = false, presets = PRESET
   return (
     <>
       <PhonePeriod items={items} from={span?.fromDay ?? ""} to={span?.toDay ?? ""} custom={!!span?.custom} action={href} keep={kept} current={span?.label} />
-      <form method="get" action={href} className="hidden flex-wrap items-center gap-1.5 sm:flex" role="group" aria-label="Date range">
+      <form method="get" action={href} className="hidden flex-wrap items-center gap-1.5 sm:flex" aria-label="Date range">
         {kept.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <div className="inline-flex flex-wrap rounded-full border border-line bg-white p-0.5">
           <PeriodPills items={items} />
