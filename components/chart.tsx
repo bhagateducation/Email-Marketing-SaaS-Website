@@ -17,7 +17,57 @@ type Props = {
 const full = (v: number, money?: boolean, dec = 0, unit = "") => `${money ? "₹" : ""}${v.toLocaleString("en-IN", { maximumFractionDigits: dec })}${unit}`;
 const agg = (s: Series) => (s.agg === "avg" ? s.values.reduce((a, v) => a + v, 0) / (s.values.length || 1) : s.agg === "last" ? s.values[s.values.length - 1] ?? 0 : s.values.reduce((a, v) => a + v, 0));
 
-export function Chart({ labels, series, kind = "area", height = 230, independent, target, targetLabel = "Target", hints, per, summary = true, empty }: Props) {
+/**
+ * Picks the honest form for the data before drawing:
+ * - one or two points cannot show a trend, so they are shown as number tiles (with the change when there are two);
+ * - rupees and counts never share one chart with two y-axes: each group gets its own panel on the same dates (small multiples).
+ */
+export function Chart(props: Props) {
+  const { labels, series, kind = "area", independent, height = 230 } = props;
+  const N = labels.length;
+  const lineOnly = kind !== "bars" && kind !== "stacked" && series.every((s) => (s.type ?? kind) !== "bar");
+  const hasData = N > 0 && series.some((s) => s.values.some((v) => v));
+  if (hasData && lineOnly && N <= 2) return <Snapshot labels={labels} series={series} />;
+  const leftS = series.filter((s) => s.axis !== "right"), rightS = series.filter((s) => s.axis === "right");
+  if (hasData && !independent && leftS.length && rightS.length) {
+    const h = Math.max(140, Math.round(height * 0.62));
+    return (
+      <div className="grid gap-3">
+        <Plot {...props} series={leftS} height={h} />
+        <Plot {...props} series={rightS.map((s) => ({ ...s, axis: "left" as const, type: few(rightS) ? "bar" : s.type }))} height={h} target={undefined} />
+      </div>
+    );
+  }
+  return <Plot {...props} />;
+}
+
+/** Small whole-number counts (0, 1, 2 orders a day) read as columns; a smooth line through them looks like waves that are not there. */
+const few = (ss: Series[]) => ss.every((s) => !s.money && s.values.every((v) => Number.isInteger(v))) && Math.max(0, ...ss.flatMap((s) => s.values)) <= 5;
+
+/** One or two points: the numbers themselves, with the change between the two days when there are two. */
+function Snapshot({ labels, series }: { labels: string[]; series: Series[] }) {
+  const N = labels.length;
+  return (
+    <figure className="chart">
+      <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${series.length > 3 ? 120 : 140}px, 1fr))` }}>
+        {series.map((s) => {
+          const now = s.values[N - 1] ?? 0, before = N === 2 ? s.values[0] ?? 0 : null;
+          const d = before != null && before > 0 ? Math.round(((now - before) / before) * 100) : null;
+          return (
+            <div key={s.name} className="rounded-xl border border-line bg-white px-2.5 py-2">
+              <span className="flex items-center gap-1.5 text-[11.5px] text-copy"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden /><span className="truncate">{s.name}</span></span>
+              <span className="mt-0.5 block text-[18px] font-bold leading-tight tabular-nums text-ink">{full(N === 2 ? now : agg(s), s.money, s.agg === "avg" || s.unit ? 1 : 0, s.unit)}</span>
+              <span className="block truncate text-[10.5px] text-mute">{s.dashed ? "Same length before" : N === 2 ? <>{labels[1]}{d != null && <span className={`ml-1 font-semibold ${d >= 0 ? "text-emerald-700" : "text-red-700"}`}>{d >= 0 ? "▲" : "▼"} {Math.abs(d)}% vs {labels[0]}</span>}</> : labels[0]}</span>
+            </div>
+          );
+        })}
+      </div>
+      <figcaption className="mt-1.5 text-[11px] text-mute">A trend line needs at least 3 days. Pick a longer date range to see one.</figcaption>
+    </figure>
+  );
+}
+
+function Plot({ labels, series, kind = "area", height = 230, independent, target, targetLabel = "Target", hints, per, summary = true, empty }: Props) {
   const uid = useId().replace(/:/g, ""), box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(640), [off, setOff] = useState<Set<string>>(new Set()), [at, setAt] = useState<number | null>(null);
   useEffect(() => {

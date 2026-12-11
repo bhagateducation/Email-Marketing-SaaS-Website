@@ -269,7 +269,15 @@ function MobileTabs({ nav }: { nav: NavItem[] }) {
 
 /** Phone sidebar: the full menu slides in from the left, with every section and its sub-pages (tap the arrow to open them). */
 function MobileDrawer({ nav, brand, footer }: { nav: NavItem[]; brand: ReactNode; footer?: ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenNow] = useState(false), [closing, setClosing] = useState(false), isOpen = useRef(false);
+  isOpen.current = open;
+  // Closing slides the menu back out before it is removed, so it leaves the way it came in.
+  const setOpen = useCallback((v: boolean) => {
+    if (v) { setClosing(false); setOpenNow(true); return; }
+    if (!isOpen.current) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setOpenNow(false); return; }
+    setClosing(true); setTimeout(() => { setOpenNow(false); setClosing(false); }, 230);
+  }, []);
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (open && drawer.current && !drawer.current.open) drawer.current.showModal();
@@ -289,8 +297,8 @@ function MobileDrawer({ nav, brand, footer }: { nav: NavItem[]; brand: ReactNode
       <button type="button" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} className="-ml-1 rounded-lg p-1.5 text-ink hover:bg-gray-100 lg:hidden"><Menu className="h-5 w-5" /></button>
       {open && createPortal(
         <dialog ref={drawer} onClose={() => setOpen(false)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 lg:hidden" aria-label="Menu">
-          <button type="button" aria-label="Close menu" className="fade-bg absolute inset-0 bg-gray-900/45 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
-          <div className="drawer-in absolute inset-y-0 left-0 flex w-[86vw] max-w-[320px] flex-col rounded-r-3xl bg-surface shadow-2xl">
+          <button type="button" aria-label="Close menu" className={cx(closing ? "fade-out" : "fade-bg", "absolute inset-0 bg-gray-900/45 backdrop-blur-[2px]")} onClick={() => setOpen(false)} />
+          <div className={cx(closing ? "drawer-out" : "drawer-in", "absolute inset-y-0 left-0 flex w-[86vw] max-w-[320px] flex-col rounded-r-3xl bg-surface shadow-2xl")}>
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4"><div className="min-w-0 flex-1 overflow-hidden">{brand}</div><button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-ink hover:bg-gray-100"><X className="h-5 w-5" /></button></div>
             <nav className="nav-scroll flex-1 overflow-y-auto px-3 py-3" aria-label="Main">
               {groups.map((g) => (
@@ -322,7 +330,7 @@ export function ThemeToggle() {
   const next = { system: "light", light: "dark", dark: "system" } as const;
   const I = mode === "dark" ? Moon : mode === "light" ? Sun : Monitor;
   const label = `Theme: ${mode === "system" ? "same as device" : mode}. Click to change.`;
-  return <button type="button" title={label} aria-label={label} className="rounded-lg p-1.5 text-ink transition hover:bg-gray-100" onClick={() => { const v = next[mode]; setMode(v); try { localStorage.setItem("theme", v); } catch { /* ignore */ } }}><I className="h-[18px] w-[18px]" /></button>;
+  return <button type="button" title={label} aria-label={label} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition hover:border-indigo-200 hover:text-brand" onClick={() => { const v = next[mode]; setMode(v); try { localStorage.setItem("theme", v); } catch { /* ignore */ } }}><I className="h-[18px] w-[18px]" /></button>;
 }
 
 export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; locked?: boolean; exact?: boolean; count?: number; also?: string[]; children?: { href: string; label: string; group?: string; also?: string[] }[]; find?: { href: string; label: string }[] };
@@ -637,7 +645,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
     return () => a.cancel();
   }, [pinned]);
   // Hover intent: opens after a short rest, closes shortly after the pointer leaves. The page shrinks beside it, sliding in step.
-  const enter = expandSidebar;
+  const enter = () => { clearTimeout(timer.current); if (!hover) timer.current = setTimeout(() => setHover(true), 120); };
   const leave = () => { clearTimeout(timer.current); if (!editing && !find) timer.current = setTimeout(() => setHover(false), 150); };
 
   return (
@@ -701,10 +709,13 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
       <div ref={content} className="min-w-0">
       <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-line bg-white/95 px-3 sm:px-5 lg:border-transparent lg:bg-page/95">
         <MobileDrawer nav={flat} brand={brand} footer={footer} />
-        <span className="lg:hidden">{mark}</span>
-        {top}
-        <ThemeToggle />
-        <InstallApp />
+        <span className="shrink-0 lg:hidden">{mark}</span>
+        {/* Page-specific items take the free space; the theme and install buttons always end the bar, the same size, side by side. */}
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">{top}</div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <ThemeToggle />
+          <InstallApp />
+        </div>
       </header>
       {banner}
       <main key={path} className="page-in mx-auto min-w-0 max-w-[1680px] px-3 py-4 sm:px-4 sm:py-5 xl:px-6">{children}</main>
@@ -781,6 +792,7 @@ export type Bulk = { action: Action; options: [string, string][]; withText?: str
 function ThIcon({ h }: { h: ReactNode }) {
   if (typeof h !== "string" || !h.trim()) return null;
   const I = iconFor(h);
+  if (I === ChevronRight) return null; // no fitting icon: an arrow in a column title looks like a button
   return <I className="h-3 w-3 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />;
 }
 
@@ -907,11 +919,25 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const ids = selecting ? rows.map(rowId).filter(Boolean) : [];
   const all = ids.length > 0 && ids.every((i) => picked.includes(i));
   const pick = (id: string, on: boolean) => setPicked((p) => (on ? [...new Set([...p, id])] : p.filter((x) => x !== id)));
+  // Phones: a row with many fields is a short card (title, one key detail, menu) that opens on tap to show the rest in a two-column grid.
+  const collapsible = labels.filter(Boolean).length > 3;
+  const [openRows, setOpenRows] = useState<Set<string>>(new Set());
+  const flip = (k: string) => setOpenRows((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const body = rows.map((r, ri) => {
+    const rk = String(r.key ?? ri), open = openRows.has(rk);
     const cells = Children.toArray(r.props.children).filter(isValidElement).map((td, ci) => {
-      const c = cloneElement(td as React.ReactElement<Record<string, unknown>>, { "data-label": labels[ci] || undefined });
+      const role = lastBlank && ci === head.length - 1 ? "menu" : !collapsible || ci < 2 ? "peek" : "x";
+      const c = cloneElement(td as React.ReactElement<Record<string, unknown>>, { "data-label": labels[ci] || undefined, [`data-${role}`]: "" });
       return kinds[ci] ? withCellIcon(c, kinds[ci]!) : c;
     });
+    const extra = collapsible ? cells.length - 2 - (lastBlank ? 1 : 0) : 0;
+    const toggle = extra > 0 ? (
+      <td key="_t" data-toggle>
+        <button type="button" className="row-toggle" aria-expanded={open} aria-label={open ? "Hide details" : `Show ${extra} more details`} onClick={(e) => { e.stopPropagation(); flip(rk); }}>
+          <ChevronDown className="h-4 w-4" aria-hidden />
+        </button>
+      </td>
+    ) : null;
     const id = rowId(r);
     const lead = (
       <td key="_n" className="w-px whitespace-nowrap pr-0 text-[11px] tabular-nums text-mute" data-n>
@@ -921,7 +947,8 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
         </span>
       </td>
     );
-    return cloneElement(r, { key: r.key ?? ri, "data-row": selecting && id ? id : undefined, className: cx((r.props as { className?: string }).className, picked.includes(id) && "bg-indigo-50/60"), onClick: selecting && id ? (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("a,button,input,select,label")) pick(id, !picked.includes(id)); } : undefined } as never, ...[(numbered || bulk || selecting) ? lead : null, ...cells].filter(Boolean));
+    const tapOpen = (e: React.MouseEvent) => { if (toggle && !(e.target as HTMLElement).closest("a,button,input,select,label,summary,dialog") && matchMedia("(max-width: 639px)").matches) flip(rk); };
+    return cloneElement(r, { key: r.key ?? ri, "data-row": selecting && id ? id : undefined, "data-c": toggle ? "" : undefined, "data-open": toggle && open ? "" : undefined, className: cx((r.props as { className?: string }).className, picked.includes(id) && "bg-indigo-50/60"), onClick: selecting && id ? (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("a,button,input,select,label")) pick(id, !picked.includes(id)); } : toggle ? tapOpen : undefined } as never, ...[(numbered || bulk || selecting) ? lead : null, ...cells, toggle].filter(Boolean));
   });
   const named = head.map((h, i) => [i, labels[i]] as const).filter(([, l]) => l);
   const off = numbered || bulk || selecting ? 2 : 1; // nth-child offset for the number column
@@ -1110,6 +1137,7 @@ export function CustomDates({ from, to, on, days, apply }: { from: string; to: s
   );
 }
 
+const PRODUCT_NAME = process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow"; // one place: rename the product with NEXT_PUBLIC_PRODUCT_NAME
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 let installEvent: InstallEvent | null = null; // the browser fires this once, maybe before the button exists
 if (typeof window !== "undefined") addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e as InstallEvent; });
@@ -1140,16 +1168,16 @@ export function InstallApp() {
     : env === "android"
       ? ["Open the browser menu (three dots) at the top right.", "Tap Install app or Add to Home screen."]
       : mac ? ["In Safari choose File, then Add to Dock.", "In Chrome or Edge use the install icon at the right end of the address bar."]
-        : ["Look for the install icon at the right end of the address bar, or open the browser menu.", "Choose Install AdmitFlow."];
+        : ["Look for the install icon at the right end of the address bar, or open the browser menu.", `Choose Install ${PRODUCT_NAME}.`];
   return (
     <>
-      <button type="button" onClick={go} className="btn btn-sm pop-in ml-auto shrink-0 border-brand/30 bg-brand/5 text-brand hover:bg-brand/10" title={env === "desktop" ? "Install on this computer" : "Install on this phone"}>
+      <button type="button" onClick={go} className="btn pop-in h-8 shrink-0 border-brand/30 bg-brand/5 px-2.5 text-[12px] text-brand hover:bg-brand/10 min-[420px]:px-3" title={env === "desktop" ? "Install on this computer" : "Install on this phone"}>
         <Download className="h-3.5 w-3.5" /><span className="hidden min-[420px]:inline">{env === "desktop" ? "Install on computer" : "Install app"}</span>
       </button>
       {help && (
         <div className="fixed inset-0 z-[90] flex items-end justify-center bg-gray-900/40 p-3 sm:items-center" role="dialog" aria-label="Install the app" onClick={() => setHelp(false)}>
           <div className="sheet-in w-full max-w-sm rounded-2xl bg-white p-4 text-[13px] shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><span className="flex h-7 w-7 items-center justify-center rounded-full ico ico-royal text-white"><Download className="h-4 w-4" aria-hidden /></span>Install AdmitFlow</h2><button type="button" aria-label="Close" className="rounded-full p-1 text-mute hover:bg-gray-100" onClick={() => setHelp(false)}><X className="h-4 w-4" /></button></div>
+            <div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><span className="flex h-7 w-7 items-center justify-center rounded-full ico ico-royal text-white"><Download className="h-4 w-4" aria-hidden /></span>Install {PRODUCT_NAME}</h2><button type="button" aria-label="Close" className="rounded-full p-1 text-mute hover:bg-gray-100" onClick={() => setHelp(false)}><X className="h-4 w-4" /></button></div>
             <p className="mt-1 text-mute">Opens like an app, full screen, with its own icon.</p>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-ink">{steps.map((t) => <li key={t}>{t}</li>)}</ol>
             <button type="button" className="btn-primary btn-sm mt-4 w-full" onClick={() => setHelp(false)}>Got it</button>
@@ -1167,24 +1195,40 @@ export function FilterMenu({ count = 0, clearHref, children, bare }: { count?: n
   const [open, setOpen] = useState(false);
   const [scope] = useScope();
   const box = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  useBackClose(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("mousedown", close); document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+    // Phones: the page behind the sheet stays still while filters are open.
+    const phone = matchMedia("(max-width: 639px)").matches, root = document.documentElement, was = root.style.overflow;
+    if (phone) root.style.overflow = "hidden";
+    // Keyboard and screen-reader users land inside the panel (on its close button, so a phone keyboard does not pop up).
+    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>("[data-filter-panel] [data-close]")?.focus({ preventScroll: true }));
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); if (phone) root.style.overflow = was; };
   }, [open]);
+  const n = count + (scope ? 1 : 0);
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cx("btn", (open || count > 0 || !!scope) && "border-brand text-brand")}>
-        <SlidersHorizontal className="h-3.5 w-3.5" />Filters{count + (scope ? 1 : 0) > 0 && <span className="chip bg-brand px-1.5 py-0 text-[10.5px] text-white">{count + (scope ? 1 : 0)}</span>}
+      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)} className={cx("btn", (open || n > 0) && "border-brand text-brand")}>
+        <SlidersHorizontal className="h-3.5 w-3.5" />Filters{n > 0 && <span className="chip bg-brand px-1.5 py-0 text-[10.5px] text-white">{n}</span>}
       </button>
-      {/* Phones: a bottom sheet, since a panel hung off a button on the left half of the screen would run off its edge. */}
-      <div hidden={!open} className="pop-in absolute right-0 top-10 z-40 w-[min(300px,calc(100vw-24px))] space-y-2.5 rounded-2xl border border-line bg-white p-3 text-left shadow-2xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:z-[60] max-sm:max-h-[80vh] max-sm:w-full max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:pb-[calc(12px+env(safe-area-inset-bottom))] [&_.input]:w-full [&_select]:max-w-none">
-        <ScopeField />
-        {children}
-        {!bare && <div className="flex gap-2 border-t border-line pt-2.5">
-          <button className="btn-primary btn-sm flex-1">Apply filters</button>
-          {clearHref && count > 0 && <a href={clearHref} className="btn btn-sm">Clear all</a>}
+      {/* Phones: a bottom sheet over a dimmed page, with its own title, close button and a footer that stays in view. Wider screens: a panel under the button. */}
+      {open && <div className="fade-bg fixed inset-0 z-[59] bg-gray-900/45 backdrop-blur-[2px] sm:hidden" aria-hidden onClick={() => setOpen(false)} />}
+      <div id={panelId} data-filter-panel hidden={!open} role="dialog" aria-label="Filters" className="filter-sheet pop-in absolute right-0 top-10 z-40 flex w-[min(320px,calc(100vw-24px))] flex-col rounded-2xl border border-line bg-white text-left shadow-2xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:z-[60] max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none [&_.input]:w-full [&_select]:max-w-none">
+        <span className="mx-auto mt-2 block h-1 w-10 shrink-0 rounded-full bg-gray-300 sm:hidden" aria-hidden />
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-2">
+          <span className="flex items-center gap-2 text-[13.5px] font-semibold text-ink"><SlidersHorizontal className="h-4 w-4" aria-hidden />Filters{n > 0 && <span className="text-[11.5px] font-medium text-mute">· {n} on</span>}</span>
+          <button type="button" data-close aria-label="Close filters" className="rounded-full p-1.5 text-mute hover:bg-gray-100 hover:text-ink" onClick={() => setOpen(false)}><X className="h-4 w-4" /></button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3">
+          <ScopeField />
+          {children}
+        </div>
+        {!bare && <div className="flex shrink-0 gap-2 border-t border-line bg-white p-3 max-sm:pb-[calc(12px+env(safe-area-inset-bottom))]">
+          <button className="btn-primary btn-sm flex-1 max-sm:h-10">Apply filters</button>
+          {clearHref && count > 0 && <a href={clearHref} className="btn btn-sm max-sm:h-10">Clear all</a>}
         </div>}
       </div>
     </div>
