@@ -36,3 +36,16 @@ export function onCurrentKey(blob: string) {
   if (!blob.startsWith("v2.")) return false;
   try { open(blob.slice(3), keyOf(appSecret())); return true; } catch { return false; }
 }
+
+
+/**
+ * Webhook secrets (Appx, generic webhook, Razorpay) are stored encrypted with the app key, like mailbox passwords, so a copy of
+ * the database alone cannot be used to forge payments or students. Every read goes through openSecret and every write through
+ * sealSecret; values saved before this change are plain text, still accepted, and sealed at the next start (lib/rotate.ts).
+ */
+export const sealSecret = (v: string | undefined) => (v ? encrypt(v) : "");
+export function openSecret(v: unknown): string {
+  if (typeof v !== "string" || !v) return "";
+  if (!v.startsWith("v2.")) return v; // saved before secrets were sealed
+  try { return decrypt(v); } catch { return ""; } // no key opens it: callers must reject rather than treat it as "no secret"
+}

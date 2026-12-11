@@ -9,10 +9,10 @@ import { APPX_EVENTS, type AppxEvent } from "@/lib/appx-map";
 import { integrationStatus } from "@/lib/integration-status";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, PageHeader, Table, Note } from "@/components/ui";
-import { ActionButton, ActionForm, CopyButton, Submit } from "@/components/client";
+import { ActionButton, ActionForm, CopyButton, SecretField, Submit } from "@/components/client";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
 import { RejectedEvents } from "@/components/rejected-events";
-import { saveRazorpay } from "@/app/actions/account";
+import { revealSecret, saveRazorpay } from "@/app/actions/account";
 
 export const metadata = { title: "Razorpay" };
 
@@ -55,8 +55,8 @@ export default async function RazorpayIntegration({ params }: { params: Promise<
         </Card>
         <Card title="Webhook secret">
           <div className="space-y-2 text-[12.5px]">
-            <div className="flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="Secret" />Secret <Note title="Webhook secret">Razorpay signs every call with it. Calls with a wrong signature are refused.</Note></span><CopyButton text={rz.secret} label="Copy" /></div>
-            <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{rz.secret}</code>
+            <div className="flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="Secret" />Secret <Note title="Webhook secret">Razorpay signs every call with it. Calls with a wrong signature are refused.</Note></span></div>
+            <SecretField reveal={revealSecret.bind(null, slug, "razorpay")} />
             <ActionButton action={save} fields={{ intent: "rotate_secret" }} confirm="Create a new secret? Update it in the Razorpay webhook too." className="btn btn-sm">New secret</ActionButton>
           </div>
         </Card>

@@ -17,6 +17,8 @@
   --color-field: #c3c9d8;
   --color-brand: #1f3fb4;
   --color-brand-dark: #132a7c;
+  /* Behind white text on filled brand buttons and badges; the same blue in light mode, a deeper one in dark mode. */
+  --color-brand-fill: #1f3fb4;
   --color-indigo-50: #f2f5ff; --color-indigo-100: #e2e8fe; --color-indigo-200: #c6d1fb; --color-indigo-300: #a9b1ff; --color-indigo-400: #7c86f6;
   --color-indigo-500: #5a63ea; --color-indigo-600: #2f56d6; --color-indigo-700: #1f3fb4; --color-indigo-800: #132a7c; --color-indigo-900: #0b1a52;
   --shadow-soft: 0 2px 6px rgb(15 27 61 / .04), 0 12px 32px -12px rgb(15 27 61 / .18);
@@ -307,7 +309,7 @@ details[open]::details-content { block-size: auto; opacity: 1; }
    dark text shades (-700/-800/-900) become light. */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --color-ink: #e9ecf5; --color-head: #e9ecf5; --color-accent: #f0709f; --color-bar: #121728; --color-brand: #5872ee; --color-brand-dark: #4a63dd; --color-copy: #b7bdcf; --color-mute: #8d94aa; --color-line: #272d42; --color-page: #0c0f19; --color-surface: #151a29; --color-field: #3b435e;
+  --color-ink: #e9ecf5; --color-head: #e9ecf5; --color-accent: #f0709f; --color-bar: #121728; --color-brand: #7c8ff7; --color-brand-dark: #3f53cf; --color-brand-fill: #4a5fd9; --color-copy: #b7bdcf; --color-mute: #8d94aa; --color-line: #272d42; --color-page: #0c0f19; --color-surface: #151a29; --color-field: #3b435e;
   --chart-grid: #232a3d; --chart-axis: #39415a;
   --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, .55), 0 2px 6px -2px rgba(0, 0, 0, .35);
   --color-gray-50: #181d2d; --color-gray-100: #1e2435; --color-gray-200: #2a3146; --color-gray-300: #3a4259; --color-gray-400: #5d6684; --color-gray-500: #8d94aa;
@@ -350,6 +352,30 @@ html[data-theme="dark"] {
   --color-rose-700: color-mix(in oklab, var(--color-rose-400) 82%, white); --color-rose-800: color-mix(in oklab, var(--color-rose-300) 85%, white); --color-rose-900: color-mix(in oklab, var(--color-rose-300) 60%, white); --color-rose-950: color-mix(in oklab, var(--color-rose-300) 40%, white);
 }
 html[data-theme="dark"] * { scrollbar-color: #343b52 transparent; }
+/* Dark mode needs two blues: a light one for brand text, links and rings (at least 5.2:1 on every dark surface) and a deeper
+   one behind white text on filled buttons and badges (5.3:1). One shared blue cannot pass both, so filled brand surfaces use the fill tone. */
+html[data-theme="dark"] :is(.bg-brand, .btn-primary):not(:hover) { background-color: var(--color-brand-fill); }
+/* Dark mode turns deep shades (-700 to -950) light so they work as TEXT. When one is the FILL behind white text (a badge, a
+   button), the fill must stay deep: it is mixed from the colour's -500 with black, which keeps white text above 4.5:1. */
+html[data-theme="dark"] .text-white:is(.bg-red-700, .bg-red-800, .bg-red-900, .bg-red-950, .bg-orange-700, .bg-orange-800, .bg-orange-900, .bg-orange-950, .bg-amber-700, .bg-amber-800, .bg-amber-900, .bg-amber-950, .bg-yellow-700, .bg-yellow-800, .bg-yellow-900, .bg-yellow-950, .bg-lime-700, .bg-lime-800, .bg-lime-900, .bg-lime-950, .bg-green-700, .bg-green-800, .bg-green-900, .bg-green-950, .bg-emerald-700, .bg-emerald-800, .bg-emerald-900, .bg-emerald-950, .bg-teal-700, .bg-teal-800, .bg-teal-900, .bg-teal-950, .bg-cyan-700, .bg-cyan-800, .bg-cyan-900, .bg-cyan-950, .bg-sky-700, .bg-sky-800, .bg-sky-900, .bg-sky-950, .bg-blue-700, .bg-blue-800, .bg-blue-900, .bg-blue-950, .bg-indigo-700, .bg-indigo-800, .bg-indigo-900, .bg-indigo-950, .bg-violet-700, .bg-violet-800, .bg-violet-900, .bg-violet-950, .bg-purple-700, .bg-purple-800, .bg-purple-900, .bg-purple-950, .bg-fuchsia-700, .bg-fuchsia-800, .bg-fuchsia-900, .bg-fuchsia-950, .bg-pink-700, .bg-pink-800, .bg-pink-900, .bg-pink-950, .bg-rose-700, .bg-rose-800, .bg-rose-900, .bg-rose-950) { background-color: var(--dark-fill); }
+html[data-theme="dark"] .text-white:is(.bg-red-700, .bg-red-800, .bg-red-900, .bg-red-950) { --dark-fill: color-mix(in oklab, var(--color-red-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-orange-700, .bg-orange-800, .bg-orange-900, .bg-orange-950) { --dark-fill: color-mix(in oklab, var(--color-orange-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-amber-700, .bg-amber-800, .bg-amber-900, .bg-amber-950) { --dark-fill: color-mix(in oklab, var(--color-amber-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-yellow-700, .bg-yellow-800, .bg-yellow-900, .bg-yellow-950) { --dark-fill: color-mix(in oklab, var(--color-yellow-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-lime-700, .bg-lime-800, .bg-lime-900, .bg-lime-950) { --dark-fill: color-mix(in oklab, var(--color-lime-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-green-700, .bg-green-800, .bg-green-900, .bg-green-950) { --dark-fill: color-mix(in oklab, var(--color-green-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-emerald-700, .bg-emerald-800, .bg-emerald-900, .bg-emerald-950) { --dark-fill: color-mix(in oklab, var(--color-emerald-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-teal-700, .bg-teal-800, .bg-teal-900, .bg-teal-950) { --dark-fill: color-mix(in oklab, var(--color-teal-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-cyan-700, .bg-cyan-800, .bg-cyan-900, .bg-cyan-950) { --dark-fill: color-mix(in oklab, var(--color-cyan-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-sky-700, .bg-sky-800, .bg-sky-900, .bg-sky-950) { --dark-fill: color-mix(in oklab, var(--color-sky-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-blue-700, .bg-blue-800, .bg-blue-900, .bg-blue-950) { --dark-fill: color-mix(in oklab, var(--color-blue-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-indigo-700, .bg-indigo-800, .bg-indigo-900, .bg-indigo-950) { --dark-fill: color-mix(in oklab, var(--color-indigo-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-violet-700, .bg-violet-800, .bg-violet-900, .bg-violet-950) { --dark-fill: color-mix(in oklab, var(--color-violet-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-purple-700, .bg-purple-800, .bg-purple-900, .bg-purple-950) { --dark-fill: color-mix(in oklab, var(--color-purple-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-fuchsia-700, .bg-fuchsia-800, .bg-fuchsia-900, .bg-fuchsia-950) { --dark-fill: color-mix(in oklab, var(--color-fuchsia-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-pink-700, .bg-pink-800, .bg-pink-900, .bg-pink-950) { --dark-fill: color-mix(in oklab, var(--color-pink-500) 55%, black); }
+html[data-theme="dark"] .text-white:is(.bg-rose-700, .bg-rose-800, .bg-rose-900, .bg-rose-950) { --dark-fill: color-mix(in oklab, var(--color-rose-500) 55%, black); }
+
 /* White surfaces (bg-white, bg-white/90...) become the dark card colour; white text on coloured buttons stays white. */
 html[data-theme="dark"] :is([class~="bg-white"], [class^="bg-white/"], [class*=" bg-white/"], dialog) { background-color: var(--color-surface); }
 html[data-theme="dark"] [class*="hover:bg-white"]:hover { background-color: var(--color-gray-100); }
@@ -413,3 +439,33 @@ dialog .nav-link:is([aria-current], [data-nav-current]) { background: var(--colo
 svg.lucide-loader-circle.animate-spin { border: 2px solid color-mix(in srgb, currentColor 18%, transparent); border-top-color: var(--color-brand); border-radius: 50%; animation: spin .7s linear infinite; }
 svg.lucide-loader-circle.animate-spin > * { display: none; }
 @media (prefers-reduced-motion: reduce) { .nav-ink { transition: none; } }
+
+/* A secret shown as dots until asked for; a soft flash when it appears. */
+.secret-field { display: flex; align-items: center; gap: .5rem; border-radius: .5rem; background: var(--color-gray-50); padding: .375rem .375rem .375rem .625rem; color: var(--color-ink); }
+.secret-field[data-shown] code { animation: secret-in .25s ease-out; }
+@keyframes secret-in { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
+@media (max-width: 479px) { .secret-field { flex-wrap: wrap; } }
+
+/* Integrations: health meter, live status pills and a quiet "data flowing" line on live connections. */
+.int-meter { display: flex; gap: 3px; height: 6px; }
+.int-meter > span { flex: 1; border-radius: 999px; background: var(--color-gray-200); }
+.int-meter > span[data-state="connected"] { background: var(--color-emerald-500); }
+.int-meter > span[data-state="attention"] { background: var(--color-amber-500); }
+.int-dot { position: relative; display: inline-block; width: 8px; height: 8px; flex-shrink: 0; border-radius: 999px; background: var(--color-gray-300); }
+.int-dot[data-state="connected"] { background: var(--color-emerald-500); }
+.int-dot[data-state="attention"] { background: var(--color-amber-500); }
+.int-pill .int-dot[data-state="connected"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: int-ping 2s cubic-bezier(0, 0, .2, 1) infinite; }
+@keyframes int-ping { 75%, 100% { transform: scale(2.4); opacity: 0; } }
+.int-pill { display: inline-flex; flex-shrink: 0; align-items: center; gap: .375rem; border-radius: 999px; padding: .125rem .5rem; font-size: 11.5px; font-weight: 600; background: var(--color-gray-100); color: var(--color-copy); }
+.int-pill[data-state="connected"] { background: var(--color-emerald-50); color: var(--color-emerald-800); }
+.int-pill[data-state="attention"] { background: var(--color-amber-50); color: var(--color-amber-900); }
+.int-card { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: .875rem 1rem; transition: box-shadow .2s ease, transform .2s ease; }
+.int-card:hover { box-shadow: var(--shadow-md, 0 4px 14px rgb(0 0 0 / .08)); }
+.int-card::after { content: ""; position: absolute; inset: auto 0 0 0; height: 2px; opacity: 0; }
+.int-card[data-state="attention"]::after { opacity: 1; background: var(--color-amber-500); }
+.int-card[data-state="connected"]::after { opacity: 1; background: linear-gradient(90deg, transparent, var(--color-emerald-500), transparent) 0 0 / 40% 100% no-repeat; animation: int-flow 2.8s linear infinite; }
+@keyframes int-flow { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+html[data-theme="dark"] .int-pill[data-state="connected"] { background: color-mix(in oklab, var(--color-emerald-500) 18%, transparent); color: var(--color-emerald-300); }
+html[data-theme="dark"] .int-pill[data-state="attention"] { background: color-mix(in oklab, var(--color-amber-500) 18%, transparent); color: var(--color-amber-300); }
+html[data-theme="dark"] .int-pill, html[data-theme="dark"] .int-meter > span:not([data-state="connected"]):not([data-state="attention"]) { background-color: color-mix(in oklab, var(--color-gray-500) 25%, transparent); }
+@media (prefers-reduced-motion: reduce) { .int-card::after, .int-pill .int-dot::after { animation: none; } }

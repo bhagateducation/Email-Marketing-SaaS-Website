@@ -267,7 +267,7 @@ export function ImagePick({ label, name, value, hint }: { label: string; name: s
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {value ? <img src={value} alt="" className="h-12 w-12 rounded-xl bg-white object-contain ring-1 ring-line" /> : <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-50 text-[11px] text-mute ring-1 ring-line">None</span>}
         <input type="hidden" name={name} value={value ?? ""} />
-        <input type="file" name={`${name}_file`} accept="image/png,image/jpeg,image/webp,image/x-icon" className="min-w-0 flex-1 text-[12.5px] file:mr-2 file:cursor-pointer file:rounded-full file:border file:border-line file:bg-white file:px-3 file:py-1 file:text-[12px] file:font-semibold file:text-ink" />
+        <input type="file" name={`${name}_file`} aria-label={`Upload ${label}`} accept="image/png,image/jpeg,image/webp,image/x-icon" className="min-w-0 flex-1 text-[12.5px] file:mr-2 file:cursor-pointer file:rounded-full file:border file:border-line file:bg-white file:px-3 file:py-1 file:text-[12px] file:font-semibold file:text-ink" />
         {value && <Check name={`${name}_clear`} value="1" label="Remove" />}
       </div>
     </div>

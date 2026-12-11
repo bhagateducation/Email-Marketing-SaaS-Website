@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { publicPathname } from "@/lib/paths";
 import { headIcon, iconFor, toneOf } from "./icons";
-import { Search as SearchIcon, Activity, BarChart3, CreditCard as CreditCardIcon, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock, Sun, Moon, Monitor } from "lucide-react";
+import { Search as SearchIcon, Activity, BarChart3, CreditCard as CreditCardIcon, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock, Sun, Moon, Monitor, Eye, EyeOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { ScopeField, useScope } from "@/components/scope-picker";
 import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
@@ -161,6 +161,39 @@ export function CopyButton({ text, label = "Copy link" }: { text: string; label?
   );
 }
 
+/**
+ * A secret the page never holds: dots until someone presses Show or Copy, then it is fetched once from the server
+ * (permission-checked and logged) and hidden again after 30 seconds. `reveal` is a bound server action.
+ */
+export function SecretField({ reveal, label = "Copy", hint = "Hidden for safety" }: { reveal: () => Promise<{ value?: string; error?: string }>; label?: string; hint?: string }) {
+  const [value, setValue] = useState(""), [busy, setBusy] = useState(false), [done, setDone] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const get = async () => {
+    if (value) return value;
+    setBusy(true);
+    try {
+      const r = await reveal();
+      if (r.error || !r.value) { toast({ error: r.error ?? "Could not load the secret." }); return ""; }
+      return r.value;
+    } finally { setBusy(false); }
+  };
+  const hideLater = (v: string) => { setValue(v); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setValue(""), 30_000); };
+  return (
+    <div className="secret-field" data-shown={value ? "" : undefined}>
+      <code className="min-w-0 flex-1 break-all text-[11.5px]" aria-live="polite">{value || <span className="tracking-[.25em] text-mute" aria-label={hint}>••••••••••••••••</span>}</code>
+      <span className="flex shrink-0 gap-1">
+        <button type="button" className="btn btn-sm" aria-pressed={!!value} disabled={busy} onClick={async () => { if (value) { setValue(""); return; } const v = await get(); if (v) hideLater(v); }}>
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : value ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}{value ? "Hide" : "Show"}
+        </button>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => { const v = await get(); if (!v) return; await navigator.clipboard.writeText(v); setDone(true); setTimeout(() => setDone(false), 1500); }}>
+          {done ? <Tick className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{done ? "Copied" : label}
+        </button>
+      </span>
+    </div>
+  );
+}
+
 /** Shows a server action's result as a toast. Every ActionForm and ActionButton calls it. */
 /** After a new version goes live, a tab still running the old one asks for code that no longer exists
  *  (old server action ids, deleted script chunks). Reload once onto the new version instead of failing.
@@ -252,7 +285,7 @@ function MobileTabs({ nav }: { nav: NavItem[] }) {
   const picked = PHONE_TABS.map((l) => nav.find((n) => n.label === l)).filter(Boolean) as NavItem[];
   const main = [...picked, ...nav.filter((n) => !picked.includes(n))].slice(0, 4); // pages this person cannot open are replaced by the next ones
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(0_0_0/.18)] backdrop-blur-md lg:hidden">
+    <nav aria-label="Shortcuts" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(0_0_0/.18)] backdrop-blur-md lg:hidden">
       {main.map((i) => {
         const on = navOn(i, path);
         return (
@@ -652,7 +685,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
     <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[260px]" : "lg:pl-[88px]")}>
       <NavProgress />
       <Toaster />
-      <aside ref={sidebar} data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
+      <aside ref={sidebar} aria-label="Sidebar" data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setFocusWithin(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFocusWithin(false); }}
         className={cx("sidebar fixed inset-y-3 left-3 z-40 hidden flex-col overflow-hidden border border-line bg-surface shadow-soft lg:flex")}>
         <SidebarMode.Provider value={sidebarMode}>
@@ -1021,7 +1054,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
                     </button>
                   ) : lastBlank && i === head.length - 1 ? ctl : <span className="inline-flex items-center gap-1"><ThIcon h={h} />{h}</span>}
                   {i < flexIdx && <span role="separator" aria-orientation="vertical" aria-label={`Resize ${labels[i] || "column"}: drag, arrow keys, double-click to reset`} title="Drag to resize · double-click to reset"
-                    tabIndex={0} data-on={dragging === i ? "" : undefined} onPointerDown={(e) => drag(i, e)} onDoubleClick={() => setWidth(i, null)} onKeyDown={(e) => keyResize(i, e)} onClick={(e) => e.stopPropagation()} className="col-grip" />}
+                    tabIndex={0} aria-valuemin={56} aria-valuemax={900} aria-valuenow={widths[i] ?? 120} aria-valuetext={widths[i] ? `${widths[i]} pixels wide` : "Automatic width"} data-on={dragging === i ? "" : undefined} onPointerDown={(e) => drag(i, e)} onDoubleClick={() => setWidth(i, null)} onKeyDown={(e) => keyResize(i, e)} onClick={(e) => e.stopPropagation()} className="col-grip" />}
                 </th>
               ))}
             </tr>

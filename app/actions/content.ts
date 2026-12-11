@@ -70,7 +70,7 @@ export const createPage = act(async (slug: string, _p: Result, fd: FormData) => 
   const [courseId, batchId, offerId] = [n(fd, "course_id"), n(fd, "batch_id"), n(fd, "offer_id")];
   if (!(await owned("courses", courseId, ctx.ws.id)) || !(await owned("batches", batchId, ctx.ws.id)) || !(await owned("offers", offerId, ctx.ws.id))) throw new Fail("Linked record not found.");
   if (["scholarship", "offer"].includes(type) && !offerId) throw new Fail("Offer and scholarship pages need a linked offer. Create the offer first.");
-  const batch = batchId ? await one("SELECT start_date FROM batches WHERE id=?", [batchId]) : null;
+  const batch = batchId ? await one("SELECT start_date FROM batches WHERE id=? AND workspace_id=?", [batchId, ctx.ws.id]) : null;
   const content = { ...defaultPage(type, title), eventAt: batch?.start_date ? new Date(batch.start_date).toISOString() : null };
   let pageSlug = slugify(title) || "page";
   for (let i = 0; ; i++) {
@@ -101,7 +101,7 @@ export const savePage = act(async (slug: string, _p: Result, fd: FormData) => {
   const page = await one("SELECT id, status FROM pages WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
   if (!page) throw new Fail("Page not found.");
   const content = readContent(fd, ctx.ws.timezone);
-  if (content.checkout && !(await one("SELECT c.id FROM pages p JOIN courses c ON c.id=p.course_id WHERE p.id=? AND c.purchase_url IS NOT NULL AND c.purchase_url <> ''", [id]))) throw new Fail("Add the course purchase link (Courses & batches) before sending students to it.");
+  if (content.checkout && !(await one("SELECT c.id FROM pages p JOIN courses c ON c.id=p.course_id AND c.workspace_id=p.workspace_id WHERE p.id=? AND p.workspace_id=? AND c.purchase_url IS NOT NULL AND c.purchase_url <> ''", [id, ctx.ws.id]))) throw new Fail("Add the course purchase link (Courses & batches) before sending students to it.");
   const intent = s(fd, "intent");
   if (intent === "publish") {
     const publish = (c?: import("mysql2/promise").PoolConnection) => run("UPDATE pages SET title=?, draft=?, published=?, status='published', published_at=UTC_TIMESTAMP() WHERE id=? AND workspace_id=?", [s(fd, "title").slice(0, 180) || content.headline, JSON.stringify(content), JSON.stringify(content), id, ctx.ws.id], c);
@@ -166,7 +166,7 @@ export const reviewScholarship = act(async (slug: string, _p: Result, fd: FormDa
     const res = await claimOffer(ctx.ws.id, app.offer_id, app.lead_id);
     if (res === "unavailable") throw new Fail("This scholarship has no places left or is no longer active.");
   }
-  await run("UPDATE scholarship_applications SET status=?, reviewer_id=?, reviewed_at=UTC_TIMESTAMP(), note=? WHERE id=? AND status='pending'", [decision, ctx.user.id, s(fd, "note").slice(0, 480), id]);
+  await run("UPDATE scholarship_applications SET status=?, reviewer_id=?, reviewed_at=UTC_TIMESTAMP(), note=? WHERE id=? AND workspace_id=? AND status='pending'", [decision, ctx.user.id, s(fd, "note").slice(0, 480), id, ctx.ws.id]);
   await activity(ctx.ws.id, app.lead_id, `scholarship.${decision}`, `Reviewed by ${ctx.user.name}`);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `scholarship.${decision}`, target: `application:${id}` });
   revalidatePath(`/w/${slug}/offers`);

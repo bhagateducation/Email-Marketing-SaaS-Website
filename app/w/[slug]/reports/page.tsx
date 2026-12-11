@@ -31,7 +31,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
       <>
         <PageHeader info={HELP.reports} icon={<BarChart3Icon />} tone="teal" title="Email reports" desc={`Delivery, opens, clicks and sales of every email you sent · ${span.label}`}>
           <DateRange href={base} span={span} presets={LONG_PRESETS} />
-                <form className="filters" role="search">
+                <form className="filters" role="search" aria-label="Filter reports">
             {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
             <FilterMenu count={kind ? 1 : 0} clearHref={base}>
               <label className="block"><span className="label"><Mail className="h-3.5 w-3.5" strokeWidth={2.3} aria-hidden />Email type</span><select name="kind" defaultValue={kind} className="input" aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaign emails</option><option value="auto">Automatic emails</option></select></label>

@@ -56,7 +56,7 @@ export const updateMember = act(async (slug: string, _p: Result, fd: FormData) =
   if (intent === "remove") {
     if (m.role === "owner" && m.status === "active" && (await lastOwner(ctx.ws.id, id))) throw new Fail("A workspace needs at least one owner.");
     // Access is checked against this row on every request, so the change is immediate. Pending invites die with it.
-    await run("UPDATE memberships SET status='revoked' WHERE id=?", [id]);
+    await run("UPDATE memberships SET status='revoked' WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: m.status === "invited" ? "team.invite_revoked" : "team.removed", target: m.invited_email ?? `user:${m.user_id}` });
     revalidatePath(`/w/${slug}/team`);
     return { ok: m.status === "invited" ? "Invitation withdrawn" : "Access removed immediately" };
@@ -64,7 +64,7 @@ export const updateMember = act(async (slug: string, _p: Result, fd: FormData) =
   const role = s(fd, "role"), groupId = role === "custom" ? n(fd, "group_id") : null;
   await assertRole(ctx, role, groupId);
   if (m.role === "owner" && role !== "owner" && (await lastOwner(ctx.ws.id, id))) throw new Fail("A workspace needs at least one owner.");
-  await run("UPDATE memberships SET role=?, group_id=? WHERE id=?", [role, groupId, id]);
+  await run("UPDATE memberships SET role=?, group_id=? WHERE id=? AND workspace_id=?", [role, groupId, id, ctx.ws.id]);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "team.role_changed", target: m.invited_email ?? `user:${m.user_id}`, meta: { from: m.role, to: role } });
   revalidatePath(`/w/${slug}/team`);
   return { ok: "Role updated" };
@@ -326,9 +326,10 @@ export const saveIntegration = act(async (slug: string, _p: Result, fd: FormData
   const cur = await integrationFor(ctx.ws);
   const intent = s(fd, "intent");
   // Only the Appx keys change; the webhook and Razorpay settings stored beside them stay as they are now in the database.
-  const consent = fd.get("consent") === "on", token = randomToken(16), secret = randomToken(16);
+  const consent = fd.get("consent") === "on", token = randomToken(16), secret = (await import("@/lib/appx")).sealSecret(randomToken(16));
+  const sealedCur = (await import("@/lib/appx")).sealSecret(cur.secret);
   await updateWsJson(ctx.ws.id, "integration", (next) => {
-    Object.assign(next, { token: next.token ?? cur.token, secret: next.secret ?? cur.secret, consent: next.consent ?? cur.consent });
+    Object.assign(next, { token: next.token ?? cur.token, secret: next.secret ?? sealedCur, consent: next.consent ?? cur.consent });
     if (intent === "rotate_url") next.token = token;
     else if (intent === "rotate_secret") next.secret = secret;
     else if (intent === "no_secret") next.secret = "";
@@ -440,3 +441,26 @@ export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData
   if (r.status === "rejected") throw new Fail(`Sample rejected: ${r.note}`);
   return { ok: `Sample ${APPX_EVENTS[event as keyof typeof APPX_EVENTS].label}: ${r.note}` };
 });
+
+/**
+ * Returns one integration secret on request, so pages never put secrets in their HTML (screen shares, saved pages, browser
+ * caches and extensions only ever see dots). Only people who manage settings can read it, and every read is in the audit log.
+ */
+export async function revealSecret(slug: string, kind: "appx" | "webhook" | "razorpay" | "agent"): Promise<{ value?: string; error?: string }> {
+  try {
+    const ctx = await wsAction(slug, "settings.manage", `integration.reveal_${kind}`, { allowReadonly: true });
+    const appx = await import("@/lib/appx");
+    let value = "";
+    if (kind === "appx") value = (await appx.integrationFor(ctx.ws)).secret;
+    else if (kind === "webhook") value = (await appx.hookFor(ctx.ws)).secret;
+    else if (kind === "razorpay") value = (await appx.razorpayFor(ctx.ws)).secret;
+    else if (kind === "agent") { const { agentOf, agentUrl } = await import("@/lib/agent-tools"), a = agentOf(ctx.ws); value = a ? agentUrl(a) : ""; }
+    else throw new Fail("Unknown secret.");
+    if (!value) throw new Fail("There is no secret to show. Create one first.");
+    await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.secret_viewed`, target: kind });
+    return { value };
+  } catch (e) {
+    if (e instanceof Fail) return { error: e.message };
+    throw e;
+  }
+}

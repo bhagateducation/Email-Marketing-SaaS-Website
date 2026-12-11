@@ -92,6 +92,21 @@ export const SCHEMA: string[] = [
 
 // Version 2: Appx integration. MariaDB's IF NOT EXISTS keeps these safe to re-run.
 export const MIGRATIONS: Record<number, string[]> = {
+  // Every link that receives calls from outside is found through its own indexed column, filled by the database from the
+  // JSON settings (nothing in the app writes them). Before, each call scanned (and, in a transaction, locked) every business's row,
+  // so one busy or attacked endpoint slowed every other business. Binary collation: links are compared exactly, capitals included.
+  27: [
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS appx_token VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN JSON_VALID(integration) AND JSON_VALUE(integration, '$.token') REGEXP '^[A-Za-z0-9_-]{16,100}$' THEN JSON_VALUE(integration, '$.token') END) STORED",
+    "ALTER TABLE workspaces ADD UNIQUE INDEX IF NOT EXISTS appx_token (appx_token)",
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS hook_token VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN JSON_VALID(integration) AND JSON_VALUE(integration, '$.hook.token') REGEXP '^[A-Za-z0-9_-]{16,100}$' THEN JSON_VALUE(integration, '$.hook.token') END) STORED",
+    "ALTER TABLE workspaces ADD UNIQUE INDEX IF NOT EXISTS hook_token (hook_token)",
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS rzp_token VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN JSON_VALID(integration) AND JSON_VALUE(integration, '$.razorpay.token') REGEXP '^[A-Za-z0-9_-]{16,100}$' THEN JSON_VALUE(integration, '$.razorpay.token') END) STORED",
+    "ALTER TABLE workspaces ADD UNIQUE INDEX IF NOT EXISTS rzp_token (rzp_token)",
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS agent_token VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN JSON_VALID(integration) AND JSON_VALUE(integration, '$.agent.token') REGEXP '^[A-Za-z0-9_-]{16,100}$' THEN JSON_VALUE(integration, '$.agent.token') END) STORED",
+    "ALTER TABLE workspaces ADD UNIQUE INDEX IF NOT EXISTS agent_token (agent_token)",
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS gads_token VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN JSON_VALID(ads) AND JSON_VALUE(ads, '$.google.token') REGEXP '^[A-Za-z0-9_-]{16,100}$' THEN JSON_VALUE(ads, '$.google.token') END) STORED",
+    "ALTER TABLE workspaces ADD UNIQUE INDEX IF NOT EXISTS gads_token (gads_token)",
+  ],
   // Student search at any size (lib/search.ts): phone_key holds a number's last 10 digits, and a full-text index finds words in names and emails.
   // Generated columns fill themselves for every old and new row; nothing in the app writes them.
   26: [

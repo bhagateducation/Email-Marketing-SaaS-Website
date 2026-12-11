@@ -117,7 +117,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
 
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
-        <form className="filters min-w-[260px] flex-1" role="search">
+        <form className="filters min-w-[260px] flex-1" role="search" aria-label="Search and filter students">
           <input type="hidden" name="tab" value={tab} />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search name, email or phone" className="input pl-8" /></span></label>

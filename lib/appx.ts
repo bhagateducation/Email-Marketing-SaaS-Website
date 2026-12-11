@@ -4,29 +4,33 @@ import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain"
 import { APPX_EVENTS, applyMap, normalize, parseBody, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
 import { escapeHtml, hmac, isEmail, randomToken, safeEqual, sha256 } from "./pure";
 import { cleanHtml } from "./mail";
+import { openSecret, sealSecret } from "./secret-box";
+export { openSecret, sealSecret };
 
 export type Integration = { token: string; secret: string; consent: boolean };
 /** Sets (or, with undefined, removes) one key of the workspace's integration settings; keys saved at the same moment by another request are kept. */
 export async function setIntegrationKey(wsId: number, key: string, value: unknown) {
-  await updateWsJson(wsId, "integration", (cur) => { if (value === undefined) delete cur[key]; else cur[key] = value; });
+  const stored = value && typeof value === "object" && "secret" in value ? { ...(value as Record<string, unknown>), secret: sealSecret(String((value as { secret?: unknown }).secret ?? "")) } : value;
+  await updateWsJson(wsId, "integration", (cur) => { if (stored === undefined) delete cur[key]; else cur[key] = stored; });
 }
 /** A second receiver for any other tool (forms, payment gateways, CRMs...): its own URL and secret, plus a map from that tool's keys to ours. */
 export type Hook = Integration & { map: Record<string, string> };
 export async function hookFor(ws: Row): Promise<Hook> {
   const cur = pj<{ hook?: Partial<Hook> }>(ws.integration, {}).hook;
-  if (cur?.token) return { token: cur.token, secret: cur.secret ?? "", consent: cur.consent ?? true, map: cur.map ?? {} };
+  if (cur?.token) return { token: cur.token, secret: openSecret(cur.secret), consent: cur.consent ?? true, map: cur.map ?? {} };
   const hook = { token: randomToken(16), secret: randomToken(16), consent: true, map: {} };
   const fresh = pj<{ hook?: Hook }>((await one("SELECT integration FROM workspaces WHERE id=?", [ws.id]))?.integration, {}).hook; // another request may have just made it
-  if (fresh?.token) return { ...fresh, map: fresh.map ?? {} };
+  if (fresh?.token) return { ...fresh, secret: openSecret(fresh.secret), map: fresh.map ?? {} };
   await setIntegrationKey(ws.id, "hook", hook);
   return hook;
 }
 export async function integrationFor(ws: Row): Promise<Integration> {
   const cur = pj<Partial<Integration>>(ws.integration, {});
-  if (cur.token) return { token: cur.token, secret: cur.secret ?? "", consent: cur.consent ?? true };
+  if (cur.token) return { token: cur.token, secret: openSecret(cur.secret), consent: cur.consent ?? true };
   const next = { token: randomToken(16), secret: randomToken(16), consent: true };
-  await run("UPDATE workspaces SET integration=? WHERE id=? AND integration IS NULL", [JSON.stringify(next), ws.id]);
-  return pj<Integration>((await one("SELECT integration FROM workspaces WHERE id=?", [ws.id]))?.integration, next);
+  await run("UPDATE workspaces SET integration=? WHERE id=? AND integration IS NULL", [JSON.stringify({ ...next, secret: sealSecret(next.secret) }), ws.id]);
+  const saved = pj<Integration>((await one("SELECT integration FROM workspaces WHERE id=?", [ws.id]))?.integration, next);
+  return { ...saved, secret: openSecret(saved.secret) };
 }
 
 type Out = { code: number; status: "processed" | "duplicate" | "rejected" | "logged" | "ignored"; note: string; leadId?: number | null };
@@ -37,7 +41,7 @@ export async function handleAppx(token: string, event: string, raw: string, cont
     return await tx(() => processAppx(token, event, raw, contentType, secretHeader, source));
   } catch (e) {
     if (!(e instanceof Fail)) throw e;
-    const ws = await one(`SELECT id FROM workspaces WHERE JSON_VALUE(integration, '${source === "webhook" ? "$.hook.token" : "$.token"}')=?`, [token]);
+    const ws = await one(`SELECT id FROM workspaces WHERE ${source === "webhook" ? "hook_token" : "appx_token"}=?`, [token]);
     if (ws) await run("INSERT INTO inbound_events (workspace_id,source,event,status,note,body_hash,payload) VALUES (?,?,?,'rejected',?,?,?)", [ws.id,source,event,e.message.slice(0,480),sha256(event+raw),raw]);
     return { code: 200, status: "rejected", note: e.message };
   }
@@ -46,13 +50,19 @@ export async function handleAppx(token: string, event: string, raw: string, cont
 async function processAppx(token: string, event: string, raw: string, contentType: string, secretHeader: string | null, source: "appx" | "webhook"): Promise<Out> {
   if (!(event in APPX_EVENTS)) return { code: 404, status: "rejected", note: "unknown event" };
   if (!/^[a-f0-9]{32}$/.test(token)) return { code: 404, status: "rejected", note: "unknown endpoint" };
-  const ws = await one(`SELECT * FROM workspaces WHERE JSON_VALUE(integration, '${source === "webhook" ? "$.hook.token" : "$.token"}')=? FOR UPDATE`, [token]);
+  // Indexed, exact lookup: only this business's row is read and locked.
+  const ws = await one(`SELECT * FROM workspaces WHERE ${source === "webhook" ? "hook_token" : "appx_token"}=? FOR UPDATE`, [token]);
   if (!ws) return { code: 404, status: "rejected", note: "unknown endpoint" };
-  const integ = source === "webhook" ? await hookFor(ws) : pj<Integration>(ws.integration, { token, secret: "", consent: true });
+  const stored = pj<Partial<Integration>>(ws.integration, {});
+  const integ = source === "webhook" ? await hookFor(ws) : { token, secret: openSecret(stored.secret), consent: stored.consent ?? true };
+  // A secret that was set but can no longer be opened (app key changed without APP_SECRET_OLD) must not turn into "no secret".
+  const sealedButUnreadable = (v: unknown) => typeof v === "string" && v.startsWith("v2.") && !openSecret(v);
+  const unreadable = sealedButUnreadable(source === "webhook" ? pj<{ hook?: { secret?: string } }>(ws.integration, {}).hook?.secret : stored.secret);
   const log = async (o: Out, payload = raw) => {
     await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, source, event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload]);
     return o;
   };
+  if (unreadable) return log({ code: 401, status: "rejected", note: "the webhook secret cannot be read with the current app key: create a new secret" }, "");
   if (integ.secret && !safeEqual(integ.secret, secretHeader)) return log({ code: 401, status: "rejected", note: "missing or wrong X-Webhook-Secret header" }, "");
   if (ws.status === "suspended") return log({ code: 403, status: "rejected", note: "workspace suspended" });
   if (raw.length > 64000) return log({ code: 413, status: "rejected", note: "payload too large" }, "");
@@ -237,10 +247,10 @@ export type Razorpay = { token: string; secret: string; consent: boolean };
 /** This business's Razorpay receiver: its own URL, and the webhook secret to type into Razorpay. Created on first use. */
 export async function razorpayFor(ws: Row): Promise<Razorpay> {
   const cur = pj<{ razorpay?: Partial<Razorpay> }>(ws.integration, {}).razorpay;
-  if (cur?.token) return { token: cur.token, secret: cur.secret ?? "", consent: cur.consent ?? true };
+  if (cur?.token) return { token: cur.token, secret: openSecret(cur.secret), consent: cur.consent ?? true };
   const rz = { token: randomToken(16), secret: randomToken(16), consent: true };
   const fresh = pj<{ razorpay?: Razorpay }>((await one("SELECT integration FROM workspaces WHERE id=?", [ws.id]))?.integration, {}).razorpay;
-  if (fresh?.token) return fresh;
+  if (fresh?.token) return { ...fresh, secret: openSecret(fresh.secret) };
   await setIntegrationKey(ws.id, "razorpay", rz);
   return rz;
 }
@@ -250,8 +260,9 @@ export async function handleRazorpay(token: string, raw: string, signature: stri
   try { return await tx(() => processRazorpay(token, raw, signature)); }
   catch (e) {
     if (!(e instanceof Fail)) throw e;
-    const ws = await one("SELECT id FROM workspaces WHERE JSON_VALUE(integration, '$.razorpay.token')=?", [token]);
-    const event = razorpayEvent(JSON.parse(raw))?.event ?? "razorpay";
+    const ws = await one("SELECT id FROM workspaces WHERE rzp_token=?", [token]);
+    let event = "razorpay";
+    try { event = razorpayEvent(JSON.parse(raw))?.event ?? event; } catch { /* not JSON: logged as rejected below */ }
     if (ws) await run("INSERT INTO inbound_events (workspace_id,source,event,status,note,body_hash,payload) VALUES (?,'razorpay',?,'rejected',?,?,?)", [ws.id,event,e.message.slice(0,480),sha256(event+raw),raw]);
     return { code: 200,status: "rejected",note: e.message };
   }
@@ -259,7 +270,7 @@ export async function handleRazorpay(token: string, raw: string, signature: stri
 
 async function processRazorpay(token: string, raw: string, signature: string | null): Promise<Out> {
   if (!/^[a-f0-9]{32}$/.test(token)) return { code: 404, status: "rejected", note: "unknown endpoint" };
-  const ws = await one("SELECT * FROM workspaces WHERE JSON_VALUE(integration, '$.razorpay.token')=? FOR UPDATE", [token]);
+  const ws = await one("SELECT * FROM workspaces WHERE rzp_token=? FOR UPDATE", [token]);
   if (!ws) return { code: 404, status: "rejected", note: "unknown endpoint" };
   const rz = await razorpayFor(ws), integ: Integration = rz;
   let event = "razorpay";

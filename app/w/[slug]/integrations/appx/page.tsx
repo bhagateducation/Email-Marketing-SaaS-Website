@@ -9,8 +9,8 @@ import { integrationFor } from "@/lib/appx";
 import { APPX_EVENTS, APPX_KEYS, type AppxEvent } from "@/lib/appx-map";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, PageHeader, Select, Table, Note } from "@/components/ui";
-import { ActionButton, ActionForm, CopyButton, Submit, SwitchToggle } from "@/components/client";
-import { saveIntegration, sendSampleEvent } from "@/app/actions/account";
+import { ActionButton, ActionForm, CopyButton, SecretField, Submit, SwitchToggle } from "@/components/client";
+import { revealSecret, saveIntegration, sendSampleEvent } from "@/app/actions/account";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
 import { RejectedEvents } from "@/components/rejected-events";
 import { integrationStatus } from "@/lib/integration-status";
@@ -53,8 +53,8 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
           <div className="space-y-2.5 text-[12.5px]">
             {integ.secret ? (
               <div>
-                <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="X-Webhook-Secret value" />X-Webhook-Secret value <Note title="Secret header">Requests without this header are refused.</Note></span><CopyButton text={integ.secret} label="Copy" /></div>
-                <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{integ.secret}</code>
+                <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="X-Webhook-Secret value" />X-Webhook-Secret value <Note title="Secret header">Requests without this header are refused.</Note></span></div>
+                <SecretField reveal={revealSecret.bind(null, slug, "appx")} />
               </div>
             ) : <p className="rounded-lg bg-amber-50 p-2 text-amber-900">Secret header is off. Anyone with your URLs could send events. Turn it on below.</p>}
             {/* The switch posts the intent for the flip it makes: on creates a secret, off clears it. */}

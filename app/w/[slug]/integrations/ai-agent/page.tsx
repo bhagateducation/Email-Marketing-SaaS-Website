@@ -2,13 +2,13 @@ import Link from "next/link";
 import { Bot, History, KeyRound, ListChecks, MessageSquareText, ShieldCheck } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
-import { agentOf, agentTools, agentUrl } from "@/lib/agent-tools";
+import { agentOf, agentTools } from "@/lib/agent-tools";
 import { integrationStatus } from "@/lib/integration-status";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, PageHeader, Table } from "@/components/ui";
-import { ActionButton, CopyButton, SwitchToggle } from "@/components/client";
+import { ActionButton, CopyButton, SecretField, SwitchToggle } from "@/components/client";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
-import { saveAgent } from "@/app/actions/account";
+import { revealSecret, saveAgent } from "@/app/actions/account";
 
 export const metadata = { title: "AI agent" };
 
@@ -26,7 +26,7 @@ export default async function AiAgent({ params }: { params: Promise<{ slug: stri
   const { slug } = await params;
   const ctx = await wsPage(slug, "settings.manage"), agent = agentOf(ctx.ws), save = saveAgent.bind(null, slug);
   const [status, log] = await Promise.all([integrationStatus(ctx.ws), q("SELECT id, action, created_at FROM audit_logs WHERE workspace_id=? AND action LIKE 'agent.%' ORDER BY id DESC LIMIT 20", [ctx.ws.id])]);
-  const me = status.find((x) => x.key === "agent")!, url = agent ? agentUrl(agent) : "";
+  const me = status.find((x) => x.key === "agent")!;
   return (
     <>
       <PageHeader icon={<Bot />} tone="indigo" title="AI agent" desc="Ask Claude, ChatGPT or another AI agent about your business. It reads your numbers here and prepares campaign drafts for you.">
@@ -39,11 +39,10 @@ export default async function AiAgent({ params }: { params: Promise<{ slug: stri
             <div className="space-y-3 text-[12.5px]"><p>Create a link, then add it once in your AI agent. You can remove it at any time.</p><ActionButton action={save} fields={{ intent: "create" }} className="btn-primary">Create link</ActionButton></div>
           ) : (
             <div className="space-y-3 text-[12.5px]">
-              <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{url}</code>
+              <SecretField reveal={revealSecret.bind(null, slug, "agent")} label="Copy link" hint="Link hidden for safety" />
               <p className="rounded-lg bg-amber-50 p-2 text-amber-900">Keep this link secret, like a password. Anyone who has it can read your business numbers.</p>
               <label className="flex items-center gap-2 font-semibold text-ink"><SwitchToggle action={save} fields={{ intent: agent.drafts ? "drafts_off" : "drafts_on" }} on={agent.drafts} label="Let the agent prepare drafts" />Let the agent prepare campaign drafts</label>
               <div className="flex flex-wrap gap-1.5">
-                <CopyButton text={url} label="Copy link" />
                 <ActionButton action={save} fields={{ intent: "rotate" }} confirm="Create a new link? The current one stops working immediately.">New link</ActionButton>
                 <ActionButton action={save} fields={{ intent: "remove" }} className="btn btn-sm btn-danger" confirm="Remove the link? Your AI agent can no longer read anything.">Remove link</ActionButton>
               </div>

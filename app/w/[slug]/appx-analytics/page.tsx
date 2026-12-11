@@ -109,11 +109,11 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             {/* One row: Today · Yesterday · Weekly · Monthly. Today is the "since midnight" preset; Yesterday is that one calendar day. */}
             <PeriodPills items={periods.map(([, l, href, on]) => ({ label: l, href, on }))} />
           </div>
-          <form className="filters max-sm:!hidden" role="group" aria-label="Custom dates">
+          <form className="filters max-sm:!hidden" aria-label="Custom dates">
             <input type="hidden" name="tab" value={tab} />{A.opt.course && <input type="hidden" name="course" value={A.opt.course} />}{A.opt.category && <input type="hidden" name="category" value={A.opt.category} />}
             <CustomDates from={toInput(range.from)} to={toInput(new Date(+range.to - 1))} on={range.custom} days={range.custom ? undefined : String(range.days)} apply />
           </form>
-          <form className="filters" role="search">
+          <form className="filters" role="search" aria-label="Filter analytics">
             <input type="hidden" name="tab" value={tab} />
             {range.custom ? <><input type="hidden" name="from" value={toInput(range.from)} /><input type="hidden" name="to" value={toInput(new Date(+range.to - 1))} /></> : <input type="hidden" name="days" value={String(range.days)} />}
             <FilterMenu count={[A.opt.course, A.opt.category].filter(Boolean).length} clearHref={qs({ course: "", category: "" })}>

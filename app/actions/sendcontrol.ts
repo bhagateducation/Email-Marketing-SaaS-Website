@@ -131,7 +131,7 @@ async function control(slug: string, _p: Result, fd: FormData): Promise<Result> 
       await enqueue("message.send", { id }, { wsId: ctx.ws.id, dedupe: `msg:${id}:policy:${+e.decision.resumeAt!}` });
       return { ok: "Queued. Daily quota and sending hours apply to Send now too; it will resume automatically." };
     }
-    const m = await one("SELECT status, error FROM messages WHERE id=?", [id]);
+    const m = await one("SELECT status, error FROM messages WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
     if (m?.status === "sent") return { ok: "Sent." };
     throw new Fail(`Not sent: ${m?.error || "it is back in the queue"}.`);
   }

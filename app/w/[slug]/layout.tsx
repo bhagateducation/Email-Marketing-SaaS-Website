@@ -109,7 +109,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
         <>
           <span className="truncate text-[12.5px] font-semibold text-ink lg:hidden">{ws.name}</span>
           {ctx.can("leads.view") && (
-            <form action={`${base}/leads`} role="search" className="hidden min-w-0 max-w-xs grow sm:block">
+            <form action={`${base}/leads`} role="search" aria-label="Find a student anywhere in the workspace" className="hidden min-w-0 max-w-xs grow sm:block">
               <label><span className="sr-only">Find a student</span><input name="q" type="search" placeholder="Find a student: name, email or phone" className="input h-8 w-full text-[12.5px]" /></label>
             </form>
           )}

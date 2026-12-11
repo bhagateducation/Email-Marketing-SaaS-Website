@@ -22,7 +22,7 @@ export const agentUrl = (a: Agent) => `${APP_URL()}/api/mcp/${a.token}`;
 /** The business a link belongs to, or null. The exact compare matters: the database's own one ignores capital letters. */
 export async function agentWs(token: string): Promise<{ ws: Row; agent: Agent } | null> {
   if (!/^[\w-]{20,100}$/.test(token)) return null;
-  const ws = await one("SELECT * FROM workspaces WHERE JSON_VALUE(integration, '$.agent.token')=? AND status <> 'suspended'", [token]), agent = ws && agentOf(ws);
+  const ws = await one("SELECT * FROM workspaces WHERE agent_token=? AND status <> 'suspended'", [token]), agent = ws && agentOf(ws);
   return ws && agent && safeEqual(agent.token, token) ? { ws, agent } : null;
 }
 

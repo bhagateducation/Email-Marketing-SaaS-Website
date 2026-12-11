@@ -1,18 +1,15 @@
 import { NextResponse } from "next/server";
 import { handleAppx } from "@/lib/appx";
-import { clientIp, rateLimit } from "@/lib/auth";
+import { badToken, inboundGate, readBody, tooLarge, tooMany, TooLarge } from "@/lib/inbound";
 
 // Appx calls this once per event. One URL per event, per workspace (see the Integrations page).
 export async function POST(req: Request, { params }: { params: Promise<{ token: string; event: string }> }) {
   const { token, event } = await params;
-  try {
-    await rateLimit(`appx:${token}:${await clientIp()}`, 600, 60);
-  } catch {
-    return NextResponse.json({ status: "rate_limited" }, { status: 429 });
-  }
-  if (Number(req.headers.get("content-length") ?? 0) > 64000) return NextResponse.json({ status: "rejected", message: "payload too large" }, { status: 413 });
-  const raw = await req.text();
+  try { await inboundGate("appx"); } catch { return tooMany(); }
+  let raw: string;
+  try { raw = await readBody(req, 64_000); } catch (e) { if (e instanceof TooLarge) return tooLarge(); throw e; }
   const r = await handleAppx(token, event, raw, req.headers.get("content-type") ?? "", req.headers.get("x-webhook-secret"));
+  if (r.code === 401 || r.code === 404) await badToken();
   return NextResponse.json({ status: r.status, message: r.note }, { status: r.code });
 }
 
