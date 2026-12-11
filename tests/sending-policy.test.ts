@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readSendingPolicy, sendingDecision, validateSendingPolicy } from "../lib/sending-policy.ts";
+import { defaultPerMinute, effectivePerMinute, MAX_PER_MINUTE, readSendingPolicy, sendingDecision, validateSendingPolicy } from "../lib/sending-policy.ts";
 
-const policy = { dailyLimit: 2, window: true, start: "09:00", end: "18:00" };
+const policy = { dailyLimit: 2, window: true, start: "09:00", end: "18:00", perMinute: 0 };
 const decide = (iso: string, used = 0, p = policy, tz = "Asia/Kolkata") => sendingDecision(p, tz, used, new Date(iso));
 
 test("sending is unlimited by default; only an explicit daily policy restricts it", () => {
@@ -42,4 +42,18 @@ test("invalid quota and ambiguous same-time windows cannot be saved", () => {
   assert.throws(() => validateSendingPolicy({ ...policy, start: "25:00" }));
   assert.throws(() => validateSendingPolicy({ ...policy, end: "09:00" }));
   assert.equal(validateSendingPolicy({ ...policy, dailyLimit: 0, window: false }).dailyLimit, 0);
+});
+test("each mailbox has its own speed: unset uses the platform default, a bad or huge value is capped", () => {
+  assert.equal(readSendingPolicy("{}").perMinute, 0);
+  assert.equal(defaultPerMinute({}), 30);
+  assert.equal(defaultPerMinute({ MAIL_PER_MINUTE: "120" }), 120);
+  assert.equal(defaultPerMinute({ MAIL_PER_MINUTE: "99999" }), MAX_PER_MINUTE);
+  assert.equal(defaultPerMinute({ MAIL_PER_MINUTE: "abc" }), 30);
+  assert.equal(effectivePerMinute({ perMinute: 0 }, { MAIL_PER_MINUTE: "45" }), 45);
+  assert.equal(effectivePerMinute({ perMinute: 60 }, { MAIL_PER_MINUTE: "45" }), 60);
+  assert.equal(readSendingPolicy(JSON.stringify({ sending: { perMinute: 5000 } })).perMinute, MAX_PER_MINUTE);
+  assert.equal(readSendingPolicy(JSON.stringify({ sending: { perMinute: -3 } })).perMinute, 0);
+  assert.throws(() => validateSendingPolicy({ ...policy, perMinute: MAX_PER_MINUTE + 1 }));
+  assert.throws(() => validateSendingPolicy({ ...policy, perMinute: 1.5 }));
+  assert.doesNotThrow(() => validateSendingPolicy({ ...policy, perMinute: 90 }));
 });
