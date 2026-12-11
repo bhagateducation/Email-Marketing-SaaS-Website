@@ -1,4 +1,4 @@
-import { pool, q } from "./db";
+import { pool, q, run } from "./db";
 
 /**
  * Live updates. When a business's data changes (an app event, a new student, an email sent, opened or clicked, an
@@ -12,7 +12,7 @@ const WINDOW = 1000, DELAY = 250;
 const state = new Map<number, { last: number; timer: ReturnType<typeof setTimeout> | null }>();
 
 function write(wsId: number) {
-  pool().query("INSERT INTO live_ver (workspace_id, v) VALUES (?, 1) ON DUPLICATE KEY UPDATE v = v + 1", [wsId]).catch((e) => console.error("[live] bump", (e as Error).message));
+  run("INSERT INTO live_ver (workspace_id, v) VALUES (?, 1) ON DUPLICATE KEY UPDATE v = v + 1", [wsId], pool()).catch((e) => console.error("[live] bump", (e as Error).message));
 }
 
 export function bump(wsId: number | null | undefined) {

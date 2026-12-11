@@ -20,21 +20,45 @@ type Q = Pool | PoolConnection;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string, any>;
 
+/**
+ * The database server (or the host's network) can close an idle pooled connection, and after a restart or a deploy
+ * several at once. The pool then hands out a socket that is already dead and the query fails with ECONNRESET or
+ * "connection is in closed state". When the statement provably never reached the server (the socket failed while
+ * writing, or was already closed), it is sent once more on a fresh connection, so a visitor or a webhook never sees
+ * the error. Inside a transaction nothing is retried: the transaction's connection itself is gone and the caller must fail.
+ */
+export function neverSent(e: unknown) {
+  const x = e as { code?: string; syscall?: string; message?: string; fatal?: boolean };
+  return (x?.code === "ECONNRESET" && x.syscall === "write") || x?.code === "EPIPE" || /closed state/i.test(String(x?.message ?? ""));
+}
+async function send(sql: string, params: unknown[], c: Q) {
+  try {
+    return (await c.query(sql, params))[0];
+  } catch (e) {
+    if (c !== g.__pool || !neverSent(e)) throw e; // a transaction's connection, or an error after the server got it
+    console.warn("[db] connection was closed, sending again:", (e as Error).message);
+    return (await pool().query(sql, params))[0];
+  }
+}
 export async function q<T = Row>(sql: string, params: unknown[] = [], c: Q = connection()): Promise<T[]> {
-  const [rows] = await c.query(sql, params);
-  return rows as T[];
+  return (await send(sql, params, c)) as T[];
 }
 export const one = async <T = Row>(sql: string, params: unknown[] = [], c: Q = connection()) => (await q<T>(sql, params, c))[0] ?? null;
 export async function run(sql: string, params: unknown[] = [], c: Q = connection()) {
-  const [r] = await c.query(sql, params);
-  return r as ResultSetHeader;
+  return (await send(sql, params, c)) as ResultSetHeader;
 }
 export async function tx<T>(fn: (c: PoolConnection) => Promise<T>): Promise<T> {
   const existing = transactionConnection.getStore();
   if (existing) return fn(existing);
-  const c = await pool().getConnection();
-  try {
+  let c = await pool().getConnection();
+  // A pooled connection the server already closed fails on BEGIN, before anything ran: take a fresh one once.
+  try { await c.beginTransaction(); } catch (e) {
+    c.destroy();
+    if (!neverSent(e)) throw e;
+    c = await pool().getConnection();
     await c.beginTransaction();
+  }
+  try {
     const out = await transactionConnection.run(c, () => fn(c));
     await c.commit();
     return out;
