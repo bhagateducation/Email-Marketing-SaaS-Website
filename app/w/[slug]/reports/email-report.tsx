@@ -102,6 +102,16 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
         <Stat icon={<CircleX />} tone="red" invert label="Failed" value={n(t.failed)} change={ch(t.failed, p.failed)} sub={`${failRate}% · ${n(t.bounced)} bounced · ${n(t.skipped)} not sent`} href={log("undelivered")} />
       </div>
 
+      {Number(t.total) === 0 ? (
+        // Nothing was sent in this period: one short panel instead of ten empty cards. The list health below is still true.
+        <Card>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ico ico-royal"><Mail className="h-[18px] w-[18px]" /></span>
+            <div className="min-w-0 flex-1"><div className="text-[14px] font-semibold text-ink">No emails in this period</div><div className="text-[12.5px] text-mute">Charts, campaigns, best times and subject lines appear here once emails go out. Try a longer period:</div></div>
+            <div className="flex flex-wrap gap-1.5">{([["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "3 months"]] as const).map(([r, l]) => <Link key={r} href={`/${slug}/reports?${new URLSearchParams({ range: r, ...(kind ? { kind } : {}) })}`} className="sub-pill">{l}</Link>)}</div>
+          </div>
+        </Card>
+      ) : <>
       <div className="grid gap-3 xl:grid-cols-[1.6fr_1fr]">
         <Card title={oneDay ? "By hour" : "By day"} icon={<CalendarClock />} sub="Delivered, opened and clicked. Hover for numbers" info={<ul><li>Each point counts the emails created on that {oneDay ? "hour" : "day"} (your timezone): delivered, opened, clicked, and failed (failed plus bounced).</li><li>Only emails to a student in your list are counted.</li><li>Opens are approximate: some email apps block the tracking image.</li></ul>}>
           {series.length === 0 ? <Empty title="No emails in this period" desc="Pick a longer period." /> : (
@@ -127,11 +137,14 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
         ) : null) : undefined)}
       </Card>
 
-      <div className="grid gap-3 xl:grid-cols-2">
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))]">
+        {heat.length > 0 && (
         <Card title="Best time to send" icon={<Clock />} info={<ul><li>Open rate of delivered emails by the weekday and hour they went out, in your timezone.</li><li>The best hour and day are picked only from slots with at least 20 emails, so one lucky email does not decide it.</li><li>Use it to schedule your next campaign.</li></ul>} sub={bestHour ? `Opens are highest around ${hr(bestHour.b)}${bestDay ? ` on ${DAYS[Number(bestDay.b)]}` : ""}` : "Needs at least 20 emails in an hour"}>
           {heat.length === 0 ? <Empty title="Not enough data" /> : <Heatmap unit="%" min={0} fmt={(v) => String(v)} cells={heat.map((r) => ({ day: Number(r.d), hour: Number(r.h), value: Number(r.sent) >= 5 ? pc(r.opened, r.sent) : 0, hint: `${n(r.sent)} sent` }))} />}
           <p className="hint mt-2">Each square is the open rate of emails sent at that weekday and hour. Squares with fewer than 5 emails are left empty.</p>
         </Card>
+        )}
+        {domains.length > 0 && (
         <Card title="Inbox providers" icon={<AtSign />} pad={false} sub="Where your emails land" info={<ul><li>Emails in this period grouped by the part of the address after @ (gmail.com, yahoo.com...), the 8 largest.</li><li>Opened and clicked are shares of delivered emails. Failed counts failed and bounced.</li><li>Many failures at one provider usually means it is blocking or spam-filtering your sender: check your DNS records in Email sending.</li></ul>}>
           {domains.length === 0 ? <Empty title="No data" /> : (
             <Table head={["Domain", "Emails", "Opened", "Clicked", "Failed"]}>
@@ -139,14 +152,18 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
             </Table>
           )}
         </Card>
+        )}
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-3">
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))]">
+        {subjects.length > 0 && (
         <Card title="Best subject lines" pad={false} sub="Open rate, campaigns with at least 30 sent" info={<p>Campaign subjects delivered at least 30 times in this period, ranked by open rate (opened ÷ delivered). Automatic emails are left out. Reuse the style of the top ones.</p>}>
           {subjects.length === 0 ? <Empty title="Not enough data" /> : (
             <RankBars unit="%" data={subjects.map((r) => ({ label: String(r.subject), value: pc(r.opened, r.sent), sub: `${n(r.sent)} sent · ${rate(r.clicked, r.sent)} clicked` }))} />
           )}
         </Card>
+        )}
+        {kinds.length > 0 && (
         <Card title="By product type" pad={false} sub="Students by the type of course they follow" info={<p>Delivered emails grouped by the type of the course on the student&apos;s record (course, test series, digital product...). Opened and clicked are shares of delivered. Shows which kind of student reads your emails most.</p>}>
           {kinds.length === 0 ? <Empty title="No data" /> : (
             <Table head={["Type", "Delivered", "Opened", "Clicked"]}>
@@ -154,12 +171,17 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
             </Table>
           )}
         </Card>
+        )}
         <Card title="Why emails failed" icon={<CircleX />} pad={false} info={<ul><li>Failed and bounced emails in this period, grouped by the error the mail server gave (the 6 most common).</li><li>The count is emails; “people” is different addresses.</li><li><b>Open failed</b> lists them in the email log, where you can see each one.</li></ul>} actions={Number(t.failed) > 0 && <Link href={log("undelivered")} className="btn btn-sm">Open failed</Link>}>
           {reasons.length === 0 ? <Empty title="No failures" desc="Nothing failed in this period." /> : (
             <ul className="divide-y divide-line/70 text-[12.5px]">{reasons.map((r) => <li key={String(r.reason)} className="flex items-start gap-2 px-4 py-2.5"><span className="min-w-0 flex-1 break-words text-ink">{String(r.reason || "No reason given")}</span><span className="shrink-0 tabular-nums text-mute">{n(r.cnt)} · {n(r.people)} people</span></li>)}</ul>
           )}
         </Card>
       </div>
+
+      {(() => { const none = [heat.length === 0 && "Best time to send", domains.length === 0 && "Inbox providers", subjects.length === 0 && "Best subject lines", kinds.length === 0 && "By product type"].filter(Boolean);
+        return none.length > 0 && <p className="text-[12px] text-mute">Not enough emails yet for: {none.join(" · ")}. They fill in as more emails go out.</p>; })()}
+      </>}
 
       <Card title="List health" icon={<UserMinus />} sub="Your whole contact list, today" info={<ul><li>Your whole student list right now, not only this period.</li><li><b>Can be emailed</b>: has consent, has not unsubscribed and the address has not bounced. Only these get campaigns.</li><li>The “in this period” number counts students who unsubscribed during the selected dates.</li></ul>}>
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">

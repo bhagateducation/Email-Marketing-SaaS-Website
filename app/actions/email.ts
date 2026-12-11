@@ -403,30 +403,54 @@ export const manualSend = act(async (slug: string, _p: Result, fd: FormData) => 
   return { ok: `Sending to ${count.toLocaleString("en-IN")} student${count === 1 ? "" : "s"} (${span.label}). Emails are being prepared now; students who already had this email${fd.get("skip_bought") === "on" ? " or have bought" : ""} are skipped. Follow them on Live sending.` };
 });
 
-export const toggleWorkflow = act(async (slug: string, _p: Result, fd: FormData) => {
-  const ctx = await wsAction(slug, "automations.manage", "workflow.toggle");
-  const id = n(fd, "id"), on = s(fd, "on") === "1";
+/**
+ * Switches one automation on or off. Off: nothing new starts and its waiting emails are cancelled. On: it needs an email
+ * step and a free workflow slot, and its email type is switched on. Shared by the row switch and the bulk action.
+ */
+async function switchWorkflow(ctx: Awaited<ReturnType<typeof wsAction>>, slug: string, id: number | null, on: boolean): Promise<string> {
   const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
   if (!wf) throw new Fail("Automation not found.");
-  const path = `/w/${slug}`;
   if (!on) {
-    await run("UPDATE workflows SET status='paused' WHERE id=? AND status='active'", [id]);
+    await run("UPDATE workflows SET status='paused' WHERE id=? AND workspace_id=? AND status='active'", [id, ctx.ws.id]);
     await run(`UPDATE messages m JOIN workflow_runs r ON r.id=m.run_id SET m.status='skipped', m.error='Automation switched off'
       WHERE m.workspace_id=? AND m.status='queued' AND r.is_test=0 AND r.workflow_id=?`, [ctx.ws.id, id]);
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.switched_off", target: String(id) });
-    revalidatePath(path, "layout");
-    return { ok: "Switched off. Nothing new starts, and its waiting emails are cancelled." };
+    return "Switched off. Nothing new starts, and its waiting emails are cancelled.";
   }
   const steps = pj<{ type: string }[]>(wf.status === "draft" ? wf.draft_steps : wf.steps ?? wf.draft_steps, []);
-  if (!steps.some((x) => x.type === "email")) throw new Fail("Add at least one email step in the editor first.");
+  if (!steps.some((x) => x.type === "email")) throw new Fail(`“${wf.name}” has no email step yet: add one in the editor first.`);
   // Automations that are marked active but silent (their type or the main switch is off) stay off: pause them before anything is switched on.
-  const silent = (await q("SELECT id, trigger_type FROM workflows WHERE workspace_id=? AND status='active' AND id<>?", [ctx.ws.id, id])).filter((f) => !autoMailAllowed(ctx.ws.automail, f.trigger_type));
+  // Read the email switches fresh: in a bulk action an earlier automation in the same request may have just switched a type on.
+  const automail = (await one("SELECT automail FROM workspaces WHERE id=?", [ctx.ws.id]))?.automail ?? ctx.ws.automail;
+  const silent = (await q("SELECT id, trigger_type FROM workflows WHERE workspace_id=? AND status='active' AND id<>?", [ctx.ws.id, id])).filter((f) => !autoMailAllowed(automail, f.trigger_type));
   if (silent.length) await run("UPDATE workflows SET status='paused' WHERE workspace_id=? AND id IN (?)", [ctx.ws.id, silent.map((f) => f.id)]);
   if (wf.status !== "active") await withLimit(ctx.ws.id, "workflows", 1, (c) => run(wf.status === "draft" ? "UPDATE workflows SET steps=COALESCE(steps, draft_steps), status='active' WHERE id=?" : "UPDATE workflows SET status='active' WHERE id=?", [id], c));
   await updateWsJson(ctx.ws.id, "automail", (cur) => ({ on: true, types: { ...readAutoMail(JSON.stringify(cur)).types, [wf.trigger_type]: true } }));
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "workflow.switched_on", target: String(id), meta: { paused_silent: silent.map((f) => f.id) } });
-  revalidatePath(path, "layout");
-  return { ok: "Switched on. It runs for new events from now." };
+  return "Switched on. It runs for new events from now.";
+}
+
+export const toggleWorkflow = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "workflow.toggle");
+  const msg = await switchWorkflow(ctx, slug, n(fd, "id"), s(fd, "on") === "1");
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: msg };
+});
+
+/** Switch the ticked automations on or off together. Each one follows the same rules as its own switch; the reply says which could not. */
+export const bulkWorkflows = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "automations.manage", "workflow.bulk");
+  const op = s(fd, "op"), ids = fd.getAll("ids").map(Number).filter((x) => Number.isSafeInteger(x) && x > 0).slice(0, 500);
+  if (op !== "on" && op !== "off") throw new Fail("Choose an action.");
+  if (!ids.length) throw new Fail("Tick at least one automation.");
+  let done = 0; const problems: string[] = [];
+  for (const id of ids) {
+    try { await switchWorkflow(ctx, slug, id, op === "on"); done++; } catch (e) { if (e instanceof Fail) problems.push(e.message); else throw e; }
+  }
+  revalidatePath(`/w/${slug}`, "layout");
+  const head = `${done} automation${done === 1 ? "" : "s"} switched ${op}.`;
+  if (problems.length && !done) throw new Fail(problems[0]);
+  return { ok: problems.length ? `${head} ${problems.length} could not: ${problems[0]}${problems.length > 1 ? " …" : ""}` : head };
 });
 
 /** "Apply this style to every automation email": the colours, sizes, alignment and header of one email copied onto the designer emails

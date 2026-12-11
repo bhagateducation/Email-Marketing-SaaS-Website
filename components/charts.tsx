@@ -146,10 +146,17 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
     const o = by.get(id) ?? { purchases: 0, revenue: 0, signups: 0 };
     by.set(id, { purchases: o.purchases + r.purchases, revenue: o.revenue + r.revenue, signups: o.signups + r.signups });
   }
-  const max = Math.max(1, ...[...by.values()].map((v) => v.purchases));
-  const total = [...by.values()].reduce((a, v) => a + v.purchases, 0) + other;
+  // Coloured by purchases; when no state has a purchase yet, by signups, so a new app still shows where interest comes from.
+  const metric: "purchases" | "signups" = [...by.values()].some((v) => v.purchases) ? "purchases" : "signups";
+  const val = (v?: { purchases: number; signups: number }) => (v ? v[metric] : 0);
+  const max = Math.max(1, ...[...by.values()].map((v) => val(v)));
+  const total = [...by.values()].reduce((a, v) => a + val(v), 0) + (metric === "purchases" ? other : 0);
   const ranked = STATES.map(([id, name]) => ({ id, name, ...(by.get(id) ?? { purchases: 0, revenue: 0, signups: 0 }) })).filter((r) => r.purchases || r.signups).sort((a, b) => b.purchases - a.purchases || b.signups - a.signups);
   // Sequential scale, light to deep indigo; states with no buyers stay neutral grey.
+  if (!by.size) return (
+    // No state at all: a short note instead of an empty grey map.
+    <p className="flex items-start gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[12.5px] text-copy">No state in this period yet. Appx sends the student&apos;s state with signups and purchases when it is filled in the app; the map fills in by itself.</p>
+  );
   const shade = (v: number) => (v ? `rgba(47,86,214,${(0.16 + 0.84 * Math.sqrt(v / max)).toFixed(2)})` : "var(--chart-grid)");
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,420px)_1fr]">
@@ -158,18 +165,18 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
           {Array.from({ length: 7 * 9 }, (_, i) => {
             const st = STATES.find(([, , c, r]) => r * 9 + c === i);
             if (!st) return <span key={i} />;
-            const v = by.get(st[0]), p = v?.purchases ?? 0;
+            const v = by.get(st[0]), p = val(v);
             return (
-              <span key={i} title={`${st[1]}: ${p} purchases${v ? ` · ${fmtMoney(v.revenue)} · ${v.signups} signups` : ""}`}
+              <span key={i} title={`${st[1]}: ${v?.purchases ?? 0} purchases${v ? ` · ${fmtMoney(v.revenue)} · ${v.signups} signups` : ""}`}
                 className="chart-fade flex aspect-square flex-col items-center justify-center rounded-[7px] text-[9.5px] font-bold leading-none transition hover:z-10 hover:scale-110 hover:shadow-lg"
-                style={{ background: shade(p), color: p / max > 0.35 ? "#fff" : "var(--color-copy)" }}>
+                style={{ background: shade(p), color: !p ? "var(--color-copy)" : p / max >= 0.6 ? "#fff" : "var(--color-ink)" }}>
                 {st[0]}{p > 0 && <span className="mt-0.5 text-[8.5px] font-semibold opacity-90">{p >= 1000 ? `${(p / 1000).toFixed(1)}k` : p}</span>}
               </span>
             );
           })}
         </div>
         <div className="mt-2 flex items-center gap-2 text-[10.5px] text-mute">
-          <span>Fewer</span><span className="h-2 flex-1 rounded-full" style={{ background: "linear-gradient(90deg, rgba(47,86,214,.16), rgba(47,86,214,1))" }} /><span>More purchases</span>
+          <span>Fewer</span><span className="h-2 flex-1 rounded-full" style={{ background: "linear-gradient(90deg, rgba(47,86,214,.16), rgba(47,86,214,1))" }} /><span>More {metric}</span>
         </div>
       </div>
       <div className="min-w-0">
@@ -179,10 +186,10 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
               <li key={r.id} className="grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-2 text-[12.5px]">
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10.5px] font-bold ${i < 3 ? "ico ico-peri text-white" : "bg-gray-100 text-mute"}`}>{i + 1}</span>
                 <span className="min-w-0">
-                  <span className="flex items-baseline justify-between gap-2"><span className="truncate font-semibold text-ink">{r.name}</span><span className="shrink-0 tabular-nums text-mute">{fmtMoney(r.revenue)}</span></span>
-                  <span className="mt-0.5 block h-1.5 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full bg-brand" style={{ width: `${r.purchases ? Math.max(2, (r.purchases / max) * 100) : 0}%` }} /></span>
+                  <span className="flex items-baseline justify-between gap-2"><span className="truncate font-semibold text-ink">{r.name}</span><span className="shrink-0 tabular-nums text-mute">{metric === "purchases" ? fmtMoney(r.revenue) : `${r.signups} signup${r.signups === 1 ? "" : "s"}`}</span></span>
+                  <span className="mt-0.5 block h-1.5 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full bg-brand" style={{ width: `${val(r) ? Math.max(2, (val(r) / max) * 100) : 0}%` }} /></span>
                 </span>
-                <span className="w-14 text-right tabular-nums font-semibold text-ink">{r.purchases}<span className="ml-0.5 text-[10.5px] font-normal text-mute">{total ? ` · ${Math.round((r.purchases / total) * 100)}%` : ""}</span></span>
+                <span className="w-16 text-right tabular-nums font-semibold text-ink">{val(r)}<span className="ml-0.5 text-[10.5px] font-normal text-mute">{total ? ` · ${Math.round((val(r) / total) * 100)}%` : ""}</span></span>
               </li>
             ))}
           </ol>

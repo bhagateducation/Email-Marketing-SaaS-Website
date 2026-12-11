@@ -14,27 +14,34 @@ import { zoneOffsetSql } from "@/lib/pure";
 import { memo } from "@/lib/memo";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Tile, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit, SwitchToggle, FilterMenu } from "@/components/client";
-import { addRevenuePack, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
+import { addRevenuePack, bulkWorkflows, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
 import { readScope } from "@/lib/scope";
 
 export const metadata = { title: "Automations" };
 
-export default async function Automations({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string; kind?: string }> }) {
+export default async function Automations({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string; kind?: string; trigger?: string }> }) {
   const { slug } = await params;
   const spx = await searchParams, tab = spx.tab ?? "";
   const ctx = await wsPage(slug, "automations.manage");
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Automations" points={["Welcome, follow-up and win-back emails", "Runs by itself on app events"]} />;
   const id = ctx.ws.id, base = `/${slug}/automations`, tz = ctx.ws.timezone;
+  // Run counts in one grouped pass over this business's runs, not two sub-queries per automation.
   const flows = await q(
-    `SELECT w.*, (SELECT COUNT(*) FROM workflow_runs r WHERE r.workflow_id=w.id AND r.is_test=0) runs,
-       (SELECT COUNT(*) FROM workflow_runs r WHERE r.workflow_id=w.id AND r.status='running' AND r.is_test=0) running
-     FROM workflows w WHERE w.workspace_id=? ORDER BY w.id`, [id]);
+    `SELECT w.*, COALESCE(c.runs,0) runs, COALESCE(c.running,0) running
+     FROM workflows w LEFT JOIN (SELECT workflow_id, COUNT(*) runs, SUM(status='running') running FROM workflow_runs WHERE workspace_id=? AND is_test=0 GROUP BY workflow_id) c ON c.workflow_id=w.id
+     WHERE w.workspace_id=? ORDER BY w.id`, [id, id]);
   const failed = await q("SELECT * FROM jobs WHERE workspace_id=? AND status='failed' ORDER BY id DESC LIMIT 50", [id]);
   const runs = tab === "runs" ? await q("SELECT r.*, w.name wf, l.email FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id LEFT JOIN leads l ON l.id=r.lead_id WHERE r.workspace_id=? ORDER BY r.id DESC LIMIT 100", [id]) : [];
   const kindOf = (w: Record<string, unknown>) => pj<{ kind?: string }>(w.trigger_config as string, {}).kind ?? "";
   const scope = await readScope();
   const want = spx.kind ?? (scope || "all"); // all | general | course | test | digital | other
-  const shown = flows.filter((w) => want === "all" || (want === "general" ? !kindOf(w) : kindOf(w) === want));
+  const inKind = flows.filter((w) => want === "all" || (want === "general" ? !kindOf(w) : kindOf(w) === want));
+  // What starts them: a chip per trigger (with how many and how many are on), so a long list is filtered in one tap.
+  const isOn = (w: Record<string, unknown>) => w.status === "active" && autoMailAllowed(ctx.ws.automail, String(w.trigger_type));
+  const trig = spx.trigger && spx.trigger in TRIGGERS ? spx.trigger : "";
+  const byTrigger = Object.keys(TRIGGERS).map((t) => ({ t, all: inKind.filter((w) => w.trigger_type === t) })).filter((x) => x.all.length);
+  const shown = inKind.filter((w) => !trig || w.trigger_type === trig)
+    .sort((a, b) => Number(isOn(b)) - Number(isOn(a)) || Object.keys(TRIGGERS).indexOf(String(a.trigger_type)) - Object.keys(TRIGGERS).indexOf(String(b.trigger_type)) || Number(a.id) - Number(b.id));
   const TILE_ICON: Record<string, typeof Layers> = { all: Layers, general: WorkflowIcon, course: BookOpen, test: ClipboardCheck, digital: FileText, other: Package };
   const TILE_TONE: Record<string, string> = { all: "indigo", general: "slate", course: "emerald", test: "violet", digital: "amber", other: "sky" };
   const tiles: [string, string][] = [["all", "All"], ["general", "General (all products)"], ...KINDS];
@@ -51,7 +58,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="purple" title="Email campaigns · Workflows" desc={`${use.workflows} of ${fmtLimit(lim.workflows)} active workflows used`}>
+      <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="purple" title="Automations" desc={`${use.workflows} of ${fmtLimit(lim.workflows)} active workflows used`}>
         <ActionButton action={addRevenuePack.bind(null, slug)} className="btn" confirm="Add the ready-made sales automations as drafts? Nothing runs until you switch each one on.">Add revenue automations</ActionButton>
         <Modal label={<><Plus className="h-3.5 w-3.5" />New workflow</>} title="New workflow" className="btn-primary">
           <ActionForm action={createWorkflow.bind(null, slug)} className="space-y-3">
@@ -102,20 +109,29 @@ export default async function Automations({ params, searchParams }: { params: Pr
             </Table>
           )
         ) : shown.length === 0 ? <Empty title={flows.length ? "No automations in this group" : "No workflows yet"} desc="Start from a template: enquiry follow-up, demo reminders, batch launch, offer expiry or enrollment welcome." /> : (
-          <Table head={["Workflow", "Trigger", "Product", "Runs now?", "Runs", "In progress", ""]}>
-            {shown.map((w) => (
-              <tr key={w.id}>
-                <td className="max-w-[260px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-[11px] text-amber-700">unpublished changes</span>}{pj<{ manual?: number }>(w.trigger_config as string, {}).manual ? <span className="block text-[11px] font-semibold text-amber-800">Send by hand</span> : null}</td>
-                <td>{TRIGGERS[w.trigger_type]?.label}</td>
-                <td>{kindOf(w) ? <Badge tone="gray">{KINDS.find(([k]) => k === kindOf(w))?.[1]}</Badge> : <span title="Runs for every product: courses, test series, digital and other. Open the editor and pick one product to limit it."><Badge tone="orange">All products (incl. test series)</Badge></span>}</td>
-                <td>{(() => { const on = w.status === "active" && autoMailAllowed(ctx.ws.automail, w.trigger_type); return (
-                  <div className="flex items-center gap-2"><SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={on} label={`${w.name}: ${on ? "on" : "off"}`} confirmOn={kindOf(w) ? "Switch this automation on? It will email students for new events from now on." : "Switch this automation on? It runs for ALL products (courses, test series, digital, other). To email only course students, open the editor and set Product to Courses first."} />
-                    <span className={`text-[12px] font-semibold ${on ? "text-emerald-700" : "text-mute"}`}>{on ? "ON" : w.status === "draft" ? "Draft" : "OFF"}</span></div>); })()}</td>
-                <td>{w.runs}</td><td>{w.running}</td>
-                <td className="text-right"><Link href={`${base}/${w.id}`} className="btn btn-sm">Open editor</Link></td>
+          <>
+          {byTrigger.length > 1 && (
+            <nav className="flex gap-1.5 overflow-x-auto border-b border-line/80 px-3 py-2.5" aria-label="Filter by what starts it">
+              <Link href={`${base}?kind=${want}`} aria-current={!trig ? "page" : undefined} className="sub-pill">All · {inKind.length}</Link>
+              {byTrigger.map(({ t, all }) => <Link key={t} href={`${base}?kind=${want}&trigger=${t}`} aria-current={trig === t ? "page" : undefined} className="sub-pill">{TRIGGERS[t as keyof typeof TRIGGERS].label} · {all.length}{all.some(isOn) && <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500" title={`${all.filter(isOn).length} on`} />}</Link>)}
+            </nav>
+          )}
+          <Table bulk={{ action: bulkWorkflows.bind(null, slug), noun: "automations", options: [["on", "Switch on"], ["off", "Switch off (cancels their waiting emails)"]] }} head={["Automation", "Starts when", "Products", "On / off", "Activity", ""]}>
+            {shown.map((w) => {
+              const on = isOn(w), kind = kindOf(w);
+              return (
+              <tr key={w.id} data-id={w.id}>
+                <td className="max-w-[280px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-[11px] text-amber-700">unpublished changes</span>}{pj<{ manual?: number }>(w.trigger_config, {}).manual ? <span className="ml-1 text-[11px] text-mute">· manual</span> : null}</td>
+                <td className="whitespace-nowrap">{TRIGGERS[w.trigger_type as keyof typeof TRIGGERS]?.label}</td>
+                <td>{kind ? <Badge tone="blue">{KINDS.find(([k]) => k === kind)?.[1]}</Badge> : <span className="text-[12px] text-mute" title="Runs for every product: courses, test series, digital and other. Open the editor and pick one product to limit it.">All products</span>}</td>
+                <td><div className="flex items-center gap-2"><SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={on} label={`${w.name}: ${on ? "on" : "off"}`} confirmOn={kind ? "Switch this automation on? It will email students for new events from now on." : "Switch this automation on? It runs for every product, including test series. Pick one product in the editor to limit it."} />
+                  <span className={`text-[12px] font-semibold ${on ? "text-emerald-700" : "text-mute"}`}>{on ? "On" : w.status === "draft" ? "Draft" : "Off"}</span></div></td>
+                <td className="whitespace-nowrap text-[12.5px]">{Number(w.runs) ? <>{Number(w.runs).toLocaleString("en-IN")} students{Number(w.running) ? <span className="text-mute"> · {Number(w.running)} in progress</span> : null}</> : <span className="text-mute">Not run yet</span>}</td>
+                <td className="text-right"><Link href={`${base}/${w.id}`} className="btn btn-sm">Edit</Link></td>
               </tr>
-            ))}
+            ); })}
           </Table>
+          </>
         )}
       </Card>
     </>
