@@ -140,7 +140,9 @@
   .pop-in { animation: pop 0.2s cubic-bezier(.22,1,.36,1) both; transform-origin: top right; }
   .toast-in { animation: toast 0.25s cubic-bezier(.2,.9,.3,1.2) both; }
   .sheet-in { animation: sheet 0.32s cubic-bezier(.22,1,.36,1) both; }
-  .drawer-in { animation: drawer 0.3s cubic-bezier(.22,1,.36,1) both; }
+  .drawer-in { animation: drawer 0.34s cubic-bezier(.22,1,.36,1) both; }
+  .drawer-out { animation: drawer-out 0.24s cubic-bezier(.4,0,.6,1) both; }
+  .fade-out { animation: fadebg 0.24s ease reverse both; }
   .fade-bg { animation: fadebg 0.25s ease both; }
   .nav-progress { animation: progress 6s cubic-bezier(.05,.8,.2,1) forwards; }
   .chart-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .6s cubic-bezier(.4,0,.2,1) forwards; }
@@ -172,10 +174,11 @@
 /* Sidebar rail: icons never move; labels fade in and out and are clipped by the narrow rail, so nothing jumps. */
 /* One easing for the slide, the label fade and the group headings, so the rail opens as one movement. */
 /* The sidebar floats beside the page as a rounded white card. */
-.sidebar { width: 76px; border-radius: 24px; transition: width .14s ease-out, box-shadow .14s ease-out; contain: layout; }
+/* Opening: the rail widens on a soft ease-out curve and the labels fade in just after it starts. Closing: labels fade first, then it narrows. */
+.sidebar { --nav-ease: cubic-bezier(.22,1,.36,1); width: 76px; border-radius: 24px; transition: width .3s var(--nav-ease), box-shadow .3s var(--nav-ease); contain: layout; will-change: width; }
 .sidebar[data-wide] { width: 248px; }
-.sidebar .nav-label { white-space: nowrap; opacity: 1; transition: opacity .1s ease-out; }
-.sidebar:not([data-wide]) .nav-label { opacity: 0; pointer-events: none; }
+.sidebar .nav-label { white-space: nowrap; opacity: 1; transform: none; transition: opacity .22s ease .08s, transform .3s var(--nav-ease) .04s; }
+.sidebar:not([data-wide]) .nav-label { opacity: 0; transform: translateX(-6px); pointer-events: none; transition: opacity .1s ease, transform .15s ease; }
 .sidebar .nav-group + .nav-group { margin-top: 10px; }
 .sidebar .nav-group-label { height: 20px; line-height: 20px; overflow: hidden; transition: color .16s ease .06s; }
 /* Rail: each heading folds into a thin divider, so icons sit evenly with no empty rows. */
@@ -225,13 +228,37 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   .tbl.cards td[data-label]:not(:first-child)::before { content: attr(data-label); color: var(--color-mute); font-size: 11.5px; text-align: left; flex-shrink: 0; }
   .tbl.cards td:empty { display: none; }
   .tbl.cards td > * { min-width: 0; }
+  /* The row menu (⋮) and the open/close button sit in the card's top-right corner instead of taking a line of their own. */
+  .tbl.cards tr { position: relative; }
+  .tbl.cards td[data-menu] { position: absolute; top: 8px; right: 8px; width: auto; padding: 0; }
+  .tbl.cards td[data-menu]::before { display: none; }
+  .tbl.cards tr:has(> td[data-menu]:not(:empty)) > td[data-peek]:is(:first-child, [data-n] + td) { padding-right: 44px; }
+  /* Short card: title, one key detail, then the rest on tap in a two-column grid (label above value). */
+  .tbl.cards tr[data-c] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; padding: 10px 12px 8px 44px; }
+  .tbl.cards tr[data-c] > td[data-n] { position: absolute; left: 12px; top: 11px; margin: 0; }
+  .tbl.cards tr[data-c] > td[data-peek] { grid-column: 1 / -1; padding: 0 84px 2px 0; }
+  .tbl.cards tr[data-c] > td[data-peek] + td[data-peek] { justify-content: flex-start; gap: 6px; font-size: 12px; padding-bottom: 4px; }
+  .tbl.cards tr[data-c] > td[data-peek] + td[data-peek]::before { font-size: 11px; }
+  .tbl.cards tr[data-c] > td[data-menu] { right: 44px; }
+  .tbl.cards tr[data-c] > td[data-toggle] { position: absolute; top: 6px; right: 6px; width: auto; padding: 0; display: block; }
+  .tbl.cards tr[data-c]:not([data-open]) > td[data-x] { display: none; }
+  .tbl.cards tr[data-c] > td[data-x] { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 1px; text-align: left; padding: 6px 0; border-top: 1px dashed var(--color-line); animation: fade .2s ease-out both; }
+  .tbl.cards tr[data-c] > td[data-x]::before { font-size: 10.5px; }
+  .tbl.cards tr[data-c] { cursor: pointer; }
+  .filter-sheet:not([hidden]) { animation: sheet .32s cubic-bezier(.22,1,.36,1) both; box-shadow: 0 -12px 40px rgba(0,0,0,.2); }
 }
+/* Open/close button of a phone card; on wider screens the row is a normal table row and the button is not shown. */
+.tbl td[data-toggle] { display: none; }
+.row-toggle { display: inline-flex; height: 30px; width: 30px; align-items: center; justify-content: center; border-radius: 999px; color: var(--color-ink); transition: background-color .2s, transform .3s cubic-bezier(.22,1,.36,1); }
+.row-toggle:hover { background: var(--color-gray-100); }
+.row-toggle[aria-expanded="true"] { transform: rotate(180deg); }
 .nav-scroll { scrollbar-width: none; }
 
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes sheet { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes drawer { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes drawer-out { from { transform: none; } to { transform: translateX(-100%); } }
 @keyframes fadebg { from { opacity: 0; } to { opacity: 1; } }
 @keyframes tick { from { transform: scale(.7); } to { transform: none; } }
 @keyframes toast { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
