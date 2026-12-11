@@ -26,12 +26,13 @@ import { AreaChart } from "@/components/charts";
 import { ActionForm, LinkSpinner, Modal, MoreMenu, SentEmail, Submit } from "@/components/client";
 import { sendProgress, viewMessage } from "@/app/actions/progress";
 import { saveMailPrefs, saveSendingPolicy } from "@/app/actions/email";
-import { sendControl } from "@/app/actions/sendcontrol";
+import { bulkEmails, sendControl } from "@/app/actions/sendcontrol";
 import { Tick } from "@/components/tick";
 import { DeliveryRecovery } from "@/components/delivery-recovery";
 import { ARCHIVED, RETRYABLE } from "@/lib/delivery-recovery";
 import { DELETE_ASK, deliveryUnknown } from "@/lib/bounce-parse";
 import { sendingStatus } from "@/lib/sending-engine";
+import { defaultPerMinute, MAX_PER_MINUTE } from "@/lib/sending-policy";
 import { BOUGHT_AFTER_CLICK, clickSales } from "@/lib/email-sales";
 import { ClickSalesCard } from "@/components/click-sales";
 
@@ -178,6 +179,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <ActionForm action={saveSendingPolicy.bind(null, slug)} className="space-y-3">
             <fieldset disabled={!ctx.can("settings.manage")} className="space-y-3 disabled:opacity-70">
               <div><label className="block"><span className="label">Daily email quota</span><input name="daily_limit" type="number" min={0} step={1} required defaultValue={sending!.policy.dailyLimit} aria-describedby="daily-quota-help" className="input" /></label><p id="daily-quota-help" className="hint">0 = unlimited. Applies to campaigns, automations, test emails and Send now. Each SMTP attempt counts, including rejected or uncertain deliveries.</p></div>
+              <div><label className="block"><span className="label">Emails per minute</span><input name="per_minute" type="number" min={0} max={MAX_PER_MINUTE} step={1} defaultValue={sending!.policy.perMinute} aria-describedby="per-minute-help" className="input" /></label><p id="per-minute-help" className="hint">0 = recommended ({defaultPerMinute()} a minute). Your mail provider decides the safe speed: raise it only if your plan allows more. Emails are spread evenly, so a big campaign never arrives as one burst that gets the mailbox blocked.</p></div>
               <Check toggle name="sending_window" value="1" defaultChecked={sending!.policy.window} label="Send only during selected hours" />
               <div className="grid grid-cols-2 gap-3">
                 <label><span className="label">Sending starts at</span><input name="sending_start" type="time" required defaultValue={sending!.policy.start} className="input" /></label>
@@ -254,11 +256,11 @@ export default async function Emails({ params, searchParams }: { params: Promise
         </span>}
         </div>
         {rows.length === 0 ? (inArchive ? <Empty title="The Archive is empty" desc="Failed emails you archive are kept here until you restore or delete them." /> : <Empty title="No emails match" desc="Emails appear here as soon as they are queued." />) : (
-          <Table start={(page - 1) * PER} head={["Student", "Subject", "From", "Status", "Opened", "Clicked", "Bought", "When", ""]}>
+          <Table start={(page - 1) * PER} bulk={ctx.can("campaigns.manage") ? { action: bulkEmails.bind(null, slug), noun: "emails", options: [["pause", "Pause waiting emails"], ["resume", "Resume paused emails"], ["cancel", "Cancel waiting emails"], ["archive", "Archive failed emails"], ["restore", "Bring archived back"], ["delete", "Delete failed emails"]] } : undefined} head={["Student", "Subject", "From", "Status", "Opened", "Clicked", "Bought", "When", ""]}>
             {rows.map((r) => {
               const [l, t] = STATUS[String(r.status)] ?? [String(r.status), "gray"];
               return (
-                <tr key={String(r.id)}>
+                <tr key={String(r.id)} data-id={String(r.id)}>
                   <td className="max-w-[200px] truncate">{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`} className="font-semibold text-ink hover:text-brand">{String(r.to_email)}</Link> : String(r.to_email)}</td>
                   <td className="max-w-[240px] truncate" title={String(r.subject)}>{String(r.subject)}</td>
                   <td className="max-w-[160px] truncate">{r.campaign ? <Link href={`/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex max-w-full items-center gap-1"><Bot className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} /><span className="truncate" title={String(r.workflow)}>{String(r.workflow)}</span></span> : "—"}</td>
