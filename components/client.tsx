@@ -1058,6 +1058,8 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   useEffect(() => () => document.getElementById(`tblcss-${tid}`)?.remove(), [tid]);
   const ctl = (named.length > 1 || canSelect) ? (
     <div className={cx("flex items-center justify-end gap-0.5", lastBlank ? "" : "border-b border-line/70 px-2 py-1 sm:absolute sm:right-1.5 sm:top-1 sm:z-10 sm:border-0 sm:p-0")}>
+          {/* Tables with bulk actions show "Select" in plain sight, not only inside the options menu. */}
+          {bulk && canSelect && <button type="button" className={cx("btn btn-sm", selecting && "border-brand text-brand")} aria-pressed={selecting} onClick={toggleSelect}><SquareCheck className="h-3.5 w-3.5" />{selecting ? "Done" : "Select"}</button>}
           <MoreMenu label="Table options" icon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
             {canSelect && <button type="button" onClick={toggleSelect}><SquareCheck />{selecting ? "Stop selecting" : bulk ? "Select rows (bulk actions)" : "Select rows"}</button>}
             <button type="button" onClick={() => exportRows()}><Download />{picked.length ? `Download ${picked.length} selected (CSV)` : "Download this page (CSV)"}</button>
