@@ -200,7 +200,7 @@ export async function deliver(id: number, byHand = false) {
   if (now.to_email !== m.to_email && (await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email=?", [ws.id, now.to_email]))) return skip(id, "Suppressed address");
   Object.assign(m, now);
   if (!String(m.subject ?? "").trim() || !/<img|[^\s<>]/.test(String(m.html ?? "").replace(/<[^>]*>/g, (t) => (/^<img/i.test(t) ? "<img" : "")))) return skip(id, "Empty email: no subject or text");
-  if (!canSend(ws)) return skip(id, "Connect your own email in Settings → Email sender to send emails");
+  if (!canSend(ws)) return skip(id, "Connect your own email in Integrations → Email sending to send emails");
   // The account-wide switch (Live sending page). Emails to students wait or are cancelled; tests and internal emails without a student still go.
   const halt = m.lead_id && !byHand ? activeHalt(readMailPrefs(ws.mailprefs).halt) : null;
   if (halt) return halt.mode === "pause"

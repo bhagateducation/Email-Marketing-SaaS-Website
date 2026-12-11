@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { bump } from "@/lib/live";
 import { run, q, one } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { batchFilter, requeue, STUCK, BATCH_WINDOW } from "@/lib/batch";
@@ -162,6 +163,7 @@ export const bulkEmails = act(async (slug: string, _p: Result, fd: FormData) => 
     else if (op === "cancel") c = (await run("UPDATE messages SET status='skipped', error='Cancelled by you' WHERE workspace_id=? AND id IN (?) AND status IN ('queued','paused')", [ctx.ws.id, ids])).affectedRows;
     else throw new Fail("Choose an action.");
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `email.bulk_${op}`, meta: { asked: ids.length, changed: c } });
+    if (c) bump(ctx.ws.id); // teammates looking at the same lists see it too
     revalidatePath(`/w/${slug}/emails`);
     const skipped = ids.length - c;
     return { ok: `${c.toLocaleString("en-IN")} email${c === 1 ? "" : "s"} updated.${skipped ? ` ${skipped.toLocaleString("en-IN")} were not in a state this applies to and were left as they are.` : ""}` };

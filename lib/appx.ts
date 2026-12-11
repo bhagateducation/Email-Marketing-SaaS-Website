@@ -1,4 +1,5 @@
 import { one, q, run, tx, pj, isDup, updateWsJson, type Row } from "./db";
+import { bump } from "./live";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
 import { APPX_EVENTS, applyMap, normalize, parseBody, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
@@ -42,6 +43,7 @@ export async function handleAppx(token: string, event: string, raw: string, cont
   } catch (e) {
     if (!(e instanceof Fail)) throw e;
     const ws = await one(`SELECT id FROM workspaces WHERE ${source === "webhook" ? "hook_token" : "appx_token"}=?`, [token]);
+    if (ws) bump(ws.id);
     if (ws) await run("INSERT INTO inbound_events (workspace_id,source,event,status,note,body_hash,payload) VALUES (?,?,?,'rejected',?,?,?)", [ws.id,source,event,e.message.slice(0,480),sha256(event+raw),raw]);
     return { code: 200, status: "rejected", note: e.message };
   }
@@ -59,6 +61,7 @@ async function processAppx(token: string, event: string, raw: string, contentTyp
   const sealedButUnreadable = (v: unknown) => typeof v === "string" && v.startsWith("v2.") && !openSecret(v);
   const unreadable = sealedButUnreadable(source === "webhook" ? pj<{ hook?: { secret?: string } }>(ws.integration, {}).hook?.secret : stored.secret);
   const log = async (o: Out, payload = raw) => {
+    bump(ws.id); // after the transaction commits, open pages of this business refresh
     await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, source, event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload]);
     return o;
   };
@@ -263,6 +266,7 @@ export async function handleRazorpay(token: string, raw: string, signature: stri
     const ws = await one("SELECT id FROM workspaces WHERE rzp_token=?", [token]);
     let event = "razorpay";
     try { event = razorpayEvent(JSON.parse(raw))?.event ?? event; } catch { /* not JSON: logged as rejected below */ }
+    if (ws) bump(ws.id);
     if (ws) await run("INSERT INTO inbound_events (workspace_id,source,event,status,note,body_hash,payload) VALUES (?,'razorpay',?,'rejected',?,?,?)", [ws.id,event,e.message.slice(0,480),sha256(event+raw),raw]);
     return { code: 200,status: "rejected",note: e.message };
   }
@@ -275,6 +279,7 @@ async function processRazorpay(token: string, raw: string, signature: string | n
   const rz = await razorpayFor(ws), integ: Integration = rz;
   let event = "razorpay";
   const log = async (o: Out, payload = raw) => {
+    bump(ws.id); // after the transaction commits, open pages of this business refresh
     await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, "razorpay", event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload]);
     return o;
   };

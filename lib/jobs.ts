@@ -1,4 +1,5 @@
 import { q, run, one, pj, isDup, type Row } from "./db";
+import { bump } from "./live";
 import { randomToken } from "./pure";
 import { interleave, rotate } from "./fair";
 import { assertSendingOpen, emailWorkReady, EMAIL_JOB_TYPES, refreshDueSendingEngines, SendingDeferred } from "./sending-engine";
@@ -100,6 +101,7 @@ async function runOne(job: Row, lock: string): Promise<boolean> {
     if (job.workspace_id && job.type !== "message.send" && EMAIL_JOB_TYPES.includes(job.type)) await assertSendingOpen(Number(job.workspace_id));
     await handle(job);
     await run("UPDATE jobs SET status='done', lock_id=NULL, last_error=NULL WHERE id=? AND lock_id=?", [job.id, lock]);
+    bump(job.workspace_id as number); // an email went out, an automation moved on: open pages of this business update
     return true;
   } catch (e) {
     if (e instanceof SendingDeferred) {

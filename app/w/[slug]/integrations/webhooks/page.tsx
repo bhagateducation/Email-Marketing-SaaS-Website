@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IntegrationGuide } from "@/components/integration-guide";
 import { LabelIcon } from "@/components/icons";
 import { ListChecks, Unplug, Webhook } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -27,7 +28,8 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
   return (
     <>
       <PageHeader icon={<Webhook />} tone="indigo" title="Webhooks" desc="Connect any tool that can send a webhook: forms, payment gateways, CRMs, Zapier or Make, or your own website.">
-        <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
+
+        <IntegrationGuide k="webhooks" label="Webhooks" href={`/${slug}/integrations/webhooks`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="webhooks" status={status} />
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{me.state !== "off" && <ActionButton action={save} fields={{ intent: "rotate_url" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect this webhook? New URLs are created and the current ones stop working at once. Events already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>

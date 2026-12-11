@@ -1,4 +1,5 @@
 import type { PoolConnection } from "mysql2/promise";
+import { bump } from "./live";
 import { one, q, run, tx, pj, isDup, type Row } from "./db";
 import { Fail } from "./auth";
 import { APP_URL, withLimit, money } from "./billing";
@@ -185,6 +186,7 @@ export type LeadInput = { email: string; name?: string; phone?: string; source?:
 export async function upsertLead(wsId: number, d: LeadInput): Promise<{ id: number; created: boolean }> {
   const email = d.email.trim().toLowerCase();
   if (!isEmail(email)) throw new Fail("Enter a valid email address.");
+  bump(wsId); // new or updated student: open pages of this business refresh (after this write commits)
   const existing = await one("SELECT id, consent, tags FROM leads WHERE workspace_id=? AND email=?", [wsId, email]);
   const tags = (t: string) => [...new Set(t.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))].join(",").slice(0, 490);
   if (existing) {
@@ -260,6 +262,7 @@ export async function validateManualEnrollment(wsId: number, input: { courseId: 
   return { courseId, batchId, offerId, amount };
 }
 export async function enroll(wsId: number, e: { leadId: number; courseId: number; batchId?: number | null; offerId?: number | null; amount?: number; source: "manual" | "checkout" | "appx"; paymentRef?: string | null }) {
+  bump(wsId);
   const lead = await one("SELECT id FROM leads WHERE id=? AND workspace_id=?", [e.leadId, wsId]);
   const course = await one("SELECT id, name FROM courses WHERE id=? AND workspace_id=?", [e.courseId, wsId]);
   if (!lead || !course) throw new Fail("Lead or course not found.");

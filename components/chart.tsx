@@ -29,6 +29,12 @@ export function Chart(props: Props) {
   const hasData = N > 0 && series.some((s) => s.values.some((v) => v));
   if (hasData && lineOnly && N <= 2) return <Snapshot labels={labels} series={series} />;
   const leftS = series.filter((s) => s.axis !== "right"), rightS = series.filter((s) => s.axis === "right");
+  // A panel whose series are all zero says nothing: the other panel takes the space (with its own axis).
+  const live = (ss: Series[]) => ss.some((s) => s.values.some((v) => v));
+  if (hasData && !independent && leftS.length && rightS.length && (!live(leftS) || !live(rightS))) {
+    const only = live(leftS) ? leftS : rightS.map((s) => ({ ...s, axis: "left" as const }));
+    return <Chart {...props} series={only} />;
+  }
   if (hasData && !independent && leftS.length && rightS.length) {
     const h = Math.max(140, Math.round(height * 0.62));
     return (
@@ -38,6 +44,8 @@ export function Chart(props: Props) {
       </div>
     );
   }
+  // A few people or orders per step (0, 1, 2…) read as columns; the dashed comparison stays a thin line over them.
+  if (hasData && lineOnly && few(series)) return <Plot {...props} series={series.map((s) => ({ ...s, type: s.dashed ? "line" : "bar" }))} />;
   return <Plot {...props} />;
 }
 

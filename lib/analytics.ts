@@ -1,3 +1,4 @@
+import { bucketsOf } from "./range";
 import { q, pj } from "./db";
 import { appxStats, normalize, parseBody, parseWhen, type EventRow } from "./appx-map";
 import { appxRange } from "./appx-range";
@@ -81,7 +82,12 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
   // Read the full selected periods in bounded database pages.
   const all = events;
   const cur = all.filter((r) => new Date(r.created_at) >= range.from), prev = all.filter((r) => new Date(r.created_at) < range.from);
-  const s = appxStats(cur, opt), p = appxStats(prev, opt);
+  // The trend uses every step of the period, empty ones included, so quiet days (or hours, for one day) show as zero
+  // instead of being skipped; one day is shown hour by hour.
+  const buckets = bucketsOf(range.from, range.to, tz, 60);
+  const s = appxStats(cur, { ...opt, hourly: buckets.hourly }), p = appxStats(prev, { ...opt, hourly: buckets.hourly });
+  const bySeries = new Map(s.series.map((x) => [x.label, x]));
+  const trend = buckets.keys.map((k, i) => ({ ...(bySeries.get(k) ?? { signups: 0, purchases: 0, revenue: 0, cancelled: 0 }), label: buckets.labels[i] }));
 
   const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
   const spend = await q("SELECT id, spent_on, channel, course, amount, leads, note FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on <= ? ORDER BY spent_on DESC, id DESC LIMIT 500", [wsId, day(range.from), day(new Date(+range.to - 1))]);
@@ -96,7 +102,7 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
   const courses = (await q("SELECT name FROM courses WHERE workspace_id=? ORDER BY name", [wsId])).map((r) => r.name as string);
   const categories = [...new Set(Object.values(categoryOf))].sort();
   const renewals = due.filter((x) => +x.expires > Date.now());
-  return { renewals, range, s, p, cur, opt, spend, spendTotal, prevSpend, goals, courses, categories, categoryOf, month: { net: month?.net ?? 0, start: monthStart, dayOfMonth, daysInMonth } };
+  return { renewals, range, s, p, trend, per: buckets.per, cur, opt, spend, spendTotal, prevSpend, goals, courses, categories, categoryOf, month: { net: month?.net ?? 0, start: monthStart, dayOfMonth, daysInMonth } };
 }
 
 /** Renewals due: the latest access expiry per student and course (a renewal replaces the older one), ending in the next 30 days. The same for every filter. */

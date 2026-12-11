@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IntegrationGuide } from "@/components/integration-guide";
 import { Inbox, Mail, PlugZap, Unplug } from "lucide-react";
 import { bounceCfg, imapHostFor } from "@/lib/bounce";
 import { fmtDate } from "@/lib/pure";
@@ -23,7 +24,8 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
   return (
     <>
       <PageHeader icon={<Mail />} tone="rose" title="Email sending" desc="The mailbox your emails go out from, and the checks that help them reach the inbox.">
-        <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
+
+        <IntegrationGuide k="email" label="Email sending" href={`/${slug}/integrations/email`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="email" status={status} />
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span><ActionButton action={checkMailConnection.bind(null, slug)} className="btn btn-sm ml-auto"><PlugZap className="h-3.5 w-3.5" />Check connection now</ActionButton>{ownSmtp && <ActionButton action={disconnectMailbox.bind(null, slug)} className="btn btn-sm btn-danger" confirm="Disconnect your mailbox? Emails stop going out until another mailbox is connected."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
@@ -92,7 +94,7 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
         )}
         {bounce.last && <p className={`mt-2 text-[12px] ${bounce.last.error ? "text-amber-800" : "text-mute"}`}>Last check {fmtDate(bounce.last.at, ws.timezone, true)}: {bounce.last.error ? bounce.last.error : `${bounce.last.found} returned emails found, ${bounce.last.moved} notices moved to Trash.`}</p>}
       </Card>
-      <p className="mt-3 text-[12.5px] text-mute">The look of your emails (header, signature, footer) is in <Link href={`/${slug}/settings`} className="font-semibold text-brand">Settings</Link>.</p>
+      <p className="mt-3 text-[12.5px] text-mute">The look of your emails (header, signature, footer) is in <Link href={`/${slug}/emails?tab=design`} className="font-semibold text-brand">Email settings → Email design</Link>.</p>
     </>
   );
 }

@@ -162,7 +162,7 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
             return (
               <span key={i} title={`${st[1]}: ${p} purchases${v ? ` · ${fmtMoney(v.revenue)} · ${v.signups} signups` : ""}`}
                 className="chart-fade flex aspect-square flex-col items-center justify-center rounded-[7px] text-[9.5px] font-bold leading-none transition hover:z-10 hover:scale-110 hover:shadow-lg"
-                style={{ background: shade(p), color: p / max > 0.35 ? "#fff" : "#475569" }}>
+                style={{ background: shade(p), color: p / max > 0.35 ? "#fff" : "var(--color-copy)" }}>
                 {st[0]}{p > 0 && <span className="mt-0.5 text-[8.5px] font-semibold opacity-90">{p >= 1000 ? `${(p / 1000).toFixed(1)}k` : p}</span>}
               </span>
             );

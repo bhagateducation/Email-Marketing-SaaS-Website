@@ -172,7 +172,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
  * Everything the Appx analytics page shows, computed from stored webhook bodies (oldest first).
  * `course` keeps only events about that course; `tz` buckets days, weekdays and hours in your business's zone.
  */
-export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string; category?: string; categoryOf?: Record<string, string>; guess?: (name: string) => string; kind?: string; kindOf?: (name: string) => string } = {}) {
+export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string; category?: string; categoryOf?: Record<string, string>; guess?: (name: string) => string; kind?: string; kindOf?: (name: string) => string; hourly?: boolean } = {}) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: opt.tz || "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23", weekday: "short" });
   const catOf = (c: string) => (c && (opt.categoryOf?.[c.toLowerCase()] || opt.guess?.(c))) || "Uncategorised";
   // Formatting dates in a zone is slow; every zone offset is a multiple of 15 minutes, so cache per quarter hour.
@@ -228,12 +228,12 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
     if (d.email && r.event !== "purchase" && r.event !== "refund" && !firstTouch.has(d.email)) firstTouch.set(d.email, at);
     const L = local(at);
     const loc = d.state || d.district;
-    if (r.event === "signup") { inc(series, L.day, S, { signups: 1 }); if (loc) inc(place, loc, { signups: 0, purchases: 0 }, { signups: 1 }); if (d.state) inc(stateMap, d.state, ST, { signups: 1 }); }
+    if (r.event === "signup") { inc(series, opt.hourly ? `${L.day} ${String(L.hour).padStart(2, "0")}` : L.day, S, { signups: 1 }); if (loc) inc(place, loc, { signups: 0, purchases: 0 }, { signups: 1 }); if (d.state) inc(stateMap, d.state, ST, { signups: 1 }); }
     if (r.event === "demo-lead" && courseName) { inc(course, courseName, C, { demos: 1 }); inc(category, cat, CB, { demos: 1 }); }
     if (r.event === "course-published") published.push({ title: d.course, price: d.price, mrp: d.mrp, category: d.category || cat, at });
     if (r.event === "purchase") {
       gross += d.amount;
-      inc(series, L.day, S, { purchases: 1, revenue: d.amount });
+      inc(series, opt.hourly ? `${L.day} ${String(L.hour).padStart(2, "0")}` : L.day, S, { purchases: 1, revenue: d.amount });
       inc(course, courseName || "Unknown", C, { purchases: 1, revenue: d.amount });
       inc(category, cat, CB, { purchases: 1, revenue: d.amount });
       inc(month, L.day.slice(0, 7), { revenue: 0, refunded: 0, purchases: 0 }, { revenue: d.amount, purchases: 1 });
@@ -256,7 +256,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
     if (r.event === "payment-cancelled") {
       inc(course, courseName || "Unknown", C, { cancelled: 1 });
       inc(category, cat, CB, { cancelled: 1 });
-      inc(series, L.day, S, { cancelled: 1 });
+      inc(series, opt.hourly ? `${L.day} ${String(L.hour).padStart(2, "0")}` : L.day, S, { cancelled: 1 });
       if (d.status) status.set(d.status, (status.get(d.status) ?? 0) + 1);
       cancels.push({ email: d.email, name: d.name, phone: d.phone, course: courseName, link: d.link, status: d.status, at });
     }

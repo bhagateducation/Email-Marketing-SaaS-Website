@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IntegrationGuide } from "@/components/integration-guide";
 import { LabelIcon } from "@/components/icons";
 import { CreditCard, ListChecks, Unplug } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -26,7 +27,8 @@ export default async function RazorpayIntegration({ params }: { params: Promise<
   return (
     <>
       <PageHeader icon={<CreditCard />} tone="razor" title="Razorpay" desc="Payments from your own Razorpay account become sales, failed payments and refunds in the panel, live.">
-        <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
+
+        <IntegrationGuide k="razorpay" label="Razorpay" href={`/${slug}/integrations/razorpay`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="razorpay" status={status} />
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]">

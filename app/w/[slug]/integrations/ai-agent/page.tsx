@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IntegrationGuide } from "@/components/integration-guide";
 import { Bot, History, KeyRound, ListChecks, MessageSquareText, ShieldCheck } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -30,7 +31,8 @@ export default async function AiAgent({ params }: { params: Promise<{ slug: stri
   return (
     <>
       <PageHeader icon={<Bot />} tone="indigo" title="AI agent" desc="Ask Claude, ChatGPT or another AI agent about your business. It reads your numbers here and prepares campaign drafts for you.">
-        <Link href={`/${slug}/integrations`} className="btn">All integrations</Link>
+
+        <IntegrationGuide k="agent" label="AI agent" href={`/${slug}/integrations/ai-agent`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="agent" status={status} />
       <div className="grid gap-3 lg:grid-cols-2">

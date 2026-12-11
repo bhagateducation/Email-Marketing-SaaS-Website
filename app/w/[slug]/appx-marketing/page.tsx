@@ -1,18 +1,15 @@
 import Link from "next/link";
 import { HELP } from "@/components/help";
 import { BarChart3, Smartphone } from "lucide-react";
-import { iconFor, toneOf } from "@/components/icons";
 import { wsPage } from "@/lib/auth";
 import { EmailNav } from "@/components/email-nav";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { readAutoMail } from "@/lib/pure";
-import { audienceCounts } from "@/lib/audience-counts";
 import { APPX_PACK, TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
-import { Badge, Card, Empty, PageHeader, SectionTitle, Table, Note, Upgrade } from "@/components/ui";
-import { UsersRound } from "lucide-react";
+import { Badge, Card, Empty, PageHeader, Table, Upgrade } from "@/components/ui";
 import { ActionButton, SwitchToggle } from "@/components/client";
-import { appxPack, emailAudience, toggleWorkflow } from "@/app/actions/email";
+import { appxPack, toggleWorkflow } from "@/app/actions/email";
 
 export const metadata = { title: "App marketing" };
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
@@ -27,7 +24,6 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
   const installed = new Map((await q("SELECT id, name, status FROM workflows WHERE workspace_id=?", [wsId])).map((w) => [w.name as string, w]));
   const allOn = pack.every((t) => installed.get(t.name)?.status === "active");
 
-  const audiences = (await audienceCounts(wsId)).map(({ def, ...r }) => ({ ...def, ...r }));
   const drafts = await q("SELECT id, name, created_at FROM campaigns WHERE workspace_id=? AND status='draft' AND (name LIKE 'New course:%' OR name LIKE 'New test:%') ORDER BY id DESC LIMIT 20", [wsId]);
   // Results per automation: a run "converts" when its student buys after the run started.
   const results = await q(
@@ -42,7 +38,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
 
   return (
     <>
-      <PageHeader info={HELP.appxMarketing} icon={<Smartphone />} tone="blue" title="Email campaigns · App automations" desc="Automations and audiences that run on what your Appx app reports: signups, demos, payments, tests and new courses." />
+      <PageHeader info={HELP.appxMarketing} icon={<Smartphone />} tone="blue" title="Automations · From your app" desc="Automations and audiences that run on what your Appx app reports: signups, demos, payments, tests and new courses." />
       <EmailNav slug={slug} section="campaigns" current="app" can={ctx.can} />
       {(() => { const a = readAutoMail(ctx.ws.automail); const offTypes = pack.filter((t) => !a.on || !a.types[t.trigger_type]); return offTypes.length > 0 && (
         <div className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900" role="status">
@@ -75,22 +71,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
 
       </Card>
 
-      <SectionTitle icon={<UsersRound />}>Audiences from your app <Note title="Audiences">Audiences update automatically as webhooks arrive. “Email them” opens a ready-made draft for that audience; nothing is sent until you press Send.</Note></SectionTitle>
-      <div className="mb-3 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-        {audiences.map((a) => { const I = iconFor(a.label); return (
-          <div key={a.key} className="card flex flex-col p-3">
-            <div className="flex items-start justify-between gap-2">
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneOf(a.group ?? a.label)}`}><I className="h-[18px] w-[18px]" strokeWidth={2.3} /></span>
-              <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-semibold text-ink" title={a.label}>{a.label}</div><div className="text-[12px] text-mute">{a.desc}</div></div>
-              <div className="shrink-0 text-right"><div className="text-[18px] font-semibold leading-tight text-ink tabular-nums">{n(a.total)}</div><div className="text-[11px] text-mute">{n(a.mailable)} can be emailed</div></div>
-            </div>
-            <div className="mt-2.5 flex gap-1.5">
-              <Link href={`${base}/leads?smart=${a.key}`} className="btn btn-sm">View</Link>
-              {a.mailable > 0 && <ActionButton action={emailAudience.bind(null, slug)} fields={{ audience: a.key }} className="btn-primary btn-sm">Email them</ActionButton>}
-            </div>
-          </div>
-        ); })}
-      </div>
+      <p className="mb-3 text-[12.5px] text-mute">Audiences from your app (signed up, took a test, cancelled a payment…) are under <Link href={`${base}/emails?tab=target`} className="font-semibold text-brand">Audiences</Link>, ranked by the sales one email is likely to bring.</p>
 
       {/* Stacked, not side by side: the short announcements list left a tall empty box beside the 7-column table. */}
       <div className="space-y-3">

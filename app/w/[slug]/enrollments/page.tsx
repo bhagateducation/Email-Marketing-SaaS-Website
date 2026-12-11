@@ -12,7 +12,7 @@ import { Badge, Card, Empty, Field, PageHeader, Select, Stat, Table } from "@/co
 import { ActionForm, Modal, Submit, FilterMenu } from "@/components/client";
 import { recordEnrollment } from "@/app/actions/leads";
 import { DateRange } from "@/components/date-range";
-import { daysOf, listDefault, spanOf, spanParams } from "@/lib/range";
+import { bucketsOf, listDefault, spanOf, spanParams } from "@/lib/range";
 import { readScope } from "@/lib/scope";
 import { kindSql } from "@/lib/pure";
 import { memo } from "@/lib/memo";
@@ -42,10 +42,10 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
   const offers = await opt("SELECT id, name FROM offers WHERE workspace_id=? AND status='active' ORDER BY name");
   const total = Number(sum.collected);
   // Charts: revenue and orders per day for the picked period (last 30 days when showing all time), and sales by course for everything in the table.
-  const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), cDays = daysOf(cFrom, cTo, tz);
+  const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), bk = bucketsOf(cFrom, cTo, tz), cDays = bk.keys; // one day: hour by hour
   const sc = scope ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = e.workspace_id AND ${kindSql("kc")} = '${scope}')` : "";
   const [daily, byCourse] = await memo(`ec|${id}|${where}|${JSON.stringify(wp)}|${+cFrom}|${+cTo}`, 60_000, () => Promise.all([
-    q(`SELECT DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ${zoneOffsetSql(tz, "e.created_at", cFrom, cTo)}), '%Y-%m-%d') d, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)),0) rev, COALESCE(SUM(e.status<>'refunded'),0) orders, COALESCE(SUM(e.status='refunded'),0) refunds
+    q(`SELECT DATE_FORMAT(CONVERT_TZ(e.created_at, '+00:00', ${zoneOffsetSql(tz, "e.created_at", cFrom, cTo)}), '${bk.fmt}') d, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)),0) rev, COALESCE(SUM(e.status<>'refunded'),0) orders, COALESCE(SUM(e.status='refunded'),0) refunds
        FROM enrollments e WHERE e.workspace_id=? AND e.created_at >= ? AND e.created_at < ?${sc} GROUP BY d`, [id, cFrom, cTo]),
     q(`SELECT c.name label, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)),0) rev, COALESCE(SUM(e.status<>'refunded'),0) orders FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE ${where} GROUP BY c.id, c.name ORDER BY rev DESC, orders DESC LIMIT 8`, wp),
   ]));
@@ -80,7 +80,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
       {(daily.length > 0 || byCourse.length > 0) && (
         <div className="mb-3 grid gap-3 xl:grid-cols-[1.7fr_1fr]">
           <Card title="Sales per day" icon={<TrendingUp />} sub={span ? span.label : "Last 30 days"} info={<ul><li>Top chart: money from enrollments recorded that day, in your timezone. Refunded orders are left out.</li><li>Bottom chart: orders kept and orders refunded that day, on the same dates.</li><li>With no dates picked it shows the last 30 days.</li></ul>}>
-            <Chart kind="bars" per="day" labels={cDays.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[
+            <Chart kind="bars" per={bk.per} labels={bk.labels} series={[
               { name: "Collected", color: "#10b981", values: cDays.map((d) => Number(dm.get(d)?.rev ?? 0)), money: true },
               { name: "Orders", color: "#2f56d6", type: "line", axis: "right", values: cDays.map((d) => Number(dm.get(d)?.orders ?? 0)) },
               { name: "Refunds", color: "#ef4444", type: "line", axis: "right", values: cDays.map((d) => Number(dm.get(d)?.refunds ?? 0)) },

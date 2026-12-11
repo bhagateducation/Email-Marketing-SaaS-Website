@@ -8,11 +8,7 @@ import { Area, Badge, Card, Check, Field, ImagePick, PageHeader, Select, Note } 
 import { ActionButton, ActionForm, Submit } from "@/components/client";
 import { customDomain, saveSettings } from "@/app/actions/account";
 import { domainLive, mainHost, targetIps } from "@/lib/host";
-import { saveEmailDesign, saveEmailFooter, uploadEmailImage } from "@/app/actions/email";
-import { FooterEditor } from "@/components/footer-editor";
-import { EmailToolbar } from "@/components/email-toolbar";
-import { previewHtml } from "@/lib/mail";
-import { Globe, Link2, Palette, Rocket } from "lucide-react";
+import { ChevronRight, CreditCard, Globe, HardDrive, Palette, Plug, Rocket, UsersRound } from "lucide-react";
 
 export const metadata = { title: "Settings" };
 
@@ -25,29 +21,32 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
   const apex = own && own.split(".").length === 2;
   return (
     <>
-      <PageHeader info={HELP.settings} icon={<SettingsIcon />} tone="gray" title="Settings" desc="Branding, timezone, your own domain and how your emails look. Connections are under Integrations.">
+      <PageHeader info={HELP.settings} icon={<SettingsIcon />} tone="gray" title="Settings" desc="Your business name, branding, timezone and own domain. Email look is under Email settings; connections are under Integrations.">
         <Link href={`/${slug}/onboarding`} className="btn"><Rocket className="h-3.5 w-3.5" />Setup guide</Link>
       </PageHeader>
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Card title="Business and branding" className="lg:col-span-2">
-          <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
-            <Field label="Business name" name="name" required defaultValue={ws.name} maxLength={120} wrap="sm:col-span-2" />
-            <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES.includes(ws.timezone) ? TIMEZONES : [ws.timezone, ...TIMEZONES]} hint="Used for schedules, reminders and dates." />
-            <label className="block"><span className="label"><LabelIcon text="Brand colour" />Brand colour</span><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line bg-white p-0.5" /></label>
-            <Field label="Tagline" name="tagline" defaultValue={brand.tagline ?? ""} maxLength={120} wrap="sm:col-span-2" hint="Shown under your name on landing pages." />
-            <ImagePick label="Logo" name="logo" value={brand.logo} hint="Square PNG, JPG or WebP, up to 500 KB. Shown in the sidebar and on landing pages." />
-            <ImagePick label="Browser tab icon" name="icon" value={brand.icon} hint="Small square image (64 × 64 works well). Shown in the browser tab." />
-            <div className="sm:col-span-2 mt-1 border-t border-line pt-3 text-[12.5px] font-semibold text-ink"><LabelIcon text="Institute" />Business details</div>
-            <Field label="Phone" name="phone" defaultValue={brand.phone ?? ""} maxLength={30} />
-            <Field label="Support email" name="email" type="email" defaultValue={brand.email ?? ""} />
+      {/* Two columns on wide screens: the business form beside the domain card. Inside, each field gets the width its
+          content needs (a colour picker or a phone number never spans the whole card). */}
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <Card title="Business and branding">
+          <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-x-3 gap-y-3 sm:grid-cols-6">
+            <Field label="Business name" name="name" required defaultValue={ws.name} maxLength={120} wrap="sm:col-span-4" />
+            <label className="block sm:col-span-2"><span className="label"><LabelIcon text="Brand colour" />Brand colour</span>
+              <span className="flex h-8 items-center gap-2 rounded-lg border border-line bg-surface px-1.5"><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} aria-label="Brand colour" className="h-6 w-9 shrink-0 cursor-pointer rounded-md border-0 bg-transparent p-0" /><span className="truncate text-[12px] text-mute">Buttons, links and pages</span></span>
+            </label>
+            <Field label="Tagline" name="tagline" defaultValue={brand.tagline ?? ""} maxLength={120} wrap="sm:col-span-4" hint="Shown under your name on landing pages." />
+            <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES.includes(ws.timezone) ? TIMEZONES : [ws.timezone, ...TIMEZONES]} hint="Used for schedules, reminders and dates." wrap="sm:col-span-2" />
+            <ImagePick label="Logo" name="logo" value={brand.logo} wrap="sm:col-span-3" hint="Square PNG, JPG or WebP, up to 500 KB. Shown in the sidebar and on landing pages." />
+            <ImagePick label="Browser tab icon" name="icon" value={brand.icon} wrap="sm:col-span-3" hint="Small square image (64 × 64 works well). Shown in the browser tab." />
+            <div className="sm:col-span-6 mt-1 border-t border-line pt-3 text-[12.5px] font-semibold text-ink"><LabelIcon text="Institute" />Business details</div>
+            <Field label="Phone" name="phone" defaultValue={brand.phone ?? ""} maxLength={30} wrap="sm:col-span-2" />
+            <Field label="Support email" name="email" type="email" defaultValue={brand.email ?? ""} wrap="sm:col-span-2" />
             <Field label="Website" name="website" type="url" defaultValue={brand.website ?? ""} placeholder="https://" wrap="sm:col-span-2" />
-            <Area label="Address" name="address" defaultValue={brand.address ?? ""} rows={2} maxLength={300} wrap="sm:col-span-2" hint="Added to the footer of marketing emails, which helps them reach the inbox." />
-            <Area label="About your business" name="about" defaultValue={brand.about ?? ""} rows={3} maxLength={600} wrap="sm:col-span-2" />
-            <div className="sm:col-span-2"><Submit>Save</Submit></div>
+            <Area label="Address" name="address" defaultValue={brand.address ?? ""} rows={3} maxLength={300} wrap="sm:col-span-3" hint="Added to the footer of marketing emails, which helps them reach the inbox." />
+            <Area label="About your business" name="about" defaultValue={brand.about ?? ""} rows={3} maxLength={600} wrap="sm:col-span-3" />
+            <div className="sm:col-span-6"><Submit>Save</Submit></div>
           </ActionForm>
         </Card>
-        <div id="domain" className="-mt-3 scroll-mt-20 lg:col-span-2" />
-        <Card title="Your own domain" icon={<Globe />} className="lg:col-span-2"
+        <div id="domain" className="scroll-mt-20"><Card title="Your own domain" icon={<Globe />}
           actions={own ? <Badge tone={live ? "green" : verified ? "blue" : "orange"}>{live ? "live" : verified ? "DNS ok · SSL pending" : "waiting for DNS"}</Badge> : undefined}
           info={<><p>Open this panel on your business&apos;s own address, for example <b>panel.yourinstitute.com</b>, instead of {mainHost()}.</p><ul><li>Save the domain, then add the DNS record shown at your domain provider (GoDaddy, Hostinger, Cloudflare…).</li><li>Press <b>Check now</b>. When DNS is right, the secure connection (SSL) is set up for you, usually within an hour.</li><li>Logins, emails and links keep working on the main address too.</li><li>On Cloudflare, set the record to <b>DNS only</b> (grey cloud).</li></ul></>}>
           <ActionForm action={customDomain.bind(null, slug)} className="flex flex-wrap items-end gap-2">
@@ -72,48 +71,13 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             </>
           )}
         </Card>
-        <div id="email-design" className="-mt-3 scroll-mt-20 lg:col-span-2" />
-        <Card title="Email design" icon={<Palette />} className="lg:col-span-2" info={<><p>The look of every email you send: campaigns, automatic emails and tests.</p><ul><li><b>Header</b>: your logo, a colour band with your name, or just your name.</li><li><b>Signature</b>: added under every email. Put <code>{"{{no_signature}}"}</code> in an email to leave it out once.</li><li><b>Footer</b>: social links, address or a note, above the unsubscribe link.</li></ul><p>Use the toolbar to add images, buttons and coloured boxes.</p></>}>
-          <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-            <ActionForm action={saveEmailDesign.bind(null, slug)} className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Select label="Header" name="header" defaultValue={brand.mail?.header ?? "name"} options={[["name", "Icon and name"], ["logo", "Icon, name and large logo"], ["band", "Colour band"], ["none", "Icon only"]]} />
-                <label className="block"><span className="label"><LabelIcon text="Accent colour" />Accent colour</span><input type="color" name="accent" defaultValue={brand.mail?.accent ?? brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
-                <label className="block"><span className="label"><LabelIcon text="Background colour" />Background</span><input type="color" name="bg" defaultValue={brand.mail?.bg ?? "#f5f6fb"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
-              </div>
-              <div data-email-editor><span className="label" id="sig-label"><LabelIcon text="Email signature" />Signature</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
-                <textarea name="signature" aria-labelledby="sig-label" rows={4} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.signature ?? `<p style="margin:0">Warm regards,<br><b>Team ${ws.name}</b><br>📞 ${brand.phone ?? "Your phone"}</p>`} /></div>
-              <div data-email-editor><span className="label" id="footer-label"><LabelIcon text="Footer note" />Footer</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
-                <textarea name="footer" aria-labelledby="footer-label" rows={3} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.footer ?? ""} placeholder='<p>Follow us: <a href="https://instagram.com/...">Instagram</a> · <a href="https://youtube.com/...">YouTube</a></p>' /></div>
-              <Submit>Save email design</Submit>
-            </ActionForm>
-            <div>
-              <span className="label"><LabelIcon text="Preview (saved design)" />Preview (saved design)</span>
-              <div className="email-canvas overflow-hidden rounded-xl border border-line" dangerouslySetInnerHTML={{ __html: previewHtml(`<h2 style="color:${brand.mail?.accent ?? brand.color ?? "#4f46e5"};font-size:22px;margin:0 0 8px">A new batch starts Monday</h2><p>Hi there,</p><p>This is how your emails look to students, with your header, signature and footer.</p>`, ws) }} />
-            </div>
-          </div>
-        </Card>
-        <Card title="Email footer" icon={<Link2 />} className="lg:col-span-2" info={<><p>The footer is added to <b>every</b> email your students get, and cannot be switched off.</p><ul><li><b>Links</b> such as Privacy Policy, Refund Policy and Terms show under the contact line.</li><li><b>Social icons</b> show under the email, as colour icons.</li><li>Phone, email and website are your business details, shared with your profile.</li></ul></>}>
-          <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-            <ActionForm action={saveEmailFooter.bind(null, slug)} className="space-y-3">
-              <Field label="Tagline" name="tagline" defaultValue={brand.mail?.foot?.tagline ?? brand.tagline ?? ""} maxLength={120} placeholder="A short line about your business" />
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Phone" name="phone" defaultValue={brand.phone ?? ""} maxLength={30} />
-                <Field label="Contact email" name="email" type="email" defaultValue={brand.email ?? ""} />
-                <Field label="Website" name="website" defaultValue={brand.website ?? ""} placeholder="www.example.in" />
-              </div>
-              <Check toggle name="contact" value="1" defaultChecked={brand.mail?.foot?.contact !== false} label="Show phone, email and website in the footer" />
-              <FooterEditor foot={brand.mail?.foot ?? {}} />
-              <Area label="Extra text" name="note" defaultValue={brand.mail?.foot?.note ?? ""} rows={2} maxLength={500} hint="Optional lines under the links, for example a notice or office timing." />
-              <Field label="Copyright line" name="copy" defaultValue={brand.mail?.foot?.copy ?? ""} maxLength={160} placeholder="© {year} {name}. All rights reserved." hint="{year} and {name} fill in by themselves." />
-              <Submit>Save email footer</Submit>
-            </ActionForm>
-            <div>
-              <span className="label"><LabelIcon text="Preview (saved footer)" />Preview (saved footer)</span>
-              <div className="email-canvas overflow-hidden rounded-xl border border-line" dangerouslySetInnerHTML={{ __html: previewHtml(`<p>Hi there,</p><p>This is how the bottom of every email looks.</p>`, ws) }} />
-            </div>
-          </div>
-        </Card>
+        <Card title="More settings" icon={<SettingsIcon />} className="mt-3">
+          <ul className="grid gap-1.5 text-[12.5px] sm:grid-cols-2 xl:grid-cols-1">
+            {([["/team", "Team & roles", "Invite people and choose what each can do", UsersRound, "team.manage"], ["/billing", "Plan & billing", "Your plan, usage and invoices", CreditCard, "billing.manage"], ["/storage", "Storage & data", "Space used, year-wise download and clean-up", HardDrive, "settings.manage"], ["/emails?tab=design", "Email design & footer", "How every email looks", Palette, "settings.manage"], ["/integrations", "Integrations", "Appx, Razorpay, email sending, ads, AI agent", Plug, "settings.manage"]] as const).filter(([, , , , p]) => ctx.can(p)).map(([h, l, d, I]) => (
+              <li key={h}><Link href={`/${slug}${h}`} className="group flex items-center gap-2.5 rounded-xl border border-line px-2.5 py-2 transition hover:border-indigo-200 hover:bg-indigo-50/50"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ico ico-royal"><I className="h-4 w-4" /></span><span className="min-w-0 flex-1"><span className="block font-semibold text-ink">{l}</span><span className="block truncate text-[11.5px] text-mute">{d}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-mute transition group-hover:translate-x-0.5" /></Link></li>
+            ))}
+          </ul>
+        </Card></div>
       </div>
     </>
   );

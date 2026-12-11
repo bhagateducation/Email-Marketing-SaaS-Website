@@ -14,7 +14,7 @@ import { Phone } from "lucide-react";
 import { AreaChart, Donut, Funnel } from "@/components/charts";
 import { appActivity, type DayActivity } from "@/lib/app-activity";
 import { money } from "@/lib/billing";
-import { ChartPie, Contact, Megaphone, Rocket as RocketI, ShoppingCart, BadgeIndianRupee, TriangleAlert, XCircle } from "lucide-react";
+import { ChartPie, ShoppingCart, BadgeIndianRupee, TriangleAlert, XCircle } from "lucide-react";
 import { sentence } from "@/lib/fmt";
 import { daysOf, spanOf, spanQuery } from "@/lib/range";
 import { DateRange } from "@/components/date-range";
@@ -126,14 +126,6 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
           </Card>
         </div>
       )}
-      <div className="stagger mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {([["/growth", "Growth plan", "Ranked next steps", RocketI, "ico-rose"], ["/emails", "Email Marketing", "Live sending, reports and campaigns", Contact, "ico-sky"], ["/campaigns", "New campaign", "Email a non-paid batch", Megaphone, "ico-royal"], ["/appx-analytics?tab=ads", "Ads & ROI", "See what ads return", ChartPie, "ico-peri"]] as const).map(([href, l, d, Icon, g]) => (
-          <Link key={href} href={base + href} className="card lift group flex min-w-0 items-center gap-3 p-3">
-            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ico text-white transition group-hover:scale-105 ${g}`}><Icon className="h-[18px] w-[18px]" strokeWidth={2.3} /></span>
-            <span className="min-w-0"><span className="block truncate text-[13px] font-semibold text-ink">{l}</span><span className="block truncate text-[11.5px] text-mute">{d}</span></span>
-          </Link>
-        ))}
-      </div>
       <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
         <Card title="Recent leads" pad={false} info={<p>The 10 newest leads added in the period picked above. Click a name to open the student; View all opens the full lead list with filters.</p>} actions={canLeads && <Link href={`${base}/leads`} className="btn btn-sm">View all</Link>}>
           {!canLeads ? <Empty title="Leads are hidden for your role" desc="Ask an admin if you need access to lead records." />

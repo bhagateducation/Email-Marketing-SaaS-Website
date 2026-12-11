@@ -4,9 +4,10 @@ import { redirect } from "next/navigation";
 import { readScope } from "@/lib/scope";
 import { leadKindSql } from "@/lib/pure";
 import { LabelIcon } from "@/components/icons";
-import { Activity, BarChart3, Crosshair, Radio } from "lucide-react";
+import { Activity, BarChart3, Crosshair, Radio, Palette } from "lucide-react";
 import { SendProgress } from "@/components/send-progress";
 import { EmailNav } from "@/components/email-nav";
+import { EmailDesignCards } from "@/components/email-design";
 import { audienceCounts } from "@/lib/audience-counts";
 import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
@@ -34,13 +35,12 @@ import { DELETE_ASK, deliveryUnknown } from "@/lib/bounce-parse";
 import { sendingStatus } from "@/lib/sending-engine";
 import { defaultPerMinute, MAX_PER_MINUTE } from "@/lib/sending-policy";
 import { BOUGHT_AFTER_CLICK, clickSales } from "@/lib/email-sales";
-import { ClickSalesCard } from "@/components/click-sales";
 
 export const metadata = { title: "Email Marketing" };
 const PER = 50;
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
-const TABS = [["overview", "Summary", Gauge], ["live", "Live dashboard", Radio], ["target", "Who to email", Crosshair], ["log", "Email logs", Inbox], ["settings", "Email settings", Settings2]] as const;
+const TABS = [["overview", "Summary", Gauge], ["live", "Live dashboard", Radio], ["target", "Who to email", Crosshair], ["log", "Email logs", Inbox], ["settings", "Email settings", Settings2], ["design", "Email design", Palette]] as const;
 // Each tab of this page belongs to one place in the Email Marketing menu: its title, line and icon.
 const HEAD: Record<string, [string, string, React.ReactNode]> = {
   live: ["Live dashboard", "What is sending right now: switch all sending off or on, each campaign's queue, and what did not arrive.", <Radio key="i" />],
@@ -48,6 +48,7 @@ const HEAD: Record<string, [string, string, React.ReactNode]> = {
   target: ["Email campaigns", "Every audience you can email, ranked by the sales one email is likely to bring.", <Megaphone key="i" />],
   log: ["Email logs", "Every email sent, with its status, opens, clicks and sales after it.", <Inbox key="i" />],
   settings: ["Email settings", "Set your daily email quota, sending hours and automatic resume.", <Settings2 key="i" />],
+  design: ["Email settings", "How every email looks: header, colours, signature and the footer, with a live preview. The mailbox connection is under Integrations.", <Palette key="i" />],
 };
 const STATUS: Record<string, [string, string]> = { sent: ["Delivered", "green"], queued: ["Waiting", "blue"], paused: ["On hold", "orange"], sending: ["Sending", "blue"], failed: ["Failed", "red"], bounced: ["Bounced", "red"], skipped: ["Not sent", "gray"] };
 export default async function Emails({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
@@ -205,6 +206,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
         </Card>
       </div>
     );
+  } else if (tab === "design") {
+    body = null; // the design cards are drawn above, under their tabs
   } else {
     const page = Math.max(1, Number(sp.page) || 1), search = (sp.q ?? "").trim().slice(0, 100);
     const where = ["m.workspace_id=?"], p: unknown[] = [id];
@@ -306,7 +309,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
       </PageHeader>
       {tab === "overview" && <EmailNav slug={slug} section="reports" current="summary" can={ctx.can} />}
       {tab === "target" && <EmailNav slug={slug} section="campaigns" current="target" can={ctx.can} />}
-      {tab === "settings" && <EmailNav slug={slug} section="settings" current="delivery" can={ctx.can} />}
+      {(tab === "settings" || tab === "design") && <EmailNav slug={slug} section="settings" current={tab === "design" ? "design" : "delivery"} can={ctx.can} />}
+      {tab === "design" && (ctx.can("settings.manage") ? <EmailDesignCards slug={slug} ws={ctx.ws} brand={ctx.brand} /> : <Empty title="Only people who manage settings can change the email design" />)}
       {t && sales && (
         <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <Stat href={logHref("sent")} icon={<MailCheck />} tone="green" label="Delivered" value={n(t.sent)} sub={`${n(t.auto)} automatic · ${n(t.campaign)} campaign`} />
@@ -318,7 +322,6 @@ export default async function Emails({ params, searchParams }: { params: Promise
         </div>
       )}
       {tab === "live" && body}
-      {sales && <ClickSalesCard className={tab === "live" ? "mt-3" : "mb-3"} sales={sales} sub={`${span?.label ?? "All time"} · clicked an email, then paid within 7 days`} />}
       {tab !== "live" && body}
     </>
   );

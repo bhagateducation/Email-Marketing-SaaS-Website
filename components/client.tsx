@@ -290,7 +290,7 @@ function MobileTabs({ nav }: { nav: NavItem[] }) {
         const on = navOn(i, path);
         return (
           <Link key={i.href} href={i.href} prefetch aria-current={on ? "page" : undefined} className="relative flex h-[58px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute transition active:scale-95 aria-[current]:text-brand">
-            <TabIcon className={cx("flex h-8 w-8 items-center justify-center rounded-full transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, on))}>{i.icon}</TabIcon>
+            <TabIcon className={cx("flex h-8 w-8 items-center justify-center rounded-full [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, on))}>{i.icon}</TabIcon>
             <span className="max-w-full truncate px-1">{i.label.replace(/ database$/, "").replace(/ Marketing$/, "")}</span>
             {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
           </Link>
@@ -368,15 +368,13 @@ export function ThemeToggle() {
 
 export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; locked?: boolean; exact?: boolean; count?: number; also?: string[]; children?: { href: string; label: string; group?: string; also?: string[] }[]; find?: { href: string; label: string }[] };
 
-// Menu icon tiles: solid colour with a white icon everywhere (rail, phone tabs, "More" sheet). The open page gets a ring.
+// Menu icon tiles: a soft tint of the item's colour with the icon in that colour, so the menu reads calmly; the open page
+// (and the hovered row) fills with the colour. Same tiles in the rail, phone tabs, "More" sheet and page finder.
 const TILE: Record<string, string> = {
-  indigo: "ico ico-royal text-white", emerald: "ico ico-sky text-white", amber: "ico ico-peri text-white",
-  pink: "ico ico-rose text-white", sky: "ico ico-royal text-white", violet: "ico ico-violet text-white",
-  teal: "ico ico-peri text-white", rose: "ico ico-rose text-white", slate: "ico ico-slate text-white",
-  orange: "ico ico-violet text-white",
-  meta: "bg-[#0866FF] text-white", gads: "bg-white text-ink ring-1 ring-gray-200",
+  indigo: "nt-royal", emerald: "nt-sky", amber: "nt-peri", pink: "nt-rose", sky: "nt-royal", violet: "nt-violet",
+  teal: "nt-peri", rose: "nt-rose", slate: "nt-slate", orange: "nt-violet", meta: "nt-meta", gads: "nt-gads",
 };
-const tile = (tone: string | undefined, on: boolean) => cx(TILE[tone ?? "indigo"], on && "ring-2 ring-white");
+const tile = (tone: string | undefined, on: boolean) => cx("nt", TILE[tone ?? "indigo"] ?? "nt-royal", on && "nt-on");
 const setCookie = (k: string, v: string) => { document.cookie = `${k}=${encodeURIComponent(v)}; path=/; max-age=31536000; samesite=lax`; };
 
 // Icons for the sub-pages under a menu item; anything else falls back to iconFor().
@@ -385,6 +383,7 @@ const SUB_ICON: Record<string, LucideIcon> = {
   "All students": Users, "Paid customers": Crown, "Email database": MailOpen, "Who to email": Crosshair, "Every email": Inbox, "Automatic emails": Bot, "Campaign emails": Megaphone,
   "Delivery settings": Settings2, "Live sending": Radio, "Live dashboard": Radio, "Email campaigns": Megaphone, "Email logs": Inbox, "Email settings": Settings2, "Email reports": BarChart3, "All campaigns": Megaphone, Templates: LayoutTemplate, "Connect & results": Plug, "Live report": Radio,
   Campaigns: Megaphone, "Ad sets": Layers, "Ad groups": Layers, Ads: Flame, Creatives: ImageIcon, "Images, videos & text": ImageIcon, "Audience & placements": Users, "Networks, devices & places": Radio,
+  "Leads & follow-up": UserRound, "Import students": Download, "Business & branding": Building2, "Team & roles": Users, "Plan & billing": CreditCardIcon, "Storage & data": Layers,
   "Sales from ads": BadgeIndianRupee, "All integrations": Plug, "Appx app": Smartphone, Webhooks: Webhook, Razorpay: CreditCardIcon, "Email sending": MailIcon, "Meta Ads": MetaLogo as unknown as LucideIcon, "Google Ads": GoogleAdsLogo as unknown as LucideIcon, Conversions: ListChecks,
 };
 /** A menu item is open on its own page and on the other pages it groups (Email Marketing covers campaigns, automations and reports). */
@@ -394,7 +393,6 @@ const SidebarMode = createContext({ compact: false, expanded: true, expand: () =
 /** Sub-pages under a menu item. A child is active when its path and its ?tab match the current page. */
 function SubLinks({ items, id, open }: { items: { href: string; label: string; group?: string; also?: string[] }[]; id: string; open: boolean }) {
   const path = publicPathname(usePathname()), sp = useSearchParams();
-  if (!open) return <div id={id} className="sub-wrap" hidden />;
   // Exactly one sub-page is marked: a link to this page's own ?tab wins; otherwise the longest path that contains this page
   // (so /integrations/email marks "Email sending", not "All integrations", and a workflow page marks "Email campaigns").
   const active = (() => {
@@ -405,12 +403,13 @@ function SubLinks({ items, id, open }: { items: { href: string; label: string; g
     return pats.filter((x) => !x.t && (path === x.p || path.startsWith(x.p + "/"))).sort((a, b) => b.p.length - a.p.length)[0]?.i ?? -1;
   })();
   return (
-    <div id={id} className="sub-wrap"><div className="sub-links nav-label relative ml-[26px] mt-0.5 space-y-px border-l border-line pl-2.5">
+    // Always in the page, so opening and closing can animate its height; `inert` keeps a closed one out of tab order and screen readers.
+    <div id={id} className="sub-wrap" data-open={open || undefined} inert={!open}><div className="sub-inner"><div className="sub-links nav-label relative ml-[21px] mt-0.5 space-y-px pl-3">
       {items.map((c, i) => {
         const on = i === active;
-        return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10.5px] font-semibold text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} prefetch={false} aria-current={on ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition-colors", on ? "bg-indigo-50 font-semibold text-brand" : "text-copy hover:bg-indigo-50 hover:text-brand")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <I className={cx("h-[15px] w-[15px] shrink-0", on ? "text-brand" : "text-ink")} strokeWidth={2.2} aria-hidden />; })()}{c.label}</Link></Fragment>;
+        return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wide text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} prefetch={false} aria-current={on ? "page" : undefined} className={cx("sub-link relative flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition-colors", on ? "bg-indigo-50 font-semibold text-brand" : "text-copy hover:bg-gray-50 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <span className={cx("sub-ico", toneOf(c.label).replace("ico ", ""))} aria-hidden><I strokeWidth={2.3} /></span>; })()}<span className="truncate">{c.label}</span></Link></Fragment>;
       })}
-    </div></div>
+    </div></div></div>
   );
 }
 
@@ -437,15 +436,15 @@ export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: bo
 
 function NavLinkInner({ item, on, onMove, editing, onToggle, expanded, controls }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void; onToggle?: () => void; expanded?: boolean; controls?: string }) {
   const tone = item.tone ?? "indigo";
-  const className = cx("nav-link group/l relative flex h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-[13px] font-medium transition-colors", on ? "font-semibold text-brand" : "text-copy hover:bg-indigo-50 hover:text-brand");
+  const className = cx("nav-link group/l relative flex h-10 w-full items-center gap-2.5 rounded-xl px-1.5 text-left text-[13px] font-medium transition-colors", on ? "font-semibold text-ink" : "text-copy hover:text-ink");
   const content = <>
-      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(tone, on))}>{item.icon}</span>
+      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-full [&>svg]:h-[17px] [&>svg]:w-[17px]", tile(tone, on))}>{item.icon}</span>
       <span className="nav-label min-w-0 flex-1 truncate">{item.label}</span>
       {item.isNew && <span className="nav-label chip bg-[#c0265f] px-1.5 py-0 text-[9.5px] text-white">NEW</span>}
       {item.isNew && <span className="nav-dot absolute left-9 top-1.5 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-white" />}
       {item.count ? <span className="nav-label chip bg-indigo-50 text-brand">{item.count}</span> : null}
       {item.locked && <Lock className="nav-label h-3.5 w-3.5 shrink-0 text-ink" aria-label="Paid plans" />}
-      {onToggle && <ChevronDown className={cx("nav-label h-4 w-4 shrink-0 transition-transform duration-100", expanded && "rotate-180")} aria-hidden />}
+      {onToggle && <ChevronDown className={cx("nav-label h-4 w-4 shrink-0 text-mute transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)]", expanded && "rotate-180")} aria-hidden />}
       {editing && onMove && (
         <span className="nav-label flex shrink-0 items-center gap-0.5">
           <GripVertical className="h-4 w-4 cursor-grab text-mute" aria-hidden />
@@ -520,8 +519,8 @@ export function LinkSpinner() {
  * App frame. Desktop: an icon rail that opens on hover, or stays open when pinned. Mobile: a slide-over drawer.
  * Pin state and menu order live in cookies so the server renders the same layout (no flash).
  */
-export function Shell({ nav, brand, mark, footer, top, banner, children, scope, initialPinned = false, initialOrder = [], initialGroups = {} }: {
-  nav: NavItem[]; brand: ReactNode; mark: ReactNode; footer?: ReactNode; top: ReactNode; banner?: ReactNode; children: ReactNode; scope: string; initialPinned?: boolean; initialOrder?: string[]; initialGroups?: Record<string, string>;
+export function Shell({ nav, brand, mark, footer, top, banner, children, scope, live: liveSlug, initialPinned = false, initialOrder = [], initialGroups = {} }: {
+  live?: string; nav: NavItem[]; brand: ReactNode; mark: ReactNode; footer?: ReactNode; top: ReactNode; banner?: ReactNode; children: ReactNode; scope: string; initialPinned?: boolean; initialOrder?: string[]; initialGroups?: Record<string, string>;
 }) {
   const [pinned, setPinned] = useState(initialPinned);
   const [hover, setHover] = useState(false);
@@ -647,9 +646,12 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
     const box = navBox.current;
     if (!box) return;
     inkTo();
-    const mo = new MutationObserver(() => requestAnimationFrame(() => inkTo()));
-    mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-current", "data-nav-current"] });
-    return () => mo.disconnect();
+    // While a sub-menu opens or closes, the rows below it slide; the highlight follows them frame by frame until it settles.
+    let raf = 0, until = 0;
+    const follow = () => { inkTo(); if (performance.now() < until) raf = requestAnimationFrame(follow); };
+    const mo = new MutationObserver(() => { until = performance.now() + 380; cancelAnimationFrame(raf); raf = requestAnimationFrame(follow); });
+    mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-current", "data-nav-current", "data-open"] });
+    return () => { mo.disconnect(); cancelAnimationFrame(raf); };
   }, [path, inkTo]);
   // The open page's menu item stays in view: a long menu scrolls to it on every page change.
   useEffect(() => {
@@ -682,21 +684,21 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
   const leave = () => { clearTimeout(timer.current); if (!editing && !find) timer.current = setTimeout(() => setHover(false), 150); };
 
   return (
-    <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[260px]" : "lg:pl-[88px]")}>
+    <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[260px]" : "lg:pl-[80px]")}>
       <NavProgress />
       <Toaster />
       <aside ref={sidebar} aria-label="Sidebar" data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setFocusWithin(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFocusWithin(false); }}
         className={cx("sidebar fixed inset-y-3 left-3 z-40 hidden flex-col overflow-hidden border border-line bg-surface shadow-soft lg:flex")}>
         <SidebarMode.Provider value={sidebarMode}>
-        <div className="relative flex h-14 shrink-0 items-center px-[22px]">
+        <div className="relative flex h-14 shrink-0 items-center px-[18px]">
           <div className={cx("min-w-0 flex-1 overflow-hidden whitespace-nowrap", wide && "pr-8")}>{brand}</div>
           <button type="button" onClick={() => pin(!pinned)} className="nav-label absolute right-3 rounded-full p-1.5 text-brand hover:bg-indigo-50" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
             {pinned ? <PanelLeftClose className="h-[18px] w-[18px]" /> : <PanelLeftOpen className="h-[18px] w-[18px]" />}
           </button>
         </div>
         {!editing && (
-          <div className="nav-label shrink-0 px-3 pb-2">
+          <div className="nav-find nav-label shrink-0 px-3 pb-2">
             <label className="relative block"><span className="sr-only">Find a page</span><SearchIcon className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" aria-hidden />
               <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a page" className="input h-8 pl-8 text-[12.5px]" autoComplete="off"
                 onKeyDown={(e) => { if (e.key === "Enter" && hits[0]) { e.preventDefault(); router.push(hits[0].href); setFind(""); } else if (e.key === "Escape") setFind(""); }} />
@@ -718,7 +720,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
             </div>
           ) : sorted.map(([g, items]) => (!items.length && !editing ? null : (
             <div key={g} ref={(z) => { if (z) zones.current.set(g, z); else zones.current.delete(g); }} className="nav-group space-y-0.5">
-              {g && <div className="nav-group-label truncate px-2 text-[11px] font-semibold text-mute/80">{g}</div>}
+              {g && <div className="nav-group-label truncate px-2.5 text-[10.5px] font-semibold uppercase tracking-[.08em] text-mute/80">{g}</div>}
               {items.map((item) => (
                 <div key={item.href} ref={(r) => { if (r) rows.current.set(item.href, r); else rows.current.delete(item.href); }} onPointerDown={(e) => startDrag(e, item.href)}
                   className={cx(editing && "touch-none select-none", dragging === item.href && "relative z-50 cursor-grabbing rounded-xl bg-white shadow-lg ring-1 ring-brand/30")}>
@@ -729,7 +731,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
             </div>
           )))}
         </nav>
-        <div className="shrink-0 border-t border-line p-3">
+        <div className="nav-foot shrink-0 border-t border-line p-3">
           <div className="nav-label mb-1 flex gap-1">
             <button type="button" onClick={() => setEditing(!editing)} className={cx("btn btn-sm flex-1", editing && "border-brand text-brand")}><ArrowUpDown className="h-3.5 w-3.5" />{editing ? "Done" : "Arrange menu"}</button>
             {editing && (order.length > 0 || Object.keys(ov).length > 0) && <button type="button" className="btn btn-sm" onClick={() => { setOrder([]); setOv({}); setCookie(`nav_order_${scope}`, ""); setCookie(`nav_group_${scope}`, ""); }}>Reset</button>}
@@ -746,6 +748,7 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
         {/* Page-specific items take the free space; the theme and install buttons always end the bar, the same size, side by side. */}
         <div className="flex min-w-0 flex-1 items-center gap-2.5">{top}</div>
         <div className="flex shrink-0 items-center gap-1.5">
+          {liveSlug && <LiveSync slug={liveSlug} />}
           <ThemeToggle />
           <InstallApp />
         </div>
@@ -754,6 +757,62 @@ export function Shell({ nav, brand, mark, footer, top, banner, children, scope, 
       <main key={path} className="page-in mx-auto min-w-0 max-w-[1680px] px-3 py-4 sm:px-4 sm:py-5 xl:px-6">{children}</main>
       </div>
     </div>
+  );
+}
+
+/**
+ * Keeps every open page of a business up to date without reloading. Every few seconds (only while the tab is visible) it
+ * asks for the business's live version; when that moved, the page's numbers, charts and lists refresh in place, keeping
+ * scroll, open menus and anything typed. While someone is typing or has a dialog open it waits and refreshes right after.
+ * A small "Live" dot in the top bar shows it is connected and pulses when new data arrives.
+ */
+export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number }) {
+  const router = useRouter();
+  const [state, setState] = useState<"live" | "off" | "new">("live");
+  const [at, setAt] = useState<string>("");
+  const ver = useRef<number | null>(null), pending = useRef(false);
+  useEffect(() => {
+    let stop = false, timer: ReturnType<typeof setTimeout> | undefined, fails = 0;
+    const busy = () => {
+      const a = document.activeElement as HTMLElement | null;
+      return !!(document.querySelector("dialog[open]") || (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))));
+    };
+    const apply = () => {
+      if (!pending.current) return;
+      if (busy()) return; // tried again on the next tick or when focus leaves the field
+      pending.current = false;
+      startTransition(() => router.refresh());
+      setState("new"); setAt(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }));
+      setTimeout(() => setState("live"), 1600);
+    };
+    const tick = async () => {
+      if (stop) return;
+      if (document.visibilityState === "visible") {
+        try {
+          const r = await fetch(`/api/live/${encodeURIComponent(slug)}`, { cache: "no-store", credentials: "same-origin" });
+          if (!r.ok) throw new Error(String(r.status));
+          const { v } = (await r.json()) as { v: number };
+          fails = 0;
+          setState((x) => (x === "off" ? "live" : x));
+          if (ver.current !== null && v !== ver.current) pending.current = true;
+          ver.current = v;
+          apply();
+        } catch { fails++; if (fails >= 2) setState("off"); }
+      }
+      timer = setTimeout(tick, fails ? Math.min(60_000, every * 2 ** fails) : every); // back off while the server is unreachable
+    };
+    const wake = () => { if (document.visibilityState === "visible") { clearTimeout(timer); tick(); } };
+    const leave = () => setTimeout(apply, 0);
+    tick();
+    document.addEventListener("visibilitychange", wake);
+    document.addEventListener("focusout", leave);
+    return () => { stop = true; clearTimeout(timer); document.removeEventListener("visibilitychange", wake); document.removeEventListener("focusout", leave); };
+  }, [slug, every, router]);
+  const label = state === "off" ? "Live updates paused: reconnecting" : at ? `Live: updated at ${at}` : "Live: updates by itself";
+  return (
+    <span className="live-chip" data-state={state} title={label} role="status" aria-label={label}>
+      <span className="live-chip-dot" aria-hidden /><span className="hidden sm:inline">{state === "off" ? "Offline" : "Live"}</span>
+    </span>
   );
 }
 

@@ -107,6 +107,10 @@ export const MIGRATIONS: Record<number, string[]> = {
     "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS gads_token VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin AS (CASE WHEN JSON_VALID(ads) AND JSON_VALUE(ads, '$.google.token') REGEXP '^[A-Za-z0-9_-]{16,100}$' THEN JSON_VALUE(ads, '$.google.token') END) STORED",
     "ALTER TABLE workspaces ADD UNIQUE INDEX IF NOT EXISTS gads_token (gads_token)",
   ],
+  // 28: live updates. One tiny row per business whose number goes up when its data changes, so open pages know when to refresh.
+  28: [
+    "CREATE TABLE IF NOT EXISTS live_ver (workspace_id INT UNSIGNED NOT NULL PRIMARY KEY, v BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB",
+  ],
   // Student search at any size (lib/search.ts): phone_key holds a number's last 10 digits, and a full-text index finds words in names and emails.
   // Generated columns fill themselves for every old and new row; nothing in the app writes them.
   26: [

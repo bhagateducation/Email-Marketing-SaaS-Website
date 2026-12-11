@@ -7,6 +7,7 @@ import { ActionButton } from "@/components/client";
 import { INTEGRATIONS } from "@/components/integrations-nav";
 import { HELP } from "@/components/help";
 import { MetaMono } from "@/components/brand-icons";
+import { IntegrationGuide } from "@/components/integration-guide";
 import { checkMailConnection, saveRazorpay, sendSampleEvent } from "@/app/actions/account";
 
 export const metadata = { title: "Integrations" };
@@ -78,6 +79,7 @@ function IntCard({ slug, s, test }: { slug: string; s: IntStatus; test?: { actio
         </div>
       </div>
       <div className="mt-auto flex items-center justify-end gap-1.5 pt-2.5">
+        <span className="mr-auto"><IntegrationGuide k={s.key} label={i.label} href={href} compact /></span>
         {test && <ActionButton action={test.action} fields={test.fields} confirm={test.confirm} className="btn btn-sm" title="Runs a real check and shows the result"><FlaskConical className="h-3.5 w-3.5" />Test</ActionButton>}
         <Link href={href} className={s.state === "off" ? "btn btn-sm btn-primary" : "btn btn-sm"}>{s.state === "off" ? "Connect" : s.state === "attention" ? "Fix it" : "Manage"}<ArrowRight className="h-3.5 w-3.5" /></Link>
       </div>

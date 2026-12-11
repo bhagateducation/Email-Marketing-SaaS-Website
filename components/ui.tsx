@@ -259,11 +259,11 @@ export function LogoMark({ name = PRODUCT, color = "#1f3fb4", logo }: { name?: s
 }
 
 /** Image field: shows the current image, lets you upload a new one or remove it. Posts `<name>_file`, `<name>` (kept value) and `<name>_clear`. */
-export function ImagePick({ label, name, value, hint }: { label: string; name: string; value?: string; hint?: string }) {
+export function ImagePick({ label, name, value, hint, wrap = "sm:col-span-2" }: { label: string; name: string; value?: string; hint?: string; wrap?: string }) {
   return (
-    <div className="sm:col-span-2">
+    <div className={wrap}>
       <span className="label"><LabelIcon text={label} />{label}{hint && <> <InfoTip title={label}>{hint}</InfoTip></>}</span>
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line p-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line p-2.5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {value ? <img src={value} alt="" className="h-12 w-12 rounded-xl bg-white object-contain ring-1 ring-line" /> : <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-50 text-[11px] text-mute ring-1 ring-line">None</span>}
         <input type="hidden" name={name} value={value ?? ""} />

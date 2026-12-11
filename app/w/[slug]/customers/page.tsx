@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { StudentTabs } from "@/components/student-tabs";
 import { LabelIcon } from "@/components/icons";
 import { BadgeIndianRupee, Ban, Contact, Crown, Download, MailCheck, MailOpen, MailX, Repeat, Search, ShieldOff, Users } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -108,11 +109,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
         </>}
       </div>
 
-      <nav className="seg-tabs" aria-label="Sections">
-        <Link href={`${base}/customers${qs({ tab: "" })}`} aria-current={tab === "all" ? "page" : undefined} className="seg-tab"><Users />All students<LinkSpinner /></Link>
-        <Link href={`${base}/customers${qs({ tab: "customers" })}`} aria-current={tab === "customers" ? "page" : undefined} className="seg-tab"><Crown />Paid customers<LinkSpinner /></Link>
-        <Link href={`${base}/customers${qs({ tab: "emails" })}`} aria-current={tab === "emails" ? "page" : undefined} className="seg-tab"><MailOpen />Email database<LinkSpinner /></Link>
-      </nav>
+      <StudentTabs slug={slug} current={tab} qs={new URLSearchParams(Object.entries({ q: search, ...spanParams(span) }).filter(([, v]) => v)).toString()} />
       <SegmentChips href={(k) => `${base}/leads?smart=${k}`} />
 
       <Card pad={false}>
