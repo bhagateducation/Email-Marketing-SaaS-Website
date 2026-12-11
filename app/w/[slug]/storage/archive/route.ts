@@ -12,14 +12,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   const a = ARCHIVE[kind], wsId = ctx.ws.id;
   await audit({ actor: ctx.user.id, type: ctx.support ? "platform" : "user", ws: wsId, action: "storage.archive_downloaded", reason: ctx.support?.reason, meta: { kind, year } });
   const enc = new TextEncoder(), cell = (v: unknown) => csvCell(v instanceof Date ? v.toISOString() : v);
+  // Pull-based: the next page is read from the database only when the download has taken the previous one, so a slow
+  // connection never makes the server hold the whole year in memory. A cancelled download stops reading.
+  const pages = archiveRows(wsId, kind, year);
+  let started = false;
   const body = new ReadableStream<Uint8Array>({
-    async start(c) {
-      try {
-        c.enqueue(enc.encode("﻿" + a.cols.join(",") + "\r\n"));
-        for await (const rows of archiveRows(wsId, kind, year)) c.enqueue(enc.encode(rows.map((r) => a.cols.map((k) => cell(r[k])).join(",")).join("\r\n") + "\r\n"));
-        c.close();
-      } catch (e) { c.error(e); }
+    async pull(c) {
+      if (!started) { started = true; c.enqueue(enc.encode("\ufeff" + a.cols.join(",") + "\r\n")); return; }
+      const next = await pages.next();
+      if (next.done) { c.close(); return; }
+      c.enqueue(enc.encode(next.value.map((r) => a.cols.map((k) => cell(r[k])).join(",")).join("\r\n") + "\r\n"));
     },
-  });
+    async cancel() { await pages.return(undefined); },
+  }, { highWaterMark: 1 });
   return new Response(body, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${kind}-${ctx.ws.slug}-${year}.csv"`, "cache-control": "no-store" } });
 }

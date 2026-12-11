@@ -51,7 +51,9 @@ export const smtpConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP
 export const mailSimulated = () => process.env.MAIL_SIMULATE === "1" && process.env.NODE_ENV !== "production";
 const platformFrom = () => process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@example.test";
 
-type Transport = { send: (m: { from: string; to: string; replyTo?: string; subject: string; html: string; headers?: Record<string, string> }) => Promise<string>; from: string; verify: () => Promise<unknown> };
+/** wait(): holds until this mailbox's next free slot. It comes BEFORE the final quota/hours check and the message claim,
+ *  so an email that waited past closing time (or past midnight) is checked against the rules as they are when it really goes. */
+type Transport = { send: (m: { from: string; to: string; replyTo?: string; subject: string; html: string; headers?: Record<string, string> }) => Promise<string>; from: string; verify: () => Promise<unknown>; wait: () => Promise<void> };
 
 /**
  * One pooled SMTP connection set per mailbox, kept open between emails: no new TLS handshake and login for every email
@@ -99,7 +101,8 @@ function transportFor(sender: Row | null, perMinute = defaultPerMinute()): Trans
   const pooled = p;
   return {
     from: own ? sender!.from_email || sender!.smtp_user : platformFrom(),
-    send: async (m) => { await pace(pooled); return (await pooled.t.sendMail(m)).messageId; },
+    wait: () => pace(pooled),
+    send: async (m) => (await pooled.t.sendMail(m)).messageId,
     verify: () => pooled.t.verify(),
   };
 }
@@ -226,6 +229,7 @@ export async function deliver(id: number, byHand = false) {
     await run("UPDATE messages SET error=? WHERE id=?", [`Waiting: mail connection check failed (${bad})`.slice(0, 480), id]);
     return later(id, ws.id, new Date(Date.now() + 600_000 + Math.random() * 300_000));
   }
+  await t.wait(); // the mailbox's even pace; the sending rules below are checked after it, at the moment the email really goes
   if (!(await claimSendingSlot(id))) return;
   await takeSend(ws.id); // Reporting only; no subscription or monthly sending cap.
 
@@ -327,6 +331,7 @@ export async function sendSystem(to: string, subject: string, body: string) {
   const t = transportFor(null);
   try {
     if (!t && !(process.env.MAIL_SIMULATE === "1" && process.env.NODE_ENV !== "production")) throw new Fail("Platform email is unavailable. Configure the system mailbox before sending account emails.");
+    if (t) await t.wait();
     const pid = t ? await t.send({ from: `"${process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow"}" <${t.from}>`, to, subject, html: emailDocument(shell(body, null, track, false)) }) : "simulated";
     await run("UPDATE messages SET status=?, provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [t ? "sent" : "simulated", pid, r.insertId]);
   } catch (e) {

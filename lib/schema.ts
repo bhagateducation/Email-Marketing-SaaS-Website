@@ -99,6 +99,8 @@ export const MIGRATIONS: Record<number, string[]> = {
     "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE leads ADD INDEX IF NOT EXISTS ws_phone_key (workspace_id, phone_key)",
     "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE leads ADD INDEX IF NOT EXISTS ws_name (workspace_id, name)",
     "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE leads ADD FULLTEXT INDEX IF NOT EXISTS ft_name_email (name, email)",
+    // The job runner finds which businesses have due work, and each one's oldest due jobs, straight from this index (lib/jobs.ts).
+    "SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE jobs ADD INDEX IF NOT EXISTS status_ws_run (status, workspace_id, run_at), ALGORITHM=INPLACE, LOCK=NONE",
   ],
   // The integration pages count events by status; without this they read every stored webhook payload.
   25: ["SET STATEMENT lock_wait_timeout=5 FOR ALTER TABLE inbound_events ADD INDEX IF NOT EXISTS ws_src_status (workspace_id, source, status, created_at, event), ALGORITHM=INPLACE, LOCK=NONE",

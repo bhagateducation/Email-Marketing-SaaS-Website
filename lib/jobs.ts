@@ -1,5 +1,6 @@
-import { q, run, pj, isDup, type Row } from "./db";
+import { q, run, one, pj, isDup, type Row } from "./db";
 import { randomToken } from "./pure";
+import { interleave, rotate } from "./fair";
 import { assertSendingOpen, emailWorkReady, EMAIL_JOB_TYPES, refreshDueSendingEngines, SendingDeferred } from "./sending-engine";
 
 export async function enqueue(type: string, payload: unknown, o: { runAt?: Date; wsId?: number | null; dedupe?: string; maxAttempts?: number } = {}) {
@@ -37,14 +38,19 @@ export const PRIORITY_SQL = `COALESCE((SELECT IF(l.tags LIKE '%appx:hot%', 0, IF
   WHEN 'workflow.step' THEN (SELECT r.lead_id FROM workflow_runs r WHERE r.id = JSON_VALUE(jobs.payload, '$.runId')) END), 2)`;
 
 /**
- * Claims due jobs and runs them. Each business gets a fair share of every round (at most PER_WS of its jobs), so one
- * institute's 50,000-email campaign never holds up another's welcome email. Jobs of one business run in order, one at a
- * time (its mailbox has its own pace, see lib/mail.ts); different businesses run side by side, up to WORKERS at once.
- * The claim is one atomic UPDATE on ids still pending, so overlapping ticks (cron + in-process timer) never run a job twice.
+ * Runs due jobs fairly across businesses, at any backlog size.
+ * 1. Which businesses have due work: read off the (status, workspace_id, run_at) index, then taken in turn (round robin)
+ *    so a business waits at most a round or two whatever another business has queued.
+ * 2. For each, only its own oldest few due jobs are read (one short index range each) and ranked hot / warm / rest,
+ *    keeping at most PER_WS of them. One institute's 50,000-email campaign never hides another's welcome email.
+ * 3. Businesses run side by side (WORKERS at once), each one's jobs in order. A job is claimed (status 'running',
+ *    lock, attempt) only at the moment its worker starts it, and every later write checks that lock, so a job that is still
+ *    waiting in a batch can never be taken over by the 10-minute stale sweep of another process.
+ * A round stops starting new jobs after BUDGET_MS; whatever it did not start is still pending for the next round.
  */
 const num = (v: string | undefined, d: number, max: number) => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? Math.min(n, max) : d; };
-export const WORKERS = num(process.env.JOB_WORKERS, 4, 16), PER_WS = num(process.env.JOB_PER_WORKSPACE, 20, 500), WINDOW = 5000;
-let ticking = false;
+export const WORKERS = num(process.env.JOB_WORKERS, 4, 16), PER_WS = num(process.env.JOB_PER_WORKSPACE, 20, 500), BUDGET_MS = 30_000;
+let ticking = false, cursor = -1; // cursor: the last business served, so the next round starts after it
 export async function tick(max = 60) {
   if (ticking) return { claimed: 0, ok: 0, failed: 0 };
   ticking = true;
@@ -54,54 +60,61 @@ async function tickOnce(max: number) {
   await refreshDueSendingEngines();
   // A job "running" for 10+ minutes lost its worker. It gets another try only while it has tries left, so a job that kills the process cannot loop forever.
   await run("UPDATE jobs SET status=IF(attempts >= max_attempts, 'failed', 'pending'), last_error=IF(attempts >= max_attempts, 'Stopped: the worker running it went away', last_error), lock_id=NULL WHERE status='running' AND locked_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)");
-  const lock = randomToken(8);
-  // Fair share: number each business's due jobs by priority and age, keep its first PER_WS, then the best `max` overall.
-  // Only the oldest WINDOW due jobs are weighed each round (read straight off the (status, run_at) index), so a backlog of
-  // millions costs the same as a backlog of thousands; the rest move up as these finish.
-  const picks = await q(`SELECT id FROM (
-      SELECT id, pri, run_at, ROW_NUMBER() OVER (PARTITION BY ws ORDER BY pri, run_at, id) AS rn FROM (
-        SELECT jobs.id, COALESCE(jobs.workspace_id, 0) AS ws, jobs.run_at, ${PRIORITY_SQL} AS pri FROM (
-          SELECT * FROM jobs WHERE status='pending' AND run_at <= UTC_TIMESTAMP()
-            AND (type NOT IN (?) OR workspace_id IS NULL OR ${emailWorkReady("jobs.workspace_id")}) ORDER BY run_at LIMIT ${WINDOW}
-        ) jobs
-      ) scored
-    ) due WHERE rn <= ? ORDER BY rn, pri, run_at LIMIT ?`, [EMAIL_JOB_TYPES, PER_WS, max]);
-  if (picks.length) await run("UPDATE jobs SET status='running', lock_id=?, locked_at=UTC_TIMESTAMP(), attempts=attempts+1 WHERE id IN (?) AND status='pending'", [lock, picks.map((r) => r.id)]);
-  const jobs = picks.length ? await q("SELECT * FROM jobs WHERE lock_id=? AND status='running' ORDER BY id", [lock]) : [];
-  // Keep the chosen order inside each business; businesses run in parallel.
-  const order = new Map(picks.map((r, i) => [Number(r.id), i]));
-  const groups = new Map<number, Row[]>();
-  for (const j of [...jobs].sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0))) {
-    const k = Number(j.workspace_id ?? 0); groups.set(k, [...(groups.get(k) ?? []), j]);
-  }
-  let ok = 0, failed = 0;
-  const lanes = [...groups.values()];
-  const worker = async () => { for (let g = lanes.shift(); g; g = lanes.shift()) for (const job of g) { if (await runOne(job)) ok++; else failed++; } };
+  // Platform jobs (no business) count as business 0.
+  const due = (await q("SELECT DISTINCT workspace_id w FROM jobs WHERE status='pending' AND run_at <= UTC_TIMESTAMP()")).map((r) => Number(r.w ?? 0));
+  const turn = rotate(due, cursor, max);
+  if (!turn.length) { await periodic(); return { claimed: 0, ok: 0, failed: 0 }; }
+  if (turn.length < new Set(due).size) cursor = turn[turn.length - 1]; else cursor = -1;
+  // Each business's oldest due jobs; e-mail work of a business whose sending gate is closed (quota, hours) waits.
+  const K = PER_WS * 3, gate = (w: number) => (w ? `(type NOT IN (?) OR ${emailWorkReady(String(w))})` : "1=1");
+  const parts = turn.map((w) => `(SELECT id, COALESCE(workspace_id, 0) ws, run_at FROM jobs WHERE status='pending' AND ${w ? `workspace_id=${w}` : "workspace_id IS NULL"} AND run_at <= UTC_TIMESTAMP() AND ${gate(w)} ORDER BY run_at, id LIMIT ${K})`);
+  const cand = await q(parts.join(" UNION ALL "), turn.flatMap((w) => (w ? [EMAIL_JOB_TYPES] : [])));
+  if (!cand.length) { await periodic(); return { claimed: 0, ok: 0, failed: 0 }; }
+  const pri = new Map((await q(`SELECT jobs.id, ${PRIORITY_SQL} AS pri FROM jobs WHERE jobs.id IN (?)`, [cand.map((c) => c.id)])).map((r) => [Number(r.id), Number(r.pri)]));
+  const byWs = new Map<number, Row[]>();
+  for (const c of cand) byWs.set(Number(c.ws), [...(byWs.get(Number(c.ws)) ?? []), c]);
+  const ranked = turn.filter((w) => byWs.has(w)).map((w) => byWs.get(w)!.sort((a, b) => (pri.get(Number(a.id)) ?? 2) - (pri.get(Number(b.id)) ?? 2) || +new Date(a.run_at) - +new Date(b.run_at) || Number(a.id) - Number(b.id)).slice(0, PER_WS));
+  const chosen = new Set(interleave(ranked, max).map((c) => Number(c.id)));
+  const lanes = ranked.map((l) => l.filter((c) => chosen.has(Number(c.id))).map((c) => Number(c.id))).filter((l) => l.length);
+  const until = Date.now() + BUDGET_MS;
+  let claimed = 0, ok = 0, failed = 0;
+  const worker = async () => {
+    for (let lane = lanes.shift(); lane; lane = lanes.shift()) for (const id of lane) {
+      if (Date.now() > until) return; // the rest stay pending, untouched, for the next round
+      const lock = randomToken(8);
+      // Claimed now, as it starts: another process that also picked it finds it no longer pending and skips it.
+      if (!(await run("UPDATE jobs SET status='running', lock_id=?, locked_at=UTC_TIMESTAMP(), attempts=attempts+1 WHERE id=? AND status='pending'", [lock, id])).affectedRows) continue;
+      const job = await one("SELECT * FROM jobs WHERE id=? AND lock_id=?", [id, lock]);
+      if (!job) continue;
+      claimed++;
+      if (await runOne(job, lock)) ok++; else failed++;
+    }
+  };
   await Promise.all(Array.from({ length: Math.min(WORKERS, lanes.length) }, worker));
   await periodic();
-  return { claimed: jobs.length, ok, failed };
+  return { claimed, ok, failed };
 }
-/** Runs one claimed job and records how it went. True when it finished (or was only put to sleep by the sending gate). */
-async function runOne(job: Row): Promise<boolean> {
+/** Runs one claimed job and records how it went, only while this worker still holds its lock. True when it finished (or was only put to sleep by the sending gate). */
+async function runOne(job: Row, lock: string): Promise<boolean> {
   try {
     if (job.workspace_id && job.type !== "message.send" && EMAIL_JOB_TYPES.includes(job.type)) await assertSendingOpen(Number(job.workspace_id));
     await handle(job);
-    await run("UPDATE jobs SET status='done', lock_id=NULL, last_error=NULL WHERE id=?", [job.id]);
+    await run("UPDATE jobs SET status='done', lock_id=NULL, last_error=NULL WHERE id=? AND lock_id=?", [job.id, lock]);
     return true;
   } catch (e) {
     if (e instanceof SendingDeferred) {
       // Workspace gate controls the wake-up. Keep run_at due so raising quota
       // or changing hours wakes this queue immediately, without burning retries.
-      await run("UPDATE jobs SET status='pending',lock_id=NULL,attempts=GREATEST(attempts-1,0),last_error=? WHERE id=?", [e.message, job.id]);
+      await run("UPDATE jobs SET status='pending',lock_id=NULL,attempts=GREATEST(attempts-1,0),last_error=? WHERE id=? AND lock_id=?", [e.message, job.id, lock]);
       return true;
     }
     const msg = String((e as Error)?.message ?? e).slice(0, 480);
     if (job.attempts >= job.max_attempts) {
-      await run("UPDATE jobs SET status='failed', lock_id=NULL, last_error=? WHERE id=?", [msg, job.id]);
-      if (job.type === "message.send") await (await import("./mail")).failMessage(pj<Row>(job.payload, {}).id, msg);
+      const r = await run("UPDATE jobs SET status='failed', lock_id=NULL, last_error=? WHERE id=? AND lock_id=?", [msg, job.id, lock]);
+      if (r.affectedRows && job.type === "message.send") await (await import("./mail")).failMessage(pj<Row>(job.payload, {}).id, msg);
     } else {
       // bounded retries with backoff: 2, 4, 8 minutes
-      await run("UPDATE jobs SET status='pending', lock_id=NULL, last_error=?, run_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE) WHERE id=?", [msg, 2 ** job.attempts, job.id]);
+      await run("UPDATE jobs SET status='pending', lock_id=NULL, last_error=?, run_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE) WHERE id=? AND lock_id=?", [msg, 2 ** job.attempts, job.id, lock]);
     }
     return false;
   }
