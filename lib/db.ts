@@ -31,7 +31,11 @@ export function neverSent(e: unknown) {
   const x = e as { code?: string; syscall?: string; message?: string; fatal?: boolean };
   return (x?.code === "ECONNRESET" && x.syscall === "write") || x?.code === "EPIPE" || /closed state/i.test(String(x?.message ?? ""));
 }
+// Development only: DB_FAKE_LATENCY_MS adds a delay before every query, to feel a remote database (Hostinger MySQL) on a local one.
+// Never set it in production.
+const fakeLatency = Number(process.env.DB_FAKE_LATENCY_MS) || 0;
 async function send(sql: string, params: unknown[], c: Q) {
+  if (fakeLatency > 0) await new Promise((r) => setTimeout(r, fakeLatency));
   try {
     return (await c.query(sql, params))[0];
   } catch (e) {
