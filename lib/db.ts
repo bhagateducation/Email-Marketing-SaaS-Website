@@ -1,6 +1,6 @@
 import mysql, { type Pool, type PoolConnection, type ResultSetHeader } from "mysql2/promise";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { forget } from "./memo";
+import { forget } from "./memo.ts";
 
 const g = globalThis as unknown as { __pool?: Pool };
 const transactionConnection = new AsyncLocalStorage<PoolConnection>();
