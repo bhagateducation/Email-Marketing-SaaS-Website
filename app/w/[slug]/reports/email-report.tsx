@@ -91,7 +91,7 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
 
   return (
     <div className="space-y-3">
-      {bad.length > 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900" role="status">Some sections could not load ({bad.join(", ")}). The rest of the report is correct.</p>}
+      {bad.length > 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">Some sections could not load ({bad.join(", ")}). The rest of the report is correct.</p>}
 
       <div className="stagger grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-6">
         <Stat href={log()} icon={<Mail />} tone="blue" label="Emails" value={n(t.total)} change={ch(t.total, p.total)} sub={`${n(t.people)} people${Number(t.waiting) ? ` · ${n(t.waiting)} waiting` : ""} · vs the period before`} />
@@ -107,7 +107,7 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
         <Card>
           <div className="flex flex-wrap items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ico ico-royal"><Mail className="h-[18px] w-[18px]" /></span>
-            <div className="min-w-0 flex-1"><div className="text-[14px] font-semibold text-ink">No emails in this period</div><div className="text-[12.5px] text-mute">Charts, campaigns, best times and subject lines appear here once emails go out. Try a longer period:</div></div>
+            <div className="min-w-0 flex-1"><div className="text-base font-semibold text-ink">No emails in this period</div><div className="text-sm text-mute">Charts, campaigns, best times and subject lines appear here once emails go out. Try a longer period:</div></div>
             <div className="flex flex-wrap gap-1.5">{([["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "3 months"]] as const).map(([r, l]) => <Link key={r} href={`/${slug}/reports?${new URLSearchParams({ range: r, ...(kind ? { kind } : {}) })}`} className="sub-pill">{l}</Link>)}</div>
           </div>
         </Card>
@@ -174,19 +174,19 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
         )}
         <Card title="Why emails failed" icon={<CircleX />} pad={false} info={<ul><li>Failed and bounced emails in this period, grouped by the error the mail server gave (the 6 most common).</li><li>The count is emails; “people” is different addresses.</li><li><b>Open failed</b> lists them in the email log, where you can see each one.</li></ul>} actions={Number(t.failed) > 0 && <Link href={log("undelivered")} className="btn btn-sm">Open failed</Link>}>
           {reasons.length === 0 ? <Empty title="No failures" desc="Nothing failed in this period." /> : (
-            <ul className="divide-y divide-line/70 text-[12.5px]">{reasons.map((r) => <li key={String(r.reason)} className="flex items-start gap-2 px-4 py-2.5"><span className="min-w-0 flex-1 break-words text-ink">{String(r.reason || "No reason given")}</span><span className="shrink-0 tabular-nums text-mute">{n(r.cnt)} · {n(r.people)} people</span></li>)}</ul>
+            <ul className="divide-y divide-line/70 text-sm">{reasons.map((r) => <li key={String(r.reason)} className="flex items-start gap-2 px-4 py-2.5"><span className="min-w-0 flex-1 break-words text-ink">{String(r.reason || "No reason given")}</span><span className="shrink-0 tabular-nums text-mute">{n(r.cnt)} · {n(r.people)} people</span></li>)}</ul>
           )}
         </Card>
       </div>
 
       {(() => { const none = [heat.length === 0 && "Best time to send", domains.length === 0 && "Inbox providers", subjects.length === 0 && "Best subject lines", kinds.length === 0 && "By product type"].filter(Boolean);
-        return none.length > 0 && <p className="text-[12px] text-mute">Not enough emails yet for: {none.join(" · ")}. They fill in as more emails go out.</p>; })()}
+        return none.length > 0 && <p className="text-xs text-mute">Not enough emails yet for: {none.join(" · ")}. They fill in as more emails go out.</p>; })()}
       </>}
 
       <Card title="List health" icon={<UserMinus />} sub="Your whole contact list, today" info={<ul><li>Your whole student list right now, not only this period.</li><li><b>Can be emailed</b>: has consent, has not unsubscribed and the address has not bounced. Only these get campaigns.</li><li>The “in this period” number counts students who unsubscribed during the selected dates.</li></ul>}>
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
           {([["Contacts", h.leads, ""], ["Can be emailed", h.mailable, `${pc(h.mailable, h.leads)}% of contacts`], ["Unsubscribed", h.unsub, `${n(unsubs[0]?.n)} in this period`], ["Bounced addresses", h.bounced, "Their address does not work"]] as [string, unknown, string][]).map(([l, v, sub]) => (
-            <div key={l} className="rounded-xl bg-gray-50 p-3"><div className="text-[11.5px] text-mute">{l}</div><div className="text-[20px] font-bold text-ink">{n(v)}</div><div className="text-[11.5px] text-mute">{sub}</div></div>
+            <div key={l} className="rounded-xl bg-gray-50 p-3"><div className="text-xs text-mute">{l}</div><div className="text-xl font-bold text-ink">{n(v)}</div><div className="text-xs text-mute">{sub}</div></div>
           ))}
         </div>
         <p className="hint mt-2">{Number(t.sent) > 0 && Number(unsubs[0]?.n) > 0 ? `Unsubscribe rate this period: ${pc(unsubs[0]?.n, t.sent)}% of delivered emails. ` : ""}<Badge tone="gray">Tip</Badge> Under 0.5% is healthy. Remove bounced addresses and never mail people who unsubscribed.</p>

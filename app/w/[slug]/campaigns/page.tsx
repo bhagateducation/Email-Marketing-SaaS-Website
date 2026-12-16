@@ -54,7 +54,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
     <>
       <PageHeader info={HELP.campaigns} icon={<MailIcon />} tone="pink" title="Email campaigns" desc="Manual broadcasts: pick a course’s non-paid batch, paid students, an app audience or any saved segment.">
         {tab === "templates" && <ActionButton action={addStarterTemplates.bind(null, slug)} className="btn"><Sparkles className="h-3.5 w-3.5" />Add ready-made templates</ActionButton>}
-        {tab === "templates" && <ActionButton action={applyNewDesigns.bind(null, slug)} className="btn" confirm="सभी templates और automation emails को नए Soft Pastel design में बदलें? Text, subject और links वही रहेंगे; पुराना look बदल जाएगा। जिन emails में आपकी upload की हुई pictures हैं, वो नहीं बदलेंगे।"><LayoutTemplate className="h-3.5 w-3.5" />Apply new designs</ActionButton>}
+        {tab === "templates" && <ActionButton action={applyNewDesigns.bind(null, slug)} className="btn" confirm="Switch every template and automation email to the new Soft Pastel design? Text, subjects and links stay the same; only the look changes. Emails with pictures you uploaded are not changed."><LayoutTemplate className="h-3.5 w-3.5" />Apply new designs</ActionButton>}
         {tab === "templates"
           ? <Modal label={<><Plus className="h-3.5 w-3.5" />New template</>} title="New template" className="btn-primary" wide="xl"><TemplateForm /></Modal>
           : (
@@ -97,14 +97,14 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
                     <td>{w ? (
                       <div className="flex items-center gap-2">
                         {ctx.can("automations.manage") && <SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={isOn(w)} label={`${w.name}: ${isOn(w) ? "on" : "off"}`} />}
-                        <Link href={`/${slug}/automations/${w.id}`} className="max-w-[180px] truncate text-[12px] font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>
+                        <Link href={`/${slug}/automations/${w.id}`} className="max-w-[180px] truncate text-xs font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>
                         {isOn(w) ? <Badge tone="green">Active</Badge> : <Badge tone="gray">{w.status === "draft" ? "Draft" : "Off"}</Badge>}
-                        {used.length > 1 && <span className="text-[11px] text-mute">+{used.length - 1}</span>}
+                        {used.length > 1 && <span className="text-xs text-mute">+{used.length - 1}</span>}
                       </div>
-                    ) : <span className="text-[12px] text-mute">—</span>}</td>
+                    ) : <span className="text-xs text-mute">—</span>}</td>
                     <td className="text-right"><span className="inline-flex items-center gap-1.5">
                       <Modal label="Edit" title="Edit template" wide="xl"><TemplateForm t={t} /></Modal>
-                      <ActionButton action={saveTemplate.bind(null, slug)} fields={{ id: t.id, intent: "delete" }} confirm={`Template “${t.name}” delete करें? Campaigns और automations पर असर नहीं पड़ेगा।`} className="btn btn-sm text-red-700">Delete</ActionButton>
+                      <ActionButton action={saveTemplate.bind(null, slug)} fields={{ id: t.id, intent: "delete" }} confirm={`Delete the template “${t.name}”? Campaigns and automations are not affected.`} className="btn btn-sm text-red-700">Delete</ActionButton>
                     </span></td>
                   </tr>
                 );
@@ -115,7 +115,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
           <Table head={["Campaign", "Audience", "Status", "Sent", "Clicks", "Bounced / failed", "When"]}>
             {campaigns.map((c) => (
               <tr key={c.id}>
-                <td className="max-w-[260px]"><Link href={`${base}/${c.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={c.name}>{c.name}</Link><span className="block truncate text-[11px] text-mute">{c.subject || "No subject yet"}</span></td>
+                <td className="max-w-[260px]"><Link href={`${base}/${c.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={c.name}>{c.name}</Link><span className="block truncate text-xs text-mute">{c.subject || "No subject yet"}</span></td>
                 <td className="max-w-[150px] truncate" title={c.segment ?? undefined}>{c.segment ?? "All mailable leads"}</td><td><Badge>{c.status}</Badge></td>
                 <td className="tabular-nums">{Number(c.sent).toLocaleString("en-IN")}</td><td className="tabular-nums">{Number(c.clicks).toLocaleString("en-IN")}{Number(c.sent) > 0 && <span className="text-mute"> ({((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((Number(c.clicks) / Number(c.sent)) * 100)}%)</span>}</td><td className={`tabular-nums ${Number(c.bad) ? "font-semibold text-red-700" : ""}`}>{Number(c.bad).toLocaleString("en-IN")}</td>
                 <td className="whitespace-nowrap">{fmtDate(c.sent_at ?? c.scheduled_at ?? c.created_at, ctx.ws.timezone, true)}</td>

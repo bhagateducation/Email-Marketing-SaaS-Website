@@ -113,8 +113,8 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-gray-50/70 p-2">
-        <label className="flex min-w-0 items-center gap-2 text-xs font-semibold text-ink">Template type
-          <select className="input h-8 w-auto py-0 text-sm" value="" onChange={(e) => { useKit(e.target.value); e.target.value = ""; }} aria-label="Template type">
+        <label className="flex min-w-0 max-w-full items-center gap-2 text-xs font-semibold text-ink">Template type
+          <select className="input h-8 w-auto min-w-0 max-w-full flex-1 py-0 text-sm" value="" onChange={(e) => { useKit(e.target.value); e.target.value = ""; }} aria-label="Template type">
             <option value="">{d.kit && KITS[d.kit] ? KITS[d.kit].label : "Choose…"}</option>
             {[...new Set(Object.values(KITS).map((x) => x.group))].map((g) => <optgroup key={g} label={g}>{Object.entries(KITS).filter(([, x]) => x.group === g).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}</optgroup>)}
           </select>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ComponentType, ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { ChevronRight, Inbox, Lock, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
-import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
+import { CountUp, DataTable, InfoTip, LinkSpinner, TabsNav, type Bulk } from "./client";
 import { LabelIcon, toneOf } from "./icons";
 import { fmtMb, sentence } from "@/lib/fmt";
 import { Tick } from "@/components/tick";
@@ -260,11 +260,11 @@ export function Tabs({ items, active, label = "Sections", size = "md", className
   const on = (items.find((i) => (i.key ?? i.href) === active) ?? items[0])?.href;
   const sm = size === "sm";
   return (
-    <nav className={cx(sm ? "sub-pills" : "seg-tabs", className)} aria-label={label}>
+    <TabsNav className={cx(sm ? "sub-pills" : "seg-tabs", className)} label={label}>
       {items.map(({ key, href, label: l, icon: I, extra }) => (
         <Link key={key ?? href} href={href} aria-current={href === on ? "page" : undefined} className={sm ? "sub-pill" : "seg-tab"}>{I && <I aria-hidden />}{l}{extra}<LinkSpinner /></Link>
       ))}
-    </nav>
+    </TabsNav>
   );
 }
 

@@ -64,9 +64,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const span = spanOf(sp, tz, tab === "live" ? "today" : listDefault(sp)); // date filter of the Live dashboard and the Email logs; none = all time
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", kind, ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
   const prefs = readMailPrefs(ctx.ws.mailprefs);
-  const sending = tab === "settings" || tab === "overview" ? await sendingStatus(id) : null;
-  const use = await usageFor(id);
-  const scope = await readScope();
+  // Independent reads, side by side.
+  const [sending, use, scope] = await Promise.all([tab === "settings" || tab === "overview" ? sendingStatus(id) : null, usageFor(id), readScope()]);
   const mScope = scope && leadKindSql(scope) ? `EXISTS (SELECT 1 FROM leads kl WHERE kl.id=m.lead_id AND kl.workspace_id=m.workspace_id AND ${leadKindSql(scope, "kl")})` : "";
   // The tiles above the Live dashboard and the Email logs: all six follow the same period, email type and product type.
   const mailSql = `${mScope ? ` AND ${mScope}` : ""}${kind === "campaign" ? " AND m.campaign_id IS NOT NULL" : kind === "auto" ? " AND m.run_id IS NOT NULL" : ""}`;
@@ -112,7 +111,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           </Card>
           <Card title="Daily sending" icon={<Gauge />}>
             <Stat label="Attempts today" value={n(sending!.used)} sub={sending!.policy.dailyLimit ? `Daily quota: ${n(sending!.policy.dailyLimit)}` : "Unlimited daily sending"} />
-            <p className="mt-3 text-[12.5px]">{sending!.allowed ? "Engine ready during your selected sending hours." : `Engine sleeping. Resumes ${fmtDate(sending!.resumeAt, tz, true)}.`}</p>
+            <p className="mt-3 text-sm">{sending!.allowed ? "Engine ready during your selected sending hours." : `Engine sleeping. Resumes ${fmtDate(sending!.resumeAt, tz, true)}.`}</p>
             <p className="hint mt-2">No monthly or fixed hourly sending cap. {n(use.sends)} sends recorded this month.</p>
             <Link href={`${base}?tab=settings`} className="btn btn-sm mt-3">Change quota and sending hours</Link>
           </Card>
@@ -144,12 +143,13 @@ export default async function Emails({ params, searchParams }: { params: Promise
     const LIKELY: Record<string, number> = { cancelled_not_bought: 0.2, hot_score_not_bought: 0.15, hot_not_bought: 0.15, demo_not_bought: 0.1, high_score_not_bought: 0.08,
       lapsed_buyers: 0.06, test_takers_not_bought: 0.05, signup_not_bought: 0.04, buyers: 0.03, low_score: 0.03, test_takers: 0.03, app_users: 0.02, never_bought: 0.02, refunded: 0.005 };
     const PRIORITY: Record<string, string> = { cancelled_not_bought: "Today", hot_score_not_bought: "Today", hot_not_bought: "Today", demo_not_bought: "Within 24 hours", high_score_not_bought: "This week", lapsed_buyers: "This week" };
-    const avgOrder = Number((await one("SELECT COALESCE(AVG(amount),0) a FROM enrollments WHERE workspace_id=? AND status='active' AND amount > 0 AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)", [id]))?.a ?? 0);
     const offset = zoneOffsetSql(tz, "created_at", new Date(Date.now() - 91 * 86400000), new Date());
-    const peak = await one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ${offset})) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ${offset})) h, COUNT(*) n FROM inbound_events WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [id]);
+    // Average order, best send time and the audiences are independent reads: side by side.
+    const [avgRow, peak, counts] = await Promise.all([one("SELECT COALESCE(AVG(amount),0) a FROM enrollments WHERE workspace_id=? AND status='active' AND amount > 0 AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)", [id]), one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ${offset})) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ${offset})) h, COUNT(*) n FROM inbound_events WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [id]), audienceCounts(id)]);
+    const avgOrder = Number(avgRow?.a ?? 0);
     const best = peak ? `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][Number(peak.wd) - 1]} ${hour12(Number(peak.h) + 23)}` : "Evenings";
     // Every category that can be emailed, counted side by side.
-    const rows = (await audienceCounts(id)).map((r) => ({ ...r, value: Math.round(r.mailable * (LIKELY[r.key] ?? 0.02) * avgOrder) }));
+    const rows = counts.map((r) => ({ ...r, value: Math.round(r.mailable * (LIKELY[r.key] ?? 0.02) * avgOrder) }));
     rows.sort((a, b) => b.value - a.value);
     body = (
       <Card title="Who to email next" icon={<Crosshair />} pad={false} sub={`Ranked by expected sales · average order ${money(Math.round(avgOrder))} · best send time ${best}`}
@@ -157,7 +157,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
         <Table head={["Audience", "When", "Students", "Can email", "Emailed in last 3 days", "Expected sales", ""]}>
           {rows.map((r) => (
             <tr key={r.key}>
-              <td className="max-w-[300px]"><div className="truncate font-semibold text-ink">{r.def.label}</div><div className="truncate text-[11.5px] text-mute">{r.def.desc}</div></td>
+              <td className="max-w-[300px]"><div className="truncate font-semibold text-ink">{r.def.label}</div><div className="truncate text-xs text-mute">{r.def.desc}</div></td>
               <td>{PRIORITY[r.key] ? <Badge tone={PRIORITY[r.key] === "Today" ? "red" : "orange"}>{PRIORITY[r.key]}</Badge> : <Badge tone="gray">When ready</Badge>}</td>
               <td className="tabular-nums">{n(r.total)}</td><td className="tabular-nums font-semibold text-ink">{n(r.mailable)}</td>
               <td className="tabular-nums">{r.recent ? <span className="text-amber-700">{n(r.recent)}</span> : "0"}</td>
@@ -172,7 +172,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
     body = (
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Sending controls" icon={<Gauge />}>
-          <div role="status" className={`mb-3 rounded-xl p-3 text-[12.5px] ${sending!.allowed ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
+          <div role="status" className={`mb-3 rounded-xl p-3 text-sm ${sending!.allowed ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
             <b>{sending!.allowed ? "Engine ready" : sending!.reason === "quota" ? "Engine sleeping — daily quota reached" : "Engine sleeping — outside sending hours"}</b>
             <p className="mt-1">{n(sending!.used)} attempts today · {sending!.policy.dailyLimit ? `${n(sending!.policy.dailyLimit)} daily quota` : "Unlimited daily quota"}</p>
             {!sending!.allowed && <p className="mt-1">Automatically resumes {fmtDate(sending!.resumeAt, tz, true)} ({tz}).</p>}
@@ -222,18 +222,19 @@ export default async function Emails({ params, searchParams }: { params: Promise
     if (sp.status === "bought") where.push(`m.status='sent' AND ${BOUGHT_AFTER_CLICK}`);
     if (search) { where.push("(m.to_email LIKE ? OR m.subject LIKE ?)"); p.push(`%${search}%`, `%${search}%`); }
     if (span) { where.push("m.created_at >= ? AND m.created_at < ?"); p.push(span.from, span.to); }
-    const total = Number((await one(`SELECT COUNT(*) t FROM messages m WHERE ${where.join(" AND ")}`, p))?.t ?? 0);
-    const rows = await q(
+    const inArchive = sp.status === "archived", filing = inArchive || ["undelivered", "failed", "bounced"].includes(sp.status ?? "");
+    // The count, the page and the failed emails of this filter are independent reads: side by side.
+    const [totalRow, rows, failed] = await Promise.all([one(`SELECT COUNT(*) t FROM messages m WHERE ${where.join(" AND ")}`, p), q(
       `SELECT m.id, m.to_email, m.subject, m.status, m.error, m.reviewed_at, (${RETRYABLE}) retryable,
               EXISTS (SELECT 1 FROM leads l WHERE l.id=m.lead_id AND l.workspace_id=m.workspace_id AND l.email=m.to_email) correctable,
               m.created_at, m.sent_at, m.opened_at, m.clicked_at, m.lead_id, m.campaign_id, c.name campaign, w.name workflow,
               (m.status='sent' AND ${BOUGHT_AFTER_CLICK}) bought
        FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
-       WHERE ${where.join(" AND ")} ORDER BY m.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
+       WHERE ${where.join(" AND ")} ORDER BY m.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
+      // Every failed email in this filter, for the buttons that act on all of them at once. Resend leaves out bounced addresses (they do not exist) and archived emails.
+      filing || !sp.status ? q(`SELECT m.id, m.status, m.reviewed_at FROM messages m WHERE ${where.join(" AND ")} AND m.status IN ('failed','bounced') ORDER BY m.id DESC LIMIT 5000`, p) : []]);
+    const total = Number(totalRow?.t ?? 0);
     const pages = Math.max(1, Math.ceil(total / PER));
-    // Every failed email in this filter, for the buttons that act on all of them at once. Resend leaves out bounced addresses (they do not exist) and archived emails.
-    const inArchive = sp.status === "archived", filing = inArchive || ["undelivered", "failed", "bounced"].includes(sp.status ?? "");
-    const failed = filing || !sp.status ? await q(`SELECT m.id, m.status, m.reviewed_at FROM messages m WHERE ${where.join(" AND ")} AND m.status IN ('failed','bounced') ORDER BY m.id DESC LIMIT 5000`, p) : [];
     const open = failed.filter((r) => !r.reviewed_at), failedIds = open.filter((r) => r.status === "failed").map((r) => Number(r.id));
     const fileIds = (inArchive ? failed : open).map((r) => Number(r.id)).join(","), fileN = inArchive ? failed.length : open.length;
     const views = [["", "All emails", Inbox], ["undelivered", "Not delivered", MailX], ["archived", "Archive", Archive]] as const;
@@ -250,7 +251,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
             <label className="block"><span className="label"><LabelIcon text="Email type" />Email type</span><select name="kind" defaultValue={kind} className="input" aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaign emails</option><option value="auto">Automatic emails</option></select></label>
             <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="undelivered">Not delivered (failed + bounced)</option><option value="archived">Archive</option><option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select></label>
           </FilterMenu>
-          <span className="ml-auto text-[12px] text-mute">{n(total)} emails{span ? ` · ${span.label}` : ""}</span>
+          <span className="ml-auto text-xs text-mute">{n(total)} emails{span ? ` · ${span.label}` : ""}</span>
         </form>
         {failedIds.length > 0 && <ActionButton action={resend} fields={{ op: "resend_ids", ids: failedIds.join(",") }} className="btn-primary btn-sm" confirm={`Send ${n(failedIds.length)} failed emails again? Each one is rebuilt with today's course name and payment link, and students who have bought since are skipped.`}>Resend failed ({n(failedIds.length)}{failedIds.length === 5000 ? "+" : ""})</ActionButton>}
         {filing && fileN > 0 && <span className="flex flex-wrap gap-1.5">
@@ -267,12 +268,12 @@ export default async function Emails({ params, searchParams }: { params: Promise
                   <td className="max-w-[200px] truncate">{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`} className="font-semibold text-ink hover:text-brand">{String(r.to_email)}</Link> : String(r.to_email)}</td>
                   <td className="max-w-[240px] truncate" title={String(r.subject)}>{String(r.subject)}</td>
                   <td className="max-w-[160px] truncate">{r.campaign ? <Link href={`/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex max-w-full items-center gap-1"><Bot className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} /><span className="truncate" title={String(r.workflow)}>{String(r.workflow)}</span></span> : "—"}</td>
-                  <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span>{r.reviewed_at && <span className="block text-[11px] text-mute">Archived</span>}</td>
+                  <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span>{r.reviewed_at && <span className="block text-xs text-mute">Archived</span>}</td>
                   <td>{r.opened_at ? <Eye className="h-4 w-4 text-emerald-700" strokeWidth={2.4} aria-label="Opened" /> : <span className="text-mute">—</span>}</td>
                   <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-700" strokeWidth={2.4} aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>
                   <td>{Number(r.bought) ? <Tick className="h-4 w-4" label="Clicked, then bought within 7 days" /> : <span className="text-mute">—</span>}</td>
                   <td className="whitespace-nowrap">{fmtDate((r.sent_at ?? r.created_at) as Date, tz, true)}</td>
-                  <td className="text-right"><span className="inline-flex items-center gap-1">{(r.status === "queued" || r.status === "paused") && <ActionButton action={resend} fields={{ op: "send_now", id: String(r.id) }} className="btn btn-sm h-7 px-2" confirm={`Send this email to ${String(r.to_email ?? "this student")} now, without waiting in the queue?`}>Send now</ActionButton>}<Modal label="View" title="Email sent to student" className="btn btn-sm h-7 px-2" wide><SentEmail load={viewMessage.bind(null, slug, Number(r.id))} /></Modal>{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-[12px] text-red-700">{String(r.error)}</div> : null}
+                  <td className="text-right"><span className="inline-flex items-center gap-1">{(r.status === "queued" || r.status === "paused") && <ActionButton action={resend} fields={{ op: "send_now", id: String(r.id) }} className="btn btn-sm h-7 px-2" confirm={`Send this email to ${String(r.to_email ?? "this student")} now, without waiting in the queue?`}>Send now</ActionButton>}<Modal label="View" title="Email sent to student" className="btn btn-sm h-7 px-2" wide><SentEmail load={viewMessage.bind(null, slug, Number(r.id))} /></Modal>{(r.error || r.lead_id) ? <MoreMenu>{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`}>Open student</Link> : null}{r.error ? <div className="max-w-[260px] px-2.5 py-1.5 text-xs text-red-700">{String(r.error)}</div> : null}
                     {ctx.can("campaigns.manage") && ["failed", "bounced"].includes(r.status) && <div className="p-2"><DeliveryRecovery action={sendControl.bind(null, slug)} id={Number(r.id)} email={String(r.to_email)} retryable={Boolean(Number(r.retryable)) && ctx.can("campaigns.send")} canCorrect={Boolean(Number(r.correctable)) && ctx.can("leads.edit") && ctx.can("campaigns.send")} archived={Boolean(r.reviewed_at)} uncertain={deliveryUnknown(r.error)} /></div>}
                   </MoreMenu> : null}</span></td>
                 </tr>
@@ -281,7 +282,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           </Table>
         )}
         {pages > 1 && (
-          <div className="flex items-center justify-between border-t border-line/80 px-3 py-2 text-[12px]">
+          <div className="flex items-center justify-between border-t border-line/80 px-3 py-2 text-xs">
             <span className="text-mute">Page {page} of {pages}</span>
             <div className="flex gap-1.5">{page > 1 && <Link href={qs({ page: String(page - 1) })} className="btn btn-sm">Previous</Link>}{page < pages && <Link href={qs({ page: String(page + 1) })} className="btn btn-sm">Next</Link>}</div>
           </div>

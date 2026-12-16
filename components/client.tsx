@@ -737,6 +737,19 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   );
 }
 
+/** A tab row that scrolls sideways (phones): the open tab is scrolled into view, so it is never hidden past the edge. */
+export function TabsNav({ className, label, children }: { className: string; label: string; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const path = usePathname(), sp = useSearchParams();
+  useEffect(() => {
+    const nav = ref.current, a = nav?.querySelector<HTMLElement>("[aria-current]");
+    if (!nav || !a || nav.scrollWidth <= nav.clientWidth) return;
+    const n = nav.getBoundingClientRect(), r = a.getBoundingClientRect();
+    nav.scrollLeft += r.left - n.left - (nav.clientWidth - r.width) / 2;
+  }, [path, sp]);
+  return <nav ref={ref} className={className} aria-label={label}>{children}</nav>;
+}
+
 /** <select> that navigates on change (workspace switcher, filters). */
 export function JumpSelect({ options, value, label }: { options: [string, string][]; value: string; label: string }) {
   const router = useRouter();

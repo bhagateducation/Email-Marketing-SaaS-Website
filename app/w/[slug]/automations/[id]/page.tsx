@@ -36,28 +36,28 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
   const on = wf.status === "active" && autoMailAllowed(ctx.ws.automail, wf.trigger_type);
   return (
     <>
-      <Link href={`/${slug}/automations`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All workflows</Link>
+      <Link href={`/${slug}/automations`} className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All workflows</Link>
       <PageHeader icon={<WorkflowIcon />} tone="purple" title={wf.name} desc={wf.category === "welcome" ? "Welcome flow: keeps running after enrollment." : "Admissions flow: stops for a lead as soon as they enroll in the course."}>
         <Badge>{on ? "active" : wf.status === "draft" ? "draft" : "paused"}</Badge>
         {wf.status !== "draft" && wf.steps !== wf.draft_steps && <Badge tone="orange">unpublished changes</Badge>}
         {(() => {
           // Switch: on = the draft holds the recommended steps and emails (new Soft Pastel designs); off = back to the published version.
           const rec = WORKFLOW_TEMPLATES.find((t) => t.name === wf.name && t.trigger_type === wf.trigger_type);
-          return rec && <label className="flex items-center gap-2 text-[12.5px] font-semibold text-ink"><SwitchToggle action={useRecommendedEmails.bind(null, slug)} fields={{ id: wf.id }} on={wf.draft_steps === JSON.stringify(rec.steps)} label="Recommended emails" confirmOn="इस workflow के draft में recommended steps और emails (नया Soft Pastel design, payment link button) डालें? Publish करने तक students के लिए कुछ नहीं बदलेगा।" confirmOff="Draft को published version पर वापस ले आएँ?" />Recommended emails</label>;
+          return rec && <label className="flex items-center gap-2 text-sm font-semibold text-ink"><SwitchToggle action={useRecommendedEmails.bind(null, slug)} fields={{ id: wf.id }} on={wf.draft_steps === JSON.stringify(rec.steps)} label="Recommended emails" confirmOn="Put the recommended steps and emails (new Soft Pastel design, payment link button) into this workflow's draft? Nothing changes for students until you publish." confirmOff="Put the draft back to the published version?" />Recommended emails</label>;
         })()}
         {(wf.status === "active" || wf.status === "paused") && <SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: wf.id }} on={on} label={`${wf.name}: ${on ? "on" : "off"}`} confirmOn="Switch this automation on? It will email students for new events." />}
         <ActionButton action={action} fields={{ id: wf.id, intent: "delete" }} confirm="Delete this workflow? Runs in progress are cancelled." className="btn-danger">Delete</ActionButton>
       </PageHeader>
       <Card className="mb-3" title="How emails go out" icon={<Hand />}
-        actions={<label className="flex items-center gap-2 text-[12.5px] font-semibold text-ink"><SwitchToggle action={workflowMode.bind(null, slug)} fields={{ id: wf.id }} on={manual} label="Send by hand" confirmOn="Switch to sending by hand? New students are collected here and nobody is emailed until you press Send." confirmOff="Go back to automatic sending? New events will email students on this workflow's own timing." />Send by hand</label>}
+        actions={<label className="flex items-center gap-2 text-sm font-semibold text-ink"><SwitchToggle action={workflowMode.bind(null, slug)} fields={{ id: wf.id }} on={manual} label="Send by hand" confirmOn="Switch to sending by hand? New students are collected here and nobody is emailed until you press Send." confirmOff="Go back to automatic sending? New events will email students on this workflow's own timing." />Send by hand</label>}
         sub={manual ? "By hand: new students are collected here. Pick an email and a period, then press Send." : "Automatic (default): every email goes out by itself, on the waits set in the steps below."}>
         {(manual || Number(held.total) > 0) ? (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {periods.map((p, i) => <div key={p.key} className="rounded-xl bg-gray-50 p-2.5"><div className="text-[11.5px] text-mute">Collected · {p.label}</div><div className="text-[18px] font-bold tabular-nums text-ink">{Number(held[`c${i}`] ?? 0).toLocaleString("en-IN")}</div></div>)}
+              {periods.map((p, i) => <div key={p.key} className="rounded-xl bg-gray-50 p-2.5"><div className="text-xs text-mute">Collected · {p.label}</div><div className="text-xl font-bold tabular-nums text-ink">{Number(held[`c${i}`] ?? 0).toLocaleString("en-IN")}</div></div>)}
             </div>
-            {!manual && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">{Number(held.total).toLocaleString("en-IN")} students were collected while sending by hand was on. Send them their emails below; new events now go automatically.</p>}
-            {emails.length === 0 ? <p className="text-[12.5px] text-mute">Publish this workflow first: manual sends use its published emails.</p> : (
+            {!manual && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">{Number(held.total).toLocaleString("en-IN")} students were collected while sending by hand was on. Send them their emails below; new events now go automatically.</p>}
+            {emails.length === 0 ? <p className="text-sm text-mute">Publish this workflow first: manual sends use its published emails.</p> : (
               <ActionForm action={manualSend.bind(null, slug)} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 <input type="hidden" name="id" value={wf.id} />
                 <label className="block sm:col-span-2"><span className="label">Email to send</span>
@@ -73,9 +73,9 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
                 </div>
               </ActionForm>
             )}
-            <p className="text-[11.5px] text-mute">Each student gets each email once, even if you press Send again. The account switch on Live sending, consent and unsubscribes still apply.</p>
+            <p className="text-xs text-mute">Each student gets each email once, even if you press Send again. The account switch on Live sending, consent and unsubscribes still apply.</p>
           </div>
-        ) : <p className="text-[12.5px] text-copy">Switch on <b className="text-ink">Send by hand</b> to decide yourself when this workflow&apos;s emails go: at a fixed time, for students from a day or several days. You can use it for any workflow, for example one for test series and another for courses.</p>}
+        ) : <p className="text-sm text-copy">Switch on <b className="text-ink">Send by hand</b> to decide yourself when this workflow&apos;s emails go: at a fixed time, for students from a day or several days. You can use it for any workflow, for example one for test series and another for courses.</p>}
       </Card>
       <Card>
         <WorkflowEditor

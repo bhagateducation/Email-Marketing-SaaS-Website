@@ -121,12 +121,12 @@ export default async function Automations({ params, searchParams }: { params: Pr
               const on = isOn(w), kind = kindOf(w);
               return (
               <tr key={w.id} data-id={w.id}>
-                <td className="max-w-[280px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-[11px] text-amber-700">unpublished changes</span>}{pj<{ manual?: number }>(w.trigger_config, {}).manual ? <span className="ml-1 text-[11px] text-mute">· manual</span> : null}</td>
+                <td className="max-w-[280px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-xs text-amber-700">unpublished changes</span>}{pj<{ manual?: number }>(w.trigger_config, {}).manual ? <span className="ml-1 text-xs text-mute">· manual</span> : null}</td>
                 <td className="whitespace-nowrap">{TRIGGERS[w.trigger_type as keyof typeof TRIGGERS]?.label}</td>
-                <td>{kind ? <Badge tone="blue">{KINDS.find(([k]) => k === kind)?.[1]}</Badge> : <span className="text-[12px] text-mute" title="Runs for every product: courses, test series, digital and other. Open the editor and pick one product to limit it.">All products</span>}</td>
+                <td>{kind ? <Badge tone="blue">{KINDS.find(([k]) => k === kind)?.[1]}</Badge> : <span className="text-xs text-mute" title="Runs for every product: courses, test series, digital and other. Open the editor and pick one product to limit it.">All products</span>}</td>
                 <td><div className="flex items-center gap-2"><SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={on} label={`${w.name}: ${on ? "on" : "off"}`} confirmOn={kind ? "Switch this automation on? It will email students for new events from now on." : "Switch this automation on? It runs for every product, including test series. Pick one product in the editor to limit it."} />
-                  <span className={`text-[12px] font-semibold ${on ? "text-emerald-700" : "text-mute"}`}>{on ? "On" : w.status === "draft" ? "Draft" : "Off"}</span></div></td>
-                <td className="whitespace-nowrap text-[12.5px]">{Number(w.runs) ? <>{Number(w.runs).toLocaleString("en-IN")} students{Number(w.running) ? <span className="text-mute"> · {Number(w.running)} in progress</span> : null}</> : <span className="text-mute">Not run yet</span>}</td>
+                  <span className={`text-xs font-semibold ${on ? "text-emerald-700" : "text-mute"}`}>{on ? "On" : w.status === "draft" ? "Draft" : "Off"}</span></div></td>
+                <td className="whitespace-nowrap text-sm">{Number(w.runs) ? <>{Number(w.runs).toLocaleString("en-IN")} students{Number(w.running) ? <span className="text-mute"> · {Number(w.running)} in progress</span> : null}</> : <span className="text-mute">Not run yet</span>}</td>
                 <td className="text-right"><Link href={`${base}/${w.id}`} className="btn btn-sm">Edit</Link></td>
               </tr>
             ); })}

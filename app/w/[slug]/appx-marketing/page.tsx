@@ -41,7 +41,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
       <PageHeader info={HELP.appxMarketing} icon={<Smartphone />} tone="blue" title="Automations · From your app" desc="Automations and audiences that run on what your Appx app reports: signups, demos, payments, tests and new courses." />
       <EmailNav slug={slug} section="campaigns" current="app" can={ctx.can} />
       {(() => { const a = readAutoMail(ctx.ws.automail); const offTypes = pack.filter((t) => !a.on || !a.types[t.trigger_type]); return offTypes.length > 0 && (
-        <div className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900" role="status">
+        <div className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
           {a.on ? `${offTypes.length} of these automations will not email anyone until their email type is ticked` : "Automatic emails are off, so none of these automations will email anyone"}. <Link href={`${base}/email-automation`} className="font-semibold underline">Open Email automation</Link>
         </div>
       ); })()}
@@ -71,7 +71,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
 
       </Card>
 
-      <p className="mb-3 text-[12.5px] text-mute">Audiences from your app (signed up, took a test, cancelled a payment…) are under <Link href={`${base}/emails?tab=target`} className="font-semibold text-brand">Audiences</Link>, ranked by the sales one email is likely to bring.</p>
+      <p className="mb-3 text-sm text-mute">Audiences from your app (signed up, took a test, cancelled a payment…) are under <Link href={`${base}/emails?tab=target`} className="font-semibold text-brand">Audiences</Link>, ranked by the sales one email is likely to bring.</p>
 
       {/* Stacked, not side by side: the short announcements list left a tall empty box beside the 7-column table. */}
       <div className="space-y-3">
@@ -96,7 +96,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
         <Card title="Ready-to-send announcements" pad={false} info={<p>When your app reports a new course or a new test, a campaign draft announcing it is made for you and waits here. Press Review to check the text and audience; it sends only when you press Send.</p>}>
           {drafts.length === 0 ? <Empty title="None waiting" desc="When you publish a new course or upload a test in Appx, a draft email announcing it appears here." /> : (
             <ul className="divide-y divide-line">
-              {drafts.map((d) => <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><span className="min-w-0 truncate text-ink">{d.name}</span><Link href={`${base}/campaigns/${d.id}`} className="btn btn-sm">Review</Link></li>)}
+              {drafts.map((d) => <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm"><span className="min-w-0 truncate text-ink">{d.name}</span><Link href={`${base}/campaigns/${d.id}`} className="btn btn-sm">Review</Link></li>)}
             </ul>
           )}
         </Card>

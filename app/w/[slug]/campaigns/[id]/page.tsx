@@ -61,7 +61,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
 
   return (
     <>
-      <Link href={`/${slug}/campaigns`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All campaigns</Link>
+      <Link href={`/${slug}/campaigns`} className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All campaigns</Link>
       <PageHeader icon={<MailIcon />} tone="pink" title={c.name} desc={c.status === "sent" ? `Sent ${fmtDate(c.sent_at, tz, true)}` : c.status === "scheduled" ? `Scheduled for ${fmtDate(c.scheduled_at, tz, true)}` : "Draft"}><Badge>{c.status}</Badge>
         {Number(st.failed ?? 0) > 0 && <ActionButton action={sendControl.bind(null, slug)} fields={{ op: "resend", key: `${c.id}-0` }} className="btn-primary btn-sm" confirm={`Send ${Number(st.failed).toLocaleString("en-IN")} failed emails again? Each is rebuilt from this campaign with today's course name and payment link. Bounced addresses are skipped.`}>Resend failed ({Number(st.failed).toLocaleString("en-IN")})</ActionButton>}</PageHeader>
       {!draft && (
@@ -105,7 +105,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
                   <div className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
                     <Field label={`Or schedule (${tz})`} name="scheduled_at" type="datetime-local" min={toLocalInput(new Date(), tz)} wrap="flex-1 min-w-[190px]" />
                     <button name="intent" value="schedule" className="btn">Schedule</button>
-                    {bestTime && <p className="w-full rounded-lg bg-sky-50 px-2.5 py-1.5 text-[12px] text-sky-900">Best time to send: <b>{bestTime}</b>, an hour before your students usually buy (last 90 days).</p>}
+                    {bestTime && <p className="w-full rounded-lg bg-sky-50 px-2.5 py-1.5 text-xs text-sky-900">Best time to send: <b>{bestTime}</b>, an hour before your students usually buy (last 90 days).</p>}
                   </div>
                 )}
                 <p className="hint">Daily quota and sending hours from Email settings apply. Larger campaigns continue automatically over the allowed days.{!canSend && " Your role can prepare campaigns but not send them."}</p>
@@ -116,12 +116,12 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
         </Card>
         <div className="space-y-3">
           <Card title="Preview" icon={<Eye />}>
-            <p className="mb-2 text-[11.5px] text-mute">Shown as {sample ? `${sample.name || sample.email} would` : "you would"} see it. Reflects the last saved version.</p>
+            <p className="mb-2 text-xs text-mute">Shown as {sample ? `${sample.name || sample.email} would` : "you would"} see it. Reflects the last saved version.</p>
             <div className="rounded-lg border border-line">
-              <div className="border-b border-line bg-gray-50 px-3 py-2 text-[12.5px]"><span className="text-mute">Subject: </span><b className="break-words text-ink">{personalize(c.subject || "(no subject)", vars, false)}</b></div>
+              <div className="border-b border-line bg-gray-50 px-3 py-2 text-sm"><span className="text-mute">Subject: </span><b className="break-words text-ink">{personalize(c.subject || "(no subject)", vars, false)}</b></div>
               {/* Content was sanitised on save; personalize() escapes merged values. */}
               <EmailFrame html={emailDocument(previewHtml(personalize(c.html ?? "", vars), ws))} />
-              <div className="border-t border-line px-3 py-2 text-[11px] text-mute">You are receiving this because you asked {ws.name} for information. Unsubscribe</div>
+              <div className="border-t border-line px-3 py-2 text-xs text-mute">You are receiving this because you asked {ws.name} for information. Unsubscribe</div>
             </div>
           </Card>
           {problems.length > 0 && (
