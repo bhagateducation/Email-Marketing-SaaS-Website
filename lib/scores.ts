@@ -18,16 +18,18 @@ export async function addSignals(wsId: number, leadId: number, event: string, d:
     [kinds.map((k) => [wsId, leadId, at.toISOString().slice(0, 10), k, courseOfVideo(courseName).slice(0, 160), at])]);
 }
 
-async function activityOf(wsId: number, ids: number[]) {
-  const [signals, videos, bought] = await Promise.all([
+export async function activityOf(wsId: number, ids: number[]) {
+  const [signals, videos, bought, calls] = await Promise.all([
     q("SELECT lead_id, kind, course, at FROM intent_signals WHERE workspace_id=? AND lead_id IN (?) AND at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)", [wsId, ids, SIGNAL_DAYS]),
     q("SELECT lead_id, course, demo, last_at at FROM video_views WHERE workspace_id=? AND lead_id IN (?)", [wsId, ids]),
     q("SELECT e.lead_id, c.name course FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.workspace_id=? AND e.lead_id IN (?) AND e.status='active'", [wsId, ids]),
+    q("SELECT lead_id, outcome, course, created_at at FROM call_logs WHERE workspace_id=? AND lead_id IN (?) AND outcome IN ('not_interested','bought')", [wsId, ids]),
   ]);
-  const out = new Map<number, Activity>(ids.map((id) => [Number(id), { signals: [], videos: [], bought: [] }]));
+  const out = new Map<number, Activity>(ids.map((id) => [Number(id), { signals: [], videos: [], bought: [], calls: [] }]));
   for (const r of signals) out.get(Number(r.lead_id))?.signals.push({ kind: r.kind as Kind, course: r.course, at: new Date(r.at) });
   for (const r of videos) out.get(Number(r.lead_id))?.videos.push({ course: r.course, demo: !!r.demo, at: new Date(r.at) });
   for (const r of bought) out.get(Number(r.lead_id))?.bought.push(r.course);
+  for (const r of calls) out.get(Number(r.lead_id))?.calls!.push({ outcome: r.outcome, course: r.course, at: new Date(r.at) });
   return out;
 }
 const scoringOf = async (wsId: number) => readScoring((await one("SELECT scoring FROM workspaces WHERE id=?", [wsId]))?.scoring);
@@ -39,10 +41,10 @@ export async function rescore(wsId: number, ids: number[]) {
   now.setMilliseconds(0);
   const rows: unknown[][] = [], zero: number[] = [];
   for (const [id, a] of acts) {
-    const { total } = interest(a, s, now);
-    if (total >= 0.5) rows.push([wsId, id, total, now, s.halfLife]); else zero.push(id);
+    const { total, courses } = interest(a, s, now), seen = Math.max(0, ...a.signals.map((x) => +x.at), ...a.videos.map((x) => +x.at));
+    if (total >= 0.5) rows.push([wsId, id, total, now, s.halfLife, courses[0].course.slice(0, 160), seen ? new Date(seen) : null]); else zero.push(id);
   }
-  if (rows.length) await run("INSERT INTO lead_scores (workspace_id, lead_id, points, at, half_life) VALUES ? ON DUPLICATE KEY UPDATE points=VALUES(points), at=VALUES(at), half_life=VALUES(half_life)", [rows]);
+  if (rows.length) await run("INSERT INTO lead_scores (workspace_id, lead_id, points, at, half_life, top_course, seen_at) VALUES ? ON DUPLICATE KEY UPDATE points=VALUES(points), at=VALUES(at), half_life=VALUES(half_life), top_course=VALUES(top_course), seen_at=VALUES(seen_at)", [rows]);
   if (zero.length) await run("DELETE FROM lead_scores WHERE workspace_id=? AND lead_id IN (?)", [wsId, zero]);
 }
 

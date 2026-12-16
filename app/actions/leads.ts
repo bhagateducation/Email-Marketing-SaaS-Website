@@ -40,6 +40,20 @@ export const addNote = act(async (slug: string, _p: Result, fd: FormData) => {
   return { ok: "Note added" };
 });
 
+/** How a sales call went (Hot leads page). */
+export const saveCall = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "leads.edit", "lead.call");
+  const fresh = await (await import("@/lib/call-log")).logCall(ctx.ws.id, { leadId: n(fd, "id") ?? 0, outcome: s(fd, "outcome"), course: s(fd, "course"), note: s(fd, "note"), userId: ctx.user.id, userName: ctx.user.name, idem: s(fd, "idem") });
+  revalidatePath(`/${slug}`, "layout");
+  return { ok: fresh ? "Call saved" : "This call was already saved" };
+});
+export const removeCall = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "leads.edit", "lead.call");
+  await (await import("@/lib/call-log")).undoCall(ctx.ws.id, n(fd, "call") ?? 0);
+  revalidatePath(`/${slug}`, "layout");
+  return { ok: "Call removed" };
+});
+
 /** Follow-up call on a cancelled payment: tag call:done or call:later on the lead (or clear it), logged on the student's history. */
 export const setCallStatus = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "leads.edit", "lead.call");

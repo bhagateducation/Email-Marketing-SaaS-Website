@@ -111,6 +111,16 @@ export const MIGRATIONS: Record<number, string[]> = {
   28: [
     "CREATE TABLE IF NOT EXISTS live_ver (workspace_id INT UNSIGNED NOT NULL PRIMARY KEY, v BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB",
   ],
+  // 31: Hot leads page. Each student's top course and last activity beside the score, and sales calls. The job fills the two new columns.
+  31: [
+    "ALTER TABLE lead_scores ADD COLUMN IF NOT EXISTS top_course VARCHAR(160) NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS seen_at DATETIME NULL",
+    `CREATE TABLE IF NOT EXISTS call_logs (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id BIGINT UNSIGNED NOT NULL, lead_id BIGINT UNSIGNED NOT NULL, course VARCHAR(160) NOT NULL DEFAULT '', outcome VARCHAR(16) NOT NULL,
+      note VARCHAR(400) NOT NULL DEFAULT '', user_id BIGINT UNSIGNED NULL, idem CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY ws_lead (workspace_id, lead_id), KEY ws_at (workspace_id, created_at)) ${T}`,
+    `CREATE TABLE IF NOT EXISTS call_state (workspace_id BIGINT UNSIGNED NOT NULL, lead_id BIGINT UNSIGNED NOT NULL, outcome VARCHAR(16) NOT NULL, last_at DATETIME NOT NULL, hide_until DATETIME NOT NULL,
+      misses SMALLINT UNSIGNED NOT NULL DEFAULT 0, PRIMARY KEY (workspace_id, lead_id)) ${T}`,
+    "INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT id, 'scores.rebuild', '{}', UTC_TIMESTAMP(), CONCAT('scores:v31:', id) FROM workspaces",
+  ],
   // 30: how close each student is to buying (lib/scores.ts): the signals app events gave, and the points worked out from them.
   // The last line queues one background job per business that fills both from the events already received.
   30: [

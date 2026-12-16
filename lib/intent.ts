@@ -39,6 +39,7 @@ export type Activity = {
   signals: { kind: Kind; course: string; at: Date }[];
   videos: { course: string; demo: boolean; at: Date }[]; // one per different video, at the time it was last watched
   bought: string[]; // names of the courses with an active enrollment
+  calls?: { outcome: string; course: string; at: Date }[]; // results of sales calls
 };
 export type CourseInterest = { course: string; points: number; videos: number; has: "bought" | "videos" | null };
 
@@ -51,14 +52,20 @@ export function interest(a: Activity, s: Scoring, now = new Date()): { total: nu
     return by.get(k)!;
   };
   const decay = (t: Date) => 0.5 ** (Math.max(0, +now - +t) / 864e5 / s.halfLife);
-  for (const x of a.signals) at(x.course).points += points(x.kind, s) * decay(x.at);
+  // "Not interested" on a call clears what the student did for that course until then; anything after it counts again.
+  const no = new Map<string, number>();
+  for (const c of a.calls ?? []) if (c.outcome === "not_interested") no.set(courseKey(c.course), Math.max(no.get(courseKey(c.course)) ?? 0, +c.at));
+  const live = (x: { course: string; at: Date }) => +x.at > (no.get(courseKey(x.course)) ?? 0);
+  for (const x of a.signals) if (live(x)) at(x.course).points += points(x.kind, s) * decay(x.at);
   for (const v of a.videos) {
     const c = at(v.course);
-    c.points += s.video * decay(v.at); c.videos++;
+    if (live(v)) c.points += s.video * decay(v.at);
+    c.videos++;
     if (!v.demo) c.classes++; // demo classes are open to everyone, so they say nothing about access
   }
-  const bought = new Set(a.bought.map(courseKey));
-  for (const n of a.bought) at(n);
+  const has = [...a.bought, ...(a.calls ?? []).filter((c) => c.outcome === "bought" && courseKey(c.course)).map((c) => c.course)];
+  const bought = new Set(has.map(courseKey));
+  for (const n of has) at(n);
   const courses = [...by].map(([k, c]): CourseInterest => {
     const has = k && bought.has(k) ? "bought" : k && s.accessVideos > 0 && c.classes >= s.accessVideos ? "videos" : null;
     return { course: c.course, videos: c.videos, has, points: has ? 0 : c.points };
