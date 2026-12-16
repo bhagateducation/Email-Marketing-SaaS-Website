@@ -345,7 +345,7 @@ export function Shell({ groups, base, name, brand, mark, footer, search, switche
             actions={<>{liveSlug && <LiveSync slug={liveSlug} />}<ThemeToggle /><InstallApp /></>} />
           {notices}
         </div>
-        <main className="mx-auto w-full min-w-0 max-w-[1400px] px-[14px] pb-12 pt-4 sm:px-7 sm:pb-[60px] sm:pt-5">{children}</main>
+        <main className="page-fade mx-auto w-full min-w-0 max-w-[1400px] px-[14px] pb-12 pt-4 sm:px-7 sm:pb-[60px] sm:pt-5">{children}</main>
       </div>
       <MobileBar items={tabs} all={all} base={base} more={
         <>
