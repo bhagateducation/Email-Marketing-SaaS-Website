@@ -48,7 +48,7 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
                       // Each automation has its own switch here too (it saves at once); the row's type switch above still needs Save.
                       <div key={f.id} className="flex items-center gap-2 py-0.5">{(() => { const on = f.status === "active" && am.on && am.types[key] === true; return (<>
                         {ctx.can("automations.manage") && <SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: f.id }} on={f.status === "active"} label={`${f.name}: ${f.status === "active" ? "on" : "off"}`} />}
-                        <Link href={`/${slug}/automations/${f.id}`} className="truncate text-brand hover:underline">{f.name}</Link>
+                        <Link href={`/${slug}/automations/${f.id}`} className="break-words text-brand hover:underline">{f.name}</Link>
                         <span className={`shrink-0 rounded-full px-1.5 py-px text-[11px] font-semibold ${on ? "bg-emerald-50 text-emerald-700" : f.status === "active" ? "bg-amber-50 text-amber-800" : "text-mute"}`} title={f.status === "active" && !on ? "Automation on है, पर ऊपर इसका email type या main switch off है" : undefined}>{on ? "● Active" : f.status === "active" ? "Type off" : f.status === "draft" ? "Draft" : "OFF"}</span>
                       </>); })()}</div>
                     ))}

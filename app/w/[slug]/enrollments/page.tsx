@@ -96,11 +96,11 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
           <Table start={(page - 1) * PER} head={["Student", "Course", "Amount", "Recorded by", "Offer", "Campaign", "Date"]}>
             {rows.map((e) => (
               <tr key={e.id}>
-                <td className="max-w-[220px]"><Link href={`/${slug}/leads/${e.lead_id}`} className="block truncate font-semibold text-ink hover:text-brand">{e.name || e.email}</Link><span className="block truncate text-[11px] text-mute">{e.email}</span></td>
-                <td className="max-w-[200px]"><span className="block truncate">{e.course}</span>{e.batch && <span className="block truncate text-[11px] text-mute">{e.batch}</span>}</td>
+                <td className="max-w-[220px]"><Link href={`/${slug}/leads/${e.lead_id}`} className="block break-words font-semibold text-ink hover:text-brand">{e.name || e.email}</Link><span className="block break-words text-[11px] text-mute">{e.email}</span></td>
+                <td className="max-w-[200px]"><span className="block break-words">{e.course}</span>{e.batch && <span className="block break-words text-[11px] text-mute">{e.batch}</span>}</td>
                 <td className="whitespace-nowrap tabular-nums font-semibold text-ink"><span className="inline-flex items-center gap-1.5">{e.status === "refunded" ? <s className="font-normal text-mute">{money(e.amount)}</s> : money(e.amount)}{e.status === "refunded" && <Badge tone="red">refunded</Badge>}</span></td>
                 <td><Badge tone={e.source === "manual" ? "blue" : "green"}>{e.source === "appx" ? "Appx purchase" : e.source === "checkout" ? "verified checkout" : "manual"}</Badge></td>
-                <td className="max-w-[140px] truncate">{e.offer ?? "—"}</td><td className="max-w-[160px] truncate">{e.campaign ?? "—"}</td>
+                <td className="max-w-[140px] break-words">{e.offer ?? "—"}</td><td className="max-w-[160px] break-words">{e.campaign ?? "—"}</td>
                 <td className="whitespace-nowrap">{fmtDate(e.created_at, ctx.ws.timezone)}</td>
               </tr>
             ))}

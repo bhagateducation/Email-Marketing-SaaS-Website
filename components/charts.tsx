@@ -31,7 +31,7 @@ export function Donut({ data, center, sub, money }: { data: { label: string; val
       </svg>
       <ul className="min-w-[170px] flex-1 space-y-1.5 text-[12px]">
         {rows.map((d, i) => (
-          <li key={d.label} className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[4px]" style={{ background: PALETTE[i % PALETTE.length] }} /><span className="min-w-0 flex-1 truncate text-ink" title={d.label}>{d.label}</span><span className="tabular-nums text-mute">{v(d.value)}</span><b className="w-11 text-right tabular-nums text-ink">{share(d.value)}%</b></li>
+          <li key={d.label} className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[4px]" style={{ background: PALETTE[i % PALETTE.length] }} /><span className="min-w-0 flex-1 break-words text-ink" title={d.label}>{d.label}</span><span className="tabular-nums text-mute">{v(d.value)}</span><b className="w-11 text-right tabular-nums text-ink">{share(d.value)}%</b></li>
         ))}
       </ul>
     </div>
@@ -53,7 +53,7 @@ export function Funnel({ steps, money }: { steps: { label: ReactNode; value: num
         const prev = i ? steps[i - 1].value : 0, ofPrev = i && prev ? (s.value / prev) * 100 : null, ofFirst = first ? (s.value / first) * 100 : 0, lost = i && prev > s.value ? prev - s.value : 0;
         return (
           <li key={i}>
-            <div className="flex items-baseline justify-between gap-2 text-[12.5px]"><span className="min-w-0 truncate font-semibold text-ink">{s.label}</span><span className="shrink-0 tabular-nums text-copy"><b className="text-ink">{money ? "₹" : ""}{s.value.toLocaleString("en-IN")}</b>{i > 0 && <span className="ml-1.5 text-mute">{pc(ofFirst)}% of start</span>}</span></div>
+            <div className="flex items-baseline justify-between gap-2 text-[12.5px]"><span className="min-w-0 break-words font-semibold text-ink">{s.label}</span><span className="shrink-0 tabular-nums text-copy"><b className="text-ink">{money ? "₹" : ""}{s.value.toLocaleString("en-IN")}</b>{i > 0 && <span className="ml-1.5 text-mute">{pc(ofFirst)}% of start</span>}</span></div>
             <span className="mt-1 block h-3 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full" style={{ width: `${s.value ? Math.max(1.5, (s.value / max) * 100) : 0}%`, background: s.color ?? PALETTE[i % PALETTE.length], animationDelay: `${i * 70}ms` }} /></span>
             {(i > 0 || s.note) && <div className="mt-0.5 flex flex-wrap justify-between gap-x-3 text-[11px] text-mute">{i > 0 ? <span>{ofPrev != null ? `${pc(ofPrev)}% of the step before` : ""}{lost ? ` · ${lost.toLocaleString("en-IN")} dropped off` : ""}</span> : <span />}{s.note && <span>{s.note}</span>}</div>}
           </li>
@@ -89,7 +89,7 @@ export function RankBars({ data, money, color = "#10b981", share, unit = "" }: {
     <ul className="space-y-2">
       {data.map((d, i) => (
         <li key={d.key ?? String(i)} className="text-[12px]">
-          <div className="mb-0.5 flex items-baseline justify-between gap-2"><span className="min-w-0 truncate text-ink">{d.label}</span><span className="shrink-0 tabular-nums font-semibold text-ink">{money ? "₹" : ""}{d.value.toLocaleString("en-IN")}{unit}{share && sum > 0 && <span className="ml-1 font-normal text-mute">{((d.value / sum) * 100).toFixed(d.value / sum < 0.1 ? 1 : 0)}%</span>}{d.sub && <span className="ml-1 font-normal text-mute">{d.sub}</span>}</span></div>
+          <div className="mb-0.5 flex items-baseline justify-between gap-2"><span className="min-w-0 break-words text-ink">{d.label}</span><span className="shrink-0 tabular-nums font-semibold text-ink">{money ? "₹" : ""}{d.value.toLocaleString("en-IN")}{unit}{share && sum > 0 && <span className="ml-1 font-normal text-mute">{((d.value / sum) * 100).toFixed(d.value / sum < 0.1 ? 1 : 0)}%</span>}{d.sub && <span className="ml-1 font-normal text-mute">{d.sub}</span>}</span></div>
           <span className="block h-2 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full" style={{ width: `${d.value ? Math.max(2, (d.value / max) * 100) : 0}%`, background: color, animationDelay: `${i * 40}ms` }} /></span>
         </li>
       ))}
@@ -186,7 +186,7 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
               <li key={r.id} className="grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-2 text-[12.5px]">
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10.5px] font-bold ${i < 3 ? "ico ico-peri text-white" : "bg-gray-100 text-mute"}`}>{i + 1}</span>
                 <span className="min-w-0">
-                  <span className="flex items-baseline justify-between gap-2"><span className="truncate font-semibold text-ink">{r.name}</span><span className="shrink-0 tabular-nums text-mute">{metric === "purchases" ? fmtMoney(r.revenue) : `${r.signups} signup${r.signups === 1 ? "" : "s"}`}</span></span>
+                  <span className="flex items-baseline justify-between gap-2"><span className="break-words font-semibold text-ink">{r.name}</span><span className="shrink-0 tabular-nums text-mute">{metric === "purchases" ? fmtMoney(r.revenue) : `${r.signups} signup${r.signups === 1 ? "" : "s"}`}</span></span>
                   <span className="mt-0.5 block h-1.5 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full bg-brand" style={{ width: `${val(r) ? Math.max(2, (val(r) / max) * 100) : 0}%` }} /></span>
                 </span>
                 <span className="w-16 text-right tabular-nums font-semibold text-ink">{val(r)}<span className="ml-0.5 text-[10.5px] font-normal text-mute">{total ? ` · ${Math.round((val(r) / total) * 100)}%` : ""}</span></span>

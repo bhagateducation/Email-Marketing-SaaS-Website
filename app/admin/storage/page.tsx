@@ -42,7 +42,7 @@ export default async function AdminStorage({ searchParams }: { searchParams: Pro
           <Table head={["Client", "Plan", "Used", "Storage", "Usage", "Files", "Data", ""]}>
             {list.map((r) => (
               <tr key={r.id}>
-                <td className="max-w-[220px]"><Link href={`/admin/clients/${r.id}`} className="block truncate font-semibold text-ink hover:text-brand">{r.name}</Link><div className="truncate text-[11px] text-mute">/{r.slug} · {r.status}</div></td>
+                <td className="max-w-[220px]"><Link href={`/admin/clients/${r.id}`} className="block break-words font-semibold text-ink hover:text-brand">{r.name}</Link><div className="break-words text-[11px] text-mute">/{r.slug} · {r.status}</div></td>
                 <td className="whitespace-nowrap">{r.plan ?? "—"}</td>
                 <td className="tabular-nums font-semibold text-ink">{fmtMb(r.used)}</td>
                 <td className="whitespace-nowrap">{fmtMb(r.max)} {r.own != null ? <Badge tone="purple">custom</Badge> : null}</td>

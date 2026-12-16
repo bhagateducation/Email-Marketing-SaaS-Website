@@ -103,7 +103,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
                 <Table head={["Campaign", "Status", "Objective", "Budget", "Spend", "Change", "Impressions", "Reach", "Clicks", "CTR", "CPC", "Installs", "Signups", "Leads", "Purchases", "Revenue (Meta)", "Calls", "Messages", "Video views", "App sales (est.)", "Return", ""]}>
                   {list.map((c) => { const est = app?.byCampaign.get(c.name.toLowerCase()); return (
                     <tr key={c.id}>
-                      <td className="max-w-[260px]"><Link href={qs({ tab: "campaigns", c: c.id, st: "" })} className="block truncate font-semibold text-brand hover:underline" title={c.name}>{c.name}</Link></td>
+                      <td className="max-w-[260px]"><Link href={qs({ tab: "campaigns", c: c.id, st: "" })} className="block break-words font-semibold text-brand hover:underline" title={c.name}>{c.name}</Link></td>
                       <td className="whitespace-nowrap"><StatusBadge s={c.status} />{r.stalled.some((x) => x.id === c.id) && <> <Badge tone="red">not spending</Badge></>}</td>
                       <td className="whitespace-nowrap">{c.objective || "—"}</td><td className="tabular-nums">{c.budget ? m(c.budget) : "—"}</td>
                       <td className="tabular-nums font-semibold text-ink">{m(c.spend)}</td><td><Delta now={c.spend} before={c.before.spend} /></td>
@@ -126,7 +126,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
                 <Table head={["Ad set", "Status", "Optimised for", "Budget", "Spend", "Impressions", "Reach", "Freq.", "Clicks", "CTR", "CPC", "Installs", "Signups", "Leads", "Cost per lead", "Purchases", "Calls", "Messages", ""]}>
                   {list.map((a) => (
                     <tr key={a.id}>
-                      <td className="max-w-[280px]"><Link href={qs({ tab: "ads", as: a.id, c: "" })} className="block truncate font-semibold text-brand hover:underline" title={a.name}>{a.name}</Link><div className="truncate text-[11.5px] text-mute" title={a.campaign}>{a.campaign}</div></td>
+                      <td className="max-w-[280px]"><Link href={qs({ tab: "ads", as: a.id, c: "" })} className="block break-words font-semibold text-brand hover:underline" title={a.name}>{a.name}</Link><div className="break-words text-[11.5px] text-mute" title={a.campaign}>{a.campaign}</div></td>
                       <td className="whitespace-nowrap"><StatusBadge s={a.status} /></td><td className="whitespace-nowrap">{a.goal || "—"}</td><td className="tabular-nums">{a.budget ? m(a.budget) : "Campaign budget"}</td>
                       <td className="tabular-nums font-semibold text-ink">{m(a.spend)}</td><td className="tabular-nums">{n(a.impressions)}</td><td className="tabular-nums">{n(a.reach)}</td>
                       <td className={`tabular-nums ${a.frequency >= 3.5 ? "font-semibold text-amber-700" : ""}`}>{a.frequency.toFixed(1)}</td><td className="tabular-nums">{n(a.clicks)}</td>
@@ -151,8 +151,8 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
                     {list.map((a) => (
                       <tr key={a.id}>
                         <td className="max-w-[300px]"><div className="flex items-center gap-2.5"><Thumb src={a.thumb} video={a.video} />
-                          <div className="min-w-0"><div className="flex items-center gap-1"><span className="truncate font-semibold text-ink" title={a.name}>{a.name}</span>{a.preview && <a href={a.preview} target="_blank" rel="noreferrer" aria-label={`Preview ${a.name}`} className="shrink-0 text-mute hover:text-brand"><ExternalLink className="h-3.5 w-3.5" /></a>}</div>
-                            <div className="truncate text-[11.5px] text-mute" title={`${a.campaign} › ${a.adset}`}>{a.campaign} › {a.adset}</div></div></div></td>
+                          <div className="min-w-0"><div className="flex items-center gap-1"><span className="break-words font-semibold text-ink" title={a.name}>{a.name}</span>{a.preview && <a href={a.preview} target="_blank" rel="noreferrer" aria-label={`Preview ${a.name}`} className="shrink-0 text-mute hover:text-brand"><ExternalLink className="h-3.5 w-3.5" /></a>}</div>
+                            <div className="break-words text-[11.5px] text-mute" title={`${a.campaign} › ${a.adset}`}>{a.campaign} › {a.adset}</div></div></div></td>
                         <td className="whitespace-nowrap"><StatusBadge s={a.status} /></td>
                         <td className="tabular-nums font-semibold text-ink">{m(a.spend)}</td><td className="tabular-nums">{n(a.impressions)}</td><td className="tabular-nums">{n(a.reach)}</td>
                         <td className={`tabular-nums ${a.frequency >= 3.5 ? "font-semibold text-amber-700" : ""}`}>{a.frequency.toFixed(1)}</td><td className="tabular-nums">{n(a.clicks)}</td>
@@ -270,7 +270,7 @@ function TopAds({ ads, m }: { ads: AdLine[]; m: (v: number) => string }) {
       {top.map((a) => (
         <li key={a.id} className="flex items-center gap-2.5 px-3 py-2">
           <Thumb src={a.thumb} video={a.video} />
-          <div className="min-w-0 flex-1"><div className="truncate text-[12.5px] font-semibold text-ink" title={a.name}>{a.name}</div><div className="truncate text-[11px] text-mute">{a.campaign}</div></div>
+          <div className="min-w-0 flex-1"><div className="break-words text-[12.5px] font-semibold text-ink" title={a.name}>{a.name}</div><div className="break-words text-[11px] text-mute">{a.campaign}</div></div>
           <div className="shrink-0 text-right text-[11.5px]"><div className="whitespace-nowrap font-semibold text-ink tabular-nums">{n(results(a))} results</div><div className="whitespace-nowrap text-mute tabular-nums">{m(a.spend)} · CTR {pc(a.ctr)}</div></div>
         </li>
       ))}
@@ -300,8 +300,8 @@ function Creatives({ ads, m, range }: { ads: AdLine[]; m: (v: number) => string;
                 <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-ink">{a.video ? <><Play className="h-3 w-3" />Video</> : <><ImageIcon className="h-3 w-3" />Image</>}</span>
               </div>
               <div className="p-2.5 text-[11.5px]">
-                <div className="flex items-center gap-1"><b className="truncate text-[12.5px] text-ink" title={a.name}>{a.name}</b>{a.preview && <a href={a.preview} target="_blank" rel="noreferrer" aria-label={`Preview ${a.name}`} className="ml-auto shrink-0 text-mute hover:text-brand"><ExternalLink className="h-3.5 w-3.5" /></a>}</div>
-                {a.text && <p className="mt-0.5 line-clamp-2 text-mute" title={a.text}>{a.text}</p>}
+                <div className="flex items-center gap-1"><b className="break-words text-[12.5px] text-ink" title={a.name}>{a.name}</b>{a.preview && <a href={a.preview} target="_blank" rel="noreferrer" aria-label={`Preview ${a.name}`} className="ml-auto shrink-0 text-mute hover:text-brand"><ExternalLink className="h-3.5 w-3.5" /></a>}</div>
+                {a.text && <p className="mt-0.5 break-words text-mute" title={a.text}>{a.text}</p>}
                 <dl className="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-0.5 tabular-nums">
                   <dt className="text-mute">Spend</dt><dd className="text-right font-semibold text-ink">{m(a.spend)}</dd>
                   <dt className="text-mute">Results</dt><dd className="text-right font-semibold text-ink">{n(results(a))}</dd>
@@ -362,7 +362,7 @@ function CampaignView({ c, d, r, app, m, vs, range, before, qs }: { c: CampaignL
     <>
       <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
         <Link href={qs({ c: "", st: "" })} className="btn btn-sm !flex-none">← All campaigns</Link>
-        <div className="min-w-0 flex-1"><h2 className="truncate text-[15px] font-bold text-ink" title={c.name}>{c.name}</h2>
+        <div className="min-w-0 flex-1"><h2 className="break-words text-[15px] font-bold text-ink" title={c.name}>{c.name}</h2>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-mute"><StatusBadge s={c.status} />{c.objective && <span>Objective: {c.objective}</span>}{c.budget > 0 && <span>· Budget {m(c.budget)}</span>}<span>· {sets.length} ad sets · {ads.length} ads</span>
             {r.stalled.some((x) => x.id === c.id) && <Badge tone="red">not spending</Badge>}</div></div>
       </div>
@@ -425,8 +425,8 @@ function CampaignView({ c, d, r, app, m, vs, range, before, qs }: { c: CampaignL
                 {ads.map((a) => { const pl = d.adPlaces[a.id] ?? [], share = est && adSpend ? { n: est.appSales * a.spend / adSpend, v: est.appRevenue * a.spend / adSpend } : null; return (
                   <tr key={a.id}>
                     <td className="max-w-[280px]"><div className="flex items-center gap-2.5"><Thumb src={a.thumb} video={a.video} />
-                      <div className="min-w-0"><div className="flex items-center gap-1"><span className="truncate font-semibold text-ink" title={a.name}>{a.name}</span>{a.preview && <a href={a.preview} target="_blank" rel="noreferrer" aria-label={`Preview ${a.name}`} className="shrink-0 text-mute hover:text-brand"><ExternalLink className="h-3.5 w-3.5" /></a>}</div>
-                        <div className="truncate text-[11.5px] text-mute" title={a.adset}>{a.adset}</div></div></div></td>
+                      <div className="min-w-0"><div className="flex items-center gap-1"><span className="break-words font-semibold text-ink" title={a.name}>{a.name}</span>{a.preview && <a href={a.preview} target="_blank" rel="noreferrer" aria-label={`Preview ${a.name}`} className="shrink-0 text-mute hover:text-brand"><ExternalLink className="h-3.5 w-3.5" /></a>}</div>
+                        <div className="break-words text-[11.5px] text-mute" title={a.adset}>{a.adset}</div></div></div></td>
                     <td className="whitespace-nowrap"><StatusBadge s={a.status} /></td>
                     <td><div className="flex max-w-[300px] flex-wrap gap-1">{pl.length === 0 ? <span className="text-mute">—</span> : pl.slice(0, 4).map((p) => <span key={p.label} className="whitespace-nowrap rounded-full bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-800" title={`${m(p.spend)} · ${n(p.impressions)} views · ${n(p.clicks)} clicks · ${n(metaResults(p))} results`}>{p.label} <b className="tabular-nums">{a.spend ? Math.round((p.spend / a.spend) * 100) : 0}%</b></span>)}{pl.length > 4 && <span className="text-[11px] text-mute">+{pl.length - 4}</span>}</div></td>
                     <td className="tabular-nums font-semibold text-ink">{m(a.spend)}</td><td className="tabular-nums">{n(a.impressions)}</td><td className="tabular-nums">{n(a.clicks)}</td><td className="tabular-nums">{pc(a.ctr)}</td>
@@ -442,7 +442,7 @@ function CampaignView({ c, d, r, app, m, vs, range, before, qs }: { c: CampaignL
               <Table head={["Ad set", "Status", "Optimised for", "Budget", "Spend", "Impressions", "Reach", "Freq.", "Clicks", "CTR", "Installs", "Leads", "Purchases"]}>
                 {sets.map((a) => (
                   <tr key={a.id}>
-                    <td className="max-w-[260px]"><Link href={qs({ tab: "ads", as: a.id, c: "" })} className="block truncate font-semibold text-brand hover:underline" title={a.name}>{a.name}</Link></td>
+                    <td className="max-w-[260px]"><Link href={qs({ tab: "ads", as: a.id, c: "" })} className="block break-words font-semibold text-brand hover:underline" title={a.name}>{a.name}</Link></td>
                     <td className="whitespace-nowrap"><StatusBadge s={a.status} /></td><td className="whitespace-nowrap">{a.goal || "—"}</td><td className="tabular-nums">{a.budget ? m(a.budget) : "Campaign budget"}</td>
                     <td className="tabular-nums font-semibold text-ink">{m(a.spend)}</td><td className="tabular-nums">{n(a.impressions)}</td><td className="tabular-nums">{n(a.reach)}</td>
                     <td className={`tabular-nums ${a.frequency >= 3.5 ? "font-semibold text-amber-700" : ""}`}>{a.frequency.toFixed(1)}</td><td className="tabular-nums">{n(a.clicks)}</td><td className="tabular-nums">{pc(a.ctr)}</td>

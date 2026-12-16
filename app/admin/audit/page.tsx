@@ -28,10 +28,10 @@ export default async function Audit({ searchParams }: { searchParams: Promise<{ 
             {rows.map((a) => (
               <tr key={a.id}>
                 <td className="whitespace-nowrap">{fmtDate(a.created_at, "Asia/Kolkata", true)}</td>
-                <td className="max-w-[190px]"><span className="block truncate">{a.actor ?? "system"}</span><Badge tone={a.actor_type === "platform" ? "purple" : a.actor_type === "system" ? "gray" : "blue"}>{a.actor_type}</Badge></td>
-                <td className="max-w-[160px] truncate">{a.workspace_id ? <Link href={`/admin/clients/${a.workspace_id}`} className="hover:text-brand">{a.wsname ?? `#${a.workspace_id}`}</Link> : "—"}</td>
-                <td className="font-mono text-[11.5px] text-ink">{a.action}</td><td className="max-w-[180px] truncate">{a.target ?? "—"}</td>
-                <td className="max-w-[220px] truncate" title={a.reason ?? ""}>{a.reason ?? "—"}</td><td className="font-mono text-[11px]">{a.ip}</td>
+                <td className="max-w-[190px]"><span className="block break-words">{a.actor ?? "system"}</span><Badge tone={a.actor_type === "platform" ? "purple" : a.actor_type === "system" ? "gray" : "blue"}>{a.actor_type}</Badge></td>
+                <td className="max-w-[160px] break-words">{a.workspace_id ? <Link href={`/admin/clients/${a.workspace_id}`} className="hover:text-brand">{a.wsname ?? `#${a.workspace_id}`}</Link> : "—"}</td>
+                <td className="font-mono text-[11.5px] text-ink">{a.action}</td><td className="max-w-[180px] break-words">{a.target ?? "—"}</td>
+                <td className="max-w-[220px] break-words" title={a.reason ?? ""}>{a.reason ?? "—"}</td><td className="font-mono text-[11px]">{a.ip}</td>
               </tr>
             ))}
           </Table>

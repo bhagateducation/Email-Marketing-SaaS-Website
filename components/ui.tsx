@@ -46,7 +46,7 @@ export function PageHeader({ title, desc, children, icon, tone = "blue", info }:
         {icon && <span className={cx("flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] [&>svg]:h-5 [&>svg]:w-5", `tone-${toneKey(tone)}`)}>{icon}</span>}
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-[22px] font-extrabold leading-tight tracking-[-.02em] max-[479px]:text-[19px]">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
-          {desc && <p className="mt-0.5 line-clamp-2 text-[13px] font-medium text-mute">{desc}</p>}
+          {desc && <p className="mt-0.5 break-words text-[13px] font-medium text-mute">{desc}</p>}
         </div>
       </div>
       {children && <div className="ph-actions flex flex-wrap items-center gap-2">{children}</div>}
@@ -64,10 +64,10 @@ export function Tile({ href, label, icon: Icon, tone = "indigo", count, sub, on 
     <Link href={href} role="tab" aria-selected={on} className={cx("block rounded-2xl border bg-white px-2.5 py-2 transition hover:shadow-md", on ? "border-brand ring-2 ring-brand/25" : "border-line")}>
       <span className="flex items-center gap-2 text-[12.5px] font-semibold text-ink">
         <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-full ico text-white", grad(tone, TILE_TONE, TILE_TONE.indigo))}><Icon className="h-3.5 w-3.5" strokeWidth={2.3} /></span>
-        <span className="min-w-0 truncate">{label}</span>
+        <span className="min-w-0 break-words">{label}</span>
       </span>
       <span className="mt-1.5 block text-[18px] font-bold leading-none text-head tabular-nums">{typeof count === "string" || typeof count === "number" ? <CountUp value={count} /> : count}</span>
-      {sub && <span className="mt-1 block truncate text-[11.5px] text-mute">{sub}</span>}
+      {sub && <span className="mt-1 block break-words text-[11.5px] text-mute">{sub}</span>}
     </Link>
   );
 }
@@ -79,7 +79,7 @@ export function Card({ title, actions, children, className, pad = true, icon, su
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-line px-5 py-3 max-[479px]:px-3.5">
           <div className="flex min-w-0 items-center gap-2">
             {icon && <span className="flex shrink-0 text-brand [&>svg]:h-[17px] [&>svg]:w-[17px]">{icon}</span>}
-            <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-1.5 text-[15px] font-extrabold tracking-[-.01em]"><span className="truncate">{title}</span>{info && <InfoTip title={typeof title === "string" ? title : "About this"}>{info}</InfoTip>}</h2>{sub && <div className="truncate text-[12px] text-mute">{sub}</div>}</div>
+            <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-1.5 text-[15px] font-extrabold tracking-[-.01em]"><span className="break-words">{title}</span>{info && <InfoTip title={typeof title === "string" ? title : "About this"}>{info}</InfoTip>}</h2>{sub && <div className="break-words text-[12px] text-mute">{sub}</div>}</div>
           </div>
           {actions && <div className="card-actions ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">{actions}</div>}
         </div>
@@ -93,19 +93,21 @@ export function Card({ title, actions, children, className, pad = true, icon, su
 export function Stat({ label, value, sub, icon, tone = "blue", change, spark, isNew, invert, href }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: string; change?: number | null; spark?: ReactNode; isNew?: boolean; invert?: boolean; href?: string }) {
   // Every KPI tile shows an icon: one picked from the label when the page passes none.
   if (icon === undefined) { const I = iconFor(label); if (I !== ChevronRight) icon = <I />; }
+  // A long amount (₹12,34,567) shrinks to the tile on a phone, so every digit stays on one line and inside the card.
+  const fit = typeof value === "string" && value.length > 6 && !value.includes(" ") ? { fontSize: `clamp(12px, ${(100 / (value.length * 0.6)).toFixed(1)}cqw, 22px)` } : undefined;
   const body = (
     <div className={cx("card relative flex h-full items-start gap-3 overflow-hidden px-4 py-3.5", href && "transition-colors hover:border-brand hover:bg-[var(--primary-soft)]")}>
       {icon && <span className={cx("flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] [&>svg]:h-[18px] [&>svg]:w-[18px]", `tone-${toneKey(tone)}`)}>{icon}</span>}
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1.5 pr-3 text-[12px] font-semibold text-mute"><span className="line-clamp-2 leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
+      <div className="@container min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5 pr-3 text-[12px] font-semibold text-mute"><span className="break-words leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
         <div className="mt-0.5 flex items-end justify-between gap-2">
-          <div className="min-w-0 truncate whitespace-nowrap text-[22px] font-extrabold leading-tight tracking-tight text-ink tabular-nums">{value}</div>
+          <div className="min-w-0 break-words text-[22px] font-extrabold leading-tight tracking-tight text-ink tabular-nums" style={fit}>{value}</div>
           {spark}
         </div>
         {(sub || change != null) && (
           <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-mute">
             {change != null && (Number.isFinite(change) ? <span className={cx("chip px-2 py-0.5", (invert ? change <= 0 : change >= 0) ? "tone-green" : "tone-red")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span> : <span className={cx("chip px-2 py-0.5", invert ? "tone-amber" : "tone-green")} title="Nothing in the period before">New</span>)}
-            {sub && <span className="min-w-0 truncate">{sub}</span>}
+            {sub && <span className="min-w-0 break-words">{sub}</span>}
           </div>
         )}
       </div>
@@ -225,7 +227,7 @@ export function Bars({ rows }: { rows: { label: string; a: number; b: number }[]
     <div className="space-y-1.5">
       {rows.map((r) => (
         <div key={r.label} className="grid grid-cols-[minmax(90px,30%)_1fr_auto] items-center gap-2 text-[12px]">
-          <span className="truncate text-ink" title={r.label}>{r.label}</span>
+          <span className="break-words text-ink" title={r.label}>{r.label}</span>
           <span className="relative h-3.5 overflow-hidden rounded-full bg-gray-100">
             <span className="absolute inset-y-0 left-0 rounded-full bg-indigo-200" style={{ width: `${(r.a / max) * 100}%` }} />
             <span className="absolute inset-y-0 left-0 rounded-full bg-brand" style={{ width: `${(r.b / max) * 100}%` }} />
@@ -251,7 +253,7 @@ export function Logo({ name = PRODUCT, color = "#1f3fb4", logo }: { name?: strin
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <LogoMark name={name} color={color} logo={logo} />
-      <span className="truncate text-[14px] font-bold tracking-tight text-ink">{name}</span>
+      <span className="min-w-0 break-words text-[14px] font-bold leading-tight tracking-tight text-ink">{name}</span>
     </span>
   );
 }

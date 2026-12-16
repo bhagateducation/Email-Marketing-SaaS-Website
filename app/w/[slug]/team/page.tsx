@@ -60,7 +60,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
           <Table head={["Member", "Role", "Status", "Since", ""]}>
             {members.map((m) => (
               <tr key={m.id}>
-                <td className="max-w-[240px]"><span className="block truncate font-semibold text-ink">{m.name || "Invited"}{m.user_id === ctx.user.id && " (you)"}</span><span className="block truncate text-[11px] text-mute">{m.email}</span></td>
+                <td className="max-w-[240px]"><span className="block break-words font-semibold text-ink">{m.name || "Invited"}{m.user_id === ctx.user.id && " (you)"}</span><span className="block break-words text-[11px] text-mute">{m.email}</span></td>
                 <td>{m.role === "custom" ? m.grp ?? "Custom" : ROLES[m.role]?.label}</td>
                 <td><Badge>{m.status}</Badge></td><td className="whitespace-nowrap">{fmtDate(m.created_at, ctx.ws.timezone)}</td>
                 <td><div className="flex justify-end gap-1.5">
@@ -85,7 +85,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
           <Card title="Custom permission groups" pad={false}>
             {groups.length === 0 ? <Empty title="No custom groups" desc="Create a group when the built-in roles do not fit, for example a counsellor who can also review scholarships." /> : (
               <ul className="divide-y divide-line">
-                {groups.map((g) => <li key={g.id} className="flex items-center justify-between gap-2 px-3.5 py-2 text-[12.5px]"><span className="min-w-0"><b className="block truncate text-ink">{g.name}</b><span className="text-[11px] text-mute">{pj<string[]>(g.permissions, []).length} permissions</span></span><Modal label="Edit" title="Edit group" wide><GroupForm g={g} /></Modal></li>)}
+                {groups.map((g) => <li key={g.id} className="flex items-center justify-between gap-2 px-3.5 py-2 text-[12.5px]"><span className="min-w-0"><b className="block break-words text-ink">{g.name}</b><span className="text-[11px] text-mute">{pj<string[]>(g.permissions, []).length} permissions</span></span><Modal label="Edit" title="Edit group" wide><GroupForm g={g} /></Modal></li>)}
               </ul>
             )}
           </Card>

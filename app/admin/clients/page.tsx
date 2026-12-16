@@ -49,8 +49,8 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
           <Table head={["Client", "Owner", "Plan", "Status", "Leads", "Seats", "Renews / trial ends", "Joined"]}>
             {rows.map((w) => (
               <tr key={w.id}>
-                <td className="max-w-[220px]"><Link href={`/admin/clients/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand">{w.name}</Link><span className="block truncate text-[11px] text-mute">/{w.slug}</span></td>
-                <td className="max-w-[200px] truncate">{w.owner ?? "—"}</td><td>{w.plan ?? "—"}</td><td><Badge>{w.status}</Badge></td><td>{w.leads}</td><td>{w.seats}</td>
+                <td className="max-w-[220px]"><Link href={`/admin/clients/${w.id}`} className="block break-words font-semibold text-ink hover:text-brand">{w.name}</Link><span className="block break-words text-[11px] text-mute">/{w.slug}</span></td>
+                <td className="max-w-[200px] break-words">{w.owner ?? "—"}</td><td>{w.plan ?? "—"}</td><td><Badge>{w.status}</Badge></td><td>{w.leads}</td><td>{w.seats}</td>
                 <td className="whitespace-nowrap">{fmtDate(w.status === "trialing" ? w.trial_ends_at : w.current_period_end)}</td><td className="whitespace-nowrap">{fmtDate(w.created_at)}</td>
               </tr>
             ))}

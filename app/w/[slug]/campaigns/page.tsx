@@ -91,13 +91,13 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
                 const used = usedBy(String(t.subject)), on = used.filter(isOn), w = on[0] ?? used[0];
                 return (
                   <tr key={t.id}>
-                    <td className="max-w-[220px] truncate font-semibold text-ink" title={t.name}>{t.name}</td>
-                    <td className="max-w-[300px] truncate" title={t.subject}>{t.subject}</td>
+                    <td className="max-w-[220px] break-words font-semibold text-ink" title={t.name}>{t.name}</td>
+                    <td className="max-w-[300px] break-words" title={t.subject}>{t.subject}</td>
                     <td>{isDesigned(String(t.html ?? "")) ? <Badge tone="green">Soft Pastel</Badge> : <Badge tone="gray">Old design</Badge>}</td>
                     <td>{w ? (
                       <div className="flex items-center gap-2">
                         {ctx.can("automations.manage") && <SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={isOn(w)} label={`${w.name}: ${isOn(w) ? "on" : "off"}`} />}
-                        <Link href={`/${slug}/automations/${w.id}`} className="max-w-[180px] truncate text-[12px] font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>
+                        <Link href={`/${slug}/automations/${w.id}`} className="max-w-[180px] break-words text-[12px] font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>
                         {isOn(w) ? <Badge tone="green">Active</Badge> : <Badge tone="gray">{w.status === "draft" ? "Draft" : "Off"}</Badge>}
                         {used.length > 1 && <span className="text-[11px] text-mute">+{used.length - 1}</span>}
                       </div>
@@ -115,8 +115,8 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
           <Table head={["Campaign", "Audience", "Status", "Sent", "Clicks", "Bounced / failed", "When"]}>
             {campaigns.map((c) => (
               <tr key={c.id}>
-                <td className="max-w-[260px]"><Link href={`${base}/${c.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={c.name}>{c.name}</Link><span className="block truncate text-[11px] text-mute">{c.subject || "No subject yet"}</span></td>
-                <td className="max-w-[150px] truncate" title={c.segment ?? undefined}>{c.segment ?? "All mailable leads"}</td><td><Badge>{c.status}</Badge></td>
+                <td className="max-w-[260px]"><Link href={`${base}/${c.id}`} className="block break-words font-semibold text-ink hover:text-brand" title={c.name}>{c.name}</Link><span className="block break-words text-[11px] text-mute">{c.subject || "No subject yet"}</span></td>
+                <td className="max-w-[150px] break-words" title={c.segment ?? undefined}>{c.segment ?? "All mailable leads"}</td><td><Badge>{c.status}</Badge></td>
                 <td className="tabular-nums">{Number(c.sent).toLocaleString("en-IN")}</td><td className="tabular-nums">{Number(c.clicks).toLocaleString("en-IN")}{Number(c.sent) > 0 && <span className="text-mute"> ({((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((Number(c.clicks) / Number(c.sent)) * 100)}%)</span>}</td><td className={`tabular-nums ${Number(c.bad) ? "font-semibold text-red-700" : ""}`}>{Number(c.bad).toLocaleString("en-IN")}</td>
                 <td className="whitespace-nowrap">{fmtDate(c.sent_at ?? c.scheduled_at ?? c.created_at, ctx.ws.timezone, true)}</td>
               </tr>

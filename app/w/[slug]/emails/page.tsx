@@ -157,7 +157,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
         <Table head={["Audience", "When", "Students", "Can email", "Emailed in last 3 days", "Expected sales", ""]}>
           {rows.map((r) => (
             <tr key={r.key}>
-              <td className="max-w-[300px]"><div className="truncate font-semibold text-ink">{r.def.label}</div><div className="truncate text-[11.5px] text-mute">{r.def.desc}</div></td>
+              <td className="max-w-[300px]"><div className="break-words font-semibold text-ink">{r.def.label}</div><div className="break-words text-[11.5px] text-mute">{r.def.desc}</div></td>
               <td>{PRIORITY[r.key] ? <Badge tone={PRIORITY[r.key] === "Today" ? "red" : "orange"}>{PRIORITY[r.key]}</Badge> : <Badge tone="gray">When ready</Badge>}</td>
               <td className="tabular-nums">{n(r.total)}</td><td className="tabular-nums font-semibold text-ink">{n(r.mailable)}</td>
               <td className="tabular-nums">{r.recent ? <span className="text-amber-700">{n(r.recent)}</span> : "0"}</td>
@@ -264,9 +264,9 @@ export default async function Emails({ params, searchParams }: { params: Promise
               const [l, t] = STATUS[String(r.status)] ?? [String(r.status), "gray"];
               return (
                 <tr key={String(r.id)} data-id={String(r.id)}>
-                  <td className="max-w-[200px] truncate">{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`} className="font-semibold text-ink hover:text-brand">{String(r.to_email)}</Link> : String(r.to_email)}</td>
-                  <td className="max-w-[240px] truncate" title={String(r.subject)}>{String(r.subject)}</td>
-                  <td className="max-w-[160px] truncate">{r.campaign ? <Link href={`/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex max-w-full items-center gap-1"><Bot className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} /><span className="truncate" title={String(r.workflow)}>{String(r.workflow)}</span></span> : "—"}</td>
+                  <td className="max-w-[200px] break-words">{r.lead_id ? <Link href={`/${slug}/leads/${r.lead_id}`} className="font-semibold text-ink hover:text-brand">{String(r.to_email)}</Link> : String(r.to_email)}</td>
+                  <td className="max-w-[240px] break-words" title={String(r.subject)}>{String(r.subject)}</td>
+                  <td className="max-w-[160px] break-words">{r.campaign ? <Link href={`/${slug}/campaigns/${r.campaign_id}`} className="text-brand hover:underline">{String(r.campaign)}</Link> : r.workflow ? <span className="inline-flex max-w-full items-center gap-1"><Bot className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} /><span className="break-words" title={String(r.workflow)}>{String(r.workflow)}</span></span> : "—"}</td>
                   <td><span title={r.error ? String(r.error) : undefined}><Badge tone={t}>{l}</Badge></span>{r.reviewed_at && <span className="block text-[11px] text-mute">Archived</span>}</td>
                   <td>{r.opened_at ? <Eye className="h-4 w-4 text-emerald-700" strokeWidth={2.4} aria-label="Opened" /> : <span className="text-mute">—</span>}</td>
                   <td>{r.clicked_at ? <MousePointerClick className="h-4 w-4 text-amber-700" strokeWidth={2.4} aria-label="Clicked" /> : <span className="text-mute">—</span>}</td>

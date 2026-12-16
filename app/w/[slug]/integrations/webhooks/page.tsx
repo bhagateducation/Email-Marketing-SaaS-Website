@@ -92,7 +92,7 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
             <tr key={ev}>
               <td className="whitespace-nowrap font-semibold text-ink">{APPX_EVENTS[ev].label}</td>
               <td className="max-w-[300px] text-[12px] text-copy">{APPX_EVENTS[ev].hint}</td>
-              <td className="max-w-[360px]"><code className="block truncate rounded bg-gray-50 px-1.5 py-1 text-[11.5px] text-ink" title={`${base}/${ev}`}>{`${base}/${ev}`}</code></td>
+              <td className="max-w-[360px]"><code className="block break-words rounded bg-gray-50 px-1.5 py-1 text-[11.5px] text-ink" title={`${base}/${ev}`}>{`${base}/${ev}`}</code></td>
               <td className="text-right"><CopyButton text={`${base}/${ev}`} label="Copy URL" /></td>
             </tr>
           ))}
@@ -107,8 +107,8 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
                 <td className="whitespace-nowrap">{fmtDate(e.created_at, ctx.ws.timezone, true)}</td>
                 <td className="whitespace-nowrap">{APPX_EVENTS[e.event as AppxEvent]?.label ?? e.event}</td>
                 <td><Badge tone={e.status === "processed" ? "green" : e.status === "rejected" ? "red" : "gray"}>{e.status}</Badge></td>
-                <td className="max-w-[200px] truncate" title={e.email ?? undefined}>{e.lead_id ? <Link href={`/${slug}/leads/${e.lead_id}`} className="text-brand hover:underline">{e.email}</Link> : "—"}</td>
-                <td className="max-w-[340px] truncate" title={e.note}>{e.note}</td>
+                <td className="max-w-[200px] break-words" title={e.email ?? undefined}>{e.lead_id ? <Link href={`/${slug}/leads/${e.lead_id}`} className="text-brand hover:underline">{e.email}</Link> : "—"}</td>
+                <td className="max-w-[340px] break-words" title={e.note}>{e.note}</td>
               </tr>
             ))}
           </Table>

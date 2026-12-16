@@ -70,7 +70,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
         <>
           <div className="side-user">
             <span className="side-avatar" aria-hidden>{user.name.slice(0, 1).toUpperCase()}</span>
-            <div className="side-label min-w-0"><div className="truncate text-[13px] font-bold text-ink">{user.name}</div><div className="truncate text-[12px] text-mute">{ctx.support ? "Platform support" : ROLES[ctx.role]?.label ?? ctx.role}</div></div>
+            <div className="side-label min-w-0"><div className="break-words text-[13px] font-bold text-ink">{user.name}</div><div className="break-words text-[12px] text-mute">{ctx.support ? "Platform support" : ROLES[ctx.role]?.label ?? ctx.role}</div></div>
           </div>
           {/* In a support view the person is an owner: no client account page, and Sign out ends the owner session. */}
           {!ctx.support && <Link href="/account" title="My account" className="side-item"><KeyRound aria-hidden /><span className="side-label">My account</span></Link>}

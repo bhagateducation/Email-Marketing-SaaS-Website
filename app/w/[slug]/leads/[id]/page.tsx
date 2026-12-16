@@ -76,8 +76,8 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
           {(enrollments.length > 0 || runs.length > 0) && (
             <Card title="Enrollments and automations">
               <ul className="space-y-1.5 text-[12.5px]">
-                {enrollments.map((e, i) => <li key={`e${i}`} className="flex items-center justify-between gap-2"><span className="min-w-0 truncate" title={`${e.course} · ${fmtDate(e.created_at, tz)}`}><b className="text-ink">{e.course}</b> · {money(Number(e.amount))}</span>{e.status === "refunded" ? <Badge tone="red">refunded</Badge> : <Badge tone={e.source === "manual" ? "blue" : "green"}>{e.source === "appx" ? "Appx purchase" : e.source === "checkout" ? "verified checkout" : "manual"}</Badge>}</li>)}
-                {runs.map((r, i) => <li key={`r${i}`} className="flex justify-between gap-2"><span className="min-w-0 truncate" title={r.note ?? ""}>{r.name}{r.note ? ` · ${r.note}` : ""}</span><Badge>{r.status}</Badge></li>)}
+                {enrollments.map((e, i) => <li key={`e${i}`} className="flex items-center justify-between gap-2"><span className="min-w-0 break-words" title={`${e.course} · ${fmtDate(e.created_at, tz)}`}><b className="text-ink">{e.course}</b> · {money(Number(e.amount))}</span>{e.status === "refunded" ? <Badge tone="red">refunded</Badge> : <Badge tone={e.source === "manual" ? "blue" : "green"}>{e.source === "appx" ? "Appx purchase" : e.source === "checkout" ? "verified checkout" : "manual"}</Badge>}</li>)}
+                {runs.map((r, i) => <li key={`r${i}`} className="flex justify-between gap-2"><span className="min-w-0 break-words" title={r.note ?? ""}>{r.name}{r.note ? ` · ${r.note}` : ""}</span><Badge>{r.status}</Badge></li>)}
               </ul>
             </Card>
           )}

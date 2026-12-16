@@ -40,7 +40,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <>
           <div className="side-user">
             <span className="side-avatar" aria-hidden>{user.name.slice(0, 1).toUpperCase()}</span>
-            <div className="side-label min-w-0"><div className="truncate text-[13px] font-bold text-ink">{user.name}</div><div className="truncate text-[12px] text-mute">{user.email}</div></div>
+            <div className="side-label min-w-0"><div className="break-words text-[13px] font-bold text-ink">{user.name}</div><div className="break-words text-[12px] text-mute">{user.email}</div></div>
           </div>
           <Link href="/admin/account" title="My account" className="side-item"><KeyRound aria-hidden /><span className="side-label">My account</span></Link>
           <form action={ownerLogout}><button title="Sign out" className="side-item w-full"><LogOut aria-hidden /><span className="side-label">Sign out</span></button></form>

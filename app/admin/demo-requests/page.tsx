@@ -19,9 +19,9 @@ export default async function Demos() {
           <Table head={["Contact", "Institute", "Message", "Received", "Status", ""]}>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td className="max-w-[220px]"><span className="block truncate font-semibold text-ink">{r.name}</span><a href={`mailto:${r.email}`} className="block truncate text-[11px] text-brand">{r.email}</a>{r.phone && <span className="block whitespace-nowrap text-[11px] text-mute">{r.phone}</span>}</td>
-                <td className="max-w-[180px] truncate">{r.institute}</td>
-                <td className="max-w-[340px]"><p className="line-clamp-3 break-words text-[12px]" title={r.message}>{r.message || "—"}</p></td>
+                <td className="max-w-[220px]"><span className="block break-words font-semibold text-ink">{r.name}</span><a href={`mailto:${r.email}`} className="block break-words text-[11px] text-brand">{r.email}</a>{r.phone && <span className="block whitespace-nowrap text-[11px] text-mute">{r.phone}</span>}</td>
+                <td className="max-w-[180px] break-words">{r.institute}</td>
+                <td className="max-w-[340px]"><p className="break-words text-[12px]" title={r.message}>{r.message || "—"}</p></td>
                 <td className="whitespace-nowrap">{fmtDate(r.created_at, "Asia/Kolkata", true)}</td><td><Badge>{r.status}</Badge></td>
                 <td><div className="flex justify-end gap-1.5">
                   {r.status !== "contacted" && <ActionButton action={setDemoStatus} fields={{ id: r.id, status: "contacted" }}>Mark contacted</ActionButton>}

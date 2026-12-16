@@ -36,7 +36,7 @@ export default async function Import({ params, searchParams }: { params: Promise
             <Table head={["File", "New", "Updated", "Skipped"]}>
               {history.map((h) => (
                 <tr key={h.id}>
-                  <td><span className="block max-w-[130px] truncate font-semibold text-ink" title={h.filename}>{h.filename || "CSV"}</span><span className="block max-w-[130px] truncate text-[11px] text-mute">{fmtDate(h.created_at, ctx.ws.timezone)}{h.user ? ` · ${h.user}` : ""}</span></td>
+                  <td><span className="block max-w-[130px] break-words font-semibold text-ink" title={h.filename}>{h.filename || "CSV"}</span><span className="block max-w-[130px] break-words text-[11px] text-mute">{fmtDate(h.created_at, ctx.ws.timezone)}{h.user ? ` · ${h.user}` : ""}</span></td>
                   <td className="tabular-nums">{h.created_n}</td><td className="tabular-nums">{h.updated_n}</td>
                   <td className="tabular-nums">{h.invalid_n > 0 ? <a className="font-semibold text-brand underline" href={`${base}/import/invalid?id=${h.id}`}>{h.invalid_n}</a> : 0}</td>
                 </tr>

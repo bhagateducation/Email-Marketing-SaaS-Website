@@ -104,7 +104,7 @@ export default async function PublicPage({ params, searchParams }: P) {
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex max-w-5xl items-center gap-2.5 px-4 py-3">
           {brand.logo ? <img src={brand.logo} alt="" className="h-8 w-8 rounded-lg object-cover" /> : <span className="flex h-8 w-8 items-center justify-center rounded-lg text-sm font-bold text-white" style={{ background: color }}>{String(row.wsname).slice(0, 1)}</span>}
-          <div className="min-w-0"><div className="truncate text-[14px] font-bold text-ink">{row.wsname}</div>{brand.tagline && <div className="truncate text-[11.5px] text-mute">{brand.tagline}</div>}</div>
+          <div className="min-w-0"><div className="break-words text-[14px] font-bold text-ink">{row.wsname}</div>{brand.tagline && <div className="break-words text-[11.5px] text-mute">{brand.tagline}</div>}</div>
         </div>
       </header>
       <main className="mx-auto grid max-w-5xl gap-6 px-4 py-8 lg:grid-cols-[1.15fr_1fr] lg:py-12">

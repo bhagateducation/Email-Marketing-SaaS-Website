@@ -52,7 +52,7 @@ export default async function System() {
       <Card title="Failed jobs across all clients" pad={false}>
         {failed.length === 0 ? <Empty title="No failed jobs" /> : (
           <Table head={["Job", "Client", "Attempts", "Error", "Created"]}>
-            {failed.map((f) => <tr key={f.id}><td className="font-mono text-[11.5px]">{f.type}</td><td className="max-w-[160px] truncate">{f.ws ?? "—"}</td><td>{f.attempts}</td><td className="max-w-[360px] truncate" title={f.last_error}>{f.last_error}</td><td className="whitespace-nowrap">{fmtDate(f.created_at, "Asia/Kolkata", true)}</td></tr>)}
+            {failed.map((f) => <tr key={f.id}><td className="font-mono text-[11.5px]">{f.type}</td><td className="max-w-[160px] break-words">{f.ws ?? "—"}</td><td>{f.attempts}</td><td className="max-w-[360px] break-words" title={f.last_error}>{f.last_error}</td><td className="whitespace-nowrap">{fmtDate(f.created_at, "Asia/Kolkata", true)}</td></tr>)}
           </Table>
         )}
       </Card>

@@ -83,7 +83,7 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
             <thead><tr>{FIELDS.filter(([k]) => map[k] >= 0).map(([k, l]) => <th key={k}>{l.replace(" (required)", "")}</th>)}</tr></thead>
             <tbody>
               {data.slice(0, 5).map((r, i) => (
-                <tr key={i}>{FIELDS.filter(([k]) => map[k] >= 0).map(([k]) => <td key={k} className={`max-w-[200px] truncate ${k === "email" && !EMAIL.test((r[map.email] ?? "").trim()) ? "text-red-700" : ""}`}>{r[map[k]] || "—"}</td>)}</tr>
+                <tr key={i}>{FIELDS.filter(([k]) => map[k] >= 0).map(([k]) => <td key={k} className={`max-w-[200px] break-words ${k === "email" && !EMAIL.test((r[map.email] ?? "").trim()) ? "text-red-700" : ""}`}>{r[map[k]] || "—"}</td>)}</tr>
               ))}
             </tbody>
           </table>

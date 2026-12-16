@@ -789,7 +789,7 @@ export function PhonePeriod({ items, from, to, custom, action, keep = [], curren
     <div ref={box} className="relative sm:hidden">
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
         className="inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-full border border-field bg-surface px-3 text-[12.5px] font-semibold text-ink shadow-sm">
-        <CalendarRange className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{label}</span><ChevronDown className={cx("h-3.5 w-3.5 shrink-0 transition-transform", open && "rotate-180")} />
+        <CalendarRange className="h-3.5 w-3.5 shrink-0" /><span className="break-words">{label}</span><ChevronDown className={cx("h-3.5 w-3.5 shrink-0 transition-transform", open && "rotate-180")} />
       </button>
       {/* In a portal: cards further down the page made their own layers and covered the menu, so taps fell through to them. */}
       {open && at && createPortal(
@@ -938,7 +938,7 @@ export function SentEmail({ load }: { load: () => Promise<{ subject: string; to:
   if (!m) return <p className="py-10 text-center text-[12.5px] text-mute">This email could not be found.</p>;
   return (
     <div className="space-y-2">
-      <div className="rounded-xl bg-gray-50 px-3 py-2 text-[12.5px]"><div className="truncate"><span className="text-mute">To: </span><b className="text-ink">{m.to}</b></div><div className="truncate"><span className="text-mute">Subject: </span><b className="text-ink">{m.subject}</b></div></div>
+      <div className="rounded-xl bg-gray-50 px-3 py-2 text-[12.5px]"><div className="break-words"><span className="text-mute">To: </span><b className="text-ink">{m.to}</b></div><div className="break-words"><span className="text-mute">Subject: </span><b className="text-ink">{m.subject}</b></div></div>
       {m.html ? <EmailFrame html={m.html} /> : <p className="rounded-xl border border-dashed border-line py-10 text-center text-[12.5px] text-mute">The text of this email was removed to save space (Storage → saved email text). Its subject and status are kept.</p>}
     </div>
   );

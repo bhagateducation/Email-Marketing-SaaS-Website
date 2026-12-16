@@ -108,8 +108,8 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
                 <td className="whitespace-nowrap">{fmtDate(e.created_at, ctx.ws.timezone, true)}</td>
                 <td className="whitespace-nowrap">{APPX_EVENTS[e.event as AppxEvent]?.label ?? e.event}</td>
                 <td><Badge tone={e.status === "processed" ? "green" : e.status === "rejected" ? "red" : "gray"}>{e.status}</Badge></td>
-                <td className="max-w-[200px] truncate" title={e.email ?? undefined}>{e.lead_id ? <Link href={`/${slug}/leads/${e.lead_id}`} className="text-brand hover:underline">{e.email}</Link> : "—"}</td>
-                <td className="max-w-[340px] truncate" title={e.note}>{e.note}</td>
+                <td className="max-w-[200px] break-words" title={e.email ?? undefined}>{e.lead_id ? <Link href={`/${slug}/leads/${e.lead_id}`} className="text-brand hover:underline">{e.email}</Link> : "—"}</td>
+                <td className="max-w-[340px] break-words" title={e.note}>{e.note}</td>
               </tr>
             ))}
           </Table>

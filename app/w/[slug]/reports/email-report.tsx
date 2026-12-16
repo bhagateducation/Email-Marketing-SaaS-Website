@@ -80,7 +80,7 @@ export async function EmailReport({ ws, span, scope, slug, kind = "", canAct = f
     <Table head={["Name", "Sent", "Opened", "Clicked", "Failed", "Bought after a click", ...(action ? ["Follow up"] : [])]}>
       {rows.map((r) => (
         <tr key={String(r.id)}>
-          <td className="max-w-[260px] truncate font-semibold text-ink" title={String(r[key])}>{href ? <Link href={href(r)} className="hover:text-brand">{String(r[key])}</Link> : String(r[key])}</td>
+          <td className="max-w-[260px] break-words font-semibold text-ink" title={String(r[key])}>{href ? <Link href={href(r)} className="hover:text-brand">{String(r[key])}</Link> : String(r[key])}</td>
           <td className="tabular-nums">{n(r.sent)}</td><td className="tabular-nums">{n(r.opened)} <span className="text-mute">({rate(r.opened, r.sent)})</span></td>
           <td className="tabular-nums">{n(r.clicked)} <span className="text-mute">({rate(r.clicked, r.sent)})</span></td>
           <td className={`tabular-nums ${Number(r.failed) ? "font-semibold text-red-700" : ""}`}>{n(r.failed)}</td><td className="tabular-nums font-semibold text-emerald-700">{n(r.buyers)}</td>{action && <td>{action(r) ?? <span className="text-mute">—</span>}</td>}

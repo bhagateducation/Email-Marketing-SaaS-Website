@@ -118,14 +118,14 @@ export default async function Client({ params }: { params: Promise<{ id: string 
             <Card title="Subscription history and invoices" pad={false}>
               <Table head={["When", "Event", "Detail"]}>
                 {invoices.map((i) => <tr key={`i${i.id}`}><td className="whitespace-nowrap">{fmtDate(i.paid_at ?? i.created_at, "Asia/Kolkata", true)}</td><td><Badge tone="green">invoice {i.status}</Badge></td><td>{money(i.amount, i.currency)} · <span className="font-mono text-[11px]">{i.provider_invoice_id}</span></td></tr>)}
-                {history.map((h) => <tr key={h.id}><td className="whitespace-nowrap">{fmtDate(h.created_at, "Asia/Kolkata", true)}</td><td className="font-semibold text-ink">{String(h.type).replace(/[._]/g, " ")}</td><td className="max-w-[320px] truncate font-mono text-[11px]">{h.detail}</td></tr>)}
+                {history.map((h) => <tr key={h.id}><td className="whitespace-nowrap">{fmtDate(h.created_at, "Asia/Kolkata", true)}</td><td className="font-semibold text-ink">{String(h.type).replace(/[._]/g, " ")}</td><td className="max-w-[320px] break-words font-mono text-[11px]">{h.detail}</td></tr>)}
               </Table>
             </Card>
           )}
           {can("audit.view") && (
             <Card title="Audit trail" pad={false}>
               <Table head={["When", "Actor", "Action", "Reason"]}>
-                {audit.map((a) => <tr key={a.id}><td className="whitespace-nowrap">{fmtDate(a.created_at, "Asia/Kolkata", true)}</td><td className="max-w-[180px] truncate">{a.actor ?? a.actor_type}</td><td className="font-semibold text-ink">{a.action}</td><td className="max-w-[240px] truncate">{a.reason ?? "—"}</td></tr>)}
+                {audit.map((a) => <tr key={a.id}><td className="whitespace-nowrap">{fmtDate(a.created_at, "Asia/Kolkata", true)}</td><td className="max-w-[180px] break-words">{a.actor ?? a.actor_type}</td><td className="font-semibold text-ink">{a.action}</td><td className="max-w-[240px] break-words">{a.reason ?? "—"}</td></tr>)}
               </Table>
             </Card>
           )}
@@ -161,7 +161,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
             </Card>
           )}
           <Card title="Members">
-            <ul className="space-y-1.5 text-[12px]">{members.map((m, i) => <li key={i} className="flex justify-between gap-2"><span className="min-w-0"><span className="block truncate text-ink" title={m.email}>{m.name || m.email}</span><span className="block truncate text-[11px] text-mute">{m.email}{m.phone ? ` · ${m.phone}` : ""}</span></span><span className="whitespace-nowrap text-mute">{ROLES[m.role]?.label}{m.status === "invited" ? " · invited" : ""}</span></li>)}</ul>
+            <ul className="space-y-1.5 text-[12px]">{members.map((m, i) => <li key={i} className="flex justify-between gap-2"><span className="min-w-0"><span className="block break-words text-ink" title={m.email}>{m.name || m.email}</span><span className="block break-words text-[11px] text-mute">{m.email}{m.phone ? ` · ${m.phone}` : ""}</span></span><span className="whitespace-nowrap text-mute">{ROLES[m.role]?.label}{m.status === "invited" ? " · invited" : ""}</span></li>)}</ul>
           </Card>
           {can("clients.manage") && (
             <Card title="Danger zone" icon={<Trash2 />}>

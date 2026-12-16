@@ -134,8 +134,8 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
             <Table head={["Lead", "Course", "Source", "Status", "Added"]}>
               {recent.map((l) => (
                 <tr key={l.id}>
-                  <td className="max-w-[220px]"><Link href={`${base}/leads/${l.id}`} className="block truncate font-semibold text-ink hover:text-brand">{l.name || l.email}</Link><span className="block truncate text-[11px] text-mute">{l.email}</span></td>
-                  <td className="max-w-[160px] truncate">{l.course ?? "—"}</td><td>{sentence(l.source)}</td><td><Badge>{l.status}</Badge></td><td className="whitespace-nowrap">{fmtDate(l.created_at, ws.timezone)}</td>
+                  <td className="max-w-[220px]"><Link href={`${base}/leads/${l.id}`} className="block break-words font-semibold text-ink hover:text-brand">{l.name || l.email}</Link><span className="block break-words text-[11px] text-mute">{l.email}</span></td>
+                  <td className="max-w-[160px] break-words">{l.course ?? "—"}</td><td>{sentence(l.source)}</td><td><Badge>{l.status}</Badge></td><td className="whitespace-nowrap">{fmtDate(l.created_at, ws.timezone)}</td>
                 </tr>
               ))}
             </Table>
@@ -148,7 +148,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
               <ul className="divide-y divide-line/70">
                 {callList.map((l) => (
                   <li key={l.id} className="flex items-center gap-2 px-4 py-2.5">
-                    <div className="min-w-0 flex-1"><Link href={`${base}/leads/${l.id}`} className="block truncate text-[12.5px] font-semibold text-ink hover:text-brand">{l.name || l.email}</Link><ScoreBadge score={Number(l.score)} /></div>
+                    <div className="min-w-0 flex-1"><Link href={`${base}/leads/${l.id}`} className="block break-words text-[12.5px] font-semibold text-ink hover:text-brand">{l.name || l.email}</Link><ScoreBadge score={Number(l.score)} /></div>
                     <a href={`tel:${l.phone}`} aria-label={`Call ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ico ico-sky text-white hover:brightness-110"><Phone className="h-4 w-4" strokeWidth={2.3} /></a>
                     <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-600 text-[11px] font-bold text-white shadow-sm hover:bg-green-700">WA</a>
                   </li>

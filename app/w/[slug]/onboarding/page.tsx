@@ -87,7 +87,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
             <li key={k}>
               <Link href={go(i)} aria-current={i === at ? "step" : undefined} className={cx("flex items-center gap-2.5 rounded-xl px-2 py-2 text-[12.5px] transition", i === at ? "bg-ink text-white" : "hover:bg-gray-50")}>
                 <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold", done[k] ? "bg-emerald-600 text-white" : i === at ? "bg-white text-ink" : "bg-gray-100 text-copy")}>{done[k] ? <CheckIcon className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{t}</span><span className={cx("block truncate text-[11px]", i === at ? "text-white/70" : "text-mute")}>{d}</span></span>
+                <span className="min-w-0 flex-1"><span className="block break-words font-semibold">{t}</span><span className={cx("block break-words text-[11px]", i === at ? "text-white/70" : "text-mute")}>{d}</span></span>
                 {m > 0 && <span className={cx("shrink-0 text-[10.5px]", i === at ? "text-white/70" : "text-mute")}>{m} min</span>}
               </Link>
             </li>
@@ -192,7 +192,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
           {key === "team" && (
             <Card title={title} icon={<Users />} sub="Invite the people who will work with students: admissions, marketing or accounts.">
               <ul className="mb-3 divide-y divide-line/70 rounded-xl border border-line text-[12.5px]">
-                {members.map((m) => <li key={String(m.email)} className="flex items-center gap-2 px-3 py-2"><span className="min-w-0 flex-1 truncate"><b className="text-ink">{String(m.name || m.email)}</b><span className="ml-2 text-mute">{String(m.email)}</span></span><Badge tone={m.status === "active" ? "green" : "orange"}>{String(m.status)}</Badge><span className="text-mute">{ROLES[String(m.role)]?.label ?? String(m.role)}</span></li>)}
+                {members.map((m) => <li key={String(m.email)} className="flex items-center gap-2 px-3 py-2"><span className="min-w-0 flex-1 break-words"><b className="text-ink">{String(m.name || m.email)}</b><span className="ml-2 text-mute">{String(m.email)}</span></span><Badge tone={m.status === "active" ? "green" : "orange"}>{String(m.status)}</Badge><span className="text-mute">{ROLES[String(m.role)]?.label ?? String(m.role)}</span></li>)}
               </ul>
               <StepForm action={inviteMember.bind(null, slug)} next={go(at)} reset className="grid gap-3 sm:grid-cols-[1fr_180px_auto] sm:items-end">
                 <Field label="Colleague's email" name="email" type="email" required />
