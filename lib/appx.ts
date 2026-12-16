@@ -5,6 +5,7 @@ import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain"
 import { APPX_EVENTS, applyMap, normalize, parseBody, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
 import { escapeHtml, hmac, isEmail, randomToken, safeEqual, sha256 } from "./pure";
 import { cleanHtml } from "./mail";
+import { addSignal } from "./intent-db";
 import { openSecret, sealSecret } from "./secret-box";
 export { openSecret, sealSecret };
 
@@ -163,6 +164,10 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
     consent: integ.consent, consentText: "Collected in your business's Appx app (institute confirms students agreed to email)",
   });
   const L = lead.id;
+  // Buying intent (lib/intent.ts): video, demo-lead, test-submitted, payment-cancelled and contact each add one weighted signal.
+  // apply() only runs for a new event (an identical body within 24 hours is answered "duplicate" before this), so Appx retries add none.
+  // addSignal never throws. A "video" event (task B2) only needs `case "video"` below with `await signal()`.
+  const signal = () => addSignal(ws, event, L, course?.id ?? null);
   const extra: Record<string, string> = { test_title: d.test, marks: d.marks, total_marks: d.total, amount: d.amount ? String(d.amount) : "", purchase_link: d.link };
   const key = d.txn || d.when || "";
   // Tell Meta about real purchases and leads (Conversions API), when switched on. Never fails the webhook.
@@ -177,10 +182,12 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
       return ok(lead.created ? "New lead created" : "Existing lead updated", L);
     }
     case "contact":
+      await signal();
       if (d.note) await activity(wsId, L, "appx.contact", d.note);
       if (lead.created) await trigger(wsId, "lead.created", L, { courseId: course?.id });
       return ok(lead.created ? "New lead created" : "Existing lead updated", L);
     case "demo-lead": {
+      await signal();
       await run("UPDATE leads SET status='demo' WHERE id=? AND status IN ('new','contacted','qualified')", [L]);
       await activity(wsId, L, "appx.demo", [d.course, d.note].filter(Boolean).join(" · "));
       const at = parseWhen(d.when);
@@ -213,6 +220,7 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
       await activity(wsId, L, "appx.payment_cancelled", [d.course, d.status && `status ${d.status}`, d.amount ? `₹${d.amount}` : "", d.txn].filter(Boolean).join(" · "));
       // Do not chase someone who has since bought this course.
       if (course && (await one("SELECT 1 FROM enrollments WHERE workspace_id=? AND lead_id=? AND course_id=? AND status='active'", [wsId, L, course.id]))) return ok("Cancelled payment logged; lead already enrolled", L);
+      await signal(); // not for a course they already own: that is no sign they are about to buy
       await trigger(wsId, "payment.cancelled", L, { courseId: course?.id, key: `appx-cancel-${course?.id ?? ""}-${key || new Date().toISOString().slice(0, 13)}`, extra });
       return ok(`Cancelled payment logged${course ? `: ${course.name}` : ""}`, L);
     case "test-submitted": {
@@ -223,6 +231,7 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
         await run("UPDATE leads SET tags=? WHERE id=?", [[...cur, `score:${sb.band}`].join(",").slice(0, 490), L]);
         extra.score_percent = String(sb.pct);
       }
+      await signal();
       await activity(wsId, L, "appx.test_submitted", `${d.test || "Test"}${d.marks ? `: ${d.marks}${d.total ? `/${d.total}` : ""}` : ""}${sb ? ` (${sb.pct}%)` : ""}`);
       await trigger(wsId, "test.submitted", L, { courseId: course?.id, key: `appx-test-${sha256(d.test + key).slice(0, 16)}`, extra });
       return ok(`Test result logged${sb ? `: ${sb.pct}%` : ""}`, L);
