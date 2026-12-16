@@ -34,15 +34,32 @@ export function neverSent(e: unknown) {
 // Development only: DB_FAKE_LATENCY_MS adds a delay before every query, to feel a remote database (Hostinger MySQL) on a local one.
 // Never set it in production.
 const fakeLatency = Number(process.env.DB_FAKE_LATENCY_MS) || 0;
+
+/**
+ * Writes to the tables behind sign-in and workspace access (lib/auth.ts keeps a 15-second copy of them) are reported here,
+ * so the copy is dropped at once whatever code made the change. Inside a transaction they are reported again after commit,
+ * so a request that read the old row meanwhile cannot keep it.
+ */
+const WATCHED = /^\s*(?:UPDATE|DELETE\s+FROM|INSERT\s+(?:IGNORE\s+)?INTO|REPLACE\s+INTO)\s+`?(workspaces|memberships|permission_groups|support_sessions)\b/i;
+const writeHooks = new Set<(table: string) => void>();
+const wroteInTx = new WeakSet<PoolConnection>();
+export function onWatchedWrite(fn: (table: string) => void) { writeHooks.add(fn); }
+function reportWrite(table: string) { for (const fn of writeHooks) { try { fn(table); } catch (e) { console.error("[db] write hook", e); } } }
+export const watchedTable = (sql: string) => WATCHED.exec(sql)?.[1]?.toLowerCase() ?? null;
+
 async function send(sql: string, params: unknown[], c: Q) {
   if (fakeLatency > 0) await new Promise((r) => setTimeout(r, fakeLatency));
+  const table = watchedTable(sql);
+  let out;
   try {
-    return (await c.query(sql, params))[0];
+    out = (await c.query(sql, params))[0];
   } catch (e) {
     if (c !== g.__pool || !neverSent(e)) throw e; // a transaction's connection, or an error after the server got it
     console.warn("[db] connection was closed, sending again:", (e as Error).message);
-    return (await pool().query(sql, params))[0];
+    out = (await pool().query(sql, params))[0];
   }
+  if (table) { reportWrite(table); if (c !== g.__pool) wroteInTx.add(c as PoolConnection); }
+  return out;
 }
 export async function q<T = Row>(sql: string, params: unknown[] = [], c: Q = connection()): Promise<T[]> {
   return (await send(sql, params, c)) as T[];
@@ -65,8 +82,10 @@ export async function tx<T>(fn: (c: PoolConnection) => Promise<T>): Promise<T> {
   try {
     const out = await transactionConnection.run(c, () => fn(c));
     await c.commit();
+    if (wroteInTx.has(c)) { wroteInTx.delete(c); reportWrite("commit"); }
     return out;
   } catch (e) {
+    wroteInTx.delete(c);
     await c.rollback();
     throw e;
   } finally {

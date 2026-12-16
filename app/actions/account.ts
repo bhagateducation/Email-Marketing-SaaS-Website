@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { resolveTxt } from "node:dns/promises";
 import { one, pj, run, updateWsJson, type Row } from "@/lib/db";
-import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
+import { act, audit, bumpAuth, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { APP_URL, logSub, provider, reconcile, startLifetimeCheckout, startSubscriptionCheckout, startTrial, withLimit } from "@/lib/billing";
 import { button, canSend, decrypt, encrypt, mailConnection, sendSystem } from "@/lib/mail";
 import { issueToken } from "@/lib/tokens";
@@ -57,6 +57,7 @@ export const updateMember = act(async (slug: string, _p: Result, fd: FormData) =
     if (m.role === "owner" && m.status === "active" && (await lastOwner(ctx.ws.id, id))) throw new Fail("A workspace needs at least one owner.");
     // Access is checked against this row on every request, so the change is immediate. Pending invites die with it.
     await run("UPDATE memberships SET status='revoked' WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
+    bumpAuth(ctx.ws.id); // the removed member's cached access goes now, not in 15 s
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: m.status === "invited" ? "team.invite_revoked" : "team.removed", target: m.invited_email ?? `user:${m.user_id}` });
     revalidatePath(`/w/${slug}/team`);
     return { ok: m.status === "invited" ? "Invitation withdrawn" : "Access removed immediately" };
@@ -65,6 +66,7 @@ export const updateMember = act(async (slug: string, _p: Result, fd: FormData) =
   await assertRole(ctx, role, groupId);
   if (m.role === "owner" && role !== "owner" && (await lastOwner(ctx.ws.id, id))) throw new Fail("A workspace needs at least one owner.");
   await run("UPDATE memberships SET role=?, group_id=? WHERE id=? AND workspace_id=?", [role, groupId, id, ctx.ws.id]);
+  bumpAuth(ctx.ws.id); // new role applies on the member's next click
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "team.role_changed", target: m.invited_email ?? `user:${m.user_id}`, meta: { from: m.role, to: role } });
   revalidatePath(`/w/${slug}/team`);
   return { ok: "Role updated" };
@@ -82,6 +84,7 @@ export const saveGroup = act(async (slug: string, _p: Result, fd: FormData) => {
     if (id) await run("UPDATE permission_groups SET name=?, permissions=? WHERE id=? AND workspace_id=?", [name, JSON.stringify(perms), id, ctx.ws.id]);
     else await run("INSERT INTO permission_groups (workspace_id, name, permissions) VALUES (?,?,?)", [ctx.ws.id, name, JSON.stringify(perms)]);
   }
+  bumpAuth(ctx.ws.id); // group permissions are part of the cached access
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "team.group_saved", target: name || `group:${id}` });
   revalidatePath(`/w/${slug}/team`);
 });

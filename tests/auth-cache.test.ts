@@ -48,3 +48,16 @@ test("ttlCache works with object keys", () => {
   c.drop((key) => key.id === 1);
   assert.equal(c.get(k), undefined);
 });
+
+test("writes to the tables behind workspace access are recognised, reads and other tables are not", async () => {
+  const { watchedTable } = await import("../lib/db.ts");
+  assert.equal(watchedTable("UPDATE memberships SET status='revoked' WHERE id=?"), "memberships");
+  assert.equal(watchedTable("  update workspaces SET status='suspended' WHERE id=?"), "workspaces");
+  assert.equal(watchedTable("DELETE FROM permission_groups WHERE id=?"), "permission_groups");
+  assert.equal(watchedTable("INSERT INTO support_sessions (staff_id) VALUES (?)"), "support_sessions");
+  assert.equal(watchedTable("INSERT IGNORE INTO memberships (a) VALUES (?)"), "memberships");
+  assert.equal(watchedTable("SELECT * FROM workspaces WHERE slug=?"), null);
+  assert.equal(watchedTable("UPDATE workspaces_extra SET x=1"), null);
+  assert.equal(watchedTable("UPDATE leads SET status=? WHERE workspace_id=?"), null);
+  assert.equal(watchedTable("INSERT INTO sessions (id) VALUES (?)"), null);
+});

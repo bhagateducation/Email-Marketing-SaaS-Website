@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSetting, one, pj, q, run, setSetting, isDup, tx, updateWsJson } from "@/lib/db";
-import { act, adminCtx, audit, Fail, n, d, s, type Result } from "@/lib/auth";
+import { act, adminCtx, audit, bumpAuth, Fail, n, d, s, type Result } from "@/lib/auth";
 import { APP_URL, LIFETIME_YEARS, logSub, provider, providerName, reconcile, sandboxCharge } from "@/lib/billing";
 import { button, sendSystem } from "@/lib/mail";
 import { issueToken, removeStaff, savePassword } from "@/lib/tokens";
@@ -25,12 +25,14 @@ export const startSupport = act(async (wsId: number, _p: Result, fd: FormData) =
   const minutes = Math.min(240, Math.max(15, n(fd, "minutes") ?? 60));
   await run("UPDATE support_sessions SET ended_at=UTC_TIMESTAMP() WHERE staff_id=? AND workspace_id=? AND ended_at IS NULL", [user.id, wsId]);
   await run("INSERT INTO support_sessions (staff_id, workspace_id, reason, expires_at) VALUES (?,?,?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))", [user.id, wsId, reason, minutes]);
+  bumpAuth(wsId); // support start: no stale access decision for this workspace
   await audit({ actor: user.id, type: "platform", ws: wsId, action: "support.started", reason, meta: { minutes } });
   redirect(`/${ws.slug}`);
 });
 export async function endSupport(wsId: number) {
   const { user } = await adminCtx();
   const r = await run("UPDATE support_sessions SET ended_at=UTC_TIMESTAMP() WHERE staff_id=? AND workspace_id=? AND ended_at IS NULL", [user.id, wsId]);
+  bumpAuth(wsId); // support end: staff access stops at once
   if (r.affectedRows) await audit({ actor: user.id, type: "platform", ws: wsId, action: "support.ended" });
   redirect(`/admin/clients/${wsId}`);
 }
@@ -201,8 +203,11 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
       await c.query("DELETE FROM settings WHERE k IN (?, ?)", [`gads:${wsId}`, `client_note:${wsId}`]);
       await c.query("DELETE FROM workspaces WHERE id=?", [wsId]);
     });
+    bumpAuth(wsId); // deleted: nobody keeps a cached way in
     redirect("/admin/clients?deleted=1");
   } else throw new Fail("Unknown action.");
+  // Suspend, reactivate, plan/status changes, owner transfer and rename all change what the cached access decision holds.
+  bumpAuth(wsId);
   await audit({ actor: user.id, type: "platform", ws: wsId, action: `client.${intent}`, target, reason, meta });
   revalidatePath(`/admin/clients/${wsId}`);
   return { ok: msg };

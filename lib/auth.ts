@@ -1,7 +1,8 @@
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { one, q, run, pj, type Row } from "./db";
+import { one, q, run, pj, onWatchedWrite, type Row } from "./db";
+import { ttlCache } from "./memo";
 import { accessFor, ipFrom, randomToken, sha256, type Access } from "./pure";
 import { ROLES, supportPerms, type Perm, type PlatformPerm } from "./perm";
 import { platformFlag, sessionCookie } from "./auth-rules";
@@ -61,7 +62,7 @@ export async function createSession(userId: number, platform: boolean) {
 export async function destroySession(platform: boolean) {
   const jar = await cookies();
   const t = jar.get(cookieOf(platform))?.value;
-  if (t) await run("DELETE FROM sessions WHERE id=?", [sha256(t)]);
+  if (t) { await run("DELETE FROM sessions WHERE id=?", [sha256(t)]); dropAuthSession(sha256(t)); }
   jar.delete(cookieOf(platform));
 }
 
@@ -107,36 +108,88 @@ export type WsCtx = {
   can: (p: Perm) => boolean; brand: { color?: string; logo?: string; icon?: string; tagline?: string; phone?: string; email?: string; website?: string; address?: string; about?: string; mail?: { header?: string; accent?: string; bg?: string; signature?: string; footer?: string; foot?: import("./kinds").Foot } }; sender: Row;
 };
 
-// Every workspace page and action goes through here: membership (or an open support session) is re-read on each
-// request, so revoking a member or ending support takes effect immediately.
+/*
+ * Workspace access cache. What a signed-in session may do in a workspace (the workspace row, its membership, role and
+ * permission group, or the open support session) is kept for 15 seconds, keyed by the session ids of both cookies and the
+ * slug, so clicking around does not repeat those reads (one JOIN on a miss). Rules:
+ * - The session itself is read on every request (currentUser/currentOwner): expiry, sign-out, a disabled account and the
+ *   two-step sign-in check (requireUser / owner mfa_ok) are never served from here.
+ * - Only a successful result is kept; not found, the sign-in redirect and /suspended are worked out again each time.
+ * - Access (paid/free/blocked) is computed per request from the kept row, so a trial or period that ends is seen at once;
+ *   a kept support session is re-checked against its expiry on every request.
+ * - Any write to workspaces, memberships, permission_groups or support_sessions drops the copy (lib/db.ts reports them), and
+ *   team, role, group, suspend and support actions also call bumpAuth(wsId) explicitly. Signing out drops that session's entries.
+ * - Per server process: Hostinger runs one Node process. With several processes each one could serve a copy up to 15 s old.
+ */
+type AuthEntry = { ws: Ws; viaClient: boolean; role: string; perms: Perm[] | null; support: Row | null };
+const AUTH_TTL_MS = 15_000;
+const authCache = ttlCache<string, AuthEntry>(AUTH_TTL_MS);
+const authKey = (clientSid: string, ownerSid: string, slug: string) => `${clientSid}|${ownerSid}|${slug}`;
+let authGen = 0; // a drop while a miss is being read: that read must not be kept
+const dropAuth = (pred: (k: string, e: AuthEntry | undefined) => boolean) => {
+  authGen++;
+  authCache.drop((k) => pred(k, authCache.get(k)));
+};
+/** Forget every kept access decision for one workspace: call after any membership, role, group, permission, status or support change. */
+export function bumpAuth(wsId: number) { dropAuth((_k, e) => !e || e.ws.id === wsId); }
+/** Forget the kept access decisions of one session (by session row id, the sha256 of its cookie), e.g. on sign-out. */
+export function dropAuthSession(sid: string) { dropAuth((k) => k.split("|").slice(0, 2).includes(sid)); }
+// Safety net: a write from any code path to the tables behind the decision drops everything (it refills with one query).
+onWatchedWrite(() => dropAuth(() => true));
+
+/** Reads the workspace, the client's active membership and its permission group in one query. */
+async function readWsAccess(slug: string, client: User | null) {
+  const r = await one(
+    `SELECT w.*, m.role AS __m_role, m.group_id AS __m_group, g.permissions AS __g_perms
+     FROM workspaces w
+     LEFT JOIN memberships m ON m.workspace_id = w.id AND m.user_id = ? AND m.status = 'active'
+     LEFT JOIN permission_groups g ON g.id = m.group_id AND g.workspace_id = w.id
+     WHERE w.slug = ?`,
+    [client?.id ?? 0, slug],
+  );
+  if (!r) return null;
+  const { __m_role, __m_group, __g_perms, ...ws } = r;
+  const m = client && __m_role != null ? { role: String(__m_role), group_id: __m_group as number | null } : null;
+  return { ws: ws as Ws, m, groupPerms: __g_perms as unknown };
+}
+
+// Every workspace page and action goes through here. The session is re-read on each request; membership (or an open
+// support session) comes from the 15-second cache above, which every change to it drops, so revoking a member or ending
+// support takes effect at once.
 export const wsCtx = cache(async (slug: string): Promise<WsCtx> => {
   // The client cookie comes first. Owner/staff are never members: they get in only through an open, audited support session.
   // A client cookie that is not a member here falls through to the owner cookie, so support still opens in a browser
   // that is also signed in to some other client account.
   const client = await currentUser(), owner = await currentOwner();
   if (!client && !owner) redirect("/login");
-  const ws = (await one("SELECT * FROM workspaces WHERE slug=?", [slug])) as Ws | null;
-  if (!ws) notFound();
-  const m = client ? await one("SELECT role, group_id FROM memberships WHERE workspace_id=? AND user_id=? AND status='active'", [ws.id, client.id]) : null;
-  if (m) await requireUser(); // two-step sign-in check
-  const user = (m ? client : owner ?? client)!;
-  let perms: Perm[] = [], role = "", support: Row | null = null;
-  if (m) {
-    role = m.role;
-    perms = ROLES[m.role]?.perms ?? [];
-    if (m.role === "custom" && m.group_id) {
-      const g = await one("SELECT permissions FROM permission_groups WHERE id=? AND workspace_id=?", [m.group_id, ws.id]);
-      perms = pj<Perm[]>(g?.permissions, []);
-    }
-  } else if (owner?.mfa_ok) {
-    support = await one("SELECT * FROM support_sessions WHERE staff_id=? AND workspace_id=? AND ended_at IS NULL AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1", [user.id, ws.id]);
-    if (!support) notFound();
-    role = "support";
-    perms = supportPerms(user.platform_perms);
-  } else notFound();
+  const key = authKey(client?.sid ?? "-", owner?.sid ?? "-", slug);
+  let e = authCache.get(key);
+  if (e?.support && !(new Date(e.support.expires_at) > new Date())) { authCache.drop((k) => k === key); e = undefined; }
+  if (!e) {
+    const gen = authGen;
+    const read = await readWsAccess(slug, client);
+    if (!read) notFound();
+    const { ws, m } = read;
+    if (m) {
+      let perms: Perm[] | null = null;
+      if (m.role === "custom" && m.group_id) perms = pj<Perm[]>(read.groupPerms, []);
+      e = { ws, viaClient: true, role: m.role, perms, support: null };
+    } else if (owner?.mfa_ok) {
+      const support = await one("SELECT * FROM support_sessions WHERE staff_id=? AND workspace_id=? AND ended_at IS NULL AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1", [owner.id, ws.id]);
+      if (!support) notFound();
+      e = { ws, viaClient: false, role: "support", perms: null, support };
+    } else notFound();
+    if (gen === authGen) authCache.set(key, e);
+  }
+  // Checked on every request, cached or not.
+  if (e.viaClient) await requireUser(); // two-step sign-in check
+  else if (!owner?.mfa_ok) notFound();
+  const user = (e.viaClient ? client : owner)!;
+  const perms: Perm[] = e.support ? supportPerms(user.platform_perms) : e.perms ?? ROLES[e.role]?.perms ?? [];
+  const ws = { ...e.ws } as Ws;
   const access = accessFor(ws as never);
-  if (access === "blocked" && !support) redirect("/suspended");
-  return { user, ws, role, access, support, can: (p) => perms.includes(p), brand: pj(ws.brand, {}), sender: pj(ws.sender, {}) };
+  if (access === "blocked" && !e.support) redirect("/suspended");
+  return { user, ws, role: e.role, access, support: e.support, can: (p) => perms.includes(p), brand: pj(ws.brand, {}), sender: pj(ws.sender, {}) };
 });
 
 /** Page guard. */
