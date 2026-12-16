@@ -354,7 +354,7 @@ export function ThemeToggle() {
   useEffect(() => { try { const v = localStorage.getItem("theme"); if (v === "system" || v === "dark") setMode(v); } catch { /* private mode */ } }, []);
   useEffect(() => {
     const mq = matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => { const dark = mode === "dark" || (mode === "system" && mq.matches); document.documentElement.dataset.theme = dark ? "dark" : "light"; document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0f1320" : "#f6f8fd"); };
+    const apply = () => { const dark = mode === "dark" || (mode === "system" && mq.matches); document.documentElement.dataset.theme = dark ? "dark" : "light"; document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0b0f19" : "#f4f6fb"); };
     apply(); mq.addEventListener("change", apply);
     return () => { mq.removeEventListener("change", apply); };
   }, [mode]);
