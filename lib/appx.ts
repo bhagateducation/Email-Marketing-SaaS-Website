@@ -3,6 +3,7 @@ import { bump } from "./live";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
 import { APPX_EVENTS, applyMap, courseOfVideo, isDemoVideo, normalize, parseBody, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
+import { addSignals, rescore } from "./scores";
 import { escapeHtml, hmac, isEmail, randomToken, safeEqual, sha256 } from "./pure";
 import { cleanHtml } from "./mail";
 import { openSecret, sealSecret } from "./secret-box";
@@ -115,6 +116,7 @@ async function recordVideo(ws: Row, integ: Integration, d: ReturnType<typeof nor
   await run(`INSERT INTO video_views (workspace_id, lead_id, video_key, course_id, course, title, demo, first_at, last_at) VALUES (?,?,?,?,?,?,?,?,?)
     ON DUPLICATE KEY UPDATE views = views + IF(VALUES(last_at) > last_at, 1, 0), course_id = COALESCE(VALUES(course_id), course_id), first_at = LEAST(first_at, VALUES(first_at)), last_at = GREATEST(last_at, VALUES(last_at))`,
     [wsId, lead.id, sha256(`${name}\n${title}`.toLowerCase()), course?.id ?? null, name, title, isDemoVideo(title) ? 1 : 0, at, at]);
+  await rescore(wsId, [lead.id]);
   return { code: 200, status: "processed", note: `Video watched: ${title}`, leadId: lead.id };
 }
 
@@ -192,6 +194,12 @@ async function draftAnnouncement(wsId: number, name: string, subject: string, ht
 }
 
 async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnType<typeof normalize>): Promise<Out> {
+  const out = await applyEvent(ws, integ, event, d);
+  if (out.leadId) await rescore(ws.id, [out.leadId]);
+  return out;
+}
+
+async function applyEvent(ws: Row, integ: Integration, event: AppxEvent, d: ReturnType<typeof normalize>): Promise<Out> {
   const wsId = ws.id as number;
   const ok = (note: string, leadId?: number | null): Out => ({ code: 200, status: "processed", note, leadId });
 
@@ -226,6 +234,7 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
     consent: integ.consent, consentText: "Collected in your business's Appx app (institute confirms students agreed to email)",
   });
   const L = lead.id;
+  await addSignals(wsId, L, event, d, course?.name ?? d.course);
   const extra: Record<string, string> = { test_title: d.test, marks: d.marks, total_marks: d.total, amount: d.amount ? String(d.amount) : "", purchase_link: d.link };
   const key = d.txn || d.when || "";
   // Tell Meta about real purchases and leads (Conversions API), when switched on. Never fails the webhook.

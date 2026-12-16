@@ -5,9 +5,10 @@ import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { money } from "@/lib/billing";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj, type Row } from "@/lib/db";
-import { LEAD_STATUSES } from "@/lib/domain";
+import { LEAD_STATUSES, SCORE_SQL } from "@/lib/domain";
+import { interestOf } from "@/lib/scores";
 import { fmtDate } from "@/lib/pure";
-import { Area, Badge, Card, Empty, Field, PageHeader, Select } from "@/components/ui";
+import { Area, Badge, Card, Empty, Field, PageHeader, ScoreBadge, Select } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
 import { addNote, deleteLead, recordEnrollment, saveLead } from "@/app/actions/leads";
 import { sentence } from "@/lib/fmt";
@@ -19,7 +20,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
   const ctx = await wsPage(slug, "leads.view");
   const ws = ctx.ws.id, tz = ctx.ws.timezone;
   // Workspace id is part of every lookup: an id from another institute simply does not exist here.
-  const lead = await one("SELECT l.*, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.id=? AND l.workspace_id=?", [Number(id) || 0, ws]);
+  const lead = await one(`SELECT l.*, c.name course, ${SCORE_SQL} score FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.id=? AND l.workspace_id=?`, [Number(id) || 0, ws]);
   if (!lead) notFound();
   const acts = await q("SELECT type, detail, created_at FROM lead_activities WHERE lead_id=? AND workspace_id=? ORDER BY id DESC LIMIT 100", [lead.id, ws]);
   const courses = await q("SELECT id, name, fee FROM courses WHERE workspace_id=? ORDER BY name", [ws]);
@@ -28,6 +29,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
   const enrollments = await q("SELECT e.created_at, e.amount, e.source, e.status, c.name course FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=? AND e.workspace_id=? ORDER BY e.id DESC", [lead.id, ws]);
   const runs = await q("SELECT r.status, r.note, r.created_at, w.name FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.lead_id=? AND r.workspace_id=? AND r.is_test=0 ORDER BY r.id DESC LIMIT 10", [lead.id, ws]);
   const videos = await q("SELECT title, course, demo, views, last_at FROM video_views WHERE workspace_id=? AND lead_id=? ORDER BY last_at DESC LIMIT 100", [ws, lead.id]);
+  const interest = await interestOf(ctx.ws, lead.id), top = Math.max(1, ...interest.courses.map((c) => c.points));
   const utm = pj<Record<string, string>>(lead.utm, {});
   const canEdit = ctx.can("leads.edit");
   const opts = (rows: Row[]) => rows.map((r) => [r.id, r.name] as [number, string]);
@@ -36,7 +38,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
     <>
       <Link href={`/${slug}/leads`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All leads</Link>
       <PageHeader icon={<UserRoundIcon />} tone="blue" title={lead.name || lead.email} desc={lead.email}>
-        <Badge>{lead.status}</Badge>
+        <Badge>{lead.status}</Badge><ScoreBadge score={Number(lead.score)} />
         {ctx.can("enrollments.manage") && (
           <Modal label={<><Plus className="h-3.5 w-3.5" />Record enrollment</>} title="Record enrollment" className="btn-primary">
             <ActionForm action={recordEnrollment.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
@@ -64,6 +66,20 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
               {canEdit && <Submit>Save changes</Submit>}
             </ActionForm>
           </Card>
+          {interest.courses.length > 0 && (
+            <Card title="Course interest" info={<><p>Points from videos, demos, tests and cancelled payments in your app. They halve every few days, so this shows what the student wants now.</p><ul><li>A course they already have gets no points.</li><li><b>Has the course</b>: not bought here, but they watch so many of its classes that they must have it, for example from before this panel.</li><li>Change the points in Settings.</li></ul></>}>
+              <ul className="space-y-2.5 text-[12.5px]">
+                {interest.courses.slice(0, 8).map((c) => (
+                  <li key={c.course || "-"}>
+                    <div className="flex items-start justify-between gap-2"><span className="min-w-0 break-words font-semibold text-ink">{c.course || "Course not named"}</span>
+                      {c.has ? <span className="shrink-0"><Badge tone={c.has === "bought" ? "green" : "blue"}>{c.has === "bought" ? "bought" : "has the course"}</Badge></span> : <b className="shrink-0 tabular-nums text-ink">{Math.round(c.points)}</b>}</div>
+                    {!c.has && <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-brand" style={{ width: `${Math.round((c.points / top) * 100)}%` }} /></div>}
+                    {c.videos > 0 && <div className="mt-0.5 text-[11px] text-mute">{c.videos} {c.videos === 1 ? "video" : "different videos"} watched</div>}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
           <Card title="Consent and source">
             <dl className="grid grid-cols-[92px_1fr] gap-y-1.5 text-[12.5px]">
               <dt className="text-mute">Email</dt><dd>{lead.bounced_at ? <Badge tone="red">bounced</Badge> : lead.unsubscribed_at ? <Badge tone="orange">unsubscribed {fmtDate(lead.unsubscribed_at, tz)}</Badge> : lead.consent ? <Badge tone="green">consented</Badge> : <Badge tone="gray">no consent</Badge>}</dd>

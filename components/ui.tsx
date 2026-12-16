@@ -282,7 +282,7 @@ export function ImagePick({ label, name, value, hint, wrap = "sm:col-span-2" }: 
 /** Lead score as Hot / Warm / Cold with the number. */
 export function ScoreBadge({ score }: { score: number }) {
   const [l, t] = score >= 50 ? ["Hot", "red"] : score >= 25 ? ["Warm", "amber"] : ["Cold", "gray"];
-  return <span title="Lead score: chance of buying soon, from demos, cancelled payments, test scores, email clicks and recency" className={cx("chip tabular-nums", `tone-${t}`)}>{l} · {score}</span>;
+  return <span title="Lead score: chance of buying soon, from recent videos, demos, tests, cancelled payments and email clicks" className={cx("chip tabular-nums", `tone-${t}`)}>{l} · {score}</span>;
 }
 
 /** Section heading between cards, always with an icon so it never looks bare. */

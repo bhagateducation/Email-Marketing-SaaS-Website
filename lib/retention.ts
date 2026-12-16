@@ -78,6 +78,7 @@ export async function sweepVideos() {
  */
 export async function retentionSweep() {
   await sweepVideos();
+  await (await import("./scores")).sweepScores();
   const rows = await q("SELECT k, v FROM settings WHERE k LIKE 'retention:%'");
   for (const r of rows) {
     const wsId = Number(String(r.k).slice(10));

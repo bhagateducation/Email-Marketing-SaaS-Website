@@ -6,11 +6,17 @@ import { Settings as SettingsIcon } from "lucide-react";
 import { TIMEZONES } from "@/lib/perm";
 import { Area, Badge, Card, Check, Field, ImagePick, PageHeader, Select, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
-import { customDomain, saveSettings } from "@/app/actions/account";
+import { customDomain, saveScoring, saveSettings } from "@/app/actions/account";
+import { readScoring, SCORING_LIMITS, type Scoring } from "@/lib/intent";
 import { domainLive, mainHost, targetIps } from "@/lib/host";
-import { ChevronRight, CreditCard, Globe, HardDrive, Palette, Plug, Rocket, UsersRound } from "lucide-react";
+import { ChevronRight, CreditCard, Flame, Globe, HardDrive, Palette, Plug, Rocket, UsersRound } from "lucide-react";
 
 export const metadata = { title: "Settings" };
+
+const SCORE_FIELDS: [keyof Scoring, string, string?][] = [
+  ["video", "Video watched"], ["demo", "Demo class"], ["test", "Test given", "70% or more adds 10 extra."], ["cancelled", "Payment cancelled"], ["contact", "Contact form"],
+  ["halfLife", "Points halve after (days)"], ["accessVideos", "Classes watched = has the course", "Different classes of one course, demos not counted. 0 turns this off."],
+];
 
 export default async function Settings({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -18,6 +24,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
   const { ws, brand } = ctx;
   const own = String(ws.custom_domain ?? ""), verified = !!ws.domain_verified_at;
   const [live, ips] = await Promise.all([own && verified ? domainLive(own) : false, targetIps()]);
+  const scoring = readScoring(ws.scoring);
   const apex = own && own.split(".").length === 2;
   return (
     <>
@@ -27,6 +34,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
       {/* Two columns on wide screens: the business form beside the domain card. Inside, each field gets the width its
           content needs (a colour picker or a phone number never spans the whole card). */}
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <div className="space-y-3">
         <Card title="Business and branding">
           <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-x-3 gap-y-3 sm:grid-cols-6">
             <Field label="Business name" name="name" required defaultValue={ws.name} maxLength={120} wrap="sm:col-span-4" />
@@ -46,6 +54,13 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             <div className="sm:col-span-6"><Submit>Save</Submit></div>
           </ActionForm>
         </Card>
+        <div id="score" className="scroll-mt-20"><Card title="Lead score" icon={<Flame />} info={<><p>How many points each thing a student does in your app adds to their lead score. <b>50 or more is hot</b>, 25 to 49 is warm.</p><ul><li>Points fade: after the number of days you choose, they are worth half.</li><li>The same video counts once, and the same demo, test or cancelled payment once a day.</li><li>A course the student already has adds nothing.</li><li>Joining this week adds 10, and opening or clicking your emails up to 20.</li></ul></>}>
+          <ActionForm action={saveScoring.bind(null, slug)} className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4">
+            {SCORE_FIELDS.map(([k, label, hint]) => <Field key={k} label={label} name={k} type="number" required min={SCORING_LIMITS[k][0]} max={SCORING_LIMITS[k][1]} defaultValue={scoring[k]} hint={hint} />)}
+            <div className="col-span-full"><Submit>Save points</Submit></div>
+          </ActionForm>
+        </Card></div>
+        </div>
         <div id="domain" className="scroll-mt-20"><Card title="Your own domain" icon={<Globe />}
           actions={own ? <Badge tone={live ? "green" : verified ? "blue" : "orange"}>{live ? "live" : verified ? "DNS ok · SSL pending" : "waiting for DNS"}</Badge> : undefined}
           info={<><p>Open this panel on your business&apos;s own address, for example <b>panel.yourinstitute.com</b>, instead of {mainHost()}.</p><ul><li>Save the domain, then add the DNS record shown at your domain provider (GoDaddy, Hostinger, Cloudflare…).</li><li>Press <b>Check now</b>. When DNS is right, the secure connection (SSL) is set up for you, usually within an hour.</li><li>Logins, emails and links keep working on the main address too.</li><li>On Cloudflare, set the record to <b>DNS only</b> (grey cloud).</li></ul></>}>

@@ -22,6 +22,7 @@ async function handle(job: Row) {
     case "workflow.step": return (await import("./domain")).runStep(p.runId);
     case "workflow.manual_send": return (await import("./domain")).manualSendChunk(p as never);
     case "meta.event": return (await import("./ads")).sendMetaEvent(p);
+    case "scores.rebuild": return (await import("./scores")).rebuildSlice(Number(job.workspace_id), p, Number(job.id));
     case "billing.cancel": {
       const paymentProvider = (await import("./billing")).provider();
       const subscription = await paymentProvider.getSubscription(String(p.ref));

@@ -111,6 +111,16 @@ export const MIGRATIONS: Record<number, string[]> = {
   28: [
     "CREATE TABLE IF NOT EXISTS live_ver (workspace_id INT UNSIGNED NOT NULL PRIMARY KEY, v BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB",
   ],
+  // 30: how close each student is to buying (lib/scores.ts): the signals app events gave, and the points worked out from them.
+  // The last line queues one background job per business that fills both from the events already received.
+  30: [
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS scoring LONGTEXT NULL",
+    `CREATE TABLE IF NOT EXISTS intent_signals (workspace_id BIGINT UNSIGNED NOT NULL, lead_id BIGINT UNSIGNED NOT NULL, day DATE NOT NULL, kind VARCHAR(12) NOT NULL, course VARCHAR(160) NOT NULL DEFAULT '',
+      at DATETIME NOT NULL, PRIMARY KEY (workspace_id, lead_id, day, kind, course), KEY ws_at (workspace_id, at)) ${T}`,
+    `CREATE TABLE IF NOT EXISTS lead_scores (workspace_id BIGINT UNSIGNED NOT NULL, lead_id BIGINT UNSIGNED NOT NULL, points DOUBLE NOT NULL, at DATETIME NOT NULL, half_life SMALLINT UNSIGNED NOT NULL,
+      PRIMARY KEY (workspace_id, lead_id)) ${T}`,
+    "INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT id, 'scores.rebuild', '{\"backfill\":true}', UTC_TIMESTAMP(), CONCAT('scores:backfill:', id) FROM workspaces",
+  ],
   // 29: videos watched in the app. One row per student and video with a count, not one per view: this is by far the busiest app event.
   29: [
     `CREATE TABLE IF NOT EXISTS video_views (workspace_id BIGINT UNSIGNED NOT NULL, lead_id BIGINT UNSIGNED NOT NULL, video_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
