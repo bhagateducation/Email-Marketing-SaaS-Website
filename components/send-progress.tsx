@@ -183,13 +183,13 @@ function Ago({ at }: { at: string }) {
 function Strip({ slug, p, live, t, pct }: { slug: string; p: Progress; live: Batch[]; t: ReturnType<typeof sum>; pct: number }) {
   const href = `/${slug}/emails?tab=live`;
   if (p.halt) return (
-    <Link href={href} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-[12.5px] ${p.halt.mode === "pause" ? "bg-amber-50 text-amber-950" : "bg-red-50 text-red-950"}`} aria-live="polite">
-      {p.halt.mode === "pause" ? <Pause className="h-3.5 w-3.5 shrink-0" /> : <Square className="h-3.5 w-3.5 shrink-0" />}
+    <Link href={href} className="notice" data-tone={p.halt.mode === "pause" ? "warn" : "bad"} aria-live="polite">
+      {p.halt.mode === "pause" ? <Pause /> : <Square />}
       <span><b>All email sending is {p.halt.mode === "pause" ? "paused" : "stopped"}</b>{p.halt.until ? ` until ${hm(p.halt.until)}` : " until you switch it on"}{t.held ? ` · ${n(t.held)} emails on hold` : ""}</span>
       <span className="ml-auto font-semibold underline">Open Live sending</span>
     </Link>
   );
-  if (!p.policy.allowed) return <Link href={`/${slug}/emails?tab=settings`} className="flex flex-wrap items-center gap-2 bg-amber-50 px-3 py-1.5 text-[12.5px] text-amber-950" aria-live="polite"><Pause className="h-3.5 w-3.5" /><b>Email engine sleeping: {p.policy.reason === "quota" ? "daily quota reached" : "outside sending hours"}.</b><span>Resumes {hm(p.policy.resumeAt!)} automatically · {n(p.policy.used)} attempts today</span><span className="ml-auto underline">Email settings</span></Link>;
+  if (!p.policy.allowed) return <Link href={`/${slug}/emails?tab=settings`} className="notice" data-tone="warn" aria-live="polite"><Pause /><b>Email engine sleeping: {p.policy.reason === "quota" ? "daily quota reached" : "outside sending hours"}.</b><span>Resumes {hm(p.policy.resumeAt!)} automatically · {n(p.policy.used)} attempts today</span><span className="ml-auto underline">Email settings</span></Link>;
   return null; // the progress line was removed on request: progress shows on the Live sending page; only the paused/stopped warning stays here
 }
 

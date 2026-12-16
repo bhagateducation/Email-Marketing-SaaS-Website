@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Public_Sans, Source_Serif_4 } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { getSetting, platformBrand } from "@/lib/db";
 import "./globals.css";
 
-const body = Public_Sans({ subsets: ["latin"], variable: "--font-app", display: "swap" });
-const head = Source_Serif_4({ subsets: ["latin"], weight: ["600"], variable: "--font-head", display: "swap" });
+// One font for text and headings; globals.css points --font-head at --font-app.
+const font = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-app", display: "swap" });
 // Every page reads live data (plans, sessions, tenant records), so nothing is prerendered at build time.
 export const dynamic = "force-dynamic";
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f6f8fd" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f4f6fb" };
 
 export async function generateMetadata(): Promise<Metadata> {
   const b = await platformBrand();
@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${body.variable} ${head.variable}`} suppressHydrationWarning>
+    <html lang="en" className={font.variable} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

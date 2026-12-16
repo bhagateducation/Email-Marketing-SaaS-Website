@@ -1,31 +1,53 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: var(--font-app), system-ui, sans-serif;
-  --font-serif: var(--font-head), Georgia, serif;
-  /* White, navy and royal blue with one raspberry accent. Solid colours only: depth comes from soft shadows. */
-  --color-ink: #0f1b3d;
-  --color-copy: #3a4566;
-  --color-mute: #5b6584;
-  --color-line: #e2e7f3;
-  --color-page: #f6f8fd;
-  --color-head: #132a7c;
-  --color-accent: #c0265f;
-  --color-bar: #f3f4ff;
-  --color-surface: #ffffff;
+  --font-sans: var(--font-app), -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-serif: var(--font-head), var(--font-app), -apple-system, "Segoe UI", system-ui, sans-serif;
+  /* Tailwind colours read the design variables below (light in :root, dark in html[data-theme=dark]), so every page that uses
+     text-ink, bg-page, border-line, bg-brand... follows both themes without page edits. */
+  --color-ink: var(--text);
+  --color-copy: var(--ink2);
+  --color-mute: var(--muted);
+  --color-line: var(--border);
+  --color-page: var(--bg);
+  --color-head: var(--text);
+  --color-accent: var(--bad);
+  --color-bar: var(--seg);
+  --color-surface: var(--card);
   /* Borders of text fields: a step darker than card lines so fields stand out. */
-  --color-field: #c3c9d8;
-  --color-brand: #1f3fb4;
-  --color-brand-dark: #132a7c;
-  /* Behind white text on filled brand buttons and badges; the same blue in light mode, a deeper one in dark mode. */
-  --color-brand-fill: #1f3fb4;
-  --color-indigo-50: #f2f5ff; --color-indigo-100: #e2e8fe; --color-indigo-200: #c6d1fb; --color-indigo-300: #a9b1ff; --color-indigo-400: #7c86f6;
-  --color-indigo-500: #5a63ea; --color-indigo-600: #2f56d6; --color-indigo-700: #1f3fb4; --color-indigo-800: #132a7c; --color-indigo-900: #0b1a52;
-  --shadow-soft: 0 2px 6px rgb(15 27 61 / .04), 0 12px 32px -12px rgb(15 27 61 / .18);
-  --radius-card: 16px;
+  --color-field: var(--ctl);
+  --color-brand: var(--primary);
+  --color-brand-dark: var(--primary-hover);
+  /* Behind white text on filled brand surfaces (bg-brand text-white); a deeper blue than --primary in dark mode. */
+  --color-brand-fill: var(--primary-fill);
+  --color-indigo-50: #f3f7ff; --color-indigo-100: #eaf1ff; --color-indigo-200: #bfd3ff; --color-indigo-300: #93b4fb; --color-indigo-400: #6b95f5;
+  --color-indigo-500: #3b82f6; --color-indigo-600: #2563eb; --color-indigo-700: #1d4ed8; --color-indigo-800: #1e40af; --color-indigo-900: #1e3a8a;
+  /* No shadows on the page (armystudy look); only pop-ups (menus, drawers, sheets) use shadow-pop. `0 0 #0000` rather than
+     `none` so it stays valid inside Tailwind's box-shadow list. */
+  --shadow-soft: 0 0 #0000;
+  --shadow-pop: var(--pop-shadow);
+  --radius-card: 14px;
+  --radius-ctl: 10px;
   /* One motion curve for every hover, tab and button: quick start, soft landing. */
-  --default-transition-duration: .3s;
+  --default-transition-duration: .2s;
   --default-transition-timing-function: cubic-bezier(.22,1,.36,1);
+}
+
+/* Design variables (armystudy-style). Light here; the dark set is the first html[data-theme="dark"] block below. */
+:root {
+  --font-head: var(--font-app);
+  --bg: #f4f6fb; --card: #ffffff; --card2: #f7f9fd; --border: #e7ebf3; --line: #eef1f7;
+  --text: #1c2333; --ink2: #475069; --muted: #5f6b85; --faint: #9aa5bd; --side: #ffffff; --soft: #f1f4fa;
+  --ctl: #dde2ec; --ctl-strong: #c3cad8; --switch-off: #cfd6e4;
+  --primary: #2563eb; --primary-hover: #1d4ed8; --on-primary: #ffffff; --primary-fill: #2563eb;
+  --primary-soft: #eaf1ff; --primary-ink: #1d4ed8; --primary-ring: #bfd3ff;
+  --ok: #16a34a; --ok-soft: #e7f6ec; --ok-ink: #15803d; --ok-text: #14532d;
+  --warn: #ea8a00; --warn-soft: #fdf0e1; --warn-ink: #9a5b00;
+  --bad: #e11d48; --bad-soft: #fde8ec; --bad-ink: #be123c; --bad-text: #881337; --bad-line: #f6c9d3;
+  --violet: #7c3aed; --violet-soft: #f3edff; --violet-ink: #6d28d9;
+  --seg: #eef1f7; --seg-on: #ffffff; --seg-shadow: 0 1px 2px rgba(28,35,51,.12);
+  --pop-shadow: 0 20px 60px rgba(28,35,51,.18);
+  --chart-1: #3b82f6; --chart-2: #059669; --chart-3: #8b5cf6;
 }
 
 @layer base {
@@ -34,10 +56,10 @@
   html, body { max-width: 100%; overflow-x: clip; }
   img, svg, video, canvas, iframe { max-width: 100%; }
   pre, code { overflow-wrap: anywhere; }
-  body { @apply bg-page text-copy text-[13px] leading-normal antialiased; }
-  * { scrollbar-width: thin; scrollbar-color: #d5d9e6 transparent; }
-  h1, h2, h3, h4 { @apply text-ink font-semibold; }
-  h1, h2 { @apply font-serif text-head; letter-spacing: -.01em; }
+  body { @apply bg-page text-copy text-[14px] leading-normal antialiased; }
+  * { scrollbar-width: thin; scrollbar-color: var(--ctl-strong) transparent; }
+  h1, h2, h3, h4 { @apply text-ink font-bold; }
+  h1, h2 { @apply font-serif text-head font-extrabold; letter-spacing: -.02em; }
   b, strong { font-weight: 600; }
   /* Checkboxes: rounded box with a crisp white tick that pops in. */
   input[type="checkbox"]:not(.switch) { appearance: none; width: 17px; height: 17px; flex-shrink: 0; border: 1.5px solid var(--color-field); border-radius: 5px; background: var(--color-surface) center/12px no-repeat; cursor: pointer; transition: background-color .15s, border-color .15s, transform .1s; }
@@ -45,10 +67,10 @@
   input[type="checkbox"]:not(.switch):checked { border-color: transparent; background-color: transparent; background-size: 19px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='46' cy='54' r='37' fill='none' stroke='%2316a34a' stroke-width='9' pathLength='100' stroke-dasharray='84 16' transform='rotate(-28 46 54)'/%3E%3Cpath fill='%2316a34a' d='M20 44c9 1.5 16 6 21.5 16.5C52 39 70 18 97 6c-9 9-15.5 17-19 22.5C64 47 52 67 43.5 90c-1 2.5-4 2.5-5-.2C35 73 29 60 23 55.5c-1.6-3-2.6-7-3-11.5Z'/%3E%3C/svg%3E"); animation: tick .18s ease-out; }
   input[type="checkbox"]:disabled { opacity: .5; cursor: not-allowed; }
   /* On/off switch (a checkbox with class "switch"). */
-  input.switch { appearance: none; position: relative; width: 38px; height: 22px; flex-shrink: 0; border-radius: 999px; background: #d4d8e3; cursor: pointer; transition: background-color .2s; }
-  input.switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s cubic-bezier(.3,1.4,.5,1); }
-  input.switch:checked { background: #10b981; }
-  input.switch:checked::before { transform: translateX(16px); }
+  input.switch { appearance: none; position: relative; width: 44px; height: 26px; flex-shrink: 0; border-radius: 999px; background: var(--switch-off); cursor: pointer; transition: background-color .2s; }
+  input.switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s cubic-bezier(.3,1.4,.5,1); }
+  input.switch:checked { background: var(--ok); }
+  input.switch:checked::before { transform: translateX(18px); }
   input.switch:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; border-radius: 6px; }
   a { @apply text-inherit; }
@@ -63,27 +85,32 @@
 
 @layer components {
   /* min-w-0: as a grid/flex item a card must shrink, so wide tables scroll inside it instead of widening the page */
-  .card { @apply min-w-0 border border-line/80 rounded-[16px] shadow-soft; background-color: color-mix(in oklab, var(--color-surface) 95%, transparent); }
-  .btn, .btn-primary, .btn-danger { @apply inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 h-8 text-[12.5px] font-semibold border border-line bg-surface text-ink whitespace-nowrap cursor-pointer transition hover:-translate-y-px hover:shadow-soft disabled:opacity-50 disabled:cursor-not-allowed disabled:translate-y-0; }
-  .btn { @apply text-brand hover:border-indigo-200; box-shadow: 0 6px 18px -8px rgb(15 27 61 / .25); }
-  /* The main button glows in its own colour. */
-  .btn-primary { @apply border-transparent bg-brand text-white hover:bg-brand-dark; box-shadow: 0 8px 20px -6px rgb(31 63 180 / .55); }
-  .btn-primary:hover { box-shadow: 0 12px 26px -6px rgb(31 63 180 / .6); }
-  .btn:active, .btn-primary:active, .btn-danger:active, .seg-tab:active, .nav-link:active, .lift:active { transform: scale(.97); transition-duration: 60ms; }
-  .btn-danger { @apply border-red-200 text-red-700 hover:bg-red-50; }
-  .btn-sm { @apply h-7 px-2.5 text-[12px]; }
+  .card { @apply min-w-0; background-color: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card); }
+  .btn, .btn-primary, .btn-danger { @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed; height: 40px; padding: 0 16px; border-radius: var(--radius-ctl); border: 1.5px solid var(--ctl); background-color: var(--card); color: var(--text); font-size: 13.5px; font-weight: 700; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
+  .btn:disabled, .btn-primary:disabled, .btn-danger:disabled { opacity: .55; }
+  /* .btn is the quiet (ghost) button; .btn-primary the filled blue one. */
+  .btn:not(:disabled):hover { background-color: var(--soft); border-color: var(--ctl-strong); }
+  .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+  .btn-primary:not(:disabled):hover { background-color: var(--primary-hover); border-color: var(--primary-hover); }
+  .btn:active, .btn-primary:active, .btn-danger:active, .seg-tab:active, .side-item:active, .lift:active { transform: scale(.97); transition-duration: 60ms; }
+  .btn-danger { color: var(--bad-ink); border-color: var(--bad-line); }
+  .btn-danger:not(:disabled):hover { background-color: var(--bad-soft); }
+  .btn-sm { height: 34px; padding: 0 12px; font-size: 12.5px; border-radius: 9px; }
   /* Buttons in a page header are all the same size, whichever variant a page used. */
-  .ph-actions .btn, .ph-actions .btn-primary, .ph-actions .btn-danger { @apply h-8 px-3.5 text-[12.5px]; }
+  .ph-actions .btn, .ph-actions .btn-primary, .ph-actions .btn-danger { height: 40px; padding: 0 16px; font-size: 13.5px; }
   /* Buttons in a card header are the small size, whichever variant a page used; not the ones inside a popup opened from it (Modal's dialog sits in the header). */
-  .card-actions :is(.btn, .btn-primary, .btn-danger):not(dialog *) { @apply h-7 px-2.5 text-[12px]; }
-  .btn-lg { @apply h-10 px-5 text-sm; }
-  .input { @apply w-full h-8 rounded-lg border border-field px-2.5 text-[13px] text-ink placeholder:text-gray-400 hover:border-gray-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-gray-50 disabled:text-gray-500; background-color: var(--color-surface); box-shadow: inset 0 1px 2px rgb(16 24 40 / .05); transition: border-color .15s ease, box-shadow .15s ease; }
-  textarea.input { @apply h-auto py-2 leading-relaxed; }
-  .label { @apply block text-[12px] font-semibold text-ink mb-1; }
-  .hint { @apply text-[11.5px] text-mute mt-1; }
-  .tbl { @apply w-full text-left text-[12.5px]; }
-  .tbl th { @apply px-3 py-2 text-[11.5px] font-semibold text-mute bg-gray-50/70 border-b border-line whitespace-nowrap; }
-  .tbl td { @apply px-3 py-2.5 border-b border-line/70 align-middle text-copy; }
+  .card-actions :is(.btn, .btn-primary, .btn-danger):not(dialog *) { height: 34px; padding: 0 12px; font-size: 12.5px; border-radius: 9px; }
+  .btn-lg { height: 44px; padding: 0 20px; font-size: 14px; }
+  .input { @apply w-full placeholder:text-[color:var(--faint)] focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed; height: 42px; padding: 0 12px; border-radius: var(--radius-ctl); border: 1.5px solid var(--ctl); background-color: var(--card); color: var(--text); font-size: 14px; font-weight: 500; transition: border-color .15s ease, box-shadow .15s ease; }
+  .input:not(:disabled):hover { border-color: var(--ctl-strong); }
+  .input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+  select.input { appearance: none; padding-right: 34px; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2393a0bc' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 12px center / 16px no-repeat; }
+  textarea.input { @apply h-auto leading-relaxed; padding: 10px 12px; }
+  .label { @apply block text-[13px] font-semibold text-ink mb-1.5; }
+  .hint { @apply text-[12px] text-mute mt-1; }
+  .tbl { @apply w-full text-left text-[13px]; }
+  .tbl th { @apply whitespace-nowrap; padding: 10px 12px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-bottom: 1px solid var(--border); }
+  .tbl td { @apply align-middle text-copy; padding: 10px 12px; border-bottom: 1px solid var(--soft); }
   .tbl-dense td { @apply py-1.5; }
   /* One line per row on wider screens: long text is cut with … (each cell sets its own max width) instead of wrapping. */
   /* Headers stay on one line; long cell text wraps or is cut by the cell itself. */
@@ -125,8 +152,15 @@
     .tbl-grid th:last-child, .tbl-grid td:last-child { border-right: 0; }
   }
   .tbl-selecting tbody tr { cursor: pointer; }
-  .tbl tbody tr:hover td { @apply bg-indigo-50/30; }
-  .chip { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap; }
+  .tbl tbody tr:hover td { background-color: var(--card2); }
+  .chip { @apply inline-flex items-center gap-1 whitespace-nowrap; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; line-height: 1.2; background: var(--primary-soft); color: var(--primary-ink); }
+  /* Soft tones for badges and chips: tinted background, dark text of the same colour. */
+  .tone-blue { background: var(--primary-soft); color: var(--primary-ink); }
+  .tone-green { background: var(--ok-soft); color: var(--ok-ink); }
+  .tone-amber { background: var(--warn-soft); color: var(--warn-ink); }
+  .tone-red { background: var(--bad-soft); color: var(--bad-ink); }
+  .tone-violet { background: var(--violet-soft); color: var(--violet-ink); }
+  .tone-gray { background: var(--soft); color: var(--ink2); }
   .hero-grid { background-image: linear-gradient(var(--color-line) 1px, transparent 1px), linear-gradient(90deg, var(--color-line) 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at 50% 20%, #000 20%, transparent 72%); }
   .lift { @apply transition hover:-translate-y-0.5 hover:shadow-soft; }
   .fade-in { animation: fade 0.35s ease-out both; }
@@ -146,19 +180,19 @@
   .drawer-out { animation: drawer-out 0.24s cubic-bezier(.4,0,.6,1) both; }
   .fade-out { animation: fadebg 0.24s ease reverse both; }
   .fade-bg { animation: fadebg 0.25s ease both; }
-  .nav-progress { animation: progress 6s cubic-bezier(.05,.8,.2,1) forwards; }
   .chart-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .6s cubic-bezier(.4,0,.2,1) forwards; }
   .chart-fade { animation: fade 0.35s ease-out both; }
   .chart-grow { transform-origin: bottom; animation: grow 0.4s cubic-bezier(.2,.8,.2,1) both; }
   .chart-bar { transform-origin: left; animation: growx 0.4s cubic-bezier(.2,.8,.2,1) both; }
   .skeleton { @apply rounded-[12px] bg-[length:220%_100%]; background-color: var(--color-gray-100); background-image: linear-gradient(100deg, var(--color-gray-100) 30%, var(--color-gray-50) 50%, var(--color-gray-100) 70%); animation: shimmer 1.3s linear infinite; }
   @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
-  /* Tabs: a periwinkle bar; the open tab is a raised white pill with a raspberry dot. */
-  .seg-tabs { @apply mb-4 flex gap-1 overflow-x-auto rounded-2xl border border-indigo-100 bg-bar p-1.5; scrollbar-width: none; }
-  .seg-tab { @apply inline-flex h-10 shrink-0 items-center gap-2 rounded-xl py-0 pl-2 pr-4 text-[13px] font-semibold text-copy transition hover:bg-surface/70 hover:text-brand; }
-  .seg-tab > svg:first-child { box-sizing: content-box; width: 14px; height: 14px; padding: 6px; border-radius: 999px; color: #fff; }
-  .seg-tab[aria-current] { @apply bg-surface text-head; box-shadow: 0 2px 6px rgb(15 27 61 / .06), 0 8px 20px -8px rgb(15 27 61 / .22); }
-  .seg-tab[aria-current]::before { content: ""; @apply ml-1 size-1.5 shrink-0 rounded-full bg-accent; }
+  /* Tabs: a grey strip; the open tab is a raised piece of the card colour. */
+  .seg-tabs { @apply mb-4 flex gap-1 overflow-x-auto; width: fit-content; max-width: 100%; padding: 4px; border-radius: 12px; background: var(--seg); scrollbar-width: none; }
+  .seg-tab { @apply inline-flex shrink-0 items-center gap-2 transition; height: 36px; padding: 0 14px; border-radius: 9px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
+  .seg-tab:hover { color: var(--text); }
+  .seg-tab > svg:first-child { width: 16px; height: 16px; flex-shrink: 0; }
+  .seg-tab[aria-current] { background: var(--seg-on); color: var(--text); box-shadow: var(--seg-shadow); }
+
   /* Round icon with a glow in its own colour; the tone classes only set the colour. */
   .ico { @apply rounded-full text-white; background-color: var(--ico, #1f3fb4); box-shadow: 0 6px 14px -5px var(--ico, #1f3fb4); }
   .ico-royal { --ico: #1f3fb4; } .ico-peri { --ico: #5a63ea; } .ico-rose { --ico: #c0265f; } .ico-violet { --ico: #6a3fd6; } .ico-sky { --ico: #0b6fb0; } .ico-slate { --ico: #3a4566; }
@@ -173,20 +207,7 @@
 
 @utility menu-item { @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-ink hover:bg-gray-50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 [&>svg]:text-ink; }
 
-/* Sidebar rail: icons never move; labels fade in and out and are clipped by the narrow rail, so nothing jumps. */
-/* One easing for the slide, the label fade and the group headings, so the rail opens as one movement. */
-/* The sidebar floats beside the page as a rounded white card. */
-/* Opening: the rail widens on a soft ease-out curve and the labels fade in just after it starts. Closing: labels fade first, then it narrows. */
-.sidebar { --nav-ease: cubic-bezier(.22,1,.36,1); width: 68px; border-radius: 24px; transition: width .3s var(--nav-ease), box-shadow .3s var(--nav-ease); contain: layout; will-change: width; }
-.sidebar[data-wide] { width: 248px; }
-.sidebar .nav-label { white-space: nowrap; opacity: 1; transform: none; transition: opacity .22s ease .08s, transform .3s var(--nav-ease) .04s; }
-.sidebar:not([data-wide]) .nav-label { opacity: 0; transform: translateX(-6px); pointer-events: none; transition: opacity .1s ease, transform .15s ease; }
-.sidebar .nav-group + .nav-group { margin-top: 8px; }
-.sidebar .nav-group-label { height: 20px; line-height: 20px; overflow: hidden; transition: color .16s ease .06s; }
-/* Rail: each heading folds into a thin divider, so icons sit evenly with no empty rows. */
-.sidebar:not([data-wide]) .nav-group-label { color: transparent; background: linear-gradient(var(--color-line, #e5e7eb), var(--color-line, #e5e7eb)) center / calc(100% - 20px) 1px no-repeat; transition: color .08s ease; }
-.sidebar:not([data-wide]) .nav-group:first-child .nav-group-label { background: none; }
-@media (prefers-reduced-motion: reduce) { .sidebar, .sidebar *, dialog, dialog::backdrop { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { dialog, dialog::backdrop { transition: none !important; } }
 /* Every expandable section header gets a chevron that turns when it opens, unless it brings its own icon (a chevron or a "+" button). */
 details > summary { list-style: none; display: flex; align-items: center; gap: 6px; }
 details > summary::-webkit-details-marker { display: none; }
@@ -197,9 +218,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 /* Sections open and close smoothly (browsers without this keep the instant open). */
 details::details-content { block-size: 0; overflow: clip; opacity: 0; transition: block-size .3s cubic-bezier(.22,1,.36,1), opacity .25s ease, content-visibility .3s allow-discrete; }
 details[open]::details-content { block-size: auto; opacity: 1; }
-.sidebar .nav-dot { display: none; }
-.sidebar:not([data-wide]) .nav-hide { display: none; }
-.sidebar:not([data-wide]) .nav-dot { display: block; }
 /* Popups become bottom sheets on phones; the "i" card too. */
 .info-pop { position: fixed; display: block; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; }
 @media (max-width: 639px) {
@@ -254,7 +272,6 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 .row-toggle { display: inline-flex; height: 30px; width: 30px; align-items: center; justify-content: center; border-radius: 999px; color: var(--color-ink); transition: background-color .2s, transform .3s cubic-bezier(.22,1,.36,1); }
 .row-toggle:hover { background: var(--color-gray-100); }
 .row-toggle[aria-expanded="true"] { transform: rotate(180deg); }
-.nav-scroll { scrollbar-width: none; }
 
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -275,39 +292,6 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   html { scroll-behavior: auto; }
   .chart-draw { stroke-dashoffset: 0; }
 }
-/* Sub-menus open by animating a grid row from 0fr to 1fr: real height, no measuring, GPU-cheap. A line on the left joins
-   the sub-pages; the open one carries a short brand marker on that line. */
-.sub-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .32s cubic-bezier(.22,1,.36,1), opacity .2s ease; }
-.sub-wrap[data-open] { grid-template-rows: 1fr; opacity: 1; }
-.sub-inner { min-height: 0; overflow: hidden; }
-.sidebar:not([data-wide]) .sub-wrap { display: none; }
-.sub-links::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--color-line); }
-.sub-link[aria-current]::before { content: ""; position: absolute; left: -13px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--color-brand); }
-.sub-wrap[data-open] .sub-link { animation: sub-in .32s cubic-bezier(.22,1,.36,1) both; }
-.sub-wrap[data-open] .sub-link:nth-child(n+3) { animation-delay: 30ms; } .sub-wrap[data-open] .sub-link:nth-child(n+5) { animation-delay: 60ms; } .sub-wrap[data-open] .sub-link:nth-child(n+7) { animation-delay: 90ms; }
-@keyframes sub-in { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
-
-/* Menu icon tiles: solid colour with a white icon (the look of the brand), a soft coloured glow, a ring on the open page. */
-.nt { --t: #1f3fb4; background: var(--t); color: #fff; box-shadow: 0 6px 14px -6px var(--t); transition: box-shadow .2s ease, transform .2s cubic-bezier(.22,1,.36,1); }
-.nt-royal { --t: #1f3fb4; } .nt-peri { --t: #5a63ea; } .nt-rose { --t: #c0265f; } .nt-violet { --t: #6a3fd6; } .nt-sky { --t: #0b6fb0; } .nt-slate { --t: #3a4566; } .nt-meta { --t: #0866ff; }
-.nt.nt-on { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px color-mix(in oklab, var(--t) 45%, transparent), 0 8px 16px -6px var(--t); }
-.nav-link:hover .nt { transform: scale(1.07); }
-.nt-gads { background: #fff; color: inherit; box-shadow: inset 0 0 0 1px var(--color-line); }
-.nt-gads.nt-on { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px #fbbc0466; }
-/* Sub-page icons: small solid tiles in their own colours, so a sub-menu reads as quickly as the main one. */
-.sub-ico { display: inline-flex; width: 22px; height: 22px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; color: #fff; background: var(--ico, #1f3fb4); }
-.sub-ico > svg { width: 13px; height: 13px; }
-/* Hovering the rail opens it over the page (no layout shift); only pinning pushes the page. */
-.sidebar[data-wide]:not([data-pinned]) { box-shadow: 10px 0 40px -14px rgba(15, 23, 42, .28); }
-
-/* Tab icons: solid colour by position. */
-.seg-tab:nth-child(5n+1) > svg:first-child { background: #1f3fb4; }
-.seg-tab:nth-child(5n+2) > svg:first-child { background: #5a63ea; }
-.seg-tab:nth-child(5n+3) > svg:first-child { background: #c0265f; }
-.seg-tab:nth-child(5n+4) > svg:first-child { background: #6a3fd6; }
-.seg-tab:nth-child(5n+5) > svg:first-child { background: #0b6fb0; }
-.seg-tab:not(:has(> svg:first-child)) { padding-left: 1rem; }
-
 /* ---- public website motion */
 .marquee { mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
 .marquee-track { animation: marquee linear infinite; }
@@ -324,14 +308,26 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 /* Numbers and phone numbers stay on one line everywhere (tables, cards, phone layouts). */
 .tabular-nums, a[href^="tel:"], .tel { white-space: nowrap; }
 
-/* ---- Dark mode (panel only: html[data-theme=dark] is set by ThemeToggle / ThemeScript). Colours are swapped at the token level,
-   so every page, table, card and popup follows without page-by-page changes. Tints (-50/-100/-200) become dark washes of their colour;
-   dark text shades (-700/-800/-900) become light. */
+/* ---- Dark mode (panel only: html[data-theme=dark] is set by ThemeToggle / ThemeScript). First the design variables (the same
+   names as :root); the Tailwind theme colours read them, so text-ink, bg-page, border-line, bg-brand... follow at once. */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --color-ink: #e9ecf5; --color-head: #e9ecf5; --color-accent: #f0709f; --color-bar: #121728; --color-brand: #7c8ff7; --color-brand-dark: #3f53cf; --color-brand-fill: #4a5fd9; --color-copy: #b7bdcf; --color-mute: #8d94aa; --color-line: #272d42; --color-page: #0c0f19; --color-surface: #151a29; --color-field: #3b435e;
+  --bg: #0b0f19; --card: #141a28; --card2: #101522; --border: #222b3f; --line: #222b3f;
+  --text: #e6eaf4; --ink2: #b4bfd6; --muted: #93a0bc; --faint: #5b6780; --side: #101522; --soft: #1b2335;
+  --ctl: #2a3450; --ctl-strong: #3a4666; --switch-off: #3a4666;
+  --primary: #4f83f7; --primary-hover: #6f9afa; --on-primary: #0b0f19; --primary-fill: #2f5fd6;
+  --primary-soft: rgba(79,131,247,.18); --primary-ink: #b5cbff; --primary-ring: rgba(79,131,247,.45);
+  --ok: #2fbf68; --ok-soft: rgba(47,191,104,.15); --ok-ink: #5fd08f; --ok-text: #8fe0b0;
+  --warn: #f0a13c; --warn-soft: rgba(240,161,60,.16); --warn-ink: #f5bd6f;
+  --bad: #f4517b; --bad-soft: rgba(244,81,123,.15); --bad-ink: #ff8fab; --bad-text: #ffb1c4; --bad-line: rgba(244,81,123,.4);
+  --violet: #a17df5; --violet-soft: rgba(161,125,245,.16); --violet-ink: #c3a8ff;
+  --seg: #1b2335; --seg-on: #2a3450; --seg-shadow: none;
+  --pop-shadow: 0 20px 60px rgba(0,0,0,.5);
+}
+/* Fallback for pages not yet restyled: the Tailwind palette is remapped too. Tints (-50/-100/-200) become dark washes of their
+   colour; dark text shades (-700/-800/-900) become light. */
+html[data-theme="dark"] {
   --chart-grid: #232a3d; --chart-axis: #39415a;
-  --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, .55), 0 2px 6px -2px rgba(0, 0, 0, .35);
   --color-gray-50: #181d2d; --color-gray-100: #1e2435; --color-gray-200: #2a3146; --color-gray-300: #3a4259; --color-gray-400: #5d6684; --color-gray-500: #8d94aa;
   --color-gray-600: #a9afc2; --color-gray-700: #c5cad8; --color-gray-800: #dde1ea; --color-gray-900: #eef0f6; --color-gray-950: #f7f8fb;
   --color-slate-50: #181d2d; --color-slate-100: #1e2435; --color-slate-200: #2a3146; --color-slate-300: #3a4259; --color-slate-400: #5d6684;
@@ -373,8 +369,8 @@ html[data-theme="dark"] {
 }
 html[data-theme="dark"] * { scrollbar-color: #343b52 transparent; }
 /* Dark mode needs two blues: a light one for brand text, links and rings (at least 5.2:1 on every dark surface) and a deeper
-   one behind white text on filled buttons and badges (5.3:1). One shared blue cannot pass both, so filled brand surfaces use the fill tone. */
-html[data-theme="dark"] :is(.bg-brand, .btn-primary):not(:hover) { background-color: var(--color-brand-fill); }
+   one behind white text (5.3:1). .btn-primary puts dark text (--on-primary) on --primary; other filled bg-brand surfaces with white text use the fill tone. */
+html[data-theme="dark"] .bg-brand:not(:hover) { background-color: var(--color-brand-fill); }
 /* Dark mode turns deep shades (-700 to -950) light so they work as TEXT. When one is the FILL behind white text (a badge, a
    button), the fill must stay deep: it is mixed from the colour's -500 with black, which keeps white text above 4.5:1. */
 html[data-theme="dark"] .text-white:is(.bg-red-700, .bg-red-800, .bg-red-900, .bg-red-950, .bg-orange-700, .bg-orange-800, .bg-orange-900, .bg-orange-950, .bg-amber-700, .bg-amber-800, .bg-amber-900, .bg-amber-950, .bg-yellow-700, .bg-yellow-800, .bg-yellow-900, .bg-yellow-950, .bg-lime-700, .bg-lime-800, .bg-lime-900, .bg-lime-950, .bg-green-700, .bg-green-800, .bg-green-900, .bg-green-950, .bg-emerald-700, .bg-emerald-800, .bg-emerald-900, .bg-emerald-950, .bg-teal-700, .bg-teal-800, .bg-teal-900, .bg-teal-950, .bg-cyan-700, .bg-cyan-800, .bg-cyan-900, .bg-cyan-950, .bg-sky-700, .bg-sky-800, .bg-sky-900, .bg-sky-950, .bg-blue-700, .bg-blue-800, .bg-blue-900, .bg-blue-950, .bg-indigo-700, .bg-indigo-800, .bg-indigo-900, .bg-indigo-950, .bg-violet-700, .bg-violet-800, .bg-violet-900, .bg-violet-950, .bg-purple-700, .bg-purple-800, .bg-purple-900, .bg-purple-950, .bg-fuchsia-700, .bg-fuchsia-800, .bg-fuchsia-900, .bg-fuchsia-950, .bg-pink-700, .bg-pink-800, .bg-pink-900, .bg-pink-950, .bg-rose-700, .bg-rose-800, .bg-rose-900, .bg-rose-950) { background-color: var(--dark-fill); }
@@ -400,12 +396,7 @@ html[data-theme="dark"] .text-white:is(.bg-rose-700, .bg-rose-800, .bg-rose-900,
 html[data-theme="dark"] :is([class~="bg-white"], [class^="bg-white/"], [class*=" bg-white/"], dialog) { background-color: var(--color-surface); }
 html[data-theme="dark"] [class*="hover:bg-white"]:hover { background-color: var(--color-gray-100); }
 html[data-theme="dark"] .ring-white { --tw-ring-color: var(--color-surface); }
-html[data-theme="dark"] .input { box-shadow: inset 0 1px 2px rgb(0 0 0 / .3); }
-html[data-theme="dark"] .input:focus { --tw-ring-color: color-mix(in oklab, var(--color-brand) 35%, transparent); }
-html[data-theme="dark"] input.switch { background: #3a4259; }
-html[data-theme="dark"] input.switch:checked { background: #10b981; }
 html[data-theme="dark"] dialog::backdrop { background: rgba(0, 0, 0, .6); }
-html[data-theme="dark"] .tbl tbody tr:hover td { background-color: color-mix(in oklab, var(--color-brand) 8%, transparent); }
 /* Email previews stay as the student sees them: a light email on a framed card. */
 html[data-theme="dark"] iframe[title="Email preview"] { background: #fff; color-scheme: light; }
 /* iPhones zoom the page when a field under 16px is tapped; only there do fields get 16px text (everyone keeps pinch-zoom). */
@@ -416,9 +407,6 @@ html[data-theme="dark"] :is([class*="bg-gray-900/"], [class*="bg-slate-900/"], [
 /* What-you-see email areas (visual editor, design preview) stay light in dark mode, like the email the student gets. */
 html[data-theme="dark"] .email-canvas { color-scheme: light; background-color: #fff !important; color: #1f2937; --color-ink: #111827; --color-copy: #4b5563; --color-mute: #6b7280; --color-line: #e6e9f2; --color-surface: #fff; --color-gray-800: #1f2937; --color-gray-50: #f9fafb; --color-gray-100: #f3f4f6; --color-gray-200: #e5e7eb; }
 
-/* Sliding highlight behind the open page in the sidebar (moves on click, eased like the rest of the menu). */
-.nav-ink { position: absolute; left: 12px; right: 12px; top: 0; height: 40px; border-radius: 12px; background: var(--color-indigo-50); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-brand) 14%, transparent); opacity: 0; pointer-events: none;
-  transition: transform .38s cubic-bezier(.22,.8,.24,1), height .38s cubic-bezier(.22,.8,.24,1), opacity .2s ease; will-change: transform; }
 /* Live dashboard. Only transform and opacity move, so it stays smooth on phones. */
 .live-dot { position: relative; }
 .live-dot::after, .live-radar::before, .live-radar::after { content: ""; position: absolute; inset: 0; border-radius: 999px; background: inherit; opacity: 0; animation: live-ping 2.4s cubic-bezier(0,0,.2,1) infinite; }
@@ -453,12 +441,9 @@ html[data-theme="dark"] .email-canvas { color-scheme: light; background-color: #
   .tbl a:active, .card a:active { opacity: .7; }
   .lift:hover { transform: none; }
 }
-/* The phone menu has no sliding highlight, so the open page is marked directly. */
-dialog .nav-link:is([aria-current], [data-nav-current]) { background: var(--color-indigo-100); }
 /* Every spinner in the panel: a thin ring with a coloured head, turning fast. */
 svg.lucide-loader-circle.animate-spin { border: 2px solid color-mix(in srgb, currentColor 18%, transparent); border-top-color: var(--color-brand); border-radius: 50%; animation: spin .7s linear infinite; }
 svg.lucide-loader-circle.animate-spin > * { display: none; }
-@media (prefers-reduced-motion: reduce) { .nav-ink { transition: none; } }
 
 /* A secret shown as dots until asked for; a soft flash when it appears. */
 .secret-field { display: flex; align-items: center; gap: .5rem; border-radius: .5rem; background: var(--color-gray-50); padding: .375rem .375rem .375rem .625rem; color: var(--color-ink); }
@@ -490,15 +475,6 @@ html[data-theme="dark"] .int-pill[data-state="attention"] { background: color-mi
 html[data-theme="dark"] .int-pill, html[data-theme="dark"] .int-meter > span:not([data-state="connected"]):not([data-state="attention"]) { background-color: color-mix(in oklab, var(--color-gray-500) 25%, transparent); }
 @media (prefers-reduced-motion: reduce) { .int-card::after, .int-pill .int-dot::after { animation: none; } }
 
-/* The collapsed rail keeps its whole height for menu items: the footer (arrange, account, sign out) shows when it opens. */
-.sidebar:not([data-wide]) .nav-foot { padding: 0; border-color: transparent; }
-.sidebar:not([data-wide]) .nav-foot > * { display: none; }
-/* Collapsed rail: the page finder folds away and section titles shrink to a thin divider, so every item fits without
-   scrolling; both unfold in step with the width when the rail opens, so the rows glide instead of jumping. */
-.sidebar .nav-find { height: 40px; overflow: hidden; transition: height .3s var(--nav-ease), padding .3s var(--nav-ease); }
-.sidebar:not([data-wide]) .nav-find { height: 0; padding-bottom: 0; }
-.sidebar:not([data-wide]) .nav-group-label { height: 9px; }
-.sidebar .nav-group-label { transition: height .3s var(--nav-ease), color .16s ease .06s; }
 /* Second row of tabs (parts of one tab): small pills, quieter than the main tabs. */
 .sub-pills { display: flex; gap: .375rem; overflow-x: auto; scrollbar-width: none; padding: 1px; }
 .sub-pill { position: relative; display: inline-flex; flex-shrink: 0; align-items: center; gap: .375rem; height: 30px; border-radius: 999px; border: 1px solid var(--color-line); background: var(--color-surface); padding: 0 .75rem; font-size: 12.5px; font-weight: 500; color: var(--color-copy); transition: background-color .15s, color .15s, border-color .15s; }
@@ -506,9 +482,6 @@ html[data-theme="dark"] .int-pill, html[data-theme="dark"] .int-meter > span:not
 .sub-pill:hover { color: var(--color-ink); border-color: color-mix(in oklab, var(--color-brand) 30%, var(--color-line)); }
 .sub-pill[aria-current] { background: var(--color-brand); border-color: var(--color-brand); color: #fff; }
 html[data-theme="dark"] .sub-pill[aria-current] { background: var(--color-brand-fill); border-color: var(--color-brand-fill); }
-/* Short screens: the collapsed rail tightens its rows so every item stays visible without scrolling. */
-@media (max-height: 820px) { .sidebar:not([data-wide]) .nav-link { height: 36px; } .sidebar:not([data-wide]) .nav-group + .nav-group { margin-top: 4px; } }
-@media (max-height: 720px) { .sidebar:not([data-wide]) .nav-link { height: 32px; } .sidebar:not([data-wide]) .nav-link .nt { width: 28px; height: 28px; } .sidebar:not([data-wide]) .nav-group-label { height: 6px; } }
 /* Live updates chip in the top bar. */
 .live-chip { display: inline-flex; flex-shrink: 0; align-items: center; gap: .375rem; height: 28px; border-radius: 999px; padding: 0 .625rem; font-size: 11.5px; font-weight: 600; color: var(--color-emerald-800); background: var(--color-emerald-50); border: 1px solid color-mix(in oklab, var(--color-emerald-500) 25%, transparent); transition: background-color .3s, color .3s; }
 .live-chip-dot { position: relative; width: 7px; height: 7px; border-radius: 999px; background: var(--color-emerald-500); }
@@ -519,3 +492,61 @@ html[data-theme="dark"] .sub-pill[aria-current] { background: var(--color-brand-
 .live-chip[data-state="off"] .live-chip-dot { background: var(--color-gray-400); }
 .live-chip[data-state="off"] .live-chip-dot::after { animation: none; }
 html[data-theme="dark"] .live-chip:not([data-state="off"]) { color: var(--color-emerald-300); background: color-mix(in oklab, var(--color-emerald-500) 16%, transparent); }
+
+/* ---- App shell (components/shell): sidebar 248px (72px rail), top bar 64px (56px on phones), phone bottom bar. */
+:root { --topbar-h: 56px; --mobile-bar-h: calc(60px + env(safe-area-inset-bottom)); }
+@media (min-width: 1024px) { :root { --topbar-h: 64px; --mobile-bar-h: 0px; } }
+@layer components {
+  .side { position: sticky; top: 0; height: 100dvh; width: 248px; flex-shrink: 0; flex-direction: column; padding: 16px 12px; background: var(--side); border-right: 1px solid var(--border); transition: width .2s ease; }
+  .side[data-rail] { width: 72px; }
+  .side[data-rail] .side-label { display: none; }
+  .side-drawer { position: absolute; inset-block: 0; left: 0; display: flex; width: min(280px, 86vw); height: auto; border-right: 0; box-shadow: var(--pop-shadow); }
+  .side-brand { display: flex; min-width: 0; align-items: center; gap: 8px; height: 40px; padding: 0 6px; margin-bottom: 14px; flex-shrink: 0; }
+  .side[data-rail] .side-brand { justify-content: center; padding: 0; }
+  .side-nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--ctl) transparent; }
+  .side-group + .side-group { margin-top: 14px; }
+  .side-head { padding: 0 10px 6px; font-size: 11px; font-weight: 700; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .side[data-rail] .side-group + .side-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .side-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 8px 10px; border-radius: 9px; color: var(--ink2); font-size: 13.5px; font-weight: 600; line-height: 1.25; text-align: left; transition: background-color .15s ease, color .15s ease; }
+  .side-item + .side-item, .side-item + form, form + .side-item { margin-top: 2px; }
+  .side-item > svg { width: 18px; height: 18px; flex-shrink: 0; stroke-width: 1.8; }
+  .side-item:hover { background: var(--soft); color: var(--text); }
+  .side-item[aria-current="page"] { background: var(--primary-soft); color: var(--primary-ink); }
+  .side[data-rail] .side-item { justify-content: center; padding: 8px 0; }
+  .side-lock { width: 14px; height: 14px; flex-shrink: 0; color: var(--muted); }
+  .side-foot { flex-shrink: 0; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .side-user { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 6px 8px 8px; }
+  .side[data-rail] .side-user { justify-content: center; padding: 6px 0 8px; }
+  .side-avatar { display: flex; width: 32px; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 10px; background: var(--primary-soft); color: var(--primary-ink); font-size: 13px; font-weight: 800; }
+  @media (max-width: 1023px) { .side-item { min-height: 44px; } }
+
+  .topbar { display: flex; height: var(--topbar-h); align-items: center; gap: 10px; padding: 0 14px; background: var(--side); border-bottom: 1px solid var(--border); }
+  @media (min-width: 640px) { .topbar { padding: 0 28px; gap: 12px; } }
+  .icon-btn { display: inline-flex; width: 36px; height: 36px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: var(--radius-ctl); color: var(--ink2); transition: background-color .15s ease, color .15s ease; }
+  .icon-btn:hover { background: var(--soft); color: var(--text); }
+  .icon-btn > svg { width: 18px; height: 18px; }
+
+  /* Opaque even where the tone colour is translucent (dark mode), because the strip is sticky over the page. */
+  .notices { position: relative; }
+  .notices:not([data-all]) .notices-list > :nth-child(n+3) { display: none; }
+  .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 14px; font-size: 12.5px; font-weight: 500; line-height: 1.4; border-bottom: 1px solid var(--border); background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--side); color: var(--primary-ink); }
+  @media (min-width: 640px) { .notice { padding: 7px 28px; } }
+  .notice > svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .notice > span { flex: 1 1 220px; min-width: 0; }
+  .notice :is(.btn, .btn-primary, .btn-sm) { height: 28px; padding: 0 10px; font-size: 12px; }
+  .notice[data-tone="warn"] { background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--side); color: var(--warn-ink); }
+  .notice[data-tone="bad"] { background: linear-gradient(var(--bad-soft), var(--bad-soft)), var(--side); color: var(--bad-ink); }
+  .notice[data-tone="support"] { background: var(--text); color: var(--card); }
+  .notice[data-tone="support"] > svg { color: var(--warn); }
+  .notices-more { position: absolute; right: 14px; top: 100%; z-index: 1; height: 22px; padding: 0 10px; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 9px 9px; background: var(--side); color: var(--primary-ink); font-size: 11.5px; font-weight: 700; }
+  @media (min-width: 640px) { .notices-more { right: 28px; } }
+
+  .mobile-bar { position: fixed; inset-inline: 0; bottom: 0; z-index: 40; display: grid; height: var(--mobile-bar-h); padding-bottom: env(safe-area-inset-bottom); background: var(--side); border-top: 1px solid var(--border); }
+  .mobile-tab { display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font-size: 11px; font-weight: 600; }
+  .mobile-tab > svg { width: 20px; height: 20px; stroke-width: 1.8; }
+  .mobile-tab[aria-current="page"] { color: var(--primary); }
+  .mobile-tab:active { transform: scale(.95); }
+
+  .top-progress { position: fixed; inset-inline: 0; top: 0; z-index: 90; height: 2px; pointer-events: none; }
+  .top-progress > .nav-progress { height: 100%; background: var(--primary); animation: progress 6s cubic-bezier(.05,.8,.2,1) forwards; }
+}

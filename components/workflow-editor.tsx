@@ -50,7 +50,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
       <span className="h-3 w-px bg-line" aria-hidden />
       <details className="group relative">
         <summary className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded-full border border-line bg-white text-ink hover:border-brand hover:text-brand" aria-label="Add step here"><Plus className="h-3.5 w-3.5" /></summary>
-        <div className="absolute left-1/2 z-10 mt-1 w-44 -translate-x-1/2 rounded-xl border border-line bg-white p-1 shadow-soft">
+        <div className="absolute left-1/2 z-10 mt-1 w-44 -translate-x-1/2 rounded-xl border border-line bg-white p-1 shadow-pop">
           {KINDS.map(([k, label, Icon, bg]) => (
             <button key={k} type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] text-ink hover:bg-gray-50" onClick={(e) => { add(at, k); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
               <span className={`flex h-5 w-5 items-center justify-center rounded-full text-white ${bg}`}><Icon className="h-3 w-3" /></span>{label}
@@ -140,7 +140,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
         <Adder at={steps.length} />
         <div className="text-center text-[11.5px] text-mute">End of workflow</div>
       </div>
-      <div className="sticky bottom-[calc(59px+env(safe-area-inset-bottom))] lg:bottom-0 z-30 -mx-4 flex flex-wrap items-center gap-2 border-t border-line bg-white px-4 py-2.5">
+      <div className="sticky bottom-[var(--mobile-bar-h)] z-30 -mx-4 flex flex-wrap items-center gap-2 border-t border-line bg-white px-4 py-2.5">
         <button name="intent" value="save" className="btn">Save draft</button>
         <button name="intent" value="test" className="btn">Save and send test to me</button>
         {canPublish && <button name="intent" value="publish" className="btn-primary">{wf.status === "draft" ? "Publish" : "Publish changes"}</button>}
