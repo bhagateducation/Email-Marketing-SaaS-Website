@@ -3,9 +3,9 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Activity, Archive, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, Loader2, MailX, Pause, Play, Power, Radio, RotateCw, Search, Send, SkipForward, Square, Trash2, TriangleAlert, Users, Wrench } from "lucide-react";
-import { sendProgress, type Batch, type Feed, type Item, type Person, type Progress, type Tab, type View } from "@/app/actions/progress";
+import { type Batch, type Feed, type Item, type Person, type Progress, type Tab, type View } from "@/app/actions/progress";
 import { sendControl } from "@/app/actions/sendcontrol";
-import { ActionButton, CountUp, reloadIfStale } from "@/components/client";
+import { ActionButton, CountUp } from "@/components/client";
 import { Chart } from "@/components/chart";
 import { DeliveryRecovery } from "@/components/delivery-recovery";
 import { DELETE_ASK, deliveryUnknown } from "@/lib/bounce-parse";
@@ -54,8 +54,9 @@ export function SendProgress({ slug, compact = false, tz, initial = null, childr
     const tick = async () => {
       clearTimeout(t);
       let next: Progress | null = null;
-      // After a new deploy this open page still calls the old build: reload once onto the new one. Offline or signed out: try again later.
-      try { next = await sendProgress(slug, viewRef.current ?? undefined); } catch (e) { if (reloadIfStale(e)) return; }
+      // A plain GET (not a server action): actions run one at a time, so polling through one made clicks wait behind it.
+      // Offline, signed out or a failed read: try again on the next tick.
+      next = await readProgress(slug, viewRef.current);
       if (stop) return;
       if (next) {
         // What happened since the last reading: these rows and envelopes move once. The first reading only fills the screen.
@@ -86,6 +87,16 @@ export function SendProgress({ slug, compact = false, tz, initial = null, childr
   const t = sum(live), pct = pctOf(t);
   if (compact) return <Strip slug={slug} p={p} live={live} t={t} pct={pct} />;
   return <LiveBoard slug={slug} p={p} fresh={fresh} act={act} at={at} view={view} setView={setView}>{children}</LiveBoard>;
+}
+
+/** One reading from /api/send-progress/[slug] (same data as the sendProgress action); null when it could not be read. */
+async function readProgress(slug: string, view: View | null): Promise<Progress | null> {
+  const qs = view ? `?${new URLSearchParams({ key: view.key, tab: view.tab, q: view.q, page: String(view.page) })}` : "";
+  try {
+    const r = await fetch(`/api/send-progress/${encodeURIComponent(slug)}${qs}`, { cache: "no-store", credentials: "same-origin" });
+    if (!r.ok || !r.headers.get("content-type")?.includes("application/json")) return null;
+    return (await r.json()) as Progress | null;
+  } catch { return null; }
 }
 
 /** One thing that just happened, kept for 5 seconds so its animation can finish. `i` = its place in that reading, for the delay. */

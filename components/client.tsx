@@ -366,28 +366,36 @@ const PHONE_TABS = ["", "/customers", "/hot-leads", "/emails"];
  * scroll, open menus and anything typed. While someone is typing or has a dialog open it waits and refreshes right after.
  * A small "Live" dot in the top bar shows it is connected and pulses when new data arrives.
  */
-export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number }) {
+/**
+ * Polls the business's live version every 15 s while the tab is visible (hidden tabs do not poll) and refreshes the page
+ * when it moved, at most once per 15 s: during a campaign the version changes every second, and each refresh re-renders
+ * the whole page on the server.
+ */
+export function LiveSync({ slug, every = 15_000 }: { slug: string; every?: number }) {
   const router = useRouter();
   const [state, setState] = useState<"live" | "off" | "new">("live");
   const [at, setAt] = useState<string>("");
   const ver = useRef<number | null>(null), pending = useRef(false);
   useEffect(() => {
-    let stop = false, timer: ReturnType<typeof setTimeout> | undefined, fails = 0;
+    let stop = false, timer: ReturnType<typeof setTimeout> | undefined, later: ReturnType<typeof setTimeout> | undefined, fails = 0, lastRefresh = 0;
     const busy = () => {
       const a = document.activeElement as HTMLElement | null;
       return !!(document.querySelector("dialog[open]") || (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))));
     };
     const apply = () => {
       if (!pending.current) return;
-      if (busy()) return; // tried again on the next tick or when focus leaves the field
+      if (busy() || document.hidden) return; // tried again on the next tick, when focus leaves the field or the tab comes back
+      const wait = lastRefresh + every - Date.now();
+      if (wait > 0) { clearTimeout(later); later = setTimeout(apply, wait); return; } // at most one refresh per interval
       pending.current = false;
+      lastRefresh = Date.now();
       startTransition(() => router.refresh());
       setState("new"); setAt(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }));
       setTimeout(() => setState("live"), 1600);
     };
     const tick = async () => {
       if (stop) return;
-      if (document.visibilityState === "visible") {
+      if (!document.hidden) {
         try {
           const r = await fetch(`/api/live/${encodeURIComponent(slug)}`, { cache: "no-store", credentials: "same-origin" });
           if (!r.ok) throw new Error(String(r.status));
@@ -406,7 +414,7 @@ export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number 
     tick();
     document.addEventListener("visibilitychange", wake);
     document.addEventListener("focusout", leave);
-    return () => { stop = true; clearTimeout(timer); document.removeEventListener("visibilitychange", wake); document.removeEventListener("focusout", leave); };
+    return () => { stop = true; clearTimeout(timer); clearTimeout(later); document.removeEventListener("visibilitychange", wake); document.removeEventListener("focusout", leave); };
   }, [slug, every, router]);
   const label = state === "off" ? "Live updates paused: reconnecting" : at ? `Live: updated at ${at}` : "Live: updates by itself";
   return (
