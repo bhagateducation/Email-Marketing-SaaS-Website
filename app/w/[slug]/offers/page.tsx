@@ -58,9 +58,9 @@ export default async function Offers({ params, searchParams }: { params: Promise
             <Table head={["Offer", "Discount", "Window", "Claimed", "Confirmed", "Status", ""]}>
               {offers.map((o) => (
                 <tr key={o.id}>
-                  <td className="max-w-[240px]"><span className="block truncate font-semibold text-ink" title={o.name}>{o.name}</span><span className="block truncate text-[11px] text-mute">{o.type.replace("_", " ")}{o.code ? ` · ${o.code}` : ""}{o.course ? ` · ${o.course}` : ""}</span></td>
+                  <td className="max-w-[240px]"><span className="block truncate font-semibold text-ink" title={o.name}>{o.name}</span><span className="block truncate text-xs text-mute">{o.type.replace("_", " ")}{o.code ? ` · ${o.code}` : ""}{o.course ? ` · ${o.course}` : ""}</span></td>
                   <td className="whitespace-nowrap">{o.type === "fixed" ? money(o.value) : `${o.value}%`}</td>
-                  <td className="whitespace-nowrap text-[12px]">{o.starts_at || o.ends_at ? `${o.starts_at ? fmtDate(o.starts_at, tz) : "now"} to ${o.ends_at ? fmtDate(o.ends_at, tz) : "open"}` : "Always"}</td>
+                  <td className="whitespace-nowrap text-xs">{o.starts_at || o.ends_at ? `${o.starts_at ? fmtDate(o.starts_at, tz) : "now"} to ${o.ends_at ? fmtDate(o.ends_at, tz) : "open"}` : "Always"}</td>
                   <td className="whitespace-nowrap">{o.claimed_count}{o.max_redemptions ? ` / ${o.max_redemptions}` : ""}</td><td>{o.redeemed_count}</td><td><Badge>{o.status}</Badge></td>
                   <td><div className="flex justify-end gap-1.5">
                     {["active", "paused"].includes(o.status) && <SwitchToggle action={toggleOffer.bind(null, slug)} fields={{ id: o.id }} on={o.status === "active"} label={`${o.name}: ${o.status === "active" ? "on" : "paused"}`} />}
@@ -74,9 +74,9 @@ export default async function Offers({ params, searchParams }: { params: Promise
           <Table head={["Applicant", "Scholarship", "Statement", "Applied", "Decision"]}>
             {apps.map((a) => (
               <tr key={a.id}>
-                <td className="max-w-[200px]"><Link href={`/${slug}/leads/${a.lead_id}`} className="block truncate font-semibold text-ink hover:text-brand" title={a.name || a.email}>{a.name || a.email}</Link><span className="block truncate text-[11px] text-mute" title={a.email}>{a.email}</span></td>
-                <td className="max-w-[170px]"><span className="block truncate" title={a.offer}>{a.offer}</span><span className="text-[11px] text-mute">{a.claimed_count}{a.max_redemptions ? ` of ${a.max_redemptions}` : ""} places given</span></td>
-                <td className="max-w-[320px]"><p className="line-clamp-3 break-words text-[12px]" title={a.statement}>{a.statement}</p></td>
+                <td className="max-w-[200px]"><Link href={`/${slug}/leads/${a.lead_id}`} className="block truncate font-semibold text-ink hover:text-brand" title={a.name || a.email}>{a.name || a.email}</Link><span className="block truncate text-xs text-mute" title={a.email}>{a.email}</span></td>
+                <td className="max-w-[170px]"><span className="block truncate" title={a.offer}>{a.offer}</span><span className="text-xs text-mute">{a.claimed_count}{a.max_redemptions ? ` of ${a.max_redemptions}` : ""} places given</span></td>
+                <td className="max-w-[320px]"><p className="line-clamp-3 break-words text-xs" title={a.statement}>{a.statement}</p></td>
                 <td className="whitespace-nowrap">{fmtDate(a.created_at, tz)}</td>
                 <td className="whitespace-nowrap">
                   {a.status === "pending" && canReview ? (
@@ -84,7 +84,7 @@ export default async function Offers({ params, searchParams }: { params: Promise
                       <ActionButton action={reviewScholarship.bind(null, slug)} fields={{ id: a.id, decision: "approve" }} className="btn-primary btn-sm">Approve</ActionButton>
                       <ActionButton action={reviewScholarship.bind(null, slug)} fields={{ id: a.id, decision: "reject" }} confirm="Reject this application?" className="btn-danger btn-sm">Reject</ActionButton>
                     </div>
-                  ) : <><Badge>{a.status}</Badge>{a.reviewer && <span className="ml-1 text-[11px] text-mute">by {a.reviewer}</span>}</>}
+                  ) : <><Badge>{a.status}</Badge>{a.reviewer && <span className="ml-1 text-xs text-mute">by {a.reviewer}</span>}</>}
                 </td>
               </tr>
             ))}

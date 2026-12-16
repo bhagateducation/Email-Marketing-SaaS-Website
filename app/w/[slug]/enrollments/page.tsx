@@ -57,7 +57,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
       <PageHeader info={HELP.enrollments} icon={<GraduationCapIcon />} tone="teal" title="Enrollments" desc={`${Number(sum.n).toLocaleString("en-IN")} recorded · ${money(total)} collected${span ? ` · ${span.label}` : ""}`}>
         <DateRange href={`/${slug}/enrollments`} span={span} all />
         <Modal label={<><Plus className="h-3.5 w-3.5" />Record enrollment</>} title="Record enrollment" className="btn-primary">
-          {courses.length === 0 ? <p className="text-[13px]">Add a course first under Courses.</p> : (
+          {courses.length === 0 ? <p className="text-sm">Add a course first under Courses.</p> : (
             <ActionForm action={recordEnrollment.bind(null, slug)} reset className="grid gap-3 sm:grid-cols-2">
               <Field label="Student email" name="email" type="email" required wrap="sm:col-span-2" hint="An existing lead is matched by email; otherwise a new lead is created." />
               <Field label="Name" name="name" maxLength={120} wrap="sm:col-span-2" />
@@ -96,8 +96,8 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
           <Table start={(page - 1) * PER} head={["Student", "Course", "Amount", "Recorded by", "Offer", "Campaign", "Date"]}>
             {rows.map((e) => (
               <tr key={e.id}>
-                <td className="max-w-[220px]"><Link href={`/${slug}/leads/${e.lead_id}`} className="block truncate font-semibold text-ink hover:text-brand">{e.name || e.email}</Link><span className="block truncate text-[11px] text-mute">{e.email}</span></td>
-                <td className="max-w-[200px]"><span className="block truncate">{e.course}</span>{e.batch && <span className="block truncate text-[11px] text-mute">{e.batch}</span>}</td>
+                <td className="max-w-[220px]"><Link href={`/${slug}/leads/${e.lead_id}`} className="block truncate font-semibold text-ink hover:text-brand">{e.name || e.email}</Link><span className="block truncate text-xs text-mute">{e.email}</span></td>
+                <td className="max-w-[200px]"><span className="block truncate">{e.course}</span>{e.batch && <span className="block truncate text-xs text-mute">{e.batch}</span>}</td>
                 <td className="whitespace-nowrap tabular-nums font-semibold text-ink"><span className="inline-flex items-center gap-1.5">{e.status === "refunded" ? <s className="font-normal text-mute">{money(e.amount)}</s> : money(e.amount)}{e.status === "refunded" && <Badge tone="red">refunded</Badge>}</span></td>
                 <td><Badge tone={e.source === "manual" ? "blue" : "green"}>{e.source === "appx" ? "Appx purchase" : e.source === "checkout" ? "verified checkout" : "manual"}</Badge></td>
                 <td className="max-w-[140px] truncate">{e.offer ?? "—"}</td><td className="max-w-[160px] truncate">{e.campaign ?? "—"}</td>
@@ -107,7 +107,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
           </Table>
         )}
         {pages > 1 && (
-          <div className="flex items-center justify-between border-t border-line/80 px-3 py-2 text-[12px]">
+          <div className="flex items-center justify-between border-t border-line/80 px-3 py-2 text-xs">
             <span className="text-mute">Page {page} of {pages}</span>
             <div className="flex gap-1.5">{page > 1 && <Link href={qs({ page: String(page - 1) })} className="btn btn-sm">Previous</Link>}{page < pages && <Link href={qs({ page: String(page + 1) })} className="btn btn-sm">Next</Link>}</div>
           </div>

@@ -36,7 +36,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
 
   return (
     <>
-      <Link href={`/${slug}/leads`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All leads</Link>
+      <Link href={`/${slug}/leads`} className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All leads</Link>
       <PageHeader icon={<UserRoundIcon />} tone="blue" title={lead.name || lead.email} desc={lead.email}>
         <Badge>{lead.status}</Badge>
         {ctx.can("enrollments.manage") && (
@@ -67,7 +67,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
             </ActionForm>
           </Card>
           <Card title="Consent and source">
-            <dl className="grid grid-cols-[92px_1fr] gap-y-1.5 text-[12.5px]">
+            <dl className="grid grid-cols-[92px_1fr] gap-y-1.5 text-sm">
               <dt className="text-mute">Email</dt><dd>{lead.bounced_at ? <Badge tone="red">bounced</Badge> : lead.unsubscribed_at ? <Badge tone="orange">unsubscribed {fmtDate(lead.unsubscribed_at, tz)}</Badge> : lead.consent ? <Badge tone="green">consented</Badge> : <Badge tone="gray">no consent</Badge>}</dd>
               <dt className="text-mute">Recorded</dt><dd>{lead.consent_at ? `${fmtDate(lead.consent_at, tz, true)}` : "—"}</dd>
               <dt className="text-mute">Wording</dt><dd className="break-words">{lead.consent_text ?? "—"}</dd>
@@ -78,7 +78,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
           </Card>
           {(enrollments.length > 0 || runs.length > 0) && (
             <Card title="Enrollments and automations">
-              <ul className="space-y-1.5 text-[12.5px]">
+              <ul className="space-y-1.5 text-sm">
                 {enrollments.map((e, i) => <li key={`e${i}`} className="flex items-center justify-between gap-2"><span className="min-w-0 truncate" title={`${e.course} · ${fmtDate(e.created_at, tz)}`}><b className="text-ink">{e.course}</b> · {money(Number(e.amount))}</span>{e.status === "refunded" ? <Badge tone="red">refunded</Badge> : <Badge tone={e.source === "manual" ? "blue" : "green"}>{e.source === "appx" ? "Appx purchase" : e.source === "checkout" ? "verified checkout" : "manual"}</Badge>}</li>)}
                 {runs.map((r, i) => <li key={`r${i}`} className="flex justify-between gap-2"><span className="min-w-0 truncate" title={r.note ?? ""}>{r.name}{r.note ? ` · ${r.note}` : ""}</span><Badge>{r.status}</Badge></li>)}
               </ul>
@@ -96,11 +96,11 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
           {acts.length === 0 ? <Empty title="No activity yet" /> : (
             <ol className="space-y-2.5 border-l border-line pl-3.5">
               {acts.map((a, i) => (
-                <li key={i} className="relative text-[12.5px]">
+                <li key={i} className="relative text-sm">
                   <span className="absolute -left-[18.5px] top-1.5 h-2 w-2 rounded-full bg-brand" aria-hidden />
                   <div className="font-semibold text-ink">{String(a.type).replace(/[._]/g, " ")}</div>
                   {a.detail && <div className="break-words">{a.detail}</div>}
-                  <div className="text-[11px] text-mute">{fmtDate(a.created_at, tz, true)}</div>
+                  <div className="text-xs text-mute">{fmtDate(a.created_at, tz, true)}</div>
                 </li>
               ))}
             </ol>

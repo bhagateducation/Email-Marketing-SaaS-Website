@@ -20,38 +20,26 @@ import { SegmentChips, SegmentOptions } from "@/components/segments";
 import { sentence } from "@/lib/fmt";
 import { money } from "@/lib/billing";
 import { memo } from "@/lib/memo";
+import { pickSort, sortLinks, type SortCols } from "@/lib/table-sort";
 
 export const metadata = { title: "Leads" };
 const PER = 50;
+/** Columns the leads table can sort by (all pages, on the server). */
+const SORT: SortCols = { name: ["l.name", "asc"], phone: ["l.phone", "asc"], course: ["c.name", "asc"], source: ["l.source", "asc"], status: ["l.status", "asc"], added: ["l.id", "desc"] };
 
 export default async function Leads({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "leads.view");
   const id = ctx.ws.id, base = `/${slug}/leads`;
-  const segments = await q("SELECT id, name, filter FROM segments WHERE workspace_id=? ORDER BY name", [id]);
-  const scope = await readScope();
+  const [segments, scope] = await Promise.all([q("SELECT id, name, filter FROM segments WHERE workspace_id=? ORDER BY name", [id]), readScope()]);
   const seg = sp.segment ? segments.find((x) => String(x.id) === sp.segment) : null;
   const f: LeadFilter = seg ? pj<LeadFilter>(seg.filter, {}) : { q: sp.q, status: sp.status, source: sp.source, course_id: sp.course_id, tag: sp.tag, consent: sp.consent, smart: sp.smart, bought: sp.bought, bought_course: sp.bought_course, kind: scope || undefined };
   const span = spanOf(sp, ctx.ws.timezone, listDefault(sp)); // Today / Yesterday / 7 days / 1 month / Custom; none = all time
   const { where, params: p } = leadWhere(id, { ...f, created_from: span?.from.toISOString(), created_to: span?.to.toISOString() });
   const page = Math.max(1, Number(sp.page) || 1);
-  const [totalRow, rows, courses, sourceRows] = await Promise.all([
-    one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p),
-    // Each lead's emails (latest status, how many delivered / opened / clicked) and purchases (bought, spent, refunded).
-    q(`SELECT l.*, c.name course,
-      (SELECT CONCAT_WS('|', m.status, m.opened_at IS NOT NULL, m.clicked_at IS NOT NULL) FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id ORDER BY m.id DESC LIMIT 1) last_mail,
-      (SELECT CONCAT_WS('|', SUM(m.status='sent'), SUM(m.opened_at IS NOT NULL), SUM(m.clicked_at IS NOT NULL)) FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id) mail_counts,
-      (SELECT CONCAT_WS('|', SUM(e.status='active'), COALESCE(SUM(IF(e.status='active', e.amount, 0)), 0), SUM(e.status='refunded')) FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id) buys
-      FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
-    q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [id]),
-    q("SELECT DISTINCT source FROM leads WHERE workspace_id=? ORDER BY source", [id]),
-  ]);
-  const total = Number(totalRow!.n), sources = sourceRows.map((r) => r.source as string);
-  // The product-type scope comes from the top bar, not this page's filters, so it does not count as one.
-  const active = Object.entries(f).filter(([k, v]) => v && k !== "kind") as [string, string][];
-  const qs = (extra: Record<string, string | number>) => "?" + new URLSearchParams({ ...(seg ? { segment: String(seg.id) } : Object.fromEntries(active)), ...spanParams(span), ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
-  const canEdit = ctx.can("leads.edit");
+  // Sorting by a column header sorts every page on the server (whitelisted columns only); default newest first.
+  const sort = pickSort(SORT, sp.sort, sp.dir);
   // Charts follow the same filters as the table. Period: the one picked, or the last 30 days when showing all time.
   const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), len = +cTo - +cFrom, pFrom = new Date(+cFrom - len);
   const bk = bucketsOf(cFrom, cTo, tz);
@@ -59,11 +47,28 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const [pA, pB] = bk.hourly ? [new Date(+cFrom - 864e5), new Date(+cTo - 864e5)] : [pFrom, cFrom];
   const win = (a: Date, b: Date) => leadWhere(id, { ...f, created_from: a.toISOString(), created_to: b.toISOString() });
   const perDay = async (w: ReturnType<typeof win>, a: Date, b: Date) => new Map((await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ${zoneOffsetSql(tz, "l.created_at", a, b)}), '${bk.fmt}') d, COUNT(*) n FROM leads l WHERE ${w.where} GROUP BY d`, w.params)).map((r) => [String(r.d), Number(r.n)] as const));
-  const [now, before, bySource, byStatus] = await memo(`lc|${id}|${where}|${JSON.stringify(p)}|${+cFrom}|${+cTo}`, 60_000, () => Promise.all([
+  // The table's reads and the charts' reads are independent: all run side by side.
+  const [[totalRow, rows, courses, sourceRows], [now, before, bySource, byStatus]] = await Promise.all([Promise.all([
+    one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p),
+    // Each lead's emails (latest status, how many delivered / opened / clicked) and purchases (bought, spent, refunded).
+    q(`SELECT l.*, c.name course,
+      (SELECT CONCAT_WS('|', m.status, m.opened_at IS NOT NULL, m.clicked_at IS NOT NULL) FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id ORDER BY m.id DESC LIMIT 1) last_mail,
+      (SELECT CONCAT_WS('|', SUM(m.status='sent'), SUM(m.opened_at IS NOT NULL), SUM(m.clicked_at IS NOT NULL)) FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id) mail_counts,
+      (SELECT CONCAT_WS('|', SUM(e.status='active'), COALESCE(SUM(IF(e.status='active', e.amount, 0)), 0), SUM(e.status='refunded')) FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id) buys
+      FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY ${sort ? `${sort.sql}, l.id DESC` : "l.id DESC"} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
+    q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [id]),
+    q("SELECT DISTINCT source FROM leads WHERE workspace_id=? ORDER BY source", [id]),
+  ]), memo(`lc|${id}|${where}|${JSON.stringify(p)}|${+cFrom}|${+cTo}`, 60_000, () => Promise.all([
     perDay(win(cFrom, cTo), cFrom, cTo), perDay(win(pA, pB), pA, pB),
     q(`SELECT l.source label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.source ORDER BY n DESC LIMIT 12`, p),
     q(`SELECT l.status label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.status ORDER BY n DESC`, p),
-  ]));
+  ]))]);
+  const total = Number(totalRow!.n), sources = sourceRows.map((r) => r.source as string);
+  // The product-type scope comes from the top bar, not this page's filters, so it does not count as one.
+  const active = Object.entries(f).filter(([k, v]) => v && k !== "kind") as [string, string][];
+  const keepSort: Record<string, string> = sort ? { sort: sort.key, dir: sort.dir } : {};
+  const qs = (extra: Record<string, string | number>) => "?" + new URLSearchParams({ ...(seg ? { segment: String(seg.id) } : Object.fromEntries(active)), ...spanParams(span), ...keepSort, ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
+  const canEdit = ctx.can("leads.edit");
   // One day: hour by hour, against the same hours the day before. Longer: day by day, against the period before.
   const cDays = bk.keys, pKeys = bk.hourly ? bucketsOf(pA, pB, tz).keys : daysOf(pA, pB, tz);
   const trend = cDays.map((d) => now.get(d) ?? 0), trendPrev = bk.hourly ? cDays.map((d) => before.get(`${pKeys[0]?.slice(0, 10)} ${d.slice(11)}`) ?? 0) : cDays.map((_, i) => before.get(pKeys[i]) ?? 0);
@@ -74,12 +79,12 @@ export default async function Leads({ params, searchParams }: { params: Promise<
     if (!l.last_mail) return <span className="text-mute">No email yet</span>;
     const [st, op, cl] = String(l.last_mail).split("|"), [sent, opened] = String(l.mail_counts ?? "").split("|").map(Number);
     const [label, tone] = st === "sent" && cl === "1" ? ["Clicked", "purple" as const] : st === "sent" && op === "1" ? ["Opened", "teal" as const] : MAIL[st] ?? [sentence(st), "gray" as const];
-    return <Link href={`/${slug}/emails?${new URLSearchParams({ tab: "log", q: String(l.email), range: "all" })}`} title="This student's emails" className="inline-flex items-center gap-1.5 hover:opacity-80"><Badge tone={tone}>{label}</Badge><span className="text-[11px] text-mute">{sent || 0} sent{opened ? ` · ${opened} opened` : ""}</span></Link>;
+    return <Link href={`/${slug}/emails?${new URLSearchParams({ tab: "log", q: String(l.email), range: "all" })}`} title="This student's emails" className="inline-flex items-center gap-1.5 hover:opacity-80"><Badge tone={tone}>{label}</Badge><span className="text-xs text-mute">{sent || 0} sent{opened ? ` · ${opened} opened` : ""}</span></Link>;
   };
   // Purchase column: bought (how many, how much), refunded, or not bought yet.
   const buyCell = (l: Record<string, unknown>) => {
     const [n, spent, ref] = String(l.buys ?? "").split("|").map(Number);
-    if (n) return <span className="inline-flex items-center gap-1.5"><Badge tone="green">Bought{n > 1 ? ` ×${n}` : ""}</Badge><span className="text-[11px] font-semibold text-ink">{money(spent)}</span>{ref ? <span className="text-[11px] text-red-700">{ref} refunded</span> : null}</span>;
+    if (n) return <span className="inline-flex items-center gap-1.5"><Badge tone="green">Bought{n > 1 ? ` ×${n}` : ""}</Badge><span className="text-xs font-semibold text-ink">{money(spent)}</span>{ref ? <span className="text-xs text-red-700">{ref} refunded</span> : null}</span>;
     return ref ? <Badge tone="red">Refunded</Badge> : <Badge tone="gray">Not bought</Badge>;
   };
 
@@ -121,7 +126,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line p-2.5">
         <form className="filters min-w-[240px] flex-1" role="search" aria-label="Search and filter leads">
-          {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+          {Object.entries({ ...spanParams(span), ...keepSort }).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={seg ? "" : sp.q} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
           <FilterMenu count={seg ? 1 : [sp.status, sp.course_id, sp.source, sp.consent, sp.tag, sp.smart].filter(Boolean).length} clearHref={base}>
             <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={seg ? "" : sp.status ?? ""} aria-label="Status" className="input"><option value="">Any status</option>{LEAD_STATUSES.map((x) => <option key={x} value={x}>{sentence(x)}</option>)}</select></label>
@@ -134,13 +139,13 @@ export default async function Leads({ params, searchParams }: { params: Promise<
           <button className="btn sr-only">Search</button>
         </form>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2 text-[12px]">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2 text-xs">
           <span className="inline-flex items-center gap-1 font-semibold text-ink"><Layers className="h-3.5 w-3.5" strokeWidth={2.3} />Segments</span>
           {segments.length === 0 && <span className="text-mute">None saved yet</span>}
           {segments.map((x) => (
             <span key={x.id} className="inline-flex items-center gap-1">
               <Link href={`${base}?segment=${x.id}`} className={`chip ${seg?.id === x.id ? "bg-ink text-white" : "border border-line bg-white text-copy"}`}>{x.name}</Link>
-              {seg?.id === x.id && canEdit && <ActionButton action={deleteSegment.bind(null, slug)} fields={{ id: x.id }} confirm="Delete this segment?" className="text-[11px] text-red-700 underline">Delete</ActionButton>}
+              {seg?.id === x.id && canEdit && <ActionButton action={deleteSegment.bind(null, slug)} fields={{ id: x.id }} confirm="Delete this segment?" className="text-xs text-red-700 underline">Delete</ActionButton>}
             </span>
           ))}
           {canEdit && active.length > 0 && !seg && (
@@ -157,10 +162,11 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         {rows.length === 0 ? (
           <Empty title={active.length || seg ? "No leads match these filters" : "No leads yet"} desc={active.length || seg ? "Try removing a filter." : "Add a lead, import a CSV or publish a landing page to capture enquiries."} />
         ) : (
-          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined} head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Emails sent", "Purchase", "Status", "Added", ""]}>
+          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined} head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Emails sent", "Purchase", "Status", "Added", ""]}
+            sortLinks={sortLinks(["name", "phone", "course", "source", null, null, null, null, "status", "added", null], SORT, sort, (k, d) => base + qs({ sort: k, dir: d }))}>
             {rows.map((l) => (
               <tr key={l.id} data-id={l.id}>
-                <td className="max-w-[230px]"><Link href={`${base}/${l.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={l.name}>{l.name || "(no name)"}</Link><span className="block truncate text-[11px] text-mute">{l.email}</span></td>
+                <td className="max-w-[230px]"><Link href={`${base}/${l.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={l.name}>{l.name || "(no name)"}</Link><span className="block truncate text-xs text-mute">{l.email}</span></td>
                 <td className="whitespace-nowrap">{l.phone ?? "—"}</td>
                 <td className="max-w-[150px] truncate">{l.course ?? "—"}</td>
                 <td className="whitespace-nowrap">{sentence(l.source)}</td>
@@ -176,7 +182,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
           </Table>
         )}
         {total > PER && (
-          <div className="flex items-center justify-between border-t border-line px-3 py-2 text-[12px]">
+          <div className="flex items-center justify-between border-t border-line px-3 py-2 text-xs">
             <span className="text-mute">Page {page} of {Math.ceil(total / PER)}</span>
             <span className="flex gap-1.5">
               {page > 1 && <Link href={base + qs({ page: page - 1 })} className="btn btn-sm">Previous</Link>}
