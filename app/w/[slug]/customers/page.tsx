@@ -135,10 +135,10 @@ export default async function Customers({ params, searchParams }: { params: Prom
               const [ml, mt] = MAIL_STATUS[String(r.mail)] ?? ["—", "gray"];
               return (
                 <tr key={String(r.id)} data-id={String(r.id)}>
-                  <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 truncate font-semibold text-ink hover:text-brand"><span className="truncate">{String(r.name || r.email)}</span>{fresh(r.created_at) && <NewBadge />}</Link><span className="block truncate text-[11px] text-mute">{String(r.email)}</span></td>
+                  <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="break-words font-semibold text-ink hover:text-brand">{String(r.name || r.email)}{fresh(r.created_at) && <> <NewBadge /></>}</Link><span className="block break-words text-[11px] text-mute">{String(r.email)}</span></td>
                   <td><ScoreBadge score={Number(r.score)} /></td>
                   <td className="whitespace-nowrap">{r.phone ? String(r.phone) : "—"}</td>
-                  <td className="max-w-[240px] truncate" title={String(r.courses ?? "")}>{r.courses ? String(r.courses) : <span className="text-mute">Not paid yet</span>}</td>
+                  <td className="max-w-[240px] break-words" title={String(r.courses ?? "")}>{r.courses ? String(r.courses) : <span className="text-mute">Not paid yet</span>}</td>
                   <td className="tabular-nums font-semibold text-ink">{Number(r.spent) ? money(Number(r.spent)) : "—"}</td>
                   <td><Badge>{String(r.status)}</Badge></td><td><Badge tone={mt}>{ml}</Badge></td>
                   <td>{sentence(r.source)}</td><td className="whitespace-nowrap">{fmtDate(r.created_at as Date, tz)}</td>
@@ -151,8 +151,8 @@ export default async function Customers({ params, searchParams }: { params: Prom
           <Table start={(page - 1) * PER} head={["Customer", "Courses bought", "Orders", "Lifetime value", "First purchase", "Last purchase", ""]}>
             {rows.map((r) => (
               <tr key={String(r.id)}>
-                <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 truncate font-semibold text-ink hover:text-brand">{String(r.name || r.email)}</Link><span className="block truncate text-[11px] text-mute">{String(r.email)}</span></td>
-                <td className="max-w-[280px] truncate" title={String(r.courses ?? "")}>{String(r.courses ?? "—")}</td>
+                <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 break-words font-semibold text-ink hover:text-brand">{String(r.name || r.email)}</Link><span className="block break-words text-[11px] text-mute">{String(r.email)}</span></td>
+                <td className="max-w-[280px] break-words" title={String(r.courses ?? "")}>{String(r.courses ?? "—")}</td>
                 <td className="tabular-nums"><span className="inline-flex items-center gap-1.5">{n(r.orders)}{Number(r.orders) > 1 && <Badge tone="blue">repeat</Badge>}</span></td>
                 <td className="tabular-nums font-semibold text-ink">{money(Number(r.spent))}</td>
                 <td className="whitespace-nowrap">{fmtDate(r.first_at as Date, tz)}</td><td className="whitespace-nowrap">{fmtDate(r.last_at as Date, tz)}</td>
@@ -166,7 +166,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
               const [label, tone] = MAIL_STATUS[String(r.mail)] ?? ["—", "gray"];
               return (
                 <tr key={String(r.id)}>
-                  <td className="max-w-[240px]"><Link href={`${base}/leads/${r.id}`} className="block truncate font-semibold text-ink hover:text-brand">{String(r.email)}</Link><span className="block truncate text-[11px] text-mute">{String(r.name || "")}</span></td>
+                  <td className="max-w-[240px]"><Link href={`${base}/leads/${r.id}`} className="block break-words font-semibold text-ink hover:text-brand">{String(r.email)}</Link><span className="block break-words text-[11px] text-mute">{String(r.name || "")}</span></td>
                   <td><Badge tone={tone}>{r.mail === "suppressed" ? <><ShieldOff className="h-3 w-3" />{label}</> : label}</Badge></td>
                   <td>{sentence(r.source)}</td><td className="tabular-nums">{n(r.sent)}</td>
                   <td className="tabular-nums">{n(r.opened)}{Number(r.sent) > 0 && <span className="text-mute"> ({Math.round((Number(r.opened ?? 0) / Number(r.sent)) * 100)}%)</span>}</td>

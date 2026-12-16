@@ -68,15 +68,15 @@ export default async function AdminHome() {
         <Card title="Newest clients" pad={false} className="lg:col-span-1" actions={can("clients.view") && <Link href="/admin/clients" className="btn btn-sm">All clients</Link>}>
           {recent.length === 0 ? <Empty title={can("clients.view") ? "No clients yet" : "Client list is hidden for your role"} /> : (
             <Table head={["Client", "Plan", "Status", "Joined"]}>
-              {recent.map((w) => <tr key={w.id}><td className="max-w-[200px]"><Link href={`/admin/clients/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand">{w.name}</Link></td><td>{w.plan ?? "—"}</td><td><Badge>{w.status}</Badge></td><td className="whitespace-nowrap">{fmtDate(w.created_at)}</td></tr>)}
+              {recent.map((w) => <tr key={w.id}><td className="max-w-[200px]"><Link href={`/admin/clients/${w.id}`} className="block break-words font-semibold text-ink hover:text-brand">{w.name}</Link></td><td>{w.plan ?? "—"}</td><td><Badge>{w.status}</Badge></td><td className="whitespace-nowrap">{fmtDate(w.created_at)}</td></tr>)}
             </Table>
           )}
         </Card>
         <Card title="Trials and plans ending soon" pad={false} sub="Call them before they lapse">
-          {ending.length === 0 ? <Empty title="Nothing ending in the next 2 weeks" /> : <ul className="divide-y divide-line">{ending.map((w) => <li key={w.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><Link href={`/admin/clients/${w.id}`} className="truncate font-semibold text-ink hover:text-brand">{w.name}</Link><span className="whitespace-nowrap text-mute">{w.status === "trialing" ? "trial" : "plan"} ends {fmtDate(w.trial_ends_at ?? w.current_period_end)}</span></li>)}</ul>}
+          {ending.length === 0 ? <Empty title="Nothing ending in the next 2 weeks" /> : <ul className="divide-y divide-line">{ending.map((w) => <li key={w.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><Link href={`/admin/clients/${w.id}`} className="break-words font-semibold text-ink hover:text-brand">{w.name}</Link><span className="whitespace-nowrap text-mute">{w.status === "trialing" ? "trial" : "plan"} ends {fmtDate(w.trial_ends_at ?? w.current_period_end)}</span></li>)}</ul>}
         </Card>
         <Card title="Payment problems" pad={false} sub="Past due or expired">
-          {risk.length === 0 ? <Empty title="No payment problems" /> : <ul className="divide-y divide-line">{risk.map((w) => <li key={w.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><Link href={`/admin/clients/${w.id}`} className="truncate font-semibold text-ink hover:text-brand">{w.name}</Link><Badge>{w.status}</Badge></li>)}</ul>}
+          {risk.length === 0 ? <Empty title="No payment problems" /> : <ul className="divide-y divide-line">{risk.map((w) => <li key={w.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><Link href={`/admin/clients/${w.id}`} className="break-words font-semibold text-ink hover:text-brand">{w.name}</Link><Badge>{w.status}</Badge></li>)}</ul>}
         </Card>
       </div>
     </>

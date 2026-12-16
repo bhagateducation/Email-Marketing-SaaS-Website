@@ -26,7 +26,7 @@ export function Topbar({ mark, crumb, title, search, switcher, actions }: {
   return (
     <header className="topbar">
       {mark && <span className="shrink-0 lg:hidden">{mark}</span>}
-      <div className="min-w-0 flex-1 truncate text-[13.5px] text-mute">
+      <div className="flex-1 break-words text-[13.5px] leading-tight text-mute">
         {crumb && <span className="hidden sm:inline">{crumb}<span className="mx-1.5 text-[color:var(--faint)]" aria-hidden>/</span></span>}
         <b className="font-bold text-ink">{title}</b>
       </div>

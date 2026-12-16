@@ -56,7 +56,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
               <tr key={t.key}>
                 <td className="whitespace-nowrap font-semibold text-ink">{t.name}</td>
                 <td>{TRIGGERS[t.trigger_type].label}</td>
-                <td className="max-w-[180px] truncate" title={first?.subject}>{first?.subject}</td>
+                <td className="max-w-[180px] break-words" title={first?.subject}>{first?.subject}</td>
                 <td>{w ? <Badge>{w.status}</Badge> : <Badge tone="gray">not added</Badge>}</td>
                 <td><div className="flex items-center justify-end gap-1.5">
                   {/* Not added yet: the switch adds it and turns it on; after that it is the normal automation switch. */}
@@ -80,7 +80,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
             <Table head={["Automation", "Students", "Emails sent", "Opened", "Clicked", "Bought after", "Sales"]}>
               {results.map((r) => (
                 <tr key={r.id}>
-                  <td className="max-w-[220px] truncate" title={r.name}><Link href={`${base}/automations/${r.id}`} className="text-brand hover:underline">{r.name}</Link> {r.status !== "active" && <Badge tone="gray">{r.status}</Badge>}</td>
+                  <td className="max-w-[220px] break-words" title={r.name}><Link href={`${base}/automations/${r.id}`} className="text-brand hover:underline">{r.name}</Link> {r.status !== "active" && <Badge tone="gray">{r.status}</Badge>}</td>
                   <td className="tabular-nums">{n(r.runs)}</td>
                   <td className="tabular-nums">{n(r.sent)}</td>
                   <td className="tabular-nums">{n(r.opened)} <span className="text-mute">{pct(Number(r.opened), Number(r.sent))}</span></td>
@@ -96,7 +96,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
         <Card title="Ready-to-send announcements" pad={false} info={<p>When your app reports a new course or a new test, a campaign draft announcing it is made for you and waits here. Press Review to check the text and audience; it sends only when you press Send.</p>}>
           {drafts.length === 0 ? <Empty title="None waiting" desc="When you publish a new course or upload a test in Appx, a draft email announcing it appears here." /> : (
             <ul className="divide-y divide-line">
-              {drafts.map((d) => <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><span className="min-w-0 truncate text-ink">{d.name}</span><Link href={`${base}/campaigns/${d.id}`} className="btn btn-sm">Review</Link></li>)}
+              {drafts.map((d) => <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><span className="min-w-0 break-words text-ink">{d.name}</span><Link href={`${base}/campaigns/${d.id}`} className="btn btn-sm">Review</Link></li>)}
             </ul>
           )}
         </Card>

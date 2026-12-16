@@ -41,7 +41,7 @@ export default async function Pages({ params }: { params: Promise<{ slug: string
           <Table head={["Page", "Type", "Status", "Submissions", "Published", ""]}>
             {pages.map((p) => (
               <tr key={p.id}>
-                <td className="max-w-[260px]"><Link href={`/${slug}/pages/${p.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={p.title}>{p.title}</Link><span className="block truncate text-[11px] text-mute">/{p.slug}{p.course ? ` · ${p.course}` : ""}</span></td>
+                <td className="max-w-[260px]"><Link href={`/${slug}/pages/${p.id}`} className="block break-words font-semibold text-ink hover:text-brand" title={p.title}>{p.title}</Link><span className="block break-words text-[11px] text-mute">/{p.slug}{p.course ? ` · ${p.course}` : ""}</span></td>
                 <td>{PAGE_TYPES[p.type]}</td><td><Badge>{p.status}</Badge></td><td>{p.submissions}</td>
                 <td className="whitespace-nowrap">{p.published_at ? fmtDate(p.published_at, ctx.ws.timezone) : <span className="text-mute">Not yet</span>}</td>
                 <td><div className="flex justify-end gap-1.5">

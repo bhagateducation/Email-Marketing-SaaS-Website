@@ -63,9 +63,9 @@ function Snapshot({ labels, series }: { labels: string[]; series: Series[] }) {
           const d = before != null && before > 0 ? Math.round(((now - before) / before) * 100) : null;
           return (
             <div key={s.name} className="rounded-xl border border-line bg-white px-2.5 py-2">
-              <span className="flex items-center gap-1.5 text-[11.5px] text-copy"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden /><span className="truncate">{s.name}</span></span>
+              <span className="flex items-center gap-1.5 text-[11.5px] text-copy"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden /><span className="break-words">{s.name}</span></span>
               <span className="mt-0.5 block text-[18px] font-bold leading-tight tabular-nums text-ink">{full(N === 2 ? now : agg(s), s.money, s.agg === "avg" || s.unit ? 1 : 0, s.unit)}</span>
-              <span className="block truncate text-[10.5px] text-mute">{s.dashed ? "Same length before" : N === 2 ? <>{labels[1]}{d != null && <span className={`ml-1 font-semibold ${d >= 0 ? "text-emerald-700" : "text-red-700"}`}>{d >= 0 ? "▲" : "▼"} {Math.abs(d)}% vs {labels[0]}</span>}</> : labels[0]}</span>
+              <span className="block break-words text-[10.5px] text-mute">{s.dashed ? "Same length before" : N === 2 ? <>{labels[1]}{d != null && <span className={`ml-1 font-semibold ${d >= 0 ? "text-emerald-700" : "text-red-700"}`}>{d >= 0 ? "▲" : "▼"} {Math.abs(d)}% vs {labels[0]}</span>}</> : labels[0]}</span>
             </div>
           );
         })}
@@ -152,7 +152,7 @@ function Plot({ labels, series, kind = "area", height = 230, independent, target
             <div className="font-semibold text-ink">{labels[at]}</div>
             {hints?.[at] && <div className="mb-1 text-[11px] text-mute">{hints[at]}</div>}
             {live.map((s) => { const dl = delta(s, at); return (
-              <div key={s.name} className="mt-0.5 flex items-center justify-between gap-3"><span className="inline-flex min-w-0 items-center gap-1.5 text-copy"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color }} /><span className="truncate">{s.name}</span></span>
+              <div key={s.name} className="mt-0.5 flex items-center justify-between gap-3"><span className="inline-flex min-w-0 items-center gap-1.5 text-copy"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color }} /><span className="break-words">{s.name}</span></span>
                 <span className="shrink-0 tabular-nums"><b className="text-ink">{full(s.values[at] ?? 0, s.money, s.agg === "avg" || s.unit ? 1 : 0, s.unit)}</b>{dl != null && !s.dashed && <span className={`ml-1.5 text-[10.5px] font-semibold ${dl >= 0 ? "text-emerald-700" : "text-red-700"}`}>{dl >= 0 ? "▲" : "▼"} {Math.abs(Math.round(dl))}%</span>}</span></div>
             ); })}
             {stacked && bars.length > 1 && <div className="mt-1 flex justify-between border-t border-line pt-1"><span className="text-mute">Total</span><b className="tabular-nums text-ink">{full(total(at), money(bars))}</b></div>}
@@ -168,9 +168,9 @@ function Plot({ labels, series, kind = "area", height = 230, independent, target
             return (
               <button key={s.name} type="button" aria-pressed={!hidden} onClick={() => setOff((o) => { const n = new Set(o); if (n.has(s.name)) n.delete(s.name); else if (n.size < series.length - 1) n.add(s.name); return n; })}
                 className={`rounded-xl border bg-white px-2.5 py-1.5 text-left transition hover:border-gray-300 ${hidden ? "border-line opacity-45" : "border-line"}`}>
-                <span className="flex items-center gap-1.5 text-[11.5px] text-copy"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.dashed ? "transparent" : s.color, border: s.dashed ? `2px dashed ${s.color}` : undefined }} /><span className="truncate">{s.name}</span></span>
+                <span className="flex items-center gap-1.5 text-[11.5px] text-copy"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.dashed ? "transparent" : s.color, border: s.dashed ? `2px dashed ${s.color}` : undefined }} /><span className="break-words">{s.name}</span></span>
                 <span className="block text-[16px] font-bold leading-tight tabular-nums text-ink">{full(t, s.money, s.agg === "avg" || s.unit ? 1 : 0, s.unit)}</span>
-                {s.values.length > 1 && <span className="block truncate text-[10.5px] text-mute">{per ? `${full(avg, s.money, avg < 10 ? 1 : 0)} per ${per}` : `Avg ${full(avg, s.money, avg < 10 ? 1 : 0)}`} · Peak {full(s.values[peak] ?? 0, s.money)} ({labels[peak]})</span>}
+                {s.values.length > 1 && <span className="block break-words text-[10.5px] text-mute">{per ? `${full(avg, s.money, avg < 10 ? 1 : 0)} per ${per}` : `Avg ${full(avg, s.money, avg < 10 ? 1 : 0)}`} · Peak {full(s.values[peak] ?? 0, s.money)} ({labels[peak]})</span>}
               </button>
             );
           })}

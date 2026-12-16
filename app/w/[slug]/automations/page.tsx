@@ -95,7 +95,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
           runs.length === 0 ? <Empty title="No runs yet" desc="Runs appear here when a trigger fires for a lead." /> : (
             <Table head={["Workflow", "Lead", "Status", "Steps done", "Note", "Started"]}>
               {runs.map((r) => (
-                <tr key={r.id}><td className="max-w-[200px]"><Link href={`${base}/${r.workflow_id}`} className="block truncate font-semibold text-ink hover:text-brand" title={r.wf}>{r.wf}</Link></td><td className="max-w-[200px] truncate" title={r.email ?? undefined}>{r.is_test ? "Test run" : r.email ?? "(removed)"}</td><td>{r.status === "manual" ? <Badge tone="orange">waiting for you</Badge> : <Badge>{r.status}</Badge>}</td><td>{r.step_index}</td><td className="max-w-[240px] truncate" title={r.note}>{r.note || "—"}</td><td className="whitespace-nowrap">{fmtDate(r.created_at, tz, true)}</td></tr>
+                <tr key={r.id}><td className="max-w-[200px]"><Link href={`${base}/${r.workflow_id}`} className="block break-words font-semibold text-ink hover:text-brand" title={r.wf}>{r.wf}</Link></td><td className="max-w-[200px] break-words" title={r.email ?? undefined}>{r.is_test ? "Test run" : r.email ?? "(removed)"}</td><td>{r.status === "manual" ? <Badge tone="orange">waiting for you</Badge> : <Badge>{r.status}</Badge>}</td><td>{r.step_index}</td><td className="max-w-[240px] break-words" title={r.note}>{r.note || "—"}</td><td className="whitespace-nowrap">{fmtDate(r.created_at, tz, true)}</td></tr>
               ))}
             </Table>
           )
@@ -103,7 +103,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
           failed.length === 0 ? <Empty title="No failed jobs" desc="Jobs that still fail after 4 attempts are listed here for review." /> : (
             <Table head={["Job", "Attempts", "Last error", "When", ""]}>
               {failed.map((j) => (
-                <tr key={j.id}><td className="font-semibold text-ink">{String(j.type).replace(".", " ")}</td><td>{j.attempts}</td><td className="max-w-[320px] truncate" title={j.last_error}>{j.last_error}</td><td className="whitespace-nowrap">{fmtDate(j.created_at, tz, true)}</td>
+                <tr key={j.id}><td className="font-semibold text-ink">{String(j.type).replace(".", " ")}</td><td>{j.attempts}</td><td className="max-w-[320px] break-words" title={j.last_error}>{j.last_error}</td><td className="whitespace-nowrap">{fmtDate(j.created_at, tz, true)}</td>
                   <td><div className="flex justify-end gap-1.5"><ActionButton action={retryJob.bind(null, slug)} fields={{ id: j.id, intent: "retry" }}>Retry</ActionButton><ActionButton action={retryJob.bind(null, slug)} fields={{ id: j.id, intent: "dismiss" }}>Dismiss</ActionButton></div></td></tr>
               ))}
             </Table>
@@ -121,7 +121,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
               const on = isOn(w), kind = kindOf(w);
               return (
               <tr key={w.id} data-id={w.id}>
-                <td className="max-w-[280px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-[11px] text-amber-700">unpublished changes</span>}{pj<{ manual?: number }>(w.trigger_config, {}).manual ? <span className="ml-1 text-[11px] text-mute">· manual</span> : null}</td>
+                <td className="max-w-[280px]"><Link href={`${base}/${w.id}`} className="block break-words font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-[11px] text-amber-700">unpublished changes</span>}{pj<{ manual?: number }>(w.trigger_config, {}).manual ? <span className="ml-1 text-[11px] text-mute">· manual</span> : null}</td>
                 <td className="whitespace-nowrap">{TRIGGERS[w.trigger_type as keyof typeof TRIGGERS]?.label}</td>
                 <td>{kind ? <Badge tone="blue">{KINDS.find(([k]) => k === kind)?.[1]}</Badge> : <span className="text-[12px] text-mute" title="Runs for every product: courses, test series, digital and other. Open the editor and pick one product to limit it.">All products</span>}</td>
                 <td><div className="flex items-center gap-2"><SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={on} label={`${w.name}: ${on ? "on" : "off"}`} confirmOn={kind ? "Switch this automation on? It will email students for new events from now on." : "Switch this automation on? It runs for every product, including test series. Pick one product in the editor to limit it."} />

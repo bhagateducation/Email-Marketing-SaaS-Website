@@ -118,7 +118,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
           {problems.length > 0 && (
             <Card title="Not delivered" icon={<CircleX />} pad={false} sub="Latest 25">
               <Table head={["Recipient", "Result", "Reason"]}>
-                {problems.map((m, i) => <tr key={i}><td className="max-w-[180px] truncate" title={m.to_email}>{m.to_email}</td><td><Badge>{m.status}</Badge></td><td className="max-w-[260px] truncate" title={m.error}>{m.error}</td></tr>)}
+                {problems.map((m, i) => <tr key={i}><td className="max-w-[180px] break-words" title={m.to_email}>{m.to_email}</td><td><Badge>{m.status}</Badge></td><td className="max-w-[260px] break-words" title={m.error}>{m.error}</td></tr>)}
               </Table>
             </Card>
           )}

@@ -144,7 +144,7 @@ function Pipeline({ p, t, fresh, lastHour, speed }: { p: Progress; t: ReturnType
         <Station icon={Send} tone={on ? "ico-royal" : "ico-slate"} label="Sending now" v={t.inflight} sub={busy ? "going out" : on ? "watching the queue" : "not running"} radar={on} spin={busy} />
         <Station icon={CircleCheck} tone="ico-sky" label="Delivered" v={lastHour} sub="last 60 minutes" plus />
       </div>
-      <p className="truncate border-t border-line/70 bg-gray-50/60 px-3 py-2 text-center text-[12.5px] text-copy">{line}</p>
+      <p className="break-words border-t border-line/70 bg-gray-50/60 px-3 py-2 text-center text-[12.5px] text-copy">{line}</p>
       <div className="grid grid-cols-3 divide-x divide-line/70 border-t border-line/70">
         <Mini icon={Gauge} label="Speed" v={`${speed < 10 ? speed.toFixed(1) : Math.round(speed)}/min`} />
         <Mini icon={Pause} label="On hold" v={n(t.held)} />
@@ -162,7 +162,7 @@ function Station({ icon: I, tone, label, v, sub, radar, spin, plus }: { icon: ty
       <span className={`ico ${tone} relative flex h-12 w-12 items-center justify-center rounded-full text-white ${radar ? "live-radar" : ""}`}><I className="h-5 w-5" strokeWidth={2.3} />{spin && <span className="absolute -inset-1.5 animate-spin rounded-full border-2 border-transparent border-t-brand" aria-hidden />}</span>
       <div className="relative mt-2 text-[24px] font-bold leading-tight tabular-nums text-head"><CountUp value={n(v)} />{plus && up.k > 0 && <span key={up.k} className="live-plus" aria-hidden>+{n(up.by)}</span>}</div>
       <div className="text-[12.5px] font-semibold text-ink">{label}</div>
-      <div className="max-w-full truncate text-[11.5px] text-mute">{sub}</div>
+      <div className="max-w-full break-words text-[11.5px] text-mute">{sub}</div>
     </div>
   );
 }
@@ -280,7 +280,7 @@ function ActivityCard({ rows, fresh }: { rows: Item[]; fresh: Fresh }) {
             return (
               <li key={keyOf(x)} className={`flex items-start gap-2 px-3.5 py-2 text-[12.5px] ${f ? (x.status === "failed" || x.status === "bounced" ? "live-row live-row-bad" : "live-row") : ""}`}>
                 <I className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${c}`} strokeWidth={2.4} />
-                <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-[11px] text-mute">{x.status === "sent" ? "Delivered" : x.status === "sending" ? (x.stuck ? "Stuck while sending" : "Sending now") : "Not delivered"} · {x.from}</span></span>
+                <span className="min-w-0 flex-1"><span className="block break-words font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block break-words text-[11px] text-mute">{x.status === "sent" ? "Delivered" : x.status === "sending" ? (x.stuck ? "Stuck while sending" : "Sending now") : "Not delivered"} · {x.from}</span></span>
                 <span className="shrink-0 text-[11px] text-mute"><Ago at={x.at} /></span>
               </li>
             );
@@ -306,7 +306,7 @@ function Undelivered({ p, act, slug }: { p: Progress; act: Act; slug: string }) 
           <Link href={`${log}archived`} className="btn btn-sm"><Archive className="h-3.5 w-3.5" />Open Archive ({n(u.archived)})</Link>
         </span>
       </div>
-      {p.reasons.length > 0 && <ul className="grid gap-x-6 gap-y-0.5 border-b border-line/70 bg-red-50/40 px-3.5 py-2 text-[11.5px] lg:grid-cols-3">{p.reasons.map((r) => <li key={r.error} className="flex min-w-0 gap-2"><b className="tabular-nums text-red-800">{n(r.n)}</b><span className="min-w-0 truncate text-copy" title={r.error}>{r.error}</span></li>)}</ul>}
+      {p.reasons.length > 0 && <ul className="grid gap-x-6 gap-y-0.5 border-b border-line/70 bg-red-50/40 px-3.5 py-2 text-[11.5px] lg:grid-cols-3">{p.reasons.map((r) => <li key={r.error} className="flex min-w-0 gap-2"><b className="tabular-nums text-red-800">{n(r.n)}</b><span className="min-w-0 break-words text-copy" title={r.error}>{r.error}</span></li>)}</ul>}
       {u.rows.length === 0 ? <p className="px-3.5 py-6 text-center text-[12.5px] text-mute">Nothing to fix: every failed email of the last 7 days is handled.</p> : <>
         <div className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line/70 px-3.5 py-1.5 text-[12.5px]">
           <label className="flex items-center gap-2 font-semibold text-ink"><input type="checkbox" checked={on.length === u.rows.length} onChange={(e) => setTicked(e.target.checked ? u.rows.map((x) => x.id) : [])} />{on.length ? `${n(on.length)} selected` : `Select these ${n(u.rows.length)}`}</label>
@@ -320,8 +320,8 @@ function Undelivered({ p, act, slug }: { p: Progress; act: Act; slug: string }) 
           {u.rows.map((x) => (
             <li key={x.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3.5 py-2 text-[12.5px] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_220px]">
               <input type="checkbox" aria-label={`Select ${x.email}`} checked={ticked.includes(x.id)} onChange={() => setTicked((v) => (v.includes(x.id) ? v.filter((k) => k !== x.id) : [...v, x.id]))} />
-              <span className="min-w-0"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-[11.5px] text-mute">{x.email}</span></span>
-              <span className="min-w-0 max-lg:col-start-2"><span className="block truncate text-[12px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span><span className="block truncate text-[11.5px] text-mute">{x.from} · <Ago at={x.at} /></span></span>
+              <span className="min-w-0"><span className="block break-words font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block break-words text-[11.5px] text-mute">{x.email}</span></span>
+              <span className="min-w-0 max-lg:col-start-2"><span className="block break-words text-[12px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span><span className="block break-words text-[11.5px] text-mute">{x.from} · <Ago at={x.at} /></span></span>
               <span className="max-lg:col-start-2 lg:justify-self-end"><DeliveryRecovery action={act} id={x.id} email={x.email} retryable={x.retryable} canCorrect={u.canCorrect} uncertain={deliveryUnknown(x.error)} compact /></span>
             </li>
           ))}
@@ -347,7 +347,7 @@ function BatchCard({ slug, b, act, slotFull, halted, open, view, feed, setView, 
   return (
     <div className={`card p-3.5 ${running ? "ring-1 ring-sky-200" : ""}`}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        {b.wid ? <Link href={`/${slug}/automations/${b.wid}`} className="min-w-0 truncate text-[14px] font-semibold text-ink hover:text-brand" title="Open this automation">{b.name}</Link> : <span className="min-w-0 truncate text-[14px] font-semibold text-ink">{b.name}</span>}
+        {b.wid ? <Link href={`/${slug}/automations/${b.wid}`} className="min-w-0 break-words text-[14px] font-semibold text-ink hover:text-brand" title="Open this automation">{b.name}</Link> : <span className="min-w-0 break-words text-[14px] font-semibold text-ink">{b.name}</span>}
         <span className="chip bg-gray-100 text-copy">{kind}</span>
         <span className={`chip ${chip[0]}`}>{chip[1]}</span>
         {b.stuck > 0 && <span className="chip bg-red-50 text-red-800"><TriangleAlert className="h-3 w-3" />{n(b.stuck)} stuck</span>}
@@ -419,7 +419,7 @@ function Row({ x, tab, act, halted }: { x: Person; tab: Tab; act: Act; halted: b
   const cancel = one("cancel_one", "Cancel", CircleX, `Do not send this email to ${x.email}? "Start again" on the batch brings it back.`);
   return (
     <>
-      <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span>{x.name && <span className="block truncate text-[11px] text-mute">{x.email}</span>}</span>
+      <span className="min-w-0 flex-1"><span className="block break-words font-semibold text-ink" title={x.email}>{x.name || x.email}</span>{x.name && <span className="block break-words text-[11px] text-mute">{x.email}</span>}</span>
       {tab === "next" && <>
         <span className={`chip ${x.stuck ? "bg-red-50 text-red-800" : x.status === "sending" ? "bg-sky-50 text-sky-800" : "bg-gray-100 text-copy"}`}>{x.stuck ? "Stuck" : x.status === "sending" ? "Sending now" : "In queue"}</span>
         {x.status === "queued" && one("hold_one", "Hold", Pause)}
@@ -427,8 +427,8 @@ function Row({ x, tab, act, halted }: { x: Person; tab: Tab; act: Act; halted: b
       </>}
       {tab === "hold" && <><span className="chip bg-amber-50 text-amber-800">On hold</span>{!halted && one("release_one", "Release", Play)}{cancel}</>}
       {tab === "sent" && <span className="shrink-0 text-[11px] tabular-nums text-mute">{clockOf(Date.parse(x.at))}</span>}
-      {tab === "failed" && <><span className="max-w-[45%] truncate text-[11px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span>{x.retryable && one("resend_one", "Retry", RotateCw)}</>}
-      {tab === "skipped" && <><span className="max-w-[45%] truncate text-[11px] text-mute" title={x.error ?? undefined}>{x.error ?? "Not sent"}</span>{x.error === "Stopped by you" && !halted && one("restore_one", "Send", Play)}</>}
+      {tab === "failed" && <><span className="max-w-[45%] break-words text-[11px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span>{x.retryable && one("resend_one", "Retry", RotateCw)}</>}
+      {tab === "skipped" && <><span className="max-w-[45%] break-words text-[11px] text-mute" title={x.error ?? undefined}>{x.error ?? "Not sent"}</span>{x.error === "Stopped by you" && !halted && one("restore_one", "Send", Play)}</>}
     </>
   );
 }

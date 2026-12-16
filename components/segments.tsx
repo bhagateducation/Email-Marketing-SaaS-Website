@@ -52,7 +52,7 @@ export function SegmentChips({ href, active, clear }: { href: (key: string) => s
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[12.5px] [&::-webkit-details-marker]:hidden">
         <ListFilter className="h-4 w-4 text-brand" />
         <span className="font-semibold text-ink">Student category</span>
-        <span className="min-w-0 truncate rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold text-brand">{active && SMART_SEGMENTS[active] ? segTitle(active) : "All students"}</span>
+        <span className="min-w-0 break-words rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold text-brand">{active && SMART_SEGMENTS[active] ? segTitle(active) : "All students"}</span>
         <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-ink transition group-open:rotate-180" />
       </summary>
       <div className="space-y-4 border-t border-line/80 p-3">

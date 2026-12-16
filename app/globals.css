@@ -129,13 +129,14 @@
   .col-grip::after { content: ""; @apply absolute inset-y-1.5 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-indigo-300 opacity-0 transition; }
   .group\/h:hover .col-grip::after { opacity: .55; }
   .col-grip:hover::after, .col-grip:focus-visible::after, .col-grip[data-on]::after { @apply bg-brand opacity-100; }
-  /* Once a column has been resized the table uses fixed column widths (from its <colgroup>); long text is cut with an ellipsis. Phones keep the card layout. */
+  /* Once a column has been resized the table uses fixed column widths (from its <colgroup>); long text wraps onto more lines, so nothing is ever cut. Phones keep the card layout. */
   @media (min-width: 640px) {
+    /* A long name or course gets a readable width before it wraps, so a row does not grow ten lines tall. */
+    .tbl:not(.tbl-fixed) td.break-words .cell-ic > .min-w-0 { width: max-content; max-width: 190px; }
     .tbl-fixed { table-layout: fixed; }
-    .tbl-fixed td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tbl-fixed td:last-child { overflow: visible; text-overflow: clip; }
-    .tbl-fixed td .cell-ic > .min-w-0 { overflow: hidden; text-overflow: ellipsis; }
-    .tbl-fixed th > button { max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tbl-fixed td, .tbl-fixed td .whitespace-nowrap { white-space: normal; overflow-wrap: anywhere; }
+    .tbl-fixed th, .tbl-fixed th > button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+    .tbl-fixed th > button { max-width: calc(100% - 8px); }
   }
   /* While a column is being resized: one cursor everywhere and no accidental text selection. */
   html[data-col-drag], html[data-col-drag] * { cursor: col-resize !important; user-select: none !important; }

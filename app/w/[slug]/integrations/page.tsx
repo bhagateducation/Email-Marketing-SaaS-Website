@@ -72,10 +72,10 @@ function IntCard({ slug, s, test }: { slug: string; s: IntStatus; test?: { actio
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="truncate text-[14.5px] font-semibold text-ink"><Link href={href} className="hover:text-brand focus-visible:text-brand">{i.label}</Link></h3>
+            <h3 className="break-words text-[14.5px] font-semibold text-ink"><Link href={href} className="hover:text-brand focus-visible:text-brand">{i.label}</Link></h3>
             <span className="int-pill" data-state={s.state}><span className="int-dot" data-state={s.state} aria-hidden />{PILL[s.state]}</span>
           </div>
-          <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-copy">{s.state === "off" ? i.desc : s.detail}</p>
+          <p className="mt-0.5 break-words text-[12.5px] leading-snug text-copy">{s.state === "off" ? i.desc : s.detail}</p>
         </div>
       </div>
       <div className="mt-auto flex items-center justify-end gap-1.5 pt-2.5">

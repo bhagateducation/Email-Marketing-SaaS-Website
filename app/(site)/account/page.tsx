@@ -98,7 +98,7 @@ export default async function Account() {
             <ul className="space-y-2 text-[12.5px]">
               {spaces.map((w) => (
                 <li key={w.slug} className="flex flex-wrap items-center gap-1.5">
-                  <b className="min-w-0 flex-1 truncate text-ink">{w.name}</b>
+                  <b className="min-w-0 flex-1 break-words text-ink">{w.name}</b>
                   <Link href={`/${w.slug}`} className="btn btn-sm">Open panel</Link>
                   <Link href={`/${w.slug}/settings#domain`} className="btn btn-sm">Own domain</Link>
                 </li>

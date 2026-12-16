@@ -80,9 +80,9 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
             {manual.map((r) => (
               <tr key={String(r.id)}>
                 <td className="whitespace-nowrap">{fmtDate(r.spent_on as Date, "UTC")}</td><td>{String(r.channel)}</td>
-                <td className="max-w-[180px] truncate">{String(r.course || "") || "Whole brand"}</td>
+                <td className="max-w-[180px] break-words">{String(r.course || "") || "Whole brand"}</td>
                 <td className="tabular-nums font-semibold text-ink">{money(Number(r.amount))}</td><td className="tabular-nums">{r.leads ?? "—"}</td>
-                <td className="max-w-[220px] truncate" title={String(r.note ?? "")}>{String(r.note ?? "") || "—"}</td>
+                <td className="max-w-[220px] break-words" title={String(r.note ?? "")}>{String(r.note ?? "") || "—"}</td>
                 <td className="text-right"><div className="flex justify-end gap-1.5"><Modal label="Edit" title="Edit ad spend"><SpendForm r={r} /></Modal><ActionButton action={saveAdSpend.bind(null, slug)} fields={{ intent: "delete", id: Number(r.id) }} className="btn btn-sm btn-danger" confirm="Delete this spend entry?">Delete</ActionButton></div></td>
               </tr>
             ))}
@@ -112,9 +112,9 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
                 <Table head={["Campaign", "Platform", "Course", "Spend", "Clicks", "Leads", "Meta says", "App recorded", "Tracked exactly", "Cost per sale", "Return"]}>
                   {results.map((r, i) => (
                     <tr key={i}>
-                      <td className="max-w-[240px] truncate font-semibold text-ink" title={r.campaign}>{r.campaign || "—"}</td>
+                      <td className="max-w-[240px] break-words font-semibold text-ink" title={r.campaign}>{r.campaign || "—"}</td>
                       <td><Badge tone={r.platform === "Meta" ? "blue" : "green"}>{r.platform}</Badge></td>
-                      <td className="max-w-[180px] truncate">{r.course || <span className="text-mute" title="No course name in the campaign, so it counts as promoting the whole app">Whole app</span>}</td>
+                      <td className="max-w-[180px] break-words">{r.course || <span className="text-mute" title="No course name in the campaign, so it counts as promoting the whole app">Whole app</span>}</td>
                       <td className="tabular-nums font-semibold text-ink">{money(r.spend)}</td><td className="tabular-nums">{n(r.clicks)}</td><td className="tabular-nums">{n(r.leads)}</td>
                       <td className="tabular-nums">{r.platform === "Meta" ? <>{n(r.claimed)}{r.claimedValue ? <span className="text-mute"> · {money(r.claimedValue)}</span> : null}</> : "—"}</td>
                       <td className="tabular-nums font-semibold text-emerald-700">{n(Math.round(r.appSales))} · {money(Math.round(r.appRevenue))}</td>
@@ -134,7 +134,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
         <ol className="space-y-2 text-[12.5px]">
           <Step i={1}>Name each campaign with its course, for example <b>Foundation Batch - Nov</b>. Spend and sales then match to that course on their own.</Step>
           <Step i={2}>In Ads Manager, open each ad → <b>Tracking</b> → <b>URL parameters</b> and paste:
-            <div className="mt-1 flex items-center gap-2 rounded-lg bg-gray-50 px-2 py-1.5"><code className="min-w-0 flex-1 truncate text-[11.5px]">{"utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}"}</code><CopyButton text="utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}" label="Copy" /></div>
+            <div className="mt-1 flex items-center gap-2 rounded-lg bg-gray-50 px-2 py-1.5"><code className="min-w-0 flex-1 break-words text-[11.5px]">{"utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}"}</code><CopyButton text="utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}" label="Copy" /></div>
             Students who open the ad then carry the campaign name, and the &ldquo;Tracked exactly&rdquo; column counts who bought. This works when the ad opens one of your panel&apos;s landing pages.</Step>
           <Step i={3}>Turn on the Pixel above. Every purchase in your app goes to Meta through the Conversions API, so Meta counts more sales and finds more buyers like them.</Step>
         </ol>

@@ -60,9 +60,9 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
           <Card title="Page details" icon={<Info />}>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12.5px]">
               <dt className="text-mute">Type</dt><dd className="text-ink">{PAGE_TYPES[p.type]}</dd>
-              <dt className="text-mute">Course</dt><dd className="min-w-0 truncate text-ink" title={p.course ?? ""}>{p.course ?? "None"}{p.course && ` · ${money(p.fee)}`}</dd>
-              {p.course && <><dt className="text-mute">Purchase link</dt><dd className="min-w-0 truncate">{p.purchase_url ? <a href={p.purchase_url} target="_blank" rel="noreferrer" className="text-brand" title={p.purchase_url}>{p.purchase_url}</a> : <span className="text-amber-700">Not added</span>}</dd></>}
-              <dt className="text-mute">Offer</dt><dd className="min-w-0 truncate text-ink" title={p.offer ?? ""}>{p.offer ?? "None"}</dd>
+              <dt className="text-mute">Course</dt><dd className="min-w-0 break-words text-ink" title={p.course ?? ""}>{p.course ?? "None"}{p.course && ` · ${money(p.fee)}`}</dd>
+              {p.course && <><dt className="text-mute">Purchase link</dt><dd className="min-w-0 break-words">{p.purchase_url ? <a href={p.purchase_url} target="_blank" rel="noreferrer" className="text-brand" title={p.purchase_url}>{p.purchase_url}</a> : <span className="text-amber-700">Not added</span>}</dd></>}
+              <dt className="text-mute">Offer</dt><dd className="min-w-0 break-words text-ink" title={p.offer ?? ""}>{p.offer ?? "None"}</dd>
             </dl>
           </Card>
           <Card title="Sharing" icon={<Share2 />}>

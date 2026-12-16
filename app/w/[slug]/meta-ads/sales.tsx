@@ -62,7 +62,7 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
             <Table head={["Campaign", "Spend", "App sales (est.)", "Revenue", "Return", "Cost per sale"]}>
               {campaigns.map((c) => (
                 <tr key={c.campaign}>
-                  <td className="max-w-[220px] truncate font-semibold text-ink" title={c.campaign}>{c.campaign}</td><td className="tabular-nums">{m(c.spend)}</td>
+                  <td className="max-w-[220px] break-words font-semibold text-ink" title={c.campaign}>{c.campaign}</td><td className="tabular-nums">{m(c.spend)}</td>
                   <td className="tabular-nums">{c.appSales >= 0.05 ? c.appSales.toFixed(1) : "—"}</td><td className="tabular-nums font-semibold text-emerald-700">{c.appRevenue ? m(c.appRevenue) : "—"}</td>
                   <td className="tabular-nums">{c.appRevenue && c.spend ? `${(c.appRevenue / c.spend).toFixed(1)}×` : "—"}</td><td className="tabular-nums">{c.appSales >= 0.5 ? m(c.spend / c.appSales) : "—"}</td>
                 </tr>
@@ -86,7 +86,7 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
         </Card>
         <Card title="Your tagged links" icon={<Link2 />} pad={false} sub="Purchases from links with utm_campaign" info={<p>Purchases in the period by students who arrived through a link with utm_campaign, grouped by that value. These are exact, not estimated.</p>}>
           {app.utms.length === 0 ? <Empty title="No tagged purchases" desc="Add utm_campaign to ad links to see exact results." /> : (
-            <Table head={["utm_campaign", "Sales", "Revenue"]}>{app.utms.map((u) => <tr key={u.label}><td className="max-w-[160px] truncate font-semibold text-ink" title={u.label}>{u.label}</td><td className="tabular-nums">{n(u.n)}</td><td className="tabular-nums">{m(u.amount)}</td></tr>)}</Table>
+            <Table head={["utm_campaign", "Sales", "Revenue"]}>{app.utms.map((u) => <tr key={u.label}><td className="max-w-[160px] break-words font-semibold text-ink" title={u.label}>{u.label}</td><td className="tabular-nums">{n(u.n)}</td><td className="tabular-nums">{m(u.amount)}</td></tr>)}</Table>
           )}
         </Card>
       </div>
@@ -96,8 +96,8 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
           <Table head={["When", "Student", "Course", "Type", "Amount", "Came from", "Signed up"]}>
             {rows.slice(0, 50).map((x, i) => (
               <tr key={i}>
-                <td className="whitespace-nowrap">{fmtDate(x.at, tz, true)}</td><td className="max-w-[200px] truncate" title={x.email}>{x.email}</td>
-                <td className="max-w-[220px] truncate" title={x.course}>{x.course || "—"}</td><td><Badge tone="gray">{KINDS.find(([k]) => k === x.kind)?.[1] ?? x.kind}</Badge></td>
+                <td className="whitespace-nowrap">{fmtDate(x.at, tz, true)}</td><td className="max-w-[200px] break-words" title={x.email}>{x.email}</td>
+                <td className="max-w-[220px] break-words" title={x.course}>{x.course || "—"}</td><td><Badge tone="gray">{KINDS.find(([k]) => k === x.kind)?.[1] ?? x.kind}</Badge></td>
                 <td className="tabular-nums font-semibold text-ink">{m(x.amount)}</td>
                 <td><Badge tone={x.origin === "tracked" ? "green" : x.origin === "likely" ? "blue" : "gray"}>{x.origin === "tracked" ? "Ads (tracked)" : x.origin === "likely" ? "Likely ads" : "General"}</Badge></td>
                 <td className="whitespace-nowrap">{x.signup}</td>
