@@ -15,7 +15,10 @@ export const WEIGHT_MAX = 100;
 export const HALF_LIFE_MAX = 365;
 
 const DAY = 864e5;
-const round1 = (n: number) => Math.round(n * 10) / 10;
+/** Scores are shown to 1 decimal; the database helpers round with this too, so every page shows the same number. */
+export const roundScore = (n: number) => Math.round(n * 10) / 10;
+/** Signals older than this many half-lives add under 0.002 each (at most weight 100) and are left out of database reads. */
+export const HALF_LIVES_KEPT = 16;
 
 /** Sum of each weight halved every `halfLifeDays` of age, rounded to 1 decimal. A signal dated after `now` counts in full. */
 export function scoreFor(signals: { weight: number; at: Date }[], now: Date, halfLifeDays: number): number {
@@ -25,7 +28,7 @@ export function scoreFor(signals: { weight: number; at: Date }[], now: Date, hal
     const age = Math.max(0, (+now - +s.at) / DAY);
     if (Number.isFinite(age) && Number.isFinite(s.weight)) sum += s.weight * 0.5 ** (age / hl);
   }
-  return round1(sum);
+  return roundScore(sum);
 }
 
 export function heatWord(score: number): "Very hot" | "Warm" | "Low" {
