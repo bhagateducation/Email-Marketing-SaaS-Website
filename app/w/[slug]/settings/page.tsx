@@ -6,9 +6,10 @@ import { Settings as SettingsIcon } from "lucide-react";
 import { TIMEZONES } from "@/lib/perm";
 import { Area, Badge, Card, Check, Field, ImagePick, PageHeader, Select, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
-import { customDomain, saveSettings } from "@/app/actions/account";
+import { customDomain, saveScoring, saveSettings } from "@/app/actions/account";
+import { DEFAULT_WEIGHTS, HALF_LIFE_MAX, HOT_MIN, VERY_HOT_MIN, WEIGHT_MAX, parseWeights } from "@/lib/intent";
 import { domainLive, mainHost, targetIps } from "@/lib/host";
-import { ChevronRight, CreditCard, Globe, HardDrive, Palette, Plug, Rocket, UsersRound } from "lucide-react";
+import { ChevronRight, CreditCard, Flame, Globe, HardDrive, Palette, Plug, Rocket, UsersRound } from "lucide-react";
 
 export const metadata = { title: "Settings" };
 
@@ -19,6 +20,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
   const own = String(ws.custom_domain ?? ""), verified = !!ws.domain_verified_at;
   const [live, ips] = await Promise.all([own && verified ? domainLive(own) : false, targetIps()]);
   const apex = own && own.split(".").length === 2;
+  const weights = parseWeights(ws.scoring);
   return (
     <>
       <PageHeader info={HELP.settings} icon={<SettingsIcon />} tone="gray" title="Settings" desc="Your business name, branding, timezone and own domain. Email look is under Email settings; connections are under Integrations.">
@@ -27,6 +29,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
       {/* Two columns on wide screens: the business form beside the domain card. Inside, each field gets the width its
           content needs (a colour picker or a phone number never spans the whole card). */}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-3">
         <Card title="Business and branding">
           <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-x-3 gap-y-3 sm:grid-cols-6">
             <Field label="Business name" name="name" required defaultValue={ws.name} maxLength={120} wrap="sm:col-span-4" />
@@ -46,6 +49,20 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             <div className="sm:col-span-6"><Submit>Save</Submit></div>
           </ActionForm>
         </Card>
+        <Card title="Intent scoring" icon={<Flame />} sub={`Score ${HOT_MIN}+ is hot · ${VERY_HOT_MIN}+ is very hot`}
+          info={<><p>Every student gets a buying-intent score from what they do in your app. Each action adds the points set here.</p><ul><li>Points fade with time: after the half-life an action counts half, after two half-lives a quarter.</li><li>A score of {HOT_MIN} or more makes a student hot; {VERY_HOT_MIN} or more, very hot.</li><li>New points apply to actions from now on; past actions keep the points they had.</li></ul></>}>
+          <ActionForm action={saveScoring.bind(null, slug)} className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
+            {([["video", "Video watched"], ["demo", "Demo lead"], ["test", "Test submitted"], ["cancelled", "Cancelled payment"], ["contact", "Website contact"]] as const).map(([k, label]) => (
+              <Field key={k} label={label} name={k} type="number" inputMode="numeric" min={0} max={WEIGHT_MAX} step={1} required defaultValue={weights[k]} hint={`Points for each one. Default ${DEFAULT_WEIGHTS[k]}.`} />
+            ))}
+            <Field label="Half-life (days)" name="halfLifeDays" type="number" inputMode="numeric" min={1} max={HALF_LIFE_MAX} step={1} required defaultValue={weights.halfLifeDays} hint={`Days until an action counts half. Default ${DEFAULT_WEIGHTS.halfLifeDays}.`} />
+            <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-3"><Submit>Save</Submit><span className="text-xs text-mute">Points 0 to {WEIGHT_MAX}; 0 turns an action off.</span></div>
+          </ActionForm>
+          <div className="mt-3 border-t border-line pt-3">
+            <ActionButton action={saveScoring.bind(null, slug)} fields={{ intent: "reset" }} confirm="Go back to the default points?" className="btn btn-sm">Use defaults</ActionButton>
+          </div>
+        </Card>
+        </div>
         <div id="domain" className="scroll-mt-20"><Card title="Your own domain" icon={<Globe />}
           actions={own ? <Badge tone={live ? "green" : verified ? "blue" : "orange"}>{live ? "live" : verified ? "DNS ok · SSL pending" : "waiting for DNS"}</Badge> : undefined}
           info={<><p>Open this panel on your business&apos;s own address, for example <b>panel.yourinstitute.com</b>, instead of {mainHost()}.</p><ul><li>Save the domain, then add the DNS record shown at your domain provider (GoDaddy, Hostinger, Cloudflare…).</li><li>Press <b>Check now</b>. When DNS is right, the secure connection (SSL) is set up for you, usually within an hour.</li><li>Logins, emails and links keep working on the main address too.</li><li>On Cloudflare, set the record to <b>DNS only</b> (grey cloud).</li></ul></>}>

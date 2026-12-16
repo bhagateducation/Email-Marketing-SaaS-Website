@@ -9,6 +9,7 @@ import { button, canSend, decrypt, encrypt, mailConnection, sendSystem } from "@
 import { issueToken } from "@/lib/tokens";
 import { PERMS, ROLES } from "@/lib/perm";
 import { escapeHtml, isEmail, randomToken } from "@/lib/pure";
+import { HALF_LIFE_MAX, parseWeights, SIGNAL_KINDS, WEIGHT_MAX } from "@/lib/intent";
 import { defaultPage, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { cleanDomain, domainLive, domainPointsHere, forgetHost, mainHost } from "@/lib/host";
 import { platformBrand } from "@/lib/db";
@@ -164,6 +165,27 @@ export const saveSettings = act(async (slug: string, _p: Result, fd: FormData) =
   await (await import("@/lib/sending-engine")).refreshSendingEngine(ctx.ws.id);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.branding_saved" });
   revalidatePath(`/w/${slug}`, "layout");
+});
+
+/** Intent scoring weights (Settings). Each value is checked here; parseWeights then stores a complete, clean set. */
+export const saveScoring = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "settings.scoring");
+  if (s(fd, "intent") === "reset") {
+    await run("UPDATE workspaces SET scoring=NULL WHERE id=?", [ctx.ws.id]);
+  } else {
+    const raw: Record<string, number> = {};
+    for (const k of SIGNAL_KINDS) {
+      const v = n(fd, k);
+      if (v === null || v < 0 || v > WEIGHT_MAX) throw new Fail(`Each weight must be a whole number from 0 to ${WEIGHT_MAX}.`);
+      raw[k] = v;
+    }
+    const hl = n(fd, "halfLifeDays");
+    if (hl === null || hl < 1 || hl > HALF_LIFE_MAX) throw new Fail(`Half-life must be from 1 to ${HALF_LIFE_MAX} days.`);
+    raw.halfLifeDays = hl;
+    await run("UPDATE workspaces SET scoring=? WHERE id=?", [JSON.stringify(parseWeights(raw)), ctx.ws.id]);
+  }
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.scoring_saved" });
+  revalidatePath(`/w/${slug}/settings`);
 });
 
 export const saveSender = act(async (slug: string, _p: Result, fd: FormData) => {
