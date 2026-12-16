@@ -28,6 +28,13 @@
   --shadow-pop: var(--pop-shadow);
   --radius-card: 14px;
   --radius-ctl: 10px;
+  /* The panel's type scale (replaces arbitrary text-[Npx] sizes): 12 · 13 · 14 · 16 · 18 · 22. */
+  --text-xs: 12px; --text-xs--line-height: 1.5;
+  --text-sm: 13px; --text-sm--line-height: 1.5;
+  --text-base: 14px; --text-base--line-height: 1.5;
+  --text-lg: 16px; --text-lg--line-height: 1.4;
+  --text-xl: 18px; --text-xl--line-height: 1.35;
+  --text-2xl: 22px; --text-2xl--line-height: 1.25;
   /* One motion curve for every hover, tab and button: quick start, soft landing. */
   --default-transition-duration: .2s;
   --default-transition-timing-function: cubic-bezier(.22,1,.36,1);
@@ -202,7 +209,7 @@
   .prose-lite li { @apply mb-1; }
   .prose-lite h2 { @apply font-semibold text-ink; }
   .prose-lite a { @apply text-brand underline; }
-  .prose-lite h2 { @apply text-lg mt-4 mb-2; }
+  .prose-lite h2 { @apply text-[18px] mt-4 mb-2; }
 }
 
 @utility menu-item { @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-ink hover:bg-gray-50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 [&>svg]:text-ink; }
@@ -501,24 +508,30 @@ html[data-theme="dark"] .live-chip:not([data-state="off"]) { color: var(--color-
   .side[data-rail] { width: 72px; }
   .side[data-rail] .side-label { display: none; }
   .side-drawer { position: absolute; inset-block: 0; left: 0; display: flex; width: min(280px, 86vw); height: auto; border-right: 0; box-shadow: var(--pop-shadow); }
-  .side-brand { display: flex; min-width: 0; align-items: center; gap: 8px; height: 40px; padding: 0 6px; margin-bottom: 14px; flex-shrink: 0; }
+  .side-brand { display: flex; min-width: 0; align-items: center; gap: 8px; height: 40px; padding: 0 6px; margin-bottom: 10px; flex-shrink: 0; }
   .side[data-rail] .side-brand { justify-content: center; padding: 0; }
-  .side-nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--ctl) transparent; }
-  .side-group + .side-group { margin-top: 14px; }
-  .side-head { padding: 0 10px 6px; font-size: 11px; font-weight: 700; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  /* Compact rows so the owner's whole menu (Setup included) fits a 900px-high screen. When it still does not fit, soft
+     shadows at the top/bottom edge show there is more to scroll (they ride with the content: background-attachment local). */
+  .side-nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--ctl) transparent;
+    background: linear-gradient(var(--side) 30%, transparent) top / 100% 24px no-repeat local, linear-gradient(transparent, var(--side) 70%) bottom / 100% 24px no-repeat local,
+      radial-gradient(farthest-side at 50% 0, rgba(28,35,51,.14), transparent) top / 100% 10px no-repeat scroll, radial-gradient(farthest-side at 50% 100%, rgba(28,35,51,.14), transparent) bottom / 100% 10px no-repeat scroll; }
+  .side-group + .side-group { margin-top: 10px; }
+  .side-head { padding: 0 10px 4px; font-size: 11px; font-weight: 700; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
   .side[data-rail] .side-group + .side-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-  .side-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 8px 10px; border-radius: 9px; color: var(--ink2); font-size: 13.5px; font-weight: 600; line-height: 1.25; text-align: left; transition: background-color .15s ease, color .15s ease; }
-  .side-item + .side-item, .side-item + form, form + .side-item { margin-top: 2px; }
+  .side-item { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 6px 10px; border-radius: 9px; color: var(--ink2); font-size: 13.5px; font-weight: 600; line-height: 1.25; text-align: left; transition: background-color .15s ease, color .15s ease; }
+  .side-item + .side-item, .side-item + form, form + .side-item { margin-top: 1px; }
   .side-item > svg { width: 18px; height: 18px; flex-shrink: 0; stroke-width: 1.8; }
   .side-item:hover { background: var(--soft); color: var(--text); }
   .side-item[aria-current="page"] { background: var(--primary-soft); color: var(--primary-ink); }
   .side[data-rail] .side-item { justify-content: center; padding: 8px 0; }
   .side-lock { width: 14px; height: 14px; flex-shrink: 0; color: var(--muted); }
-  .side-foot { flex-shrink: 0; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-  .side-user { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 6px 8px 8px; }
-  .side[data-rail] .side-user { justify-content: center; padding: 6px 0 8px; }
+  .side-foot { flex-shrink: 0; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .side-user { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 4px 4px 2px 8px; }
+  .side-user-acts { display: flex; flex-shrink: 0; align-items: center; gap: 2px; }
+  .side[data-rail] .side-user { flex-direction: column; justify-content: center; gap: 4px; padding: 4px 0 2px; }
+  .side[data-rail] .side-user-acts { flex-direction: column; }
   .side-avatar { display: flex; width: 32px; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 10px; background: var(--primary-soft); color: var(--primary-ink); font-size: 13px; font-weight: 800; }
-  @media (max-width: 1023px) { .side-item { min-height: 44px; } }
+  @media (max-width: 1023px) { .side-item { min-height: 44px; } .side-user-acts .icon-btn { width: 44px; height: 44px; } }
 
   .topbar { display: flex; height: var(--topbar-h); align-items: center; gap: 10px; padding: 0 14px; background: var(--side); border-bottom: 1px solid var(--border); }
   @media (min-width: 640px) { .topbar { padding: 0 28px; gap: 12px; } }
@@ -528,7 +541,14 @@ html[data-theme="dark"] .live-chip:not([data-state="off"]) { color: var(--color-
 
   /* Opaque even where the tone colour is translucent (dark mode), because the strip is sticky over the page. */
   .notices { position: relative; }
-  .notices:not([data-all]) .notices-list > :nth-child(n+3) { display: none; }
+  /* Most serious first (bad, support, warn, info); components/shell/notices.tsx marks all but the first two data-over. Until
+     it has run, the first two in source order show (the layout already passes them in this order). */
+  .notices-list { display: flex; flex-direction: column; }
+  .notices-list > * { order: 3; }
+  .notices-list > [data-tone="bad"] { order: 0; }
+  .notices-list > [data-tone="support"] { order: 1; }
+  .notices-list > [data-tone="warn"] { order: 2; }
+  .notices:not([data-all]) .notices-list:not([data-ranked]) > :nth-child(n+3), .notices:not([data-all]) .notices-list[data-ranked] > [data-over] { display: none; }
   .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 14px; font-size: 12.5px; font-weight: 500; line-height: 1.4; border-bottom: 1px solid var(--border); background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--side); color: var(--primary-ink); }
   @media (min-width: 640px) { .notice { padding: 7px 28px; } }
   .notice > svg { width: 15px; height: 15px; flex-shrink: 0; }

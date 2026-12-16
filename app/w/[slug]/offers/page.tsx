@@ -51,7 +51,7 @@ export default async function Offers({ params, searchParams }: { params: Promise
       <PageHeader info={HELP.offers} icon={<TagIcon />} tone="pink" title="Offers" desc="Student discounts and scholarships. These are separate from your subscription coupons.">
         {canManage && <Modal label={<><Plus className="h-3.5 w-3.5" />New offer</>} title="New offer" className="btn-primary" wide><OfferForm /></Modal>}
       </PageHeader>
-      {canManage && <Tabs current={tab === "scholarships" ? `${base}?tab=scholarships` : base} items={[[base, "Offers"], [`${base}?tab=scholarships`, `Scholarship review (${pending})`]]} />}
+      {canManage && <Tabs label="Offers" active={tab} items={[{ key: "offers", href: base, label: "Offers" }, { key: "scholarships", href: `${base}?tab=scholarships`, label: `Scholarship review (${pending})` }]} />}
       <Card title={tab === "offers" ? "All offers" : "Scholarship applications"} sub={tab === "offers" ? `${offers.length} ${offers.length === 1 ? "offer" : "offers"}` : `${pending} waiting for a decision`} pad={false}>
         {tab === "offers" ? (
           offers.length === 0 ? <Empty title="No offers yet" desc="Create an early-bird discount, a coupon or a scholarship, then link it to a landing page." /> : (

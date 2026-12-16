@@ -64,12 +64,12 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
     addEventListener("pointermove", move); addEventListener("pointerup", up);
   };
 
-  if (disabled) return <label className="block"><span className="label">{label}</span><textarea className="input font-mono text-[12px]" rows={10} value={html} disabled readOnly /></label>;
+  if (disabled) return <label className="block"><span className="label">{label}</span><textarea className="input font-mono text-xs" rows={10} value={html} disabled readOnly /></label>;
 
   const Btn = ({ title, on, children }: { title: string; on: () => void; children: ReactNode }) => (
     <button type="button" title={title} aria-label={title} className="btn btn-sm px-2" onMouseDown={(e) => e.preventDefault()} onClick={on}>{children}</button>
   );
-  const sel = "input h-7 w-auto py-0 text-[12px]";
+  const sel = "input h-7 w-auto py-0 text-xs";
 
   return (
     <div ref={wrap} className="relative">
@@ -78,7 +78,7 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
         <span className="label mb-0">{label}</span>
         <div className="inline-flex rounded-full border border-line bg-white p-0.5" role="group" aria-label="Editor view">
           {([["design", "Designer", Palette], ["visual", "Visual", Eye], ["html", "HTML + CSS", Code2]] as const).map(([k, l, I]) => (
-            <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-semibold transition ${mode === k ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}><I className="h-3.5 w-3.5" />{l}</button>
+            <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${mode === k ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}><I className="h-3.5 w-3.5" />{l}</button>
           ))}
         </div>
       </div>
@@ -88,7 +88,7 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
       ) : mode === "html" ? (
         <div data-email-editor>
           <EmailToolbar upload={upload} color={color} />
-          <textarea className="input font-mono text-[12px]" rows={16} aria-label={label} value={html} onChange={(e) => set(e.target.value)} />
+          <textarea className="input font-mono text-xs" rows={16} aria-label={label} value={html} onChange={(e) => set(e.target.value)} />
         </div>
       ) : (
         <>
@@ -139,21 +139,21 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
           {icons && (
             <div className="mb-1.5 space-y-1.5 rounded-xl border border-line bg-white p-2 shadow-sm" role="group" aria-label="Icons">
               {ICONS.map(([g, list]) => (
-                <div key={g} className="flex flex-wrap items-center gap-0.5"><span className="mr-2 w-24 text-[11px] text-mute">{g}</span>
-                  {list.map((ic) => <button key={ic} type="button" className="h-8 w-8 rounded-lg text-[18px] hover:bg-gray-100" aria-label={`Insert ${ic}`} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(`<span style="font-size:22px;line-height:1">${ic}</span>&nbsp;`)}>{ic}</button>)}
+                <div key={g} className="flex flex-wrap items-center gap-0.5"><span className="mr-2 w-24 text-xs text-mute">{g}</span>
+                  {list.map((ic) => <button key={ic} type="button" className="h-8 w-8 rounded-lg text-xl hover:bg-gray-100" aria-label={`Insert ${ic}`} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(`<span style="font-size:22px;line-height:1">${ic}</span>&nbsp;`)}>{ic}</button>)}
                 </div>
               ))}
             </div>
           )}
           {img && (
-            <div className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-brand/40 bg-indigo-50/60 px-2.5 py-1.5 text-[12px]" role="group" aria-label="Picture size">
+            <div className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-brand/40 bg-indigo-50/60 px-2.5 py-1.5 text-xs" role="group" aria-label="Picture size">
               <b className="text-ink">Picture</b>
               <label className="flex items-center gap-1.5">Width<input type="range" min={40} max={600} value={Math.round(img.getBoundingClientRect().width)} onChange={(e) => size(img, Number(e.target.value))} onPointerUp={sync} aria-label="Picture width" className="w-32" /><span className="w-12 tabular-nums">{Math.round(img.getBoundingClientRect().width)} px</span></label>
               {SIZES.map(([w, l]) => <button key={l} type="button" className="btn btn-sm" onClick={() => { size(img, w); sync(); }}>{l}</button>)}
               <Btn title="Picture left" on={() => align(img, "left")}><AlignLeft className="h-3.5 w-3.5" /></Btn>
               <Btn title="Picture centre" on={() => align(img, "center")}><AlignCenter className="h-3.5 w-3.5" /></Btn>
               <Btn title="Picture right" on={() => align(img, "right")}><AlignRight className="h-3.5 w-3.5" /></Btn>
-              <label className="flex items-center gap-1.5">Alt text<input className="input h-7 w-36 py-0 text-[12px]" defaultValue={img.alt} onChange={(e) => { img.alt = e.target.value; sync(); }} placeholder="Describe the picture" /></label>
+              <label className="flex items-center gap-1.5">Alt text<input className="input h-7 w-36 py-0 text-xs" defaultValue={img.alt} onChange={(e) => { img.alt = e.target.value; sync(); }} placeholder="Describe the picture" /></label>
               <button type="button" className="btn btn-sm text-red-700" onClick={() => { img.remove(); setImg(null); sync(); }}><Trash2 className="h-3.5 w-3.5" />Remove</button>
             </div>
           )}
@@ -163,7 +163,7 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
               onFocus={() => { document.execCommand("defaultParagraphSeparator", false, "p"); }}
               onInput={() => { remember(); sync(); }} onKeyUp={remember} onMouseUp={remember} onLoadCapture={() => tick((x) => x + 1)}
               onClick={(e) => { const t = e.target as HTMLElement; setImg(t.tagName === "IMG" ? (t as HTMLImageElement) : null); }}
-              className="email-canvas mx-auto min-h-[340px] w-full max-w-[640px] rounded-xl border border-line bg-white p-4 text-[15px] leading-relaxed text-gray-800 outline-none focus:border-brand [&_a]:text-brand [&_a]:underline [&_h1]:mb-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mb-1.5 [&_h3]:text-lg [&_h3]:font-bold [&_img]:cursor-pointer [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6"
+              className="email-canvas mx-auto min-h-[340px] w-full max-w-[640px] rounded-xl border border-line bg-white p-4 text-[15px] leading-relaxed text-gray-800 outline-none focus:border-brand [&_a]:text-brand [&_a]:underline [&_h1]:mb-2 [&_h1]:text-[24px] [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-[20px] [&_h2]:font-bold [&_h3]:mb-1.5 [&_h3]:text-[18px] [&_h3]:font-bold [&_img]:cursor-pointer [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6"
             />
             {rect && img && (
               <div className="pointer-events-none absolute border-2 border-brand" style={{ left: rect.l, top: rect.t, width: rect.w, height: rect.h }}>

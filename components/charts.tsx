@@ -8,7 +8,7 @@ export { Chart, Chart as AreaChart, type Series } from "./chart";
 import { Chart } from "./chart";
 
 export function Legend({ items }: { items: [ReactNode, string][] }) {
-  return <figcaption className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-mute">{items.map(([l, c], i) => <span key={i} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: c }} />{l}</span>)}</figcaption>;
+  return <figcaption className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-mute">{items.map(([l, c], i) => <span key={i} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: c }} />{l}</span>)}</figcaption>;
 }
 
 /** Donut with a centre total and a legend that shows every slice's value and share. Beyond 8 slices the smallest are grouped as "Others". */
@@ -27,9 +27,9 @@ export function Donut({ data, center, sub, money }: { data: { label: string; val
           const el = <circle key={d.label} cx="50" cy="50" r={R} fill="none" stroke={PALETTE[i % PALETTE.length]} strokeWidth="13" strokeDasharray={`${Math.max(0, len - gap)} ${C - len + gap}`} strokeDashoffset={-off} className="chart-fade transition hover:opacity-80" style={{ animationDelay: `${i * 60}ms` }}><title>{`${d.label}: ${v(d.value)} (${share(d.value)}%)`}</title></circle>;
           off += len; return el;
         })}</g>
-        <g><text x="50" y="49" textAnchor="middle" className="fill-gray-900 text-[13px] font-bold">{center ?? (money ? `₹${fmt(total)}` : fmt(total))}</text>{sub && <text x="50" y="61" textAnchor="middle" className="fill-gray-500 text-[7px]">{sub}</text>}</g>
+        <g><text x="50" y="49" textAnchor="middle" className="fill-gray-900 text-sm font-bold">{center ?? (money ? `₹${fmt(total)}` : fmt(total))}</text>{sub && <text x="50" y="61" textAnchor="middle" className="fill-gray-500 text-[7px]">{sub}</text>}</g>
       </svg>
-      <ul className="min-w-[170px] flex-1 space-y-1.5 text-[12px]">
+      <ul className="min-w-[170px] flex-1 space-y-1.5 text-xs">
         {rows.map((d, i) => (
           <li key={d.label} className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-[4px]" style={{ background: PALETTE[i % PALETTE.length] }} /><span className="min-w-0 flex-1 truncate text-ink" title={d.label}>{d.label}</span><span className="tabular-nums text-mute">{v(d.value)}</span><b className="w-11 text-right tabular-nums text-ink">{share(d.value)}%</b></li>
         ))}
@@ -53,9 +53,9 @@ export function Funnel({ steps, money }: { steps: { label: ReactNode; value: num
         const prev = i ? steps[i - 1].value : 0, ofPrev = i && prev ? (s.value / prev) * 100 : null, ofFirst = first ? (s.value / first) * 100 : 0, lost = i && prev > s.value ? prev - s.value : 0;
         return (
           <li key={i}>
-            <div className="flex items-baseline justify-between gap-2 text-[12.5px]"><span className="min-w-0 truncate font-semibold text-ink">{s.label}</span><span className="shrink-0 tabular-nums text-copy"><b className="text-ink">{money ? "₹" : ""}{s.value.toLocaleString("en-IN")}</b>{i > 0 && <span className="ml-1.5 text-mute">{pc(ofFirst)}% of start</span>}</span></div>
+            <div className="flex items-baseline justify-between gap-2 text-sm"><span className="min-w-0 truncate font-semibold text-ink">{s.label}</span><span className="shrink-0 tabular-nums text-copy"><b className="text-ink">{money ? "₹" : ""}{s.value.toLocaleString("en-IN")}</b>{i > 0 && <span className="ml-1.5 text-mute">{pc(ofFirst)}% of start</span>}</span></div>
             <span className="mt-1 block h-3 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full" style={{ width: `${s.value ? Math.max(1.5, (s.value / max) * 100) : 0}%`, background: s.color ?? PALETTE[i % PALETTE.length], animationDelay: `${i * 70}ms` }} /></span>
-            {(i > 0 || s.note) && <div className="mt-0.5 flex flex-wrap justify-between gap-x-3 text-[11px] text-mute">{i > 0 ? <span>{ofPrev != null ? `${pc(ofPrev)}% of the step before` : ""}{lost ? ` · ${lost.toLocaleString("en-IN")} dropped off` : ""}</span> : <span />}{s.note && <span>{s.note}</span>}</div>}
+            {(i > 0 || s.note) && <div className="mt-0.5 flex flex-wrap justify-between gap-x-3 text-xs text-mute">{i > 0 ? <span>{ofPrev != null ? `${pc(ofPrev)}% of the step before` : ""}{lost ? ` · ${lost.toLocaleString("en-IN")} dropped off` : ""}</span> : <span />}{s.note && <span>{s.note}</span>}</div>}
           </li>
         );
       })}
@@ -72,12 +72,12 @@ export function Heatmap({ cells, fmt = (v: number) => String(v), unit = "", min 
       <div className="overflow-x-auto"><div className="min-w-[480px]">
         <div className="ml-9 grid text-[9.5px] text-mute" style={grid}>{Array.from({ length: 24 }, (_, h) => <span key={h} className="text-center">{h % 3 === 0 ? hr(h) : ""}</span>)}</div>
         {DAYS.map((d, di) => (
-          <div key={d} className="mt-[3px] flex items-center gap-1.5"><span className="w-7 text-[10.5px] text-mute">{d}</span>
+          <div key={d} className="mt-[3px] flex items-center gap-1.5"><span className="w-7 text-xs text-mute">{d}</span>
             <div className="grid flex-1 gap-[3px]" style={grid}>{Array.from({ length: 24 }, (_, h) => { const c = get.get(di * 24 + h), v = c?.value ?? 0, t = max ? v / max : 0; return <span key={h} className="h-5 rounded-[4px]" style={{ background: v > min ? `rgba(47,86,214,${0.12 + t * 0.88})` : "var(--chart-grid)" }} title={`${d} ${hr(h)}: ${fmt(v)}${unit}${c?.hint ? ` · ${c.hint}` : ""}`} />; })}</div>
           </div>
         ))}
       </div></div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute"><span>{best ? <>Highest: <b className="text-ink">{DAYS[best.day]} {hr(best.hour)}</b> ({fmt(best.value)}{unit})</> : "Not enough data yet"}</span><span className="inline-flex items-center gap-1">Less<span className="h-2.5 w-16 rounded-full" style={{ background: "linear-gradient(90deg, rgba(47,86,214,.12), rgba(47,86,214,1))" }} />More</span></div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-mute"><span>{best ? <>Highest: <b className="text-ink">{DAYS[best.day]} {hr(best.hour)}</b> ({fmt(best.value)}{unit})</> : "Not enough data yet"}</span><span className="inline-flex items-center gap-1">Less<span className="h-2.5 w-16 rounded-full" style={{ background: "linear-gradient(90deg, rgba(47,86,214,.12), rgba(47,86,214,1))" }} />More</span></div>
     </div>
   );
 }
@@ -88,7 +88,7 @@ export function RankBars({ data, money, color = "#10b981", share, unit = "" }: {
   return (
     <ul className="space-y-2">
       {data.map((d, i) => (
-        <li key={d.key ?? String(i)} className="text-[12px]">
+        <li key={d.key ?? String(i)} className="text-xs">
           <div className="mb-0.5 flex items-baseline justify-between gap-2"><span className="min-w-0 truncate text-ink">{d.label}</span><span className="shrink-0 tabular-nums font-semibold text-ink">{money ? "₹" : ""}{d.value.toLocaleString("en-IN")}{unit}{share && sum > 0 && <span className="ml-1 font-normal text-mute">{((d.value / sum) * 100).toFixed(d.value / sum < 0.1 ? 1 : 0)}%</span>}{d.sub && <span className="ml-1 font-normal text-mute">{d.sub}</span>}</span></div>
           <span className="block h-2 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full" style={{ width: `${d.value ? Math.max(2, (d.value / max) * 100) : 0}%`, background: color, animationDelay: `${i * 40}ms` }} /></span>
         </li>
@@ -113,7 +113,7 @@ export function Ring({ pct, color = "#10b981", label, size = 112 }: { pct: numbe
     <svg viewBox="0 0 100 100" width={size} height={size} className="shrink-0" role="img" aria-label={`${Math.round(pct)}%`}>
       <g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r={R} fill="none" stroke="var(--chart-grid)" strokeWidth="10" />
       <circle cx="50" cy="50" r={R} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${(p / 100) * C} ${C}`} className="chart-fade" /></g>
-      <g><text x="50" y="54" textAnchor="middle" className="fill-gray-900 text-[17px] font-bold">{label ?? `${Math.round(pct)}%`}</text></g>
+      <g><text x="50" y="54" textAnchor="middle" className="fill-gray-900 text-lg font-bold">{label ?? `${Math.round(pct)}%`}</text></g>
     </svg>
   );
 }
@@ -155,7 +155,7 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
   // Sequential scale, light to deep indigo; states with no buyers stay neutral grey.
   if (!by.size) return (
     // No state at all: a short note instead of an empty grey map.
-    <p className="flex items-start gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[12.5px] text-copy">No state in this period yet. Appx sends the student&apos;s state with signups and purchases when it is filled in the app; the map fills in by itself.</p>
+    <p className="flex items-start gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-sm text-copy">No state in this period yet. Appx sends the student&apos;s state with signups and purchases when it is filled in the app; the map fills in by itself.</p>
   );
   const shade = (v: number) => (v ? `rgba(47,86,214,${(0.16 + 0.84 * Math.sqrt(v / max)).toFixed(2)})` : "var(--chart-grid)");
   return (
@@ -175,26 +175,26 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
             );
           })}
         </div>
-        <div className="mt-2 flex items-center gap-2 text-[10.5px] text-mute">
+        <div className="mt-2 flex items-center gap-2 text-xs text-mute">
           <span>Fewer</span><span className="h-2 flex-1 rounded-full" style={{ background: "linear-gradient(90deg, rgba(47,86,214,.16), rgba(47,86,214,1))" }} /><span>More {metric}</span>
         </div>
       </div>
       <div className="min-w-0">
-        {ranked.length === 0 ? <p className="text-[12.5px] text-mute">No state in purchases yet. Appx sends the student&apos;s state with each purchase when it is filled in the app.</p> : (
+        {ranked.length === 0 ? <p className="text-sm text-mute">No state in purchases yet. Appx sends the student&apos;s state with each purchase when it is filled in the app.</p> : (
           <ol className="space-y-1.5">
             {ranked.slice(0, 10).map((r, i) => (
-              <li key={r.id} className="grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-2 text-[12.5px]">
-                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10.5px] font-bold ${i < 3 ? "ico ico-peri text-white" : "bg-gray-100 text-mute"}`}>{i + 1}</span>
+              <li key={r.id} className="grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-2 text-sm">
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold ${i < 3 ? "ico ico-peri text-white" : "bg-gray-100 text-mute"}`}>{i + 1}</span>
                 <span className="min-w-0">
                   <span className="flex items-baseline justify-between gap-2"><span className="truncate font-semibold text-ink">{r.name}</span><span className="shrink-0 tabular-nums text-mute">{metric === "purchases" ? fmtMoney(r.revenue) : `${r.signups} signup${r.signups === 1 ? "" : "s"}`}</span></span>
                   <span className="mt-0.5 block h-1.5 overflow-hidden rounded-full bg-gray-100"><span className="chart-bar block h-full rounded-full bg-brand" style={{ width: `${val(r) ? Math.max(2, (val(r) / max) * 100) : 0}%` }} /></span>
                 </span>
-                <span className="w-16 text-right tabular-nums font-semibold text-ink">{val(r)}<span className="ml-0.5 text-[10.5px] font-normal text-mute">{total ? ` · ${Math.round((val(r) / total) * 100)}%` : ""}</span></span>
+                <span className="w-16 text-right tabular-nums font-semibold text-ink">{val(r)}<span className="ml-0.5 text-xs font-normal text-mute">{total ? ` · ${Math.round((val(r) / total) * 100)}%` : ""}</span></span>
               </li>
             ))}
           </ol>
         )}
-        {other > 0 && <p className="mt-2 text-[11.5px] text-mute">{other} purchases had a place we could not match to a state.</p>}
+        {other > 0 && <p className="mt-2 text-xs text-mute">{other} purchases had a place we could not match to a state.</p>}
       </div>
     </div>
   );

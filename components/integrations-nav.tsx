@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { Bot, CreditCard, Mail, Plug, Target, Unplug, Webhook, Infinity as MetaIcon } from "lucide-react";
-import { LinkSpinner } from "@/components/client";
+import { Tabs } from "@/components/ui";
 import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
 import type { IntKey, IntStatus } from "@/lib/integration-status";
 
@@ -18,18 +17,15 @@ export const STATE: Record<IntStatus["state"], [string, string]> = { connected: 
 /** Tabs on every integration page: switch between integrations, each with a dot showing if it is connected. */
 export function IntegrationsNav({ slug, current, status }: { slug: string; current: IntKey; status: IntStatus[] }) {
   return (
-    <nav className="seg-tabs mb-3" aria-label="Integrations">
-      <Link href={`/${slug}/integrations`} className="seg-tab"><Unplug />All integrations<LinkSpinner /></Link>
-      {(Object.keys(INTEGRATIONS) as IntKey[]).map((k) => {
-        const I = INTEGRATIONS[k].icon, st = status.find((x) => x.key === k)?.state ?? "off";
-        return (
-          <Link key={k} href={`/${slug}/integrations/${INTEGRATIONS[k].path}`} aria-current={current === k ? "page" : undefined} className="seg-tab">
-            <I />{INTEGRATIONS[k].label}
-            <span className={`h-2 w-2 rounded-full ${st === "connected" ? "bg-emerald-500" : st === "attention" ? "bg-red-500" : "bg-gray-300"}`} title={STATE[st][0]} aria-label={STATE[st][0]} />
-            <LinkSpinner />
-          </Link>
-        );
-      })}
-    </nav>
+    <Tabs label="Integrations" active={current} className="mb-3" items={[
+      { key: "all", href: `/${slug}/integrations`, label: "All integrations", icon: Unplug },
+      ...(Object.keys(INTEGRATIONS) as IntKey[]).map((k) => {
+        const st = status.find((x) => x.key === k)?.state ?? "off";
+        return {
+          key: k, href: `/${slug}/integrations/${INTEGRATIONS[k].path}`, label: INTEGRATIONS[k].label, icon: INTEGRATIONS[k].icon,
+          extra: <span className={`h-2 w-2 rounded-full ${st === "connected" ? "bg-emerald-500" : st === "attention" ? "bg-red-500" : "bg-gray-300"}`} title={STATE[st][0]} aria-label={STATE[st][0]} />,
+        };
+      }),
+    ]} />
   );
 }

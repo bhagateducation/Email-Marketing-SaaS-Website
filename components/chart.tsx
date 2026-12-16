@@ -63,14 +63,14 @@ function Snapshot({ labels, series }: { labels: string[]; series: Series[] }) {
           const d = before != null && before > 0 ? Math.round(((now - before) / before) * 100) : null;
           return (
             <div key={s.name} className="rounded-xl border border-line bg-white px-2.5 py-2">
-              <span className="flex items-center gap-1.5 text-[11.5px] text-copy"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden /><span className="truncate">{s.name}</span></span>
-              <span className="mt-0.5 block text-[18px] font-bold leading-tight tabular-nums text-ink">{full(N === 2 ? now : agg(s), s.money, s.agg === "avg" || s.unit ? 1 : 0, s.unit)}</span>
-              <span className="block truncate text-[10.5px] text-mute">{s.dashed ? "Same length before" : N === 2 ? <>{labels[1]}{d != null && <span className={`ml-1 font-semibold ${d >= 0 ? "text-emerald-700" : "text-red-700"}`}>{d >= 0 ? "▲" : "▼"} {Math.abs(d)}% vs {labels[0]}</span>}</> : labels[0]}</span>
+              <span className="flex items-center gap-1.5 text-xs text-copy"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden /><span className="truncate">{s.name}</span></span>
+              <span className="mt-0.5 block text-xl font-bold leading-tight tabular-nums text-ink">{full(N === 2 ? now : agg(s), s.money, s.agg === "avg" || s.unit ? 1 : 0, s.unit)}</span>
+              <span className="block truncate text-xs text-mute">{s.dashed ? "Same length before" : N === 2 ? <>{labels[1]}{d != null && <span className={`ml-1 font-semibold ${d >= 0 ? "text-emerald-700" : "text-red-700"}`}>{d >= 0 ? "▲" : "▼"} {Math.abs(d)}% vs {labels[0]}</span>}</> : labels[0]}</span>
             </div>
           );
         })}
       </div>
-      <figcaption className="mt-1.5 text-[11px] text-mute">A trend line needs at least 3 days. Pick a longer date range to see one.</figcaption>
+      <figcaption className="mt-1.5 text-xs text-mute">A trend line needs at least 3 days. Pick a longer date range to see one.</figcaption>
     </figure>
   );
 }
@@ -114,7 +114,7 @@ function Plot({ labels, series, kind = "area", height = 230, independent, target
   const total = (i: number) => bars.reduce((a, s) => a + (s.values[i] ?? 0), 0);
   const delta = (s: Series, i: number) => { const p = s.values[i - 1], c = s.values[i]; return i > 0 && p > 0 && c != null ? ((c - p) / p) * 100 : null; };
 
-  if (!N || series.every((s) => s.values.every((v) => !v))) return <>{empty ?? <p className="rounded-xl bg-gray-50 px-3 py-8 text-center text-[12.5px] text-mute">No data in this period.</p>}</>;
+  if (!N || series.every((s) => s.values.every((v) => !v))) return <>{empty ?? <p className="rounded-xl bg-gray-50 px-3 py-8 text-center text-sm text-mute">No data in this period.</p>}</>;
   const ticks = (sc: { top: number; step: number }) => Array.from({ length: Math.round(sc.top / sc.step) + 1 }, (_, k) => k * sc.step);
   const avgLine = barMode && !stacked && bars.length === 1 && N > 2 ? agg({ ...bars[0], agg: "avg" }) : 0;
   const tipRight = at != null && x(at) > W * 0.55;
@@ -148,18 +148,18 @@ function Plot({ labels, series, kind = "area", height = 230, independent, target
           {at == null && live.filter((s) => typeOf(s) !== "bar" && !s.dashed && N > 1).map((s) => <circle key={s.name} cx={x(N - 1)} cy={y(s, s.values[N - 1] ?? 0)} r="3.5" fill="var(--color-surface)" stroke={s.color} strokeWidth="2" />)}
         </svg>
         {at != null && (
-          <div className="pointer-events-none absolute z-20 min-w-[160px] max-w-[260px] rounded-xl border border-line bg-white/97 px-3 py-2 text-[12px] shadow-xl backdrop-blur" style={{ top: 6, ...(tipRight ? { right: W - x(at) + 12 } : { left: x(at) + 12 }) }} role="status">
+          <div className="pointer-events-none absolute z-20 min-w-[160px] max-w-[260px] rounded-xl border border-line bg-white/97 px-3 py-2 text-xs shadow-xl backdrop-blur" style={{ top: 6, ...(tipRight ? { right: W - x(at) + 12 } : { left: x(at) + 12 }) }} role="status">
             <div className="font-semibold text-ink">{labels[at]}</div>
-            {hints?.[at] && <div className="mb-1 text-[11px] text-mute">{hints[at]}</div>}
+            {hints?.[at] && <div className="mb-1 text-xs text-mute">{hints[at]}</div>}
             {live.map((s) => { const dl = delta(s, at); return (
               <div key={s.name} className="mt-0.5 flex items-center justify-between gap-3"><span className="inline-flex min-w-0 items-center gap-1.5 text-copy"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color }} /><span className="truncate">{s.name}</span></span>
-                <span className="shrink-0 tabular-nums"><b className="text-ink">{full(s.values[at] ?? 0, s.money, s.agg === "avg" || s.unit ? 1 : 0, s.unit)}</b>{dl != null && !s.dashed && <span className={`ml-1.5 text-[10.5px] font-semibold ${dl >= 0 ? "text-emerald-700" : "text-red-700"}`}>{dl >= 0 ? "▲" : "▼"} {Math.abs(Math.round(dl))}%</span>}</span></div>
+                <span className="shrink-0 tabular-nums"><b className="text-ink">{full(s.values[at] ?? 0, s.money, s.agg === "avg" || s.unit ? 1 : 0, s.unit)}</b>{dl != null && !s.dashed && <span className={`ml-1.5 text-xs font-semibold ${dl >= 0 ? "text-emerald-700" : "text-red-700"}`}>{dl >= 0 ? "▲" : "▼"} {Math.abs(Math.round(dl))}%</span>}</span></div>
             ); })}
             {stacked && bars.length > 1 && <div className="mt-1 flex justify-between border-t border-line pt-1"><span className="text-mute">Total</span><b className="tabular-nums text-ink">{full(total(at), money(bars))}</b></div>}
           </div>
         )}
       </div>
-      {independent && live.length > 1 && <p className="mt-1.5 text-[10.5px] text-mute">Each series is drawn on its own scale, so read the exact numbers in the cards below or by hovering.</p>}
+      {independent && live.length > 1 && <p className="mt-1.5 text-xs text-mute">Each series is drawn on its own scale, so read the exact numbers in the cards below or by hovering.</p>}
       {/* Summary: one card per line. Press to hide or show it; the chart rescales. */}
       {summary && (
         <figcaption className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${series.length > 3 ? 130 : 150}px, 1fr))` }}>
@@ -168,9 +168,9 @@ function Plot({ labels, series, kind = "area", height = 230, independent, target
             return (
               <button key={s.name} type="button" aria-pressed={!hidden} onClick={() => setOff((o) => { const n = new Set(o); if (n.has(s.name)) n.delete(s.name); else if (n.size < series.length - 1) n.add(s.name); return n; })}
                 className={`rounded-xl border bg-white px-2.5 py-1.5 text-left transition hover:border-gray-300 ${hidden ? "border-line opacity-45" : "border-line"}`}>
-                <span className="flex items-center gap-1.5 text-[11.5px] text-copy"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.dashed ? "transparent" : s.color, border: s.dashed ? `2px dashed ${s.color}` : undefined }} /><span className="truncate">{s.name}</span></span>
-                <span className="block text-[16px] font-bold leading-tight tabular-nums text-ink">{full(t, s.money, s.agg === "avg" || s.unit ? 1 : 0, s.unit)}</span>
-                {s.values.length > 1 && <span className="block truncate text-[10.5px] text-mute">{per ? `${full(avg, s.money, avg < 10 ? 1 : 0)} per ${per}` : `Avg ${full(avg, s.money, avg < 10 ? 1 : 0)}`} · Peak {full(s.values[peak] ?? 0, s.money)} ({labels[peak]})</span>}
+                <span className="flex items-center gap-1.5 text-xs text-copy"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.dashed ? "transparent" : s.color, border: s.dashed ? `2px dashed ${s.color}` : undefined }} /><span className="truncate">{s.name}</span></span>
+                <span className="block text-lg font-bold leading-tight tabular-nums text-ink">{full(t, s.money, s.agg === "avg" || s.unit ? 1 : 0, s.unit)}</span>
+                {s.values.length > 1 && <span className="block truncate text-xs text-mute">{per ? `${full(avg, s.money, avg < 10 ? 1 : 0)} per ${per}` : `Avg ${full(avg, s.money, avg < 10 ? 1 : 0)}`} · Peak {full(s.values[peak] ?? 0, s.money)} ({labels[peak]})</span>}
               </button>
             );
           })}

@@ -26,14 +26,14 @@ export function Topbar({ mark, crumb, title, search, switcher, actions }: {
   return (
     <header className="topbar">
       {mark && <span className="shrink-0 lg:hidden">{mark}</span>}
-      <div className="min-w-0 flex-1 truncate text-[13.5px] text-mute">
+      <div className="min-w-0 flex-1 truncate text-sm text-mute">
         {crumb && <span className="hidden sm:inline">{crumb}<span className="mx-1.5 text-[color:var(--faint)]" aria-hidden>/</span></span>}
         <b className="font-bold text-ink">{title}</b>
       </div>
       {search && (
         <Form action={search.action} role="search" aria-label={search.placeholder} className="relative hidden w-[320px] min-w-0 shrink md:block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" aria-hidden />
-          <label><span className="sr-only">{search.placeholder}</span><input name="q" type="search" placeholder={search.placeholder} className="input h-9 pl-9 text-[13px]" /></label>
+          <label><span className="sr-only">{search.placeholder}</span><input name="q" type="search" placeholder={search.placeholder} className="input h-9 pl-9 text-sm" /></label>
         </Form>
       )}
       {search && <button type="button" className="icon-btn md:hidden" aria-label={search.placeholder} title={search.placeholder} onClick={() => setSheet(true)}><Search aria-hidden /></button>}

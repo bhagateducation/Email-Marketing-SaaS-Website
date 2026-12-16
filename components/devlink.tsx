@@ -12,7 +12,7 @@ export async function DevLink({ kind }: { kind: "verify" | "reset" }) {
   const href = m?.html?.match(new RegExp(`href="([^"]*/${kind}/[^"]+)"`))?.[1];
   if (!href) return null;
   return (
-    <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12.5px] text-amber-900">
+    <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
       <b>Demo mode:</b> email sending is not configured, so the link is shown here instead of being emailed.{" "}
       <a href={href} className="font-semibold underline">Open the {kind === "verify" ? "confirmation" : "reset"} link</a>
     </div>

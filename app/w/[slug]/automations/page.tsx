@@ -12,7 +12,7 @@ import { daysOf } from "@/lib/range";
 import { Mail as MailIcon } from "lucide-react";
 import { zoneOffsetSql } from "@/lib/pure";
 import { memo } from "@/lib/memo";
-import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Tile, Upgrade } from "@/components/ui";
+import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tile, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit, SwitchToggle, FilterMenu } from "@/components/client";
 import { addRevenuePack, bulkWorkflows, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
 import { readScope } from "@/lib/scope";

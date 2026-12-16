@@ -34,9 +34,9 @@ export function ScopePicker({ value }: { value: string }) {
     router.refresh();
   };
   return (
-    <label className="flex items-center gap-1.5 text-[12px] font-semibold text-copy">
+    <label className="flex items-center gap-1.5 text-xs font-semibold text-copy">
       <span className="sr-only sm:not-sr-only">Show</span>
-      <select value={value} onChange={(e) => set(e.target.value)} className="input h-8 w-auto text-[12.5px]" aria-label="Product type to show">
+      <select value={value} onChange={(e) => set(e.target.value)} className="input h-8 w-auto text-sm" aria-label="Product type to show">
         <option value="">All (combined)</option>
         {KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
       </select>

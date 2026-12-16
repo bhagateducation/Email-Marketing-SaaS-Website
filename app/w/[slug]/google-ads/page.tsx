@@ -10,9 +10,9 @@ import { GoogleAdsLogo } from "@/components/brand-icons";
 import { adsManage, adsAction } from "@/app/actions/growth";
 import { ActionButton } from "@/components/client";
 import { adPeriodOf, fmtDate, periodRange, todayIn, vsLabel, type AdPeriod } from "@/lib/pure";
-import { Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
+import { Card, Empty, PageHeader, Stat, Table, Upgrade, Tabs } from "@/components/ui";
 import { AreaChart, Donut, RankBars } from "@/components/charts";
-import { Compare, Delta, Toolbar, pct, PeriodTabs, StatusBadge, StatusFilter, Tabs, Thumb, qsFor, statusGroup } from "@/components/ads-report";
+import { Compare, Delta, Toolbar, pct, PeriodTabs, StatusBadge, StatusFilter, Thumb, qsFor, statusGroup } from "@/components/ads-report";
 
 export const metadata = { title: "Google Ads" };
 const TABS = [["overview", "Overview", LayoutDashboard], ["campaigns", "Campaigns", Target], ["adgroups", "Ad groups", Layers], ["ads", "Ads", Type], ["keywords", "Keywords & searches", KeyRound], ["assets", "Images, videos & text", ImageIcon], ["audience", "Networks, devices & places", Radio], ["conversions", "Conversions", ListChecks]] as const;
@@ -68,7 +68,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
               <span>Showing cost, clicks and conversions only. For ad groups, ads, images and videos, networks, devices, places, calls and statuses, copy the <b>new script</b> from <Link href={`/${slug}/ads`} className="font-semibold underline">Ads setup</Link> and replace the old one in Google Ads.</span></p>
           )}
           {!basic && rep.errors.length > 0 && <p className="mb-3 text-[11.5px] text-mute" title={rep.errors.join("\n")}>Google skipped {rep.errors.length} part{rep.errors.length > 1 ? "s" : ""} of the report (some campaign types do not support every breakdown).</p>}
-          <Tabs tabs={TABS} tab={tab} qs={qs} label="Google Ads sections" />
+          <Tabs label="Google Ads sections" active={tab} items={TABS.map(([k, l, icon]) => ({ key: k, label: l, icon, href: qs({ tab: k, c: "", g: "", as: "" }) }))} />
 
           {tab === "overview" && (() => {
             const a = gTotal(rep.dc, pr.since, pr.until), b = gTotal(rep.dc, pr.prevSince, pr.prevUntil);

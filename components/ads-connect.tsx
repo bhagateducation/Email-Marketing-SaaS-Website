@@ -18,13 +18,13 @@ type Act = React.ComponentProps<typeof ActionForm>["action"];
 export type Choices = { accounts: { id: string; name: string; currency?: string; active?: boolean }[]; pixels: { id: string; name: string; account: string }[]; notes: string[] } | null;
 
 export const Step = ({ i, children }: { i: number; children: React.ReactNode }) => (
-  <li className="flex gap-2.5"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-[11.5px] font-bold text-white">{i}</span><span className="min-w-0 flex-1 pt-0.5">{children}</span></li>
+  <li className="flex gap-2.5"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">{i}</span><span className="min-w-0 flex-1 pt-0.5">{children}</span></li>
 );
 
 /** System User token steps and form, shown on their own or under "Advanced" when Facebook login is set up. */
 const TokenSetup = ({ act }: { act: React.ComponentProps<typeof ActionForm>["action"] }) => (
   <>
-    <ol className="space-y-2 text-[12.5px]">
+    <ol className="space-y-2 text-sm">
       <Step i={1}>Open <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand underline">Business settings → System users <ExternalLink className="h-3 w-3" /></a> and add a system user (role: Employee is enough).</Step>
       <Step i={2}>Press <b>Assign assets</b>: your <b>Ad account</b> with <b>Manage campaigns</b>, and your <b>Pixel / Dataset</b> (Data sources → Datasets) with <b>Manage</b>.</Step>
       <Step i={3}>Press <b>Generate new token</b>, choose any app, tick <b>ads_read</b> and <b>ads_management</b>, set expiry to <b>Never</b>, and copy the token.</Step>
@@ -51,9 +51,9 @@ export function MetaCard({ cfg, act, slug, tz, error, fbReady, choices, choiceEr
   return (
         <Card title="Meta Ads (Facebook & Instagram)" icon={<MetaLogo />}
           actions={cfg.meta ? (cfg.meta.lastError ? <Badge tone="red">needs attention</Badge> : <Badge tone="green">connected</Badge>) : <Badge tone="gray">not connected</Badge>}>
-          {sp.meta_error && <p className="mb-3 flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-[12.5px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{sp.meta_error.slice(0, 200)}</p>}
+          {sp.meta_error && <p className="mb-3 flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-sm text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{sp.meta_error.slice(0, 200)}</p>}
           {cfg.meta ? (
-            <div className="space-y-3 text-[12.5px]">
+            <div className="space-y-3 text-sm">
               <ConnectionWays ways={META_WAYS} current={cfg.meta.via === "facebook" ? "facebook" : "token"} />
               <div className="rounded-xl bg-gray-50 p-3">
                 <div className="font-semibold text-ink">{cfg.meta.name} <span className="font-normal text-mute">({cfg.meta.account}{cfg.meta.currency ? ` · ${cfg.meta.currency}` : ""})</span></div>
@@ -74,10 +74,10 @@ export function MetaCard({ cfg, act, slug, tz, error, fbReady, choices, choiceEr
               </div>
             </div>
           ) : cfg.metaPending ? (
-            <div className="space-y-3 text-[12.5px]">
+            <div className="space-y-3 text-sm">
               <p className="flex items-center gap-1.5 font-semibold text-emerald-700"><Tick className="h-4 w-4" />Logged in with Facebook. Now choose what to connect.</p>
               {choiceError || !choices?.accounts.length ? (
-                <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span>{choiceError ? `Facebook said: ${choiceError}` : "This Facebook login has no ad accounts. Log in with the profile that runs your ads, or ask the account owner to add you in Business settings."}{choices?.notes.length ? <span className="mt-1 block text-[11.5px] text-red-700/80">{choices.notes.join(" · ").slice(0, 600)}</span> : null}</span></p>
+                <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span>{choiceError ? `Facebook said: ${choiceError}` : "This Facebook login has no ad accounts. Log in with the profile that runs your ads, or ask the account owner to add you in Business settings."}{choices?.notes.length ? <span className="mt-1 block text-xs text-red-700/80">{choices.notes.join(" · ").slice(0, 600)}</span> : null}</span></p>
               ) : (
                 <ActionForm action={act} className="space-y-2.5">
                   <input type="hidden" name="intent" value="meta_pick" />
@@ -99,13 +99,13 @@ export function MetaCard({ cfg, act, slug, tz, error, fbReady, choices, choiceEr
                 pros: ["About 1 minute, nothing to copy", "Pixel and ad account chosen from a list"], cons: ["Facebook asks you to log in again about every 60 days"],
                 off: fbReady ? undefined : "Not switched on for this platform yet. Use the token way, or ask the platform owner.",
                 content: (
-                  <div className="space-y-3 text-[12.5px]">
+                  <div className="space-y-3 text-sm">
                     <ol className="space-y-2">
                       <Step i={1}>Make sure your Facebook profile has access to your ad account in <a href="https://business.facebook.com/settings" target="_blank" rel="noreferrer" className="text-brand underline">Meta Business Settings</a>. For pause and budget control it needs <b>Manage campaigns</b>.</Step>
                       <Step i={2}>Press the button below and approve the permissions.</Step>
                       <Step i={3}>Choose your <b>ad account</b> and your <b>Pixel</b> (if you have one) and press <b>Connect</b>.</Step>
                     </ol>
-                    <a href={fbLink} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1877F2] px-4 text-[14px] font-semibold text-white shadow-sm transition hover:bg-[#166FE5] sm:w-auto"><FacebookMark className="h-5 w-5" />Continue with Facebook</a>
+                    <a href={fbLink} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1877F2] px-4 text-base font-semibold text-white shadow-sm transition hover:bg-[#166FE5] sm:w-auto"><FacebookMark className="h-5 w-5" />Continue with Facebook</a>
                     <p className="text-mute">Spend for the last 30 days comes in at once, then every hour. The panel only reads, unless you press Pause, Start or Budget yourself.</p>
                   </div>
                 ) },
@@ -139,7 +139,7 @@ export function GoogleCard({ cfg, act, tz, hook, slug, ready, accounts, error, p
             <Step i={4}>Press <b>Save</b>, then set <b>Frequency: Daily</b>. Done: cost arrives every morning.</Step>
           </ol>
           <div className="relative">
-            <pre className="max-h-64 overflow-auto rounded-xl bg-gray-900 p-3 pt-11 text-[11px] leading-relaxed text-gray-100">{googleScript(hook)}</pre>
+            <pre className="max-h-64 overflow-auto rounded-xl bg-gray-900 p-3 pt-11 text-xs leading-relaxed text-gray-100">{googleScript(hook)}</pre>
             <div className="absolute right-2 top-2 flex items-center gap-1.5"><Note title="Keep it private">The link inside the script is private to your business. If it leaks, disconnect and create a new one.</Note><CopyButton text={googleScript(hook)} label="Copy script" /></div>
           </div>
           <ActionButton action={act} fields={{ intent: "google_disconnect" }} className="btn btn-sm" confirm="Remove the Google Ads link? The current script will stop working."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>
@@ -149,7 +149,7 @@ export function GoogleCard({ cfg, act, tz, hook, slug, ready, accounts, error, p
   );
   return (
     <Card title="Google Ads" icon={<GoogleAdsLogo />} actions={badge}>
-      <div className="space-y-3 text-[12.5px]">
+      <div className="space-y-3 text-sm">
         {(error || pickError) && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{(error || pickError)!.slice(0, 240)}</p>}
         {api ? (
           <>
@@ -187,19 +187,19 @@ export function GoogleCard({ cfg, act, tz, hook, slug, ready, accounts, error, p
               pros: ["Refreshes every 30 minutes, or instantly", "Pause, start and change budgets from the panel", "Accounts under a manager (MCC) are listed"], cons: ["Needs a Google profile with access to the ad account"],
               off: ready ? undefined : "Not switched on for this platform yet. Use the script way, or ask the platform owner.",
               content: (
-                <div className="space-y-3 text-[12.5px]">
+                <div className="space-y-3 text-sm">
                   <ol className="space-y-2">
                     <Step i={1}>Use the Google profile that can open your account in <a href="https://ads.google.com" target="_blank" rel="noreferrer" className="text-brand underline">Google Ads</a>. For pause and budget control it needs <b>Standard</b> or <b>Admin</b> access.</Step>
                     <Step i={2}>Press the button below and allow access to Google Ads.</Step>
                     <Step i={3}>Choose your <b>ad account</b> from the list and press <b>Connect</b>.</Step>
                   </ol>
-                  <a href={`/${slug}/ads/google`} className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-ink shadow-sm transition hover:bg-gray-50 sm:w-auto"><GoogleMark />Continue with Google</a>
+                  <a href={`/${slug}/ads/google`} className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-white px-4 text-base font-semibold text-ink shadow-sm transition hover:bg-gray-50 sm:w-auto"><GoogleMark />Continue with Google</a>
                 </div>
               ) },
             { key: "script", title: "Google Ads script", tag: "No login", desc: "Paste a small read-only script into Google Ads. It sends your full report every hour.",
               pros: ["No Google login or approval needed", "Read-only: it can never change your ads"], cons: ["Report updates hourly, not live", "No pause, start or budget control"],
               content: (
-                <div className="space-y-3 text-[12.5px]">
+                <div className="space-y-3 text-sm">
                   <ol className="space-y-2">
                     <Step i={1}>Press <b>Create my Google Ads script</b>. It makes a private link just for your business.</Step>
                     <Step i={2}>In Google Ads open <b>Tools → Bulk actions → Scripts</b>, press <b>+</b>, paste the script and name it &ldquo;Marketing panel sync&rdquo;.</Step>
@@ -226,21 +226,21 @@ export function BoostCard({ cfg, act, tz }: { cfg: AdsConfig; act: Act; tz: stri
               <div className="space-y-2.5 rounded-xl border border-line p-3">
                 <Check toggle name="capi" value="1" defaultChecked={cfg.meta.capi} label={<b className="text-ink">Send purchases and leads to Meta</b>} />
                 <Field label="Pixel (dataset) ID" hint="Events Manager → Data sources → your pixel → the ID under its name." name="pixel" defaultValue={cfg.meta.pixel ?? ""} placeholder="1234567890123456" inputMode="numeric" />
-                <p className="text-[12px] text-mute">{cfg.meta.capiSent ? `${n(cfg.meta.capiSent)} events sent${cfg.meta.capiLast ? `, last ${fmtDate(cfg.meta.capiLast, tz, true)}` : ""}.` : "No events sent yet."}</p>
-                {cfg.meta.capiError && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-[12px] text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{cfg.meta.capiError}</p>}
+                <p className="text-xs text-mute">{cfg.meta.capiSent ? `${n(cfg.meta.capiSent)} events sent${cfg.meta.capiLast ? `, last ${fmtDate(cfg.meta.capiLast, tz, true)}` : ""}.` : "No events sent yet."}</p>
+                {cfg.meta.capiError && <p className="flex gap-1.5 rounded-lg bg-red-50 px-2.5 py-2 text-xs text-red-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{cfg.meta.capiError}</p>}
               </div>
               <div className="space-y-2 rounded-xl border border-line p-3">
-                <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink"><UsersRound className="h-4 w-4 text-ink" strokeWidth={2.3} />Copy these audiences to Meta daily</div>
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-ink"><UsersRound className="h-4 w-4 text-ink" strokeWidth={2.3} />Copy these audiences to Meta daily</div>
                 {Object.entries(META_AUDIENCES).map(([k, use]) => {
                   const a = cfg.meta?.aud?.[k];
                   return (
                     <div key={k} className="flex items-start justify-between gap-2">
-                      <Check toggle name={`aud:${k}`} value="1" defaultChecked={cfg.meta?.sync?.includes(k)} label={<><b className="text-ink">{SMART_SEGMENTS[k]?.label}</b><span className="block text-[11.5px] text-mute">{use}</span></>} />
-                      {a && <span className="shrink-0 text-right text-[11px]">{a.error ? <Badge tone="red">failed</Badge> : <Badge tone="green">{n(a.count)} people</Badge>}</span>}
+                      <Check toggle name={`aud:${k}`} value="1" defaultChecked={cfg.meta?.sync?.includes(k)} label={<><b className="text-ink">{SMART_SEGMENTS[k]?.label}</b><span className="block text-xs text-mute">{use}</span></>} />
+                      {a && <span className="shrink-0 text-right text-xs">{a.error ? <Badge tone="red">failed</Badge> : <Badge tone="green">{n(a.count)} people</Badge>}</span>}
                     </div>
                   );
                 })}
-                {cfg.meta.audSync && <p className="text-[11.5px] text-mute">Last copied {fmtDate(cfg.meta.audSync, tz, true)}. Students who unsubscribed are left out.</p>}
+                {cfg.meta.audSync && <p className="text-xs text-mute">Last copied {fmtDate(cfg.meta.audSync, tz, true)}. Students who unsubscribed are left out.</p>}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2"><Submit>Save</Submit></div>
@@ -256,7 +256,7 @@ const Fix = ({ q, children }: { q: string; children: React.ReactNode }) => <li><
 export function MetaGuide() {
   return (
     <Card title="Setup guide" icon={<Rocket />} sub="About 3 minutes. No technical knowledge needed." className="mt-3">
-      <div className="grid gap-4 text-[12.5px] lg:grid-cols-3 [&>*]:min-w-0">
+      <div className="grid gap-4 text-sm lg:grid-cols-3 [&>*]:min-w-0">
         <div>
           <div className="mb-2 font-semibold text-ink">Connect</div>
           <ol className="space-y-2">
@@ -294,7 +294,7 @@ export function MetaGuide() {
 export function GoogleGuide({ ready }: { ready: boolean }) {
   return (
     <Card title="Setup guide" icon={<Rocket />} sub="About 3 minutes. The Google Ads API is free." className="mt-3">
-      <div className="grid gap-4 text-[12.5px] lg:grid-cols-3 [&>*]:min-w-0">
+      <div className="grid gap-4 text-sm lg:grid-cols-3 [&>*]:min-w-0">
         <div>
           <div className="mb-2 font-semibold text-ink">Connect</div>
           {ready ? (

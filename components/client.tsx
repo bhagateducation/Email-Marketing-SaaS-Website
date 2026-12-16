@@ -4,6 +4,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { publicPathname } from "@/lib/paths";
+import type { SortLink } from "@/lib/table-sort";
 import { headIcon, iconFor, toneOf } from "./icons";
 import { ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, ChevronDown, CircleAlert, Copy, Download, Loader2, MoreVertical, SlidersHorizontal, X, Sun, Moon, Monitor, Eye, EyeOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -22,7 +23,7 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 export function Notice({ r }: { r: Result }) {
   if (!r?.ok && !r?.error) return null;
   return (
-    <p role={r.error ? "alert" : "status"} className={cx("flex items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px]", r.error ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700")}>
+    <p role={r.error ? "alert" : "status"} className={cx("flex items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-sm", r.error ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700")}>
       {r.error ? <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <Tick className="mt-px h-4 w-4" />}
       <span className="min-w-0 break-words">{r.error ?? r.ok}</span>
     </p>
@@ -76,7 +77,7 @@ export function ActionButton({ action, fields = {}, children, className = "btn b
     <form action={run} className="inline-flex items-center gap-1.5" title={title}>
       {Object.entries(fields).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <Submit className={className} confirm={confirm}>{children}</Submit>
-      {state?.error && <span role="alert" className="max-w-[220px] text-[11.5px] text-red-700">{state.error}</span>}
+      {state?.error && <span role="alert" className="max-w-[220px] text-xs text-red-700">{state.error}</span>}
     </form>
   );
 }
@@ -145,9 +146,9 @@ export function Modal({ label, title, children, className = "btn btn-sm", wide, 
     <>
       <button type="button" className={className} aria-haspopup="dialog" onClick={open}>{label}</button>
       <dialog ref={ref} onClose={() => { if (!ref.current?.open) setShown(false); }} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
-        className={cx("m-auto w-[calc(100vw-24px)] rounded-[18px] border border-line bg-white p-0 text-left text-[13px] font-normal text-copy shadow-2xl", wide === "xl" ? "max-w-6xl" : wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
+        className={cx("m-auto w-[calc(100vw-24px)] rounded-[18px] border border-line bg-white p-0 text-left text-sm font-normal text-copy shadow-2xl", wide === "xl" ? "max-w-6xl" : wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><ModalIcon title={title} />{title}</h2>
+          <h2 className="flex items-center gap-2 text-base font-semibold text-ink"><ModalIcon title={title} />{title}</h2>
           <button type="button" className="rounded-full p-1 text-ink hover:bg-gray-100" aria-label="Close" onClick={() => ref.current?.close()}><X className="h-4 w-4" /></button>
         </div>
         <div className="max-h-[min(80vh,720px)] overflow-y-auto p-4">{built && children}</div>
@@ -185,7 +186,7 @@ export function SecretField({ reveal, label = "Copy", hint = "Hidden for safety"
   const hideLater = (v: string) => { setValue(v); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setValue(""), 30_000); };
   return (
     <div className="secret-field" data-shown={value ? "" : undefined}>
-      <code className="min-w-0 flex-1 break-all text-[11.5px]" aria-live="polite">{value || <span className="tracking-[.25em] text-mute" aria-label={hint}>••••••••••••••••</span>}</code>
+      <code className="min-w-0 flex-1 break-all text-xs" aria-live="polite">{value || <span className="tracking-[.25em] text-mute" aria-label={hint}>••••••••••••••••</span>}</code>
       <span className="flex shrink-0 gap-1">
         <button type="button" className="btn btn-sm" aria-pressed={!!value} disabled={busy} onClick={async () => { if (value) { setValue(""); return; } const v = await get(); if (v) hideLater(v); }}>
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : value ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}{value ? "Hide" : "Show"}
@@ -234,7 +235,7 @@ export function Toaster() {
   return (
     <div className="pointer-events-none fixed inset-x-3 bottom-[76px] z-[70] flex flex-col items-end gap-2 sm:left-auto sm:right-4 sm:w-[360px] lg:bottom-4" aria-live="polite">
       {items.map((t) => (
-        <div key={t.id} role={t.error ? "alert" : "status"} className="toast-in pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border border-line bg-white px-3.5 py-3 text-[13px] text-ink shadow-xl">
+        <div key={t.id} role={t.error ? "alert" : "status"} className="toast-in pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border border-line bg-white px-3.5 py-3 text-sm text-ink shadow-xl">
           {t.error ? <CircleX className="h-5 w-5 shrink-0 text-red-500" /> : <Tick className="h-5 w-5" />}
           <span className="min-w-0 flex-1 break-words">{t.error ?? t.ok}</span>
           <button type="button" aria-label="Dismiss" className="rounded p-0.5 text-mute hover:bg-gray-100" onClick={() => setItems((x) => x.filter((i) => i.id !== t.id))}><X className="h-3.5 w-3.5" /></button>
@@ -272,8 +273,8 @@ export function InfoTip({ title, children }: { title: string; children: ReactNod
       <button type="button" aria-label={`How ${title} works`} aria-expanded={open} onClick={() => setOpen(!open)}
         className={cx("flex h-5 w-5 items-center justify-center rounded-full border transition", open ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:border-brand hover:text-brand")}><Info className="h-3 w-3" strokeWidth={2.5} /></button>
       {at && createPortal(
-        <span ref={pop} role="dialog" aria-label={title} style={{ left: at.left, top: at.top }} className="info-pop pop-in z-[80] rounded-2xl border border-line bg-white p-4 text-left text-[13px] font-normal leading-relaxed text-copy shadow-2xl">
-          <span className="mb-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full ico ico-royal text-white"><Info className="h-3.5 w-3.5" /></span>{title}</span>
+        <span ref={pop} role="dialog" aria-label={title} style={{ left: at.left, top: at.top }} className="info-pop pop-in z-[80] rounded-2xl border border-line bg-white p-4 text-left text-sm font-normal leading-relaxed text-copy shadow-2xl">
+          <span className="mb-1.5 flex items-center gap-1.5 text-base font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full ico ico-royal text-white"><Info className="h-3.5 w-3.5" /></span>{title}</span>
           <span className="block space-y-1.5 [&_li]:ml-4 [&_li]:list-disc">{children}</span>
           <button type="button" className="btn btn-sm mt-3 w-full sm:hidden" onClick={() => setOpen(false)}>Got it</button>
         </span>, box.current?.closest("dialog") ?? document.body, // inside a popup it must sit in that popup, or the popup covers it
@@ -308,7 +309,7 @@ export function PeriodPills({ items }: { items: { label: string; href: string; o
   return <>{items.map((i) => {
     const on = picked ? picked === i.href : i.on;
     return <Link key={i.href} href={i.href} aria-current={on ? "true" : undefined} onClick={() => setPicked(i.href)}
-      className={cx("rounded-full px-3 py-1 text-[12px] font-semibold transition", on ? "bg-brand text-white shadow-[0_6px_14px_-5px_rgb(31_63_180/.7)]" : "text-copy hover:text-brand")}>{i.label}</Link>;
+      className={cx("rounded-full px-3 py-1 text-xs font-semibold transition", on ? "bg-brand text-white shadow-[0_6px_14px_-5px_rgb(31_63_180/.7)]" : "text-copy hover:text-brand")}>{i.label}</Link>;
   })}</>;
 }
 
@@ -319,7 +320,7 @@ export function LinkSpinner() {
 }
 
 /**
- * App frame: sidebar (desktop), top bar with the notices strip under it (both sticky), the page, and the phone bottom bar.
+ * App frame: sidebar (desktop), sticky top bar with the notices strip under it (sticky from sm up), the page, and the phone bottom bar.
  * `groups` hrefs are relative to `base` ("/<slug>" or "/admin"). Nothing here remounts the page on navigation.
  */
 export function Shell({ groups, base, name, brand, mark, footer, search, switcher, notices, live: liveSlug, initialRail = false, children }: {
@@ -340,11 +341,12 @@ export function Shell({ groups, base, name, brand, mark, footer, search, switche
       <Toaster />
       <Sidebar groups={groups} base={base} brand={brand} mark={mark} footer={footer} initialRail={initialRail} />
       <div className="flex min-w-0 flex-1 flex-col pb-[var(--mobile-bar-h)]">
+        {/* The top bar always stays; the notices stay under it from sm up, and on phones scroll away with the page. */}
         <div className="sticky top-0 z-30">
           <Topbar mark={mark} crumb={current && group?.group !== current.label ? group?.group : undefined} title={current?.label ?? name} search={search} switcher={switcher}
             actions={<>{liveSlug && <LiveSync slug={liveSlug} />}<ThemeToggle /><InstallApp /></>} />
-          {notices}
         </div>
+        {notices && <div className="relative z-20 sm:sticky sm:top-[var(--topbar-h)]">{notices}</div>}
         <main className="mx-auto w-full min-w-0 max-w-[1400px] px-[14px] pb-12 pt-4 sm:px-7 sm:pb-[60px] sm:pt-5">{children}</main>
       </div>
       <MobileBar items={tabs} all={all} base={base} more={
@@ -488,14 +490,6 @@ export type Bulk = { action: Action; options: [string, string][]; withText?: str
  * Every table: numbered rows, click a header to sort, resize/hide columns, compact rows, and stacked cards on phones.
  * With `bulk`, each row (needs a data-id on its <tr>) gets a checkbox and a bar applies an action to all selected rows.
  */
-/** Small icon before a column title, picked from its words. */
-function ThIcon({ h }: { h: ReactNode }) {
-  if (typeof h !== "string" || !h.trim()) return null;
-  const I = iconFor(h);
-  if (I === ChevronRight) return null; // no fitting icon: an arrow in a column title looks like a button
-  return <I className="h-3 w-3 shrink-0 text-ink" strokeWidth={2.2} aria-hidden />;
-}
-
 /** Columns whose cells get a small dark icon before the value, picked from the column name. Phone cells become tap-to-call. */
 const CELL_KINDS: [RegExp, LucideIcon, string][] = [
   [/^(client|institute|workspace)s?$/i, Building2, "org"],
@@ -530,7 +524,7 @@ function withCellIcon(td: React.ReactElement<Record<string, unknown>>, kind: (ty
   ));
 }
 
-export function DataTable({ head, children, empty, start = 0, bulk, numbered = true }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean }) {
+export function DataTable({ head, children, empty, start = 0, bulk, numbered = true, sortLinks }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean; sortLinks?: SortLink[] }) {
   // Each table remembers its own layout in this browser: hidden columns, widths, compact rows and grid lines.
   const path = publicPathname(usePathname());
   const key = "tbl:" + path.replace(/^\/w\/[^/]+/, "") + ":" + head.map((h, i) => (typeof h === "string" ? h : i)).join("|");
@@ -640,7 +634,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
     ) : null;
     const id = rowId(r);
     const lead = (
-      <td key="_n" className="w-px whitespace-nowrap pr-0 text-[11px] tabular-nums text-mute" data-n>
+      <td key="_n" className="w-px whitespace-nowrap pr-0 text-xs tabular-nums text-mute" data-n>
         <span className="flex items-center gap-2">
           {selecting && id && <input type="checkbox" aria-label={`Select row ${start + ri + 1}`} checked={picked.includes(id)} onChange={(e) => pick(id, e.target.checked)} />}
           {numbered && <span className="min-w-[1.5em]">{start + ri + 1}</span>}
@@ -673,9 +667,9 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
             <button type="button" onClick={() => exportRows()}><Download />{picked.length ? `Download ${picked.length} selected (CSV)` : "Download this page (CSV)"}</button>
             <button type="button" onClick={() => exportRows(true)}><Copy />{picked.length ? `Copy ${picked.length} selected` : "Copy this page"}</button>
             {named.length > 1 && <>
-              <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[10.5px] font-semibold text-mute"><Columns3 className="h-3 w-3 text-ink" />Show columns</div>
+              <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-xs font-semibold text-mute"><Columns3 className="h-3 w-3 text-ink" />Show columns</div>
               {named.map(([i, l]) => (
-                <label key={i} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink hover:bg-gray-50">
+                <label key={i} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink hover:bg-gray-50">
                   <input type="checkbox" checked={!hidden.includes(i)} onChange={(e) => { const h = e.target.checked ? hidden.filter((x) => x !== i) : [...hidden, i]; setHidden(h); save(h); }} />{l}
                 </label>
               ))}
@@ -691,7 +685,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   return (
     <div className="group/t relative">
       {selecting && (
-        <form action={run} className="sticky top-[var(--topbar-h)] z-10 flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50/95 px-3 py-2 text-[12.5px] backdrop-blur">
+        <form action={run} className="sticky top-[var(--topbar-h)] z-10 flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50/95 px-3 py-2 text-sm backdrop-blur">
           {picked.map((id) => <input key={id} type="hidden" name="ids" value={id} />)}
           <b className="text-ink">{picked.length ? `${picked.length} ${picked.length === 1 ? (bulk?.noun ?? "rows").replace(/s$/, "") : bulk?.noun ?? "rows"} selected` : "Tick rows, or tap a row, to select it"}</b>
           {picked.length > 0 && <button type="button" className="text-brand underline" onClick={() => setPicked([])}>Clear</button>}
@@ -715,13 +709,20 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
             <tr>
               {(numbered || bulk || selecting) && <th scope="col" className="w-px pr-0">{selecting && ids.length > 0 ? <input type="checkbox" aria-label="Select all rows" checked={all} onChange={(e) => setPicked(e.target.checked ? ids : [])} /> : canSelect ? <button type="button" onClick={toggleSelect} title="Select rows for bulk actions" aria-label="Select rows for bulk actions" className="rounded px-1 hover:bg-gray-100 hover:text-ink">#</button> : "#"}</th>}
               {head.map((h, i) => (
-                <th key={i} scope="col" aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+                <th key={i} scope="col" aria-sort={sortLinks ? (sortLinks[i]?.on ? (sortLinks[i]!.on === "asc" ? "ascending" : "descending") : undefined) : sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
                   className={cx("group/h relative", i === head.length - 1 && (lastBlank ? "w-px px-1" : canSelect ? "pr-24" : "pr-10"))}>
-                  {labels[i] ? (
+                  {lastBlank && i === head.length - 1 ? ctl : !labels[i] ? <span className="inline-flex items-center gap-1">{h}</span> : sortLinks ? (
+                    // Paged lists sort on the server (every page, not only the rows on screen); columns without a link do not sort.
+                    sortLinks[i] ? (
+                      <Link href={sortLinks[i]!.href} scroll={false} className="inline-flex items-center gap-1 hover:text-ink" title="Sort all pages">
+                        {h}<span className={cx("text-xs leading-none", sortLinks[i]!.on ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sortLinks[i]!.on === "desc" ? "▼" : "▲"}</span>
+                      </Link>
+                    ) : <span className="inline-flex items-center gap-1">{h}</span>
+                  ) : (
                     <button type="button" className="inline-flex items-center gap-1 hover:text-ink" onClick={() => setSort(sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 })} title="Sort">
-                      <ThIcon h={h} />{h}<span className={cx("text-[9px]", sort?.col === i ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sort?.col === i && sort.dir === -1 ? "▼" : "▲"}</span>
+                      {h}<span className={cx("text-xs leading-none", sort?.col === i ? "text-brand" : "opacity-0 group-hover/h:opacity-60")}>{sort?.col === i && sort.dir === -1 ? "▼" : "▲"}</span>
                     </button>
-                  ) : lastBlank && i === head.length - 1 ? ctl : <span className="inline-flex items-center gap-1"><ThIcon h={h} />{h}</span>}
+                  )}
                   {i < flexIdx && <span role="separator" aria-orientation="vertical" aria-label={`Resize ${labels[i] || "column"}: drag, arrow keys, double-click to reset`} title="Drag to resize · double-click to reset"
                     tabIndex={0} aria-valuemin={56} aria-valuemax={900} aria-valuenow={widths[i] ?? 120} aria-valuetext={widths[i] ? `${widths[i]} pixels wide` : "Automatic width"} data-on={dragging === i ? "" : undefined} onPointerDown={(e) => drag(i, e)} onDoubleClick={() => setWidth(i, null)} onKeyDown={(e) => keyResize(i, e)} onClick={(e) => e.stopPropagation()} className="col-grip" />}
                 </th>
@@ -730,7 +731,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
           </thead>
           <tbody className="rows-in">{body}</tbody>
         </table>
-        {empty ?? (rows.length === 0 && <p className="px-4 py-8 text-center text-[12.5px] text-mute">Nothing here yet.</p>)}
+        {empty ?? (rows.length === 0 && <p className="px-4 py-8 text-center text-sm text-mute">Nothing here yet.</p>)}
       </div>
     </div>
   );
@@ -740,7 +741,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
 export function JumpSelect({ options, value, label }: { options: [string, string][]; value: string; label: string }) {
   const router = useRouter();
   return (
-    <select aria-label={label} className="input h-9 max-w-[200px] py-0 text-[13px]" value={value} onChange={(e) => { dispatchEvent(new Event(NAV_START)); router.push(e.target.value); }}>
+    <select aria-label={label} className="input h-9 max-w-[200px] py-0 text-sm" value={value} onChange={(e) => { dispatchEvent(new Event(NAV_START)); router.push(e.target.value); }}>
       {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   );
@@ -796,7 +797,7 @@ export function PhonePeriod({ items, from, to, custom, action, keep = [], curren
   return (
     <div ref={box} className="relative sm:hidden">
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-full border border-field bg-surface px-3 text-[12.5px] font-semibold text-ink shadow-sm">
+        className="inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-full border border-field bg-surface px-3 text-sm font-semibold text-ink shadow-sm">
         <CalendarRange className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{label}</span><ChevronDown className={cx("h-3.5 w-3.5 shrink-0 transition-transform", open && "rotate-180")} />
       </button>
       {/* In a portal: cards further down the page made their own layers and covered the menu, so taps fell through to them. */}
@@ -805,14 +806,14 @@ export function PhonePeriod({ items, from, to, custom, action, keep = [], curren
           <div className="grid grid-cols-2 gap-1">
             {items.map((i) => (
               <Link key={i.href} href={i.href} aria-current={isOn(i) ? "true" : undefined} onClick={() => setPicked(i.href)}
-                className={cx("rounded-xl px-3 py-2 text-[12.5px] font-semibold transition", isOn(i) ? "bg-ink text-white" : "text-copy hover:bg-gray-50 hover:text-ink")}>{i.label}</Link>
+                className={cx("rounded-xl px-3 py-2 text-sm font-semibold transition", isOn(i) ? "bg-ink text-white" : "text-copy hover:bg-gray-50 hover:text-ink")}>{i.label}</Link>
             ))}
           </div>
           <form method="get" action={action} className="mt-1.5 grid grid-cols-2 gap-1.5 border-t border-line px-1 pb-1 pt-2" aria-label="Custom dates">
             {keep.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-            <div className="col-span-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-mute"><CalendarRange className="h-3.5 w-3.5 text-ink" />Custom dates</div>
-            <label className="text-[11px] text-mute">From<input type="date" name="from" defaultValue={from} className="input mt-0.5" required /></label>
-            <label className="text-[11px] text-mute">To<input type="date" name="to" defaultValue={to} className="input mt-0.5" required /></label>
+            <div className="col-span-2 flex items-center gap-1.5 text-xs font-semibold text-mute"><CalendarRange className="h-3.5 w-3.5 text-ink" />Custom dates</div>
+            <label className="text-xs text-mute">From<input type="date" name="from" defaultValue={from} className="input mt-0.5" required /></label>
+            <label className="text-xs text-mute">To<input type="date" name="to" defaultValue={to} className="input mt-0.5" required /></label>
             <button className="btn-primary btn-sm col-span-2">Apply</button>
           </form>
         </div>, document.body,
@@ -826,7 +827,7 @@ export function CustomDates({ from, to, on, days, apply }: { from: string; to: s
   return (
     <>
       <button type="button" aria-pressed={open} onClick={() => setOpen(!open)}
-        className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition", open ? "border-transparent bg-ink text-white shadow-sm" : "border-line bg-white text-copy hover:text-ink")}>
+        className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition", open ? "border-transparent bg-ink text-white shadow-sm" : "border-line bg-white text-copy hover:text-ink")}>
         <CalendarRange className="h-3.5 w-3.5" />Custom
       </button>
       {open ? (
@@ -874,13 +875,13 @@ export function InstallApp() {
         : ["Look for the install icon at the right end of the address bar, or open the browser menu.", `Choose Install ${PRODUCT_NAME}.`];
   return (
     <>
-      <button type="button" onClick={go} className="btn pop-in h-9 shrink-0 border-brand/30 bg-brand/5 px-2.5 text-[12px] text-brand hover:bg-brand/10 min-[420px]:px-3" title={env === "desktop" ? "Install on this computer" : "Install on this phone"}>
+      <button type="button" onClick={go} className="btn pop-in h-9 shrink-0 border-brand/30 bg-brand/5 px-2.5 text-xs text-brand hover:bg-brand/10 min-[420px]:px-3" title={env === "desktop" ? "Install on this computer" : "Install on this phone"}>
         <Download className="h-3.5 w-3.5" /><span className="hidden min-[420px]:inline">{env === "desktop" ? "Install on computer" : "Install app"}</span>
       </button>
       {help && (
         <div className="fixed inset-0 z-[90] flex items-end justify-center bg-gray-900/40 p-3 sm:items-center" role="dialog" aria-label="Install the app" onClick={() => setHelp(false)}>
-          <div className="sheet-in w-full max-w-sm rounded-2xl bg-white p-4 text-[13px] shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><span className="flex h-7 w-7 items-center justify-center rounded-full ico ico-royal text-white"><Download className="h-4 w-4" aria-hidden /></span>Install {PRODUCT_NAME}</h2><button type="button" aria-label="Close" className="rounded-full p-1 text-mute hover:bg-gray-100" onClick={() => setHelp(false)}><X className="h-4 w-4" /></button></div>
+          <div className="sheet-in w-full max-w-sm rounded-2xl bg-white p-4 text-sm shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between"><h2 className="flex items-center gap-2 text-base font-semibold text-ink"><span className="flex h-7 w-7 items-center justify-center rounded-full ico ico-royal text-white"><Download className="h-4 w-4" aria-hidden /></span>Install {PRODUCT_NAME}</h2><button type="button" aria-label="Close" className="rounded-full p-1 text-mute hover:bg-gray-100" onClick={() => setHelp(false)}><X className="h-4 w-4" /></button></div>
             <p className="mt-1 text-mute">Opens like an app, full screen, with its own icon.</p>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-ink">{steps.map((t) => <li key={t}>{t}</li>)}</ol>
             <button type="button" className="btn-primary btn-sm mt-4 w-full" onClick={() => setHelp(false)}>Got it</button>
@@ -915,14 +916,14 @@ export function FilterMenu({ count = 0, clearHref, children, bare }: { count?: n
   return (
     <div ref={box} className="relative">
       <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)} className={cx("btn", (open || n > 0) && "border-brand text-brand")}>
-        <SlidersHorizontal className="h-3.5 w-3.5" />Filters{n > 0 && <span className="chip bg-brand px-1.5 py-0 text-[10.5px] text-white">{n}</span>}
+        <SlidersHorizontal className="h-3.5 w-3.5" />Filters{n > 0 && <span className="chip bg-brand px-1.5 py-0 text-xs text-white">{n}</span>}
       </button>
       {/* Phones: a bottom sheet over a dimmed page, with its own title, close button and a footer that stays in view. Wider screens: a panel under the button. */}
       {open && <div className="fade-bg fixed inset-0 z-[59] bg-gray-900/45 backdrop-blur-[2px] sm:hidden" aria-hidden onClick={() => setOpen(false)} />}
       <div id={panelId} data-filter-panel hidden={!open} role="dialog" aria-label="Filters" className="filter-sheet pop-in absolute right-0 top-10 z-40 flex w-[min(320px,calc(100vw-24px))] flex-col rounded-2xl border border-line bg-white text-left shadow-2xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:z-[60] max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none [&_.input]:w-full [&_select]:max-w-none">
         <span className="mx-auto mt-2 block h-1 w-10 shrink-0 rounded-full bg-gray-300 sm:hidden" aria-hidden />
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-2">
-          <span className="flex items-center gap-2 text-[13.5px] font-semibold text-ink"><SlidersHorizontal className="h-4 w-4" aria-hidden />Filters{n > 0 && <span className="text-[11.5px] font-medium text-mute">· {n} on</span>}</span>
+          <span className="flex items-center gap-2 text-sm font-semibold text-ink"><SlidersHorizontal className="h-4 w-4" aria-hidden />Filters{n > 0 && <span className="text-xs font-medium text-mute">· {n} on</span>}</span>
           <button type="button" data-close aria-label="Close filters" className="rounded-full p-1.5 text-mute hover:bg-gray-100 hover:text-ink" onClick={() => setOpen(false)}><X className="h-4 w-4" /></button>
         </div>
         <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3">
@@ -942,12 +943,12 @@ export function FilterMenu({ count = 0, clearHref, children, bare }: { count?: n
 export function SentEmail({ load }: { load: () => Promise<{ subject: string; to: string; html: string | null } | null> }) {
   const [m, setM] = useState<{ subject: string; to: string; html: string | null } | null | undefined>(undefined);
   useEffect(() => { load().then(setM, () => setM(null)); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per open: a page refresh hands a new (same) action
-  if (m === undefined) return <div className="flex items-center justify-center gap-2 py-16 text-[12.5px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading the email…</div>;
-  if (!m) return <p className="py-10 text-center text-[12.5px] text-mute">This email could not be found.</p>;
+  if (m === undefined) return <div className="flex items-center justify-center gap-2 py-16 text-sm text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading the email…</div>;
+  if (!m) return <p className="py-10 text-center text-sm text-mute">This email could not be found.</p>;
   return (
     <div className="space-y-2">
-      <div className="rounded-xl bg-gray-50 px-3 py-2 text-[12.5px]"><div className="truncate"><span className="text-mute">To: </span><b className="text-ink">{m.to}</b></div><div className="truncate"><span className="text-mute">Subject: </span><b className="text-ink">{m.subject}</b></div></div>
-      {m.html ? <EmailFrame html={m.html} /> : <p className="rounded-xl border border-dashed border-line py-10 text-center text-[12.5px] text-mute">The text of this email was removed to save space (Storage → saved email text). Its subject and status are kept.</p>}
+      <div className="rounded-xl bg-gray-50 px-3 py-2 text-sm"><div className="truncate"><span className="text-mute">To: </span><b className="text-ink">{m.to}</b></div><div className="truncate"><span className="text-mute">Subject: </span><b className="text-ink">{m.subject}</b></div></div>
+      {m.html ? <EmailFrame html={m.html} /> : <p className="rounded-xl border border-dashed border-line py-10 text-center text-sm text-mute">The text of this email was removed to save space (Storage → saved email text). Its subject and status are kept.</p>}
     </div>
   );
 }

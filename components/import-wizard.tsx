@@ -41,8 +41,8 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
   if (!file) {
     return (
       <label className="flex cursor-pointer flex-col items-center rounded-xl border border-dashed border-line bg-gray-50/60 px-4 py-9 text-center hover:border-brand">
-        <span className="text-[13px] font-semibold text-ink">Choose a CSV file</span>
-        <span className="text-[11.5px] text-mute">First row: column headings · up to 5,000 rows</span>
+        <span className="text-sm font-semibold text-ink">Choose a CSV file</span>
+        <span className="text-xs text-mute">First row: column headings · up to 5,000 rows</span>
         <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
         <span className="btn btn-sm mt-3">Browse</span>
       </label>
@@ -53,12 +53,12 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
       <input type="hidden" name="csv" value={file.text} />
       <input type="hidden" name="filename" value={file.name} />
       <input type="hidden" name="mapping" value={JSON.stringify(map)} />
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span><b className="text-ink">{file.name}</b> · {data.length.toLocaleString("en-IN")} rows</span>
         <button type="button" className="btn btn-sm" onClick={() => setFile(null)}>Choose another file</button>
       </div>
       <div>
-        <h3 className="mb-1.5 text-[12.5px]">1. Match your columns</h3>
+        <h3 className="mb-1.5 text-sm">1. Match your columns</h3>
         <div className="grid gap-2 sm:grid-cols-3">
           {FIELDS.map(([k, label]) => (
             <label key={k} className="block">
@@ -72,8 +72,8 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
         </div>
       </div>
       <div>
-        <h3 className="mb-1.5 text-[12.5px]">2. Preview</h3>
-        <div className="mb-2 flex flex-wrap gap-1.5 text-[12px]">
+        <h3 className="mb-1.5 text-sm">2. Preview</h3>
+        <div className="mb-2 flex flex-wrap gap-1.5 text-xs">
           <span className="chip bg-emerald-50 text-emerald-700">{stats.valid} will be imported</span>
           <span className="chip bg-amber-50 text-amber-800">{stats.dup} duplicates in file</span>
           <span className="chip bg-red-50 text-red-700">{stats.invalid} invalid email</span>
@@ -94,7 +94,7 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
           <select name="course_id" className="input"><option value="">None</option>{courses.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
         </label>
       </div>
-      <label className="flex items-start gap-2 text-[12.5px]">
+      <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" name="consent" className="mt-0.5 h-3.5 w-3.5 accent-indigo-600" />
         <span>Everyone in this file agreed to receive marketing email from us. Leave unticked to import without consent; those leads will not be emailed.</span>
       </label>

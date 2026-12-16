@@ -82,7 +82,7 @@ export function SendProgress({ slug, compact = false, tz, initial = null, childr
   const act: Act = useCallback(async (prev, fd) => { const r = await sendControl(slug, prev, fd); nudge.current(); return r; }, [slug]);
 
   if (!here) return null;
-  if (!p) return compact ? null : <div className="card flex items-center gap-2 p-4 text-[13px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading live report…</div>;
+  if (!p) return compact ? null : <div className="card flex items-center gap-2 p-4 text-sm text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading live report…</div>;
   const live = p.batches.filter((b) => b.active); // waiting or on hold
   const t = sum(live), pct = pctOf(t);
   if (compact) return <Strip slug={slug} p={p} live={live} t={t} pct={pct} />;
@@ -119,8 +119,8 @@ export function LiveBoard({ slug, p, fresh, act, at, view, setView, children }: 
       <div className="grid items-stretch gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="min-w-0 space-y-3" aria-label="Campaigns and batches">
           <Throughput {...p.minutes} />
-          <div className="flex items-center gap-2 px-0.5"><Radio className="h-4 w-4 text-ink" /><h2 className="text-[14px] font-semibold text-ink">By campaign</h2>{live.length > 0 && <span className="text-[12px] text-mute">{n(t.left)} waiting · {pct}% done</span>}</div>
-          {p.batches.length === 0 && <div className="card p-6 text-center text-[13px] text-mute"><Radio className="mx-auto mb-2 h-6 w-6" />Nothing sent in the last hour. When a campaign or automation sends, it shows here with every student live.</div>}
+          <div className="flex items-center gap-2 px-0.5"><Radio className="h-4 w-4 text-ink" /><h2 className="text-base font-semibold text-ink">By campaign</h2>{live.length > 0 && <span className="text-xs text-mute">{n(t.left)} waiting · {pct}% done</span>}</div>
+          {p.batches.length === 0 && <div className="card p-6 text-center text-sm text-mute"><Radio className="mx-auto mb-2 h-6 w-6" />Nothing sent in the last hour. When a campaign or automation sends, it shows here with every student live.</div>}
           {p.batches.map((b) => {
             const open = view?.key === b.key;
             return <BatchCard key={b.key} slug={slug} b={b} act={act} slotFull={slotFull} halted={!!p.halt} open={open} view={open ? view : null} feed={open && p.feed?.view.key === b.key ? p.feed : null} setView={setView}
@@ -155,7 +155,7 @@ function Pipeline({ p, t, fresh, lastHour, speed }: { p: Progress; t: ReturnType
         <Station icon={Send} tone={on ? "ico-royal" : "ico-slate"} label="Sending now" v={t.inflight} sub={busy ? "going out" : on ? "watching the queue" : "not running"} radar={on} spin={busy} />
         <Station icon={CircleCheck} tone="ico-sky" label="Delivered" v={lastHour} sub="last 60 minutes" plus />
       </div>
-      <p className="truncate border-t border-line/70 bg-gray-50/60 px-3 py-2 text-center text-[12.5px] text-copy">{line}</p>
+      <p className="truncate border-t border-line/70 bg-gray-50/60 px-3 py-2 text-center text-sm text-copy">{line}</p>
       <div className="grid grid-cols-3 divide-x divide-line/70 border-t border-line/70">
         <Mini icon={Gauge} label="Speed" v={`${speed < 10 ? speed.toFixed(1) : Math.round(speed)}/min`} />
         <Mini icon={Pause} label="On hold" v={n(t.held)} />
@@ -171,15 +171,15 @@ function Station({ icon: I, tone, label, v, sub, radar, spin, plus }: { icon: ty
   return (
     <div className="relative flex min-w-0 flex-col items-center text-center">
       <span className={`ico ${tone} relative flex h-12 w-12 items-center justify-center rounded-full text-white ${radar ? "live-radar" : ""}`}><I className="h-5 w-5" strokeWidth={2.3} />{spin && <span className="absolute -inset-1.5 animate-spin rounded-full border-2 border-transparent border-t-brand" aria-hidden />}</span>
-      <div className="relative mt-2 text-[24px] font-bold leading-tight tabular-nums text-head"><CountUp value={n(v)} />{plus && up.k > 0 && <span key={up.k} className="live-plus" aria-hidden>+{n(up.by)}</span>}</div>
-      <div className="text-[12.5px] font-semibold text-ink">{label}</div>
-      <div className="max-w-full truncate text-[11.5px] text-mute">{sub}</div>
+      <div className="relative mt-2 text-2xl font-bold leading-tight tabular-nums text-head"><CountUp value={n(v)} />{plus && up.k > 0 && <span key={up.k} className="live-plus" aria-hidden>+{n(up.by)}</span>}</div>
+      <div className="text-sm font-semibold text-ink">{label}</div>
+      <div className="max-w-full truncate text-xs text-mute">{sub}</div>
     </div>
   );
 }
 
 function Mini({ icon: I, label, v, href }: { icon: typeof Clock; label: string; v: string; href?: string }) {
-  const body = <><span className="flex items-center justify-center gap-1.5 text-[11.5px] text-mute"><I className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} />{label}</span><b className="block text-[15px] tabular-nums text-head"><CountUp value={v} /></b></>;
+  const body = <><span className="flex items-center justify-center gap-1.5 text-xs text-mute"><I className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} />{label}</span><b className="block text-lg tabular-nums text-head"><CountUp value={v} /></b></>;
   return href ? <a href={href} className="block min-w-0 px-1 py-2 text-center transition hover:bg-gray-50">{body}</a> : <div className="min-w-0 px-1 py-2 text-center">{body}</div>;
 }
 
@@ -205,7 +205,7 @@ function Strip({ slug, p, live, t, pct }: { slug: string; p: Progress; live: Bat
 }
 
 function Banner({ tone, icon: I, children }: { tone: "amber" | "red"; icon: typeof Clock; children: ReactNode }) {
-  return <div className={`flex items-start gap-2 rounded-xl px-3 py-2 text-[12.5px] ${tone === "red" ? "bg-red-50 text-red-900" : "bg-amber-50 text-amber-900"}`} role="alert"><I className="mt-0.5 h-4 w-4 shrink-0" /><span>{children}</span></div>;
+  return <div className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${tone === "red" ? "bg-red-50 text-red-900" : "bg-amber-50 text-amber-900"}`} role="alert"><I className="mt-0.5 h-4 w-4 shrink-0" /><span>{children}</span></div>;
 }
 
 /** The account-wide switch: on, paused (for a set time or until switched on) or stopped. Also the hour's allowance, engine health and refresh. */
@@ -221,8 +221,8 @@ function MasterSwitch({ p, t, act, at, stalled, slotFull }: { p: Progress; t: Re
       <div className="flex flex-wrap items-start gap-3">
         <span className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${dot} ${!h && p.policy.allowed && !stalled ? "live-dot" : ""}`} aria-hidden />
         <div className="min-w-0 flex-1">
-          <h2 className="text-[16px] font-bold text-ink">{title}</h2>
-          <p className="mt-0.5 text-[12.5px] text-copy">{sub}</p>
+          <h2 className="text-lg font-bold text-ink">{title}</h2>
+          <p className="mt-0.5 text-sm text-copy">{sub}</p>
         </div>
         <div className="flex items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1 max-sm:[&_button]:w-full max-sm:[&_summary]:w-full max-sm:[&_summary]:px-2">
           {h ? (
@@ -238,8 +238,8 @@ function MasterSwitch({ p, t, act, at, stalled, slotFull }: { p: Progress; t: Re
           )}
         </div>
       </div>
-      {live(t) && <div className="mt-3 flex items-center gap-2"><span className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"><span className={`block h-full rounded-full transition-[width] duration-700 ease-out ${h ? "bg-amber-500" : "live-bar bg-emerald-600"}`} style={{ width: `${pctOf(t)}%` }} /></span><b className="w-10 text-right text-[12.5px] tabular-nums text-ink">{pctOf(t)}%</b></div>}
-      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line/70 pt-2.5 text-[12px] text-copy">
+      {live(t) && <div className="mt-3 flex items-center gap-2"><span className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"><span className={`block h-full rounded-full transition-[width] duration-700 ease-out ${h ? "bg-amber-500" : "live-bar bg-emerald-600"}`} style={{ width: `${pctOf(t)}%` }} /></span><b className="w-10 text-right text-sm tabular-nums text-ink">{pctOf(t)}%</b></div>}
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line/70 pt-2.5 text-xs text-copy">
         <span>Today <b className="tabular-nums text-ink">{n(p.policy.used)}</b> / {p.policy.limit ? n(p.policy.limit) : "Unlimited"}{slotFull ? " · daily quota reached" : ""}</span>
         <span>Engine <b className={stalled ? "text-red-700" : "text-ink"}>{!p.policy.allowed ? "sleeping" : p.engine == null ? "not seen yet" : p.engine < 2 ? "running" : `last ran ${p.engine} min ago`}</b></span>
         {t.stuck > 0 && <ActionButton action={act} fields={{ op: "unstick", key: "all" }} className="btn btn-sm"><Wrench className="h-3.5 w-3.5" />Fix {n(t.stuck)} stuck</ActionButton>}
@@ -258,7 +258,7 @@ function SwitchMenu({ act, op, label, icon: I, danger, confirm }: { act: Act; op
       <summary className={`btn cursor-pointer list-none [&::-webkit-details-marker]:hidden ${danger ? "btn-danger" : ""}`}><I className="h-3.5 w-3.5" />{label}<ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" /></summary>
       <div className="absolute right-0 z-30 mt-1.5 w-60 max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(68px+env(safe-area-inset-bottom))] max-sm:z-50 max-sm:w-auto rounded-xl border border-line bg-white p-1.5 shadow-lg [&_form]:flex [&_form]:w-full"
         onClick={(e) => { if ((e.target as HTMLElement).closest("button")) e.currentTarget.closest("details")?.removeAttribute("open"); }}>
-        <div className="px-2 pb-1 pt-0.5 text-[11.5px] font-semibold text-mute">For how long?</div>
+        <div className="px-2 pb-1 pt-0.5 text-xs font-semibold text-mute">For how long?</div>
         {durations().map(([l, m]) => <ActionButton key={l} action={act} fields={{ op, minutes: m }} confirm={confirm} className="btn btn-sm w-full justify-start border-transparent">{l}</ActionButton>)}
       </div>
     </details>
@@ -270,9 +270,9 @@ function Throughput({ ok, bad, at }: Progress["minutes"]) {
   const total = ok.reduce((a, b) => a + b, 0), fails = bad.reduce((a, b) => a + b, 0), end = Date.parse(at);
   return (
     <div className="card p-3.5">
-      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5"><Activity className="h-4 w-4 text-ink" /><h2 className="text-[14px] font-semibold text-ink">Emails per minute, last 60 minutes</h2>
-        <span className="text-[12px] text-mute">{total + fails ? `${Math.round((total / (total + fails)) * 1000) / 10}% arrived` : ""}</span></div>
-      <Chart kind="stacked" per="minute" height={190} labels={ok.map((_, i) => hm(new Date(end - (59 - i) * 60_000).toISOString()))} empty={<p className="rounded-xl bg-gray-50 px-3 py-8 text-center text-[12.5px] text-mute">No email went out in the last 60 minutes.</p>}
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5"><Activity className="h-4 w-4 text-ink" /><h2 className="text-base font-semibold text-ink">Emails per minute, last 60 minutes</h2>
+        <span className="text-xs text-mute">{total + fails ? `${Math.round((total / (total + fails)) * 1000) / 10}% arrived` : ""}</span></div>
+      <Chart kind="stacked" per="minute" height={190} labels={ok.map((_, i) => hm(new Date(end - (59 - i) * 60_000).toISOString()))} empty={<p className="rounded-xl bg-gray-50 px-3 py-8 text-center text-sm text-mute">No email went out in the last 60 minutes.</p>}
         series={[{ name: "Delivered", color: "#10b981", values: ok }, { name: "Not delivered", color: "#ef4444", values: bad }]} />
     </div>
   );
@@ -283,16 +283,16 @@ const ICON: Record<string, [typeof Clock, string]> = { sent: [CircleCheck, "text
 function ActivityCard({ rows, fresh }: { rows: Item[]; fresh: Fresh }) {
   return (
     <div className="card flex max-h-[420px] flex-col overflow-hidden xl:absolute xl:inset-0 xl:max-h-none">
-      <div className="flex items-center gap-2 border-b border-line px-3.5 py-2.5"><span className="live-dot h-2 w-2 rounded-full bg-emerald-500" aria-hidden /><h2 className="text-[13.5px] font-semibold text-ink">Live activity</h2><span className="ml-auto text-[11.5px] text-mute">last 2 hours</span></div>
-      {rows.length === 0 ? <p className="px-3.5 py-5 text-center text-[12.5px] text-mute">Nothing went out in the last 2 hours.</p> : (
+      <div className="flex items-center gap-2 border-b border-line px-3.5 py-2.5"><span className="live-dot h-2 w-2 rounded-full bg-emerald-500" aria-hidden /><h2 className="text-sm font-semibold text-ink">Live activity</h2><span className="ml-auto text-xs text-mute">last 2 hours</span></div>
+      {rows.length === 0 ? <p className="px-3.5 py-5 text-center text-sm text-mute">Nothing went out in the last 2 hours.</p> : (
         <ul className="min-h-0 flex-1 divide-y divide-line/70 overflow-y-auto">
           {rows.map((x) => {
             const [I, c] = x.stuck ? [TriangleAlert, "text-red-600"] as const : ICON[x.status] ?? [Clock, "text-mute"], f = fresh.get(keyOf(x));
             return (
-              <li key={keyOf(x)} className={`flex items-start gap-2 px-3.5 py-2 text-[12.5px] ${f ? (x.status === "failed" || x.status === "bounced" ? "live-row live-row-bad" : "live-row") : ""}`}>
+              <li key={keyOf(x)} className={`flex items-start gap-2 px-3.5 py-2 text-sm ${f ? (x.status === "failed" || x.status === "bounced" ? "live-row live-row-bad" : "live-row") : ""}`}>
                 <I className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${c}`} strokeWidth={2.4} />
-                <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-[11px] text-mute">{x.status === "sent" ? "Delivered" : x.status === "sending" ? (x.stuck ? "Stuck while sending" : "Sending now") : "Not delivered"} · {x.from}</span></span>
-                <span className="shrink-0 text-[11px] text-mute"><Ago at={x.at} /></span>
+                <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-xs text-mute">{x.status === "sent" ? "Delivered" : x.status === "sending" ? (x.stuck ? "Stuck while sending" : "Sending now") : "Not delivered"} · {x.from}</span></span>
+                <span className="shrink-0 text-xs text-mute"><Ago at={x.at} /></span>
               </li>
             );
           })}
@@ -310,16 +310,16 @@ function Undelivered({ p, act, slug }: { p: Progress; act: Act; slug: string }) 
   return (
     <section id="not-delivered" className="card scroll-mt-20 overflow-hidden" aria-label="Not delivered">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3.5 py-2.5">
-        <MailX className="h-4 w-4 text-red-600" /><h2 className="text-[13.5px] font-semibold text-ink">Not delivered</h2><span className="text-[11.5px] text-mute">{n(u.total)} · 7 days</span>
+        <MailX className="h-4 w-4 text-red-600" /><h2 className="text-sm font-semibold text-ink">Not delivered</h2><span className="text-xs text-mute">{n(u.total)} · 7 days</span>
         <span className="ml-auto flex flex-wrap items-center gap-1.5">
           {u.retry > 0 && <ActionButton action={act} fields={{ op: "resend", key: "all" }} className="btn-primary btn-sm" confirm={`Retry ${n(u.retry)} eligible emails?`}><RotateCw className="h-3.5 w-3.5" />Retry all ({n(u.retry)})</ActionButton>}
           {u.total > 0 && <ActionButton action={act} fields={{ op: "archive", all: 1 }} confirm={`Move all ${n(u.total)} emails of this list to the Archive? They are not sent again, and you can restore them any time.`}><Archive className="h-3.5 w-3.5" />Archive all</ActionButton>}
           <Link href={`${log}archived`} className="btn btn-sm"><Archive className="h-3.5 w-3.5" />Open Archive ({n(u.archived)})</Link>
         </span>
       </div>
-      {p.reasons.length > 0 && <ul className="grid gap-x-6 gap-y-0.5 border-b border-line/70 bg-red-50/40 px-3.5 py-2 text-[11.5px] lg:grid-cols-3">{p.reasons.map((r) => <li key={r.error} className="flex min-w-0 gap-2"><b className="tabular-nums text-red-800">{n(r.n)}</b><span className="min-w-0 truncate text-copy" title={r.error}>{r.error}</span></li>)}</ul>}
-      {u.rows.length === 0 ? <p className="px-3.5 py-6 text-center text-[12.5px] text-mute">Nothing to fix: every failed email of the last 7 days is handled.</p> : <>
-        <div className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line/70 px-3.5 py-1.5 text-[12.5px]">
+      {p.reasons.length > 0 && <ul className="grid gap-x-6 gap-y-0.5 border-b border-line/70 bg-red-50/40 px-3.5 py-2 text-xs lg:grid-cols-3">{p.reasons.map((r) => <li key={r.error} className="flex min-w-0 gap-2"><b className="tabular-nums text-red-800">{n(r.n)}</b><span className="min-w-0 truncate text-copy" title={r.error}>{r.error}</span></li>)}</ul>}
+      {u.rows.length === 0 ? <p className="px-3.5 py-6 text-center text-sm text-mute">Nothing to fix: every failed email of the last 7 days is handled.</p> : <>
+        <div className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line/70 px-3.5 py-1.5 text-sm">
           <label className="flex items-center gap-2 font-semibold text-ink"><input type="checkbox" checked={on.length === u.rows.length} onChange={(e) => setTicked(e.target.checked ? u.rows.map((x) => x.id) : [])} />{on.length ? `${n(on.length)} selected` : `Select these ${n(u.rows.length)}`}</label>
           {on.length > 0 && <span className="fade-in flex flex-wrap gap-1.5">
             {again > 0 && <ActionButton action={act} fields={{ op: "resend_ids", ids }} confirm={`Send ${n(again)} of the selected emails again? Addresses that were refused are left out.`}><RotateCw className="h-3.5 w-3.5" />Retry ({n(again)})</ActionButton>}
@@ -329,22 +329,22 @@ function Undelivered({ p, act, slug }: { p: Progress; act: Act; slug: string }) 
         </div>
         <ul className="max-h-[520px] divide-y divide-line/70 overflow-y-auto">
           {u.rows.map((x) => (
-            <li key={x.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3.5 py-2 text-[12.5px] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_220px]">
+            <li key={x.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3.5 py-2 text-sm lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_220px]">
               <input type="checkbox" aria-label={`Select ${x.email}`} checked={ticked.includes(x.id)} onChange={() => setTicked((v) => (v.includes(x.id) ? v.filter((k) => k !== x.id) : [...v, x.id]))} />
-              <span className="min-w-0"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-[11.5px] text-mute">{x.email}</span></span>
-              <span className="min-w-0 max-lg:col-start-2"><span className="block truncate text-[12px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span><span className="block truncate text-[11.5px] text-mute">{x.from} · <Ago at={x.at} /></span></span>
+              <span className="min-w-0"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span><span className="block truncate text-xs text-mute">{x.email}</span></span>
+              <span className="min-w-0 max-lg:col-start-2"><span className="block truncate text-xs text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span><span className="block truncate text-xs text-mute">{x.from} · <Ago at={x.at} /></span></span>
               <span className="max-lg:col-start-2 lg:justify-self-end"><DeliveryRecovery action={act} id={x.id} email={x.email} retryable={x.retryable} canCorrect={u.canCorrect} uncertain={deliveryUnknown(x.error)} compact /></span>
             </li>
           ))}
         </ul>
       </>}
-      {u.total > u.rows.length && <div className="border-t border-line/70 px-3.5 py-2 text-[12px]"><Link href={`${log}undelivered&range=7`} className="font-semibold text-brand hover:underline">See all {n(u.total)} in the Email log</Link></div>}
+      {u.total > u.rows.length && <div className="border-t border-line/70 px-3.5 py-2 text-xs"><Link href={`${log}undelivered&range=7`} className="font-semibold text-brand hover:underline">See all {n(u.total)} in the Email log</Link></div>}
     </section>
   );
 }
 
 function Tile({ icon: I, label, v, tone, sub }: { icon: typeof Clock; label: string; v: string; tone: string; sub?: string }) {
-  return <div className="rounded-xl bg-gray-50 p-2.5"><div className={`flex items-center gap-1 text-[11.5px] ${tone}`}><I className="h-3.5 w-3.5" strokeWidth={2.2} />{label}</div><div className="text-[17px] font-bold tabular-nums text-ink"><CountUp value={v} /></div>{sub && <div className="text-[11px] text-mute">{sub}</div>}</div>;
+  return <div className="rounded-xl bg-gray-50 p-2.5"><div className={`flex items-center gap-1 text-xs ${tone}`}><I className="h-3.5 w-3.5" strokeWidth={2.2} />{label}</div><div className="text-lg font-bold tabular-nums text-ink"><CountUp value={v} /></div>{sub && <div className="text-xs text-mute">{sub}</div>}</div>;
 }
 
 function BatchCard({ slug, b, act, slotFull, halted, open, view, feed, setView, onToggle }: { slug: string; b: Batch; act: Act; slotFull: boolean; halted: boolean; open: boolean; view: View | null; feed: Feed | null; setView: Dispatch<SetStateAction<View | null>>; onToggle: () => void }) {
@@ -358,17 +358,17 @@ function BatchCard({ slug, b, act, slotFull, halted, open, view, feed, setView, 
   return (
     <div className={`card p-3.5 ${running ? "ring-1 ring-sky-200" : ""}`}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        {b.wid ? <Link href={`/${slug}/automations/${b.wid}`} className="min-w-0 truncate text-[14px] font-semibold text-ink hover:text-brand" title="Open this automation">{b.name}</Link> : <span className="min-w-0 truncate text-[14px] font-semibold text-ink">{b.name}</span>}
+        {b.wid ? <Link href={`/${slug}/automations/${b.wid}`} className="min-w-0 truncate text-base font-semibold text-ink hover:text-brand" title="Open this automation">{b.name}</Link> : <span className="min-w-0 truncate text-base font-semibold text-ink">{b.name}</span>}
         <span className="chip bg-gray-100 text-copy">{kind}</span>
         <span className={`chip ${chip[0]}`}>{chip[1]}</span>
         {b.stuck > 0 && <span className="chip bg-red-50 text-red-800"><TriangleAlert className="h-3 w-3" />{n(b.stuck)} stuck</span>}
-        <span className="ml-auto text-[12px] text-mute">Started {new Date(b.startedAt).toLocaleString("en-IN", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+        <span className="ml-auto text-xs text-mute">Started {new Date(b.startedAt).toLocaleString("en-IN", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
       </div>
       <div className="mb-1 flex items-center gap-2">
         {/* Delivered, not delivered and not sent side by side, so a few failures show as a sliver instead of colouring the whole bar */}
         <span className="flex h-2.5 flex-1 overflow-hidden rounded-full bg-gray-100" role="img" aria-label={`${n(b.sent)} delivered, ${n(b.failed)} not delivered, ${n(b.skipped)} not sent of ${n(b.total)}`}>
           {([[b.sent, "bg-emerald-600"], [b.failed, "bg-red-500"], [b.skipped, "bg-gray-400"]] as const).map(([v, c]) => <span key={c} className={`block h-full transition-[width] duration-700 ease-out ${c} ${running && c === "bg-emerald-600" ? "live-bar" : ""}`} style={{ width: `${b.total ? (v / b.total) * 100 : 0}%` }} />)}
-        </span><b className="w-10 text-right text-[13px] tabular-nums text-ink">{pct}%</b>
+        </span><b className="w-10 text-right text-sm tabular-nums text-ink">{pct}%</b>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <Tile icon={CircleCheck} label="Delivered" v={n(b.sent)} tone="text-emerald-700" />
@@ -406,14 +406,14 @@ function Queue({ b, view, feed, setView, act, halted }: { b: Batch; view: View; 
   return (
     <div className="mt-3 border-t border-line pt-3">
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
-        {TABS.map(([k, label, count]) => <button key={k} type="button" onClick={() => setView((v) => (v ? { ...v, tab: k, page: 1 } : v))} aria-pressed={view.tab === k} className={`rounded-full border px-2.5 py-1 text-[12px] font-semibold transition-colors ${view.tab === k ? "border-brand bg-brand/10 text-brand" : "border-line text-copy hover:bg-gray-50"}`}>{label} <span className="tabular-nums">{n(count(b))}</span></button>)}
-        <label className="relative ml-auto block min-w-[200px] flex-1 sm:max-w-[280px]"><span className="sr-only">Search this list</span><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Search name or email" className="input h-8 pl-8 text-[12.5px]" /></label>
+        {TABS.map(([k, label, count]) => <button key={k} type="button" onClick={() => setView((v) => (v ? { ...v, tab: k, page: 1 } : v))} aria-pressed={view.tab === k} className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${view.tab === k ? "border-brand bg-brand/10 text-brand" : "border-line text-copy hover:bg-gray-50"}`}>{label} <span className="tabular-nums">{n(count(b))}</span></button>)}
+        <label className="relative ml-auto block min-w-[200px] flex-1 sm:max-w-[280px]"><span className="sr-only">Search this list</span><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Search name or email" className="input h-8 pl-8 text-sm" /></label>
       </div>
-      {!feed ? <div className="flex items-center gap-2 py-4 text-[12.5px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading students…</div>
-        : feed.rows.length === 0 ? <p className="rounded-xl border border-line py-6 text-center text-[12.5px] text-mute">{view.q ? "Nobody matches this search." : "Nobody in this list."}</p>
-        : <ul className={`divide-y divide-line/70 rounded-xl border border-line transition-opacity ${ready ? "" : "opacity-60"}`} aria-live="polite">{feed.rows.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-[12.5px]"><Row x={x} tab={feed.view.tab} act={act} halted={halted} /></li>)}</ul>}
+      {!feed ? <div className="flex items-center gap-2 py-4 text-sm text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading students…</div>
+        : feed.rows.length === 0 ? <p className="rounded-xl border border-line py-6 text-center text-sm text-mute">{view.q ? "Nobody matches this search." : "Nobody in this list."}</p>
+        : <ul className={`divide-y divide-line/70 rounded-xl border border-line transition-opacity ${ready ? "" : "opacity-60"}`} aria-live="polite">{feed.rows.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-sm"><Row x={x} tab={feed.view.tab} act={act} halted={halted} /></li>)}</ul>}
       {feed && feed.total > feed.per && (
-        <div className="mt-2 flex items-center justify-between text-[12px] text-mute">
+        <div className="mt-2 flex items-center justify-between text-xs text-mute">
           <span>Page {view.page} of {n(pages)} · {n(feed.total)} emails</span>
           <span className="flex gap-1.5">
             <button type="button" disabled={view.page <= 1} onClick={() => setView((v) => (v ? { ...v, page: v.page - 1 } : v))} className="btn btn-sm"><ChevronLeft className="h-3.5 w-3.5" />Previous</button>
@@ -430,16 +430,16 @@ function Row({ x, tab, act, halted }: { x: Person; tab: Tab; act: Act; halted: b
   const cancel = one("cancel_one", "Cancel", CircleX, `Do not send this email to ${x.email}? "Start again" on the batch brings it back.`);
   return (
     <>
-      <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span>{x.name && <span className="block truncate text-[11px] text-mute">{x.email}</span>}</span>
+      <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink" title={x.email}>{x.name || x.email}</span>{x.name && <span className="block truncate text-xs text-mute">{x.email}</span>}</span>
       {tab === "next" && <>
         <span className={`chip ${x.stuck ? "bg-red-50 text-red-800" : x.status === "sending" ? "bg-sky-50 text-sky-800" : "bg-gray-100 text-copy"}`}>{x.stuck ? "Stuck" : x.status === "sending" ? "Sending now" : "In queue"}</span>
         {x.status === "queued" && one("hold_one", "Hold", Pause)}
         {(x.status === "queued" || x.stuck) && cancel}
       </>}
       {tab === "hold" && <><span className="chip bg-amber-50 text-amber-800">On hold</span>{!halted && one("release_one", "Release", Play)}{cancel}</>}
-      {tab === "sent" && <span className="shrink-0 text-[11px] tabular-nums text-mute">{clockOf(Date.parse(x.at))}</span>}
-      {tab === "failed" && <><span className="max-w-[45%] truncate text-[11px] text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span>{x.retryable && one("resend_one", "Retry", RotateCw)}</>}
-      {tab === "skipped" && <><span className="max-w-[45%] truncate text-[11px] text-mute" title={x.error ?? undefined}>{x.error ?? "Not sent"}</span>{x.error === "Stopped by you" && !halted && one("restore_one", "Send", Play)}</>}
+      {tab === "sent" && <span className="shrink-0 text-xs tabular-nums text-mute">{clockOf(Date.parse(x.at))}</span>}
+      {tab === "failed" && <><span className="max-w-[45%] truncate text-xs text-red-700" title={x.error ?? undefined}>{x.status === "bounced" ? "Recipient address rejected" : x.error ?? "Failed"}</span>{x.retryable && one("resend_one", "Retry", RotateCw)}</>}
+      {tab === "skipped" && <><span className="max-w-[45%] truncate text-xs text-mute" title={x.error ?? undefined}>{x.error ?? "Not sent"}</span>{x.error === "Stopped by you" && !halted && one("restore_one", "Send", Play)}</>}
     </>
   );
 }

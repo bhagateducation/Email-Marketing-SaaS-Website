@@ -4,7 +4,7 @@ import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
 import { adPeriodOf, fmtDate, hour12, metaResults, vsLabel, type AdPeriod, type MetaNumbers } from "@/lib/pure";
 import { appPurchases, campaignDetail, liveReport, type AdLine, type CampaignDetail, type CampaignLine, type Slice } from "@/lib/meta-live";
-import { Badge, Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
+import { Badge, Card, Empty, PageHeader, Stat, Table, Upgrade, Tabs } from "@/components/ui";
 import { AutoRefresh } from "@/components/client";
 import { SalesFromAds } from "./sales";
 import { readScope } from "@/lib/scope";
@@ -12,7 +12,7 @@ import { AreaChart, Columns, Donut, RankBars } from "@/components/charts";
 import { AdControls } from "@/components/ad-controls";
 import { MetaMono } from "@/components/brand-icons";
 import { adsManage } from "@/app/actions/growth";
-import { Compare, Delta, Toolbar, pct, PeriodTabs, StatusBadge, StatusFilter, Tabs, Thumb, qsFor, statusGroup } from "@/components/ads-report";
+import { Compare, Delta, Toolbar, pct, PeriodTabs, StatusBadge, StatusFilter, Thumb, qsFor, statusGroup } from "@/components/ads-report";
 
 export const metadata = { title: "Meta Ads" };
 const TABS = [["overview", "Overview", LayoutDashboard], ["campaigns", "Campaigns", Target], ["adsets", "Ad sets", Layers], ["ads", "Ads", Flame], ["creatives", "Creatives", ImageIcon], ["audience", "Audience & placements", Users], ["sales", "Sales from ads", GraduationCap]] as const;
@@ -91,7 +91,7 @@ export default async function MetaAds({ params, searchParams }: { params: Promis
               </div>
             </div>
           )}
-          <Tabs tabs={TABS} tab={tab} qs={qs} label="Meta Ads sections" />
+          <Tabs label="Meta Ads sections" active={tab} items={TABS.map(([k, l, icon]) => ({ key: k, label: l, icon, href: qs({ tab: k, c: "", g: "", as: "" }) }))} />
 
           {tab === "overview" && <Overview r={r} m={m} vs={vs} range={range} before={before} app={app} qs={qs} />}
 

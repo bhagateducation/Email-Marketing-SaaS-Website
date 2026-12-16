@@ -56,7 +56,7 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
             </div>
           </ActionForm>
         </Card>
-        <div className="space-y-3 lg:sticky lg:top-3 lg:self-start">
+        <div className="space-y-3 lg:sticky lg:top-[calc(var(--topbar-h)+12px)] lg:self-start">
           <Card title="Page details" icon={<Info />}>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12.5px]">
               <dt className="text-mute">Type</dt><dd className="text-ink">{PAGE_TYPES[p.type]}</dd>

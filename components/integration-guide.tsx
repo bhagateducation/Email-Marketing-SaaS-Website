@@ -49,17 +49,17 @@ export function IntegrationGuide({ k, label, href, compact }: { k: IntKey; label
   const g = GUIDES[k];
   return (
     <Modal wide title={`How to connect ${label}`} className={compact ? "btn btn-sm !px-2" : "btn"} label={<><CircleHelp className="h-3.5 w-3.5" />{compact ? <span className="sr-only">How to connect {label}</span> : "How to connect"}</>}>
-      <div className="space-y-4 text-[13px]">
-        <p className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-[12px] font-semibold text-ink"><Clock3 className="h-3.5 w-3.5" aria-hidden />{g.time}</p>
+      <div className="space-y-4 text-sm">
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-ink"><Clock3 className="h-3.5 w-3.5" aria-hidden />{g.time}</p>
         <div>
-          <h3 className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-mute"><Sparkles className="h-3.5 w-3.5" aria-hidden />What you get</h3>
+          <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-mute"><Sparkles className="h-3.5 w-3.5" aria-hidden />What you get</h3>
           <ul className="space-y-1">{g.get.map((x) => <li key={x} className="flex gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />{x}</li>)}</ul>
         </div>
         <div>
-          <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-mute">Steps</h3>
-          <ol className="guide-steps space-y-2.5">{g.steps.map((x, i) => <li key={i} className="flex gap-2.5"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-[11.5px] font-bold text-white">{i + 1}</span><span className="pt-0.5">{x}</span></li>)}</ol>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-mute">Steps</h3>
+          <ol className="guide-steps space-y-2.5">{g.steps.map((x, i) => <li key={i} className="flex gap-2.5"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">{i + 1}</span><span className="pt-0.5">{x}</span></li>)}</ol>
         </div>
-        {g.tip && <p className="rounded-lg bg-indigo-50 px-3 py-2 text-[12.5px] text-ink"><b>Tip:</b> {g.tip}</p>}
+        {g.tip && <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-ink"><b>Tip:</b> {g.tip}</p>}
         <Link href={href} className="btn-primary inline-flex">Open {label} setup</Link>
       </div>
     </Modal>

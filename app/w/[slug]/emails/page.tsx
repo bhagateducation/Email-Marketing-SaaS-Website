@@ -22,9 +22,9 @@ import { mailNumbers, mailTimeline } from "@/lib/reports";
 import { bestAudience, emailAdvice } from "@/lib/email-advice";
 import { EmailCharts, NextSteps } from "@/components/email-insights";
 import { fmtDate, readMailPrefs, zoneOffsetSql, hour12 } from "@/lib/pure";
-import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from "@/components/ui";
+import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note, Tabs } from "@/components/ui";
 import { AreaChart } from "@/components/charts";
-import { ActionForm, LinkSpinner, Modal, MoreMenu, SentEmail, Submit } from "@/components/client";
+import { ActionForm, Modal, MoreMenu, SentEmail, Submit } from "@/components/client";
 import { sendProgress, viewMessage } from "@/app/actions/progress";
 import { saveMailPrefs, saveSendingPolicy } from "@/app/actions/email";
 import { bulkEmails, sendControl } from "@/app/actions/sendcontrol";
@@ -239,7 +239,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
     const views = [["", "All emails", Inbox], ["undelivered", "Not delivered", MailX], ["archived", "Archive", Archive]] as const;
     const resend = sendControl.bind(null, slug);
     body = (<>
-      <nav className="seg-tabs mb-3" aria-label="Email lists">{views.map(([k, l, I]) => <Link key={k} href={qs({ status: k })} aria-current={(sp.status ?? "") === k ? "page" : undefined} className="seg-tab"><I />{l}<LinkSpinner /></Link>)}</nav>
+      <Tabs label="Email lists" className="mb-3" active={sp.status ?? ""} items={views.map(([k, l, icon]) => ({ key: k, label: l, icon, href: qs({ status: k }) }))} />
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
         <form className="filters min-w-[260px] flex-1" role="search" aria-label="Search the email log">

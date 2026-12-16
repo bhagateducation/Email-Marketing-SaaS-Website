@@ -10,9 +10,9 @@ import { readScope } from "@/lib/scope";
 import { loadAnalytics } from "@/lib/analytics";
 import { AD_CHANNELS, growthInsights } from "@/lib/insights";
 import { fmtDate, hour12 } from "@/lib/pure";
-import { Badge, Card, change, Empty, Field, NewBadge, PageHeader, Select, Stat, Table, Tile } from "@/components/ui";
+import { Badge, Card, change, Empty, Field, NewBadge, PageHeader, Select, Stat, Table, Tile, Tabs } from "@/components/ui";
 import { AreaChart, Columns, Donut, IndiaMap, RankBars, Ring, Spark } from "@/components/charts";
-import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit, FilterMenu, PeriodPills, PhonePeriod } from "@/components/client";
+import { ActionButton, ActionForm, CustomDates, MoreMenu, Submit, FilterMenu, PeriodPills, PhonePeriod } from "@/components/client";
 import { refreshAnalytics, saveAdSpend, saveGoal } from "@/app/actions/growth";
 import { draftFor } from "@/app/actions/email";
 import { setCallStatus } from "@/app/actions/leads";
@@ -127,9 +127,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
       </PageHeader>
 
 
-      <nav className="seg-tabs" aria-label="Analytics sections">
-        {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
-      </nav>
+      <Tabs label="Analytics sections" active={tab} items={TABS.map(([k, l, icon]) => ({ key: k, label: l, icon, href: qs({ tab: k }) }))} />
 
       {A.cur.length === 0 && tab !== "ads" ? (
         <Card><Empty title="No Appx events in this period" desc="Once your app sends webhooks, sales, products, signups and test results appear here."><Link href={`${base}/integrations`} className="btn btn-sm">Open Appx integration</Link></Empty></Card>

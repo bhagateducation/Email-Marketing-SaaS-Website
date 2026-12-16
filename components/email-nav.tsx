@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { BarChart3, Bot, Crosshair, Filter, Inbox, LayoutTemplate, Mail, Megaphone, Palette, PieChart, Radio, Settings2, Smartphone, ToggleRight, TriangleAlert, Workflow } from "lucide-react";
 import type { Perm } from "@/lib/perm";
-import { LinkSpinner } from "@/components/client";
+import { Tabs, type TabItem } from "@/components/ui";
 
 type Tab = [key: string, href: string, label: string, icon: typeof Mail, perm: Perm];
 /**
@@ -26,7 +25,7 @@ export const EMAIL_SECTIONS = {
   ],
 } satisfies Record<string, Tab[]>;
 
-/** Everything automatic lives under one Automations tab; its parts are a second, smaller row. */
+/** Everything automatic lives under one Automations tab; on an automation page its parts take that tab's place in the second row. */
 export const AUTOMATION_TABS: Tab[] = [
   ["workflows", "/automations", "Workflows", Workflow, "automations.manage"],
   ["app", "/appx-marketing", "From your app", Smartphone, "campaigns.manage"],
@@ -48,28 +47,16 @@ const PLACES: [key: string, href: string, label: string, icon: typeof Mail, perm
 ];
 
 export function EmailNav({ slug, section, current, can, note }: { slug: string; section: keyof typeof EMAIL_SECTIONS | "live" | "log"; current?: string; can: (p: Perm) => boolean; note?: Record<string, string> }) {
-  const places = PLACES.flatMap(([k, href, label, Icon, p]): [string, string, string, typeof Mail][] =>
-    can(p) ? [[k, href, label, Icon]] : k === "campaigns" && can("automations.manage") ? [[k, "/automations", label, Icon]] : []);
-  const tabs = section === "live" || section === "log" ? [] : (EMAIL_SECTIONS[section] as Tab[]).filter(([, , , , p]) => can(p));
+  const places = PLACES.flatMap(([k, href, label, Icon, p]): TabItem[] =>
+    can(p) ? [{ key: k, href: `/${slug}${href}`, label, icon: Icon }] : k === "campaigns" && can("automations.manage") ? [{ key: k, href: `/${slug}/automations`, label, icon: Icon }] : []);
+  // At most two rows: on an automation page the "Automations" tab of the second row opens up into its own parts in place.
   const auto = section === "campaigns" && AUTOMATION_TABS.some(([k]) => k === current);
-  const sub = auto ? AUTOMATION_TABS.filter(([, , , , p]) => can(p)) : [];
+  const rows = section === "live" || section === "log" ? [] : (EMAIL_SECTIONS[section] as Tab[]).flatMap((t) => (auto && t[0] === "automations" ? AUTOMATION_TABS : [t]));
+  const tabs = rows.filter(([, , , , p]) => can(p)).map(([k, href, label, icon]): TabItem => ({ key: k, href: `/${slug}${href}`, label: note?.[k] ? `${label} ${note[k]}` : label, icon }));
   return (
     <div className="mb-4 space-y-2">
-      {places.length > 1 && (
-        <nav className="seg-tabs !mb-0" aria-label="Email Marketing">
-          {places.map(([k, href, label, Icon]) => <Link key={k} href={`/${slug}${href}`} aria-current={k === section ? "page" : undefined} className="seg-tab"><Icon />{label}<LinkSpinner /></Link>)}
-        </nav>
-      )}
-      {tabs.length > 1 && (
-        <nav className="sub-pills" aria-label={`Email ${section}`}>
-          {tabs.map(([k, href, label, Icon]) => <Link key={k} href={`/${slug}${href}`} aria-current={k === (auto ? "automations" : current) ? "page" : undefined} className="sub-pill"><Icon aria-hidden />{label}{note?.[k] ? ` ${note[k]}` : ""}<LinkSpinner /></Link>)}
-        </nav>
-      )}
-      {sub.length > 0 && (
-        <nav className="sub-pills" aria-label="Automations">
-          {sub.map(([k, href, label, Icon]) => <Link key={k} href={`/${slug}${href}`} aria-current={k === current ? "page" : undefined} className="sub-pill"><Icon aria-hidden />{label}{note?.[k] ? ` ${note[k]}` : ""}<LinkSpinner /></Link>)}
-        </nav>
-      )}
+      {places.length > 1 && <Tabs label="Email Marketing" active={section} items={places} className="!mb-0" />}
+      {tabs.length > 1 && <Tabs size="sm" label={auto ? "Campaigns and automations" : `Email ${section}`} active={current} items={tabs} />}
     </div>
   );
 }

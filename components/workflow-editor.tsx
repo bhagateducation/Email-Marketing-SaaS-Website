@@ -35,7 +35,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
   const [ver, setVer] = useState(0); // remounts the email designers after their HTML is replaced from outside
   // One email's style on every email of this workflow (saved with Save) and, on the server, of every other workflow.
   const applyStyle = async (style: Style) => {
-    if (!restyle || !confirm("इस email का style और tiles (colours, sizes, alignment, tiles, button, header) इस workflow की सब emails और बाकी सब workflows की emails पर लग जाएगा। Heading और message नहीं बदलेंगे। आगे बढ़ें?")) return;
+    if (!restyle || !confirm("This email's style and tiles (colours, sizes, alignment, tiles, button, header) will be applied to every email in this workflow and in all other workflows. Headings and messages do not change. Continue?")) return;
     setSteps((all) => all.map((st) => (st.type === "email" ? { ...st, html: restyleHtml(String(st.html ?? ""), style, layouts) } : st)));
     setVer((v) => v + 1);
     const fd = new FormData(); fd.set("style", JSON.stringify(style)); fd.set("except", String(wf.id));
@@ -52,7 +52,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
         <summary className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded-full border border-line bg-white text-ink hover:border-brand hover:text-brand" aria-label="Add step here"><Plus className="h-3.5 w-3.5" /></summary>
         <div className="absolute left-1/2 z-10 mt-1 w-44 -translate-x-1/2 rounded-xl border border-line bg-white p-1 shadow-pop">
           {KINDS.map(([k, label, Icon, bg]) => (
-            <button key={k} type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] text-ink hover:bg-gray-50" onClick={(e) => { add(at, k); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
+            <button key={k} type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-ink hover:bg-gray-50" onClick={(e) => { add(at, k); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
               <span className={`flex h-5 w-5 items-center justify-center rounded-full text-white ${bg}`}><Icon className="h-3 w-3" /></span>{label}
             </button>
           ))}
@@ -69,7 +69,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
       <div className="mx-auto max-w-xl">
         <label className="mb-3 block"><span className="label"><LabelIcon text="Workflow name" />Workflow name<span className="text-red-600"> *</span></span><input name="name" defaultValue={wf.name} maxLength={160} required className="input" /></label>
         <div className="card border-indigo-200 p-3">
-          <div className="mb-2 flex items-center gap-2 text-[12.5px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-500 text-white"><Zap className="h-3.5 w-3.5" /></span>Trigger: when this happens</div>
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-500 text-white"><Zap className="h-3.5 w-3.5" /></span>Trigger: when this happens</div>
           <select name="trigger_type" value={trig} onChange={(e) => setTrig(e.target.value)} className="input" aria-label="Trigger">
             {triggers.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
@@ -93,7 +93,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
               <div className="card p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white ${bg}`}><Icon className="h-3.5 w-3.5" /></span>
-                  <span className="text-[12.5px] font-semibold text-ink">{i + 1}. {label}</span>
+                  <span className="text-sm font-semibold text-ink">{i + 1}. {label}</span>
                   <span className="ml-auto flex gap-0.5">
                     <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1 text-ink hover:bg-gray-100 disabled:opacity-30" aria-label="Move step up"><ArrowUp className="h-3.5 w-3.5" /></button>
                     <button type="button" disabled={i === steps.length - 1} onClick={() => move(i, 1)} className="rounded p-1 text-ink hover:bg-gray-100 disabled:opacity-30" aria-label="Move step down"><ArrowDown className="h-3.5 w-3.5" /></button>
@@ -107,7 +107,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
                   </div>
                 )}
                 {s.type === "delay" && (
-                  <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
                     <select className="input w-auto" aria-label="Wait type" value={s.mode} onChange={(e) => set(i, e.target.value === "for" ? { mode: "for", amount: 1, unit: "days" } : e.target.value === "until_time" ? { mode: "until_time", time: "09:00" } : e.target.value === "day_at" ? { mode: "day_at", days: 1, time: "06:00" } : { mode: "before_event", hours: 24 })}>
                       <option value="for">for a set time</option><option value="day_at">until day N at a set time</option><option value="until_time">until the next time of day</option><option value="before_event">until before the event date</option>
                     </select>
@@ -115,20 +115,20 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
                     {s.mode === "day_at" && <>
                       <span>day</span><input className="input w-20" type="number" min={0} max={60} aria-label="Day after it happened" value={s.days} onChange={(e) => set(i, { days: Number(e.target.value) })} />
                       <span>at</span><input className="input w-28" type="time" aria-label="Time of day" value={s.time} onChange={(e) => set(i, { time: e.target.value })} />
-                      <span className="basis-full text-[11.5px] text-mute">Counted from the day it happened (day 0 = same day, day 1 = next day), in the workspace timezone. If that time has already passed, the next step runs at once.</span>
+                      <span className="basis-full text-xs text-mute">Counted from the day it happened (day 0 = same day, day 1 = next day), in the workspace timezone. If that time has already passed, the next step runs at once.</span>
                     </>}
                     {s.mode === "until_time" && <><input className="input w-28" type="time" aria-label="Time of day" value={s.time} onChange={(e) => set(i, { time: e.target.value })} /><span className="text-mute">in the workspace timezone</span></>}
                     {s.mode === "before_event" && <><input className="input w-20" type="number" min={0} max={720} aria-label="Hours before" value={s.hours} onChange={(e) => set(i, { hours: Number(e.target.value) })} /><span className="text-mute">hours before the demo, batch start or offer end</span></>}
                   </div>
                 )}
                 {s.type === "condition" && (
-                  <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
                     <select className="input w-auto" aria-label="Field" value={s.field} onChange={(e) => set(i, { field: e.target.value, value: e.target.value === "enrolled" ? "yes" : e.target.value === "status" ? "new" : "" })}><option value="enrolled">lead is enrolled</option><option value="status">lead status</option><option value="tag">lead has tag</option></select>
                     <select className="input w-auto" aria-label="Operator" value={s.op} onChange={(e) => set(i, { op: e.target.value })}><option value="is">is</option><option value="is_not">is not</option></select>
                     {s.field === "status" && <select className="input w-auto" aria-label="Status" value={s.value} onChange={(e) => set(i, { value: e.target.value })}>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select>}
                     {s.field === "tag" && <input className="input w-32" aria-label="Tag" value={s.value} onChange={(e) => set(i, { value: e.target.value })} />}
                     {s.field === "enrolled" && <span className="text-mute">true</span>}
-                    <span className="basis-full text-[11.5px] text-mute">If this is not met, the run stops here.</span>
+                    <span className="basis-full text-xs text-mute">If this is not met, the run stops here.</span>
                   </div>
                 )}
                 {s.type === "tag" && <input className="input" placeholder="Tag to add" aria-label="Tag to add" value={s.tag} onChange={(e) => set(i, { tag: e.target.value })} />}
@@ -138,13 +138,13 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
           );
         })}
         <Adder at={steps.length} />
-        <div className="text-center text-[11.5px] text-mute">End of workflow</div>
+        <div className="text-center text-xs text-mute">End of workflow</div>
       </div>
       <div className="sticky bottom-[var(--mobile-bar-h)] z-30 -mx-4 flex flex-wrap items-center gap-2 border-t border-line bg-white px-4 py-2.5">
         <button name="intent" value="save" className="btn">Save draft</button>
         <button name="intent" value="test" className="btn">Save and send test to me</button>
         {canPublish && <button name="intent" value="publish" className="btn-primary">{wf.status === "draft" ? "Publish" : "Publish changes"}</button>}
-        <span className="text-[11.5px] text-mute">Merge fields: {"{{first_name|there}} {{course}} {{institute}} {{batch}} {{offer}} {{event_date}}"}</span>
+        <span className="text-xs text-mute">Merge fields: {"{{first_name|there}} {{course}} {{institute}} {{batch}} {{offer}} {{event_date}}"}</span>
       </div>
     </ActionForm>
   );

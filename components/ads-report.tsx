@@ -1,10 +1,10 @@
-// Pieces shared by the Meta Ads and Google Ads pages: section tabs, period tabs, status filter, comparison table.
+// Pieces shared by the Meta Ads and Google Ads pages (section tabs are ui.tsx Tabs): period tabs, status filter, comparison table.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowLeftRight, CircleStop, ListChecks, Pause, Play, TrendingDown, TrendingUp } from "lucide-react";
 import { AD_PERIODS, type AdPeriod } from "@/lib/pure";
 import { Badge, Card, Table } from "@/components/ui";
-import { CustomDates, LinkSpinner, PeriodPills, PhonePeriod } from "@/components/client";
+import { CustomDates, PeriodPills, PhonePeriod } from "@/components/client";
 
 /** Builds a link that keeps the current query and changes some keys ("" removes one). */
 export const qsFor = (base: string, sp: Record<string, string | undefined>) => (ch: Record<string, string>) => {
@@ -13,14 +13,6 @@ export const qsFor = (base: string, sp: Record<string, string | undefined>) => (
   const s = p.toString();
   return s ? `${base}?${s}` : base;
 };
-
-export function Tabs({ tabs, tab, qs, label }: { tabs: readonly (readonly [string, string, React.ComponentType])[]; tab: string; qs: (c: Record<string, string>) => string; label: string }) {
-  return (
-    <nav className="seg-tabs" aria-label={label}>
-      {tabs.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k, c: "", g: "", as: "" })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
-    </nav>
-  );
-}
 
 /** Today · Yesterday · Weekly · Monthly · This month · Last month · Custom: the same pills as the dashboard's date filter, in the page header. */
 export function PeriodTabs({ period, qs }: { period: AdPeriod; qs: (c: Record<string, string>) => string }) {
@@ -48,8 +40,8 @@ export function PillNav({ items, label }: { items: { key: string; label: ReactNo
   return (
     <nav aria-label={label} className="inline-flex max-w-full flex-wrap items-center rounded-full border border-line bg-gray-50 p-0.5">
       {items.map(({ key, label: l, href, on, icon: Icon, count }) => (
-        <Link key={key} href={href} aria-current={on ? "page" : undefined} className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>
-          {Icon && <Icon className="h-3.5 w-3.5" />}{l}{count != null && <span className={`rounded-full px-1.5 text-[10.5px] tabular-nums ${on ? "bg-white/20" : "bg-gray-200/70"}`}>{count}</span>}
+        <Link key={key} href={href} aria-current={on ? "page" : undefined} className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition ${on ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}>
+          {Icon && <Icon className="h-3.5 w-3.5" />}{l}{count != null && <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? "bg-white/20" : "bg-gray-200/70"}`}>{count}</span>}
         </Link>
       ))}
     </nav>
@@ -76,7 +68,7 @@ export function Delta({ now, before, invert }: { now: number; before: number; in
   const c = pct(now, before);
   if (c == null) return <span className="text-mute">—</span>;
   const good = invert ? c <= 0 : c >= 0;
-  return <span className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded-full px-1.5 text-[11px] font-semibold ${good ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{c >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{c > 0 ? "+" : ""}{c}%</span>;
+  return <span className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded-full px-1.5 text-xs font-semibold ${good ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{c >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{c > 0 ? "+" : ""}{c}%</span>;
 }
 
 /** This period next to the one before, metric by metric. `invert` marks costs, where lower is better. */
