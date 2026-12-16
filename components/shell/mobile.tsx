@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { NavIcon, useActiveItem, type ShellItem } from "./nav-list";
 
@@ -14,13 +14,13 @@ export function MobileBar({ items, all, base, more }: { items: ShellItem[]; all:
   const [active, pick] = useActiveItem(base, all);
   const [open, setOpen] = useState(false), [closing, setClosing] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
-  const path = usePathname();
+  const path = usePathname(), query = useSearchParams().toString();
   const close = () => {
     if (!open) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setOpen(false); return; }
     setClosing(true); setTimeout(() => { setOpen(false); setClosing(false); }, 230);
   };
-  useEffect(() => { setOpen(false); setClosing(false); }, [path]);
+  useEffect(() => { setOpen(false); setClosing(false); }, [path, query]);
   useEffect(() => {
     if (open && drawer.current && !drawer.current.open) drawer.current.showModal();
     const desktop = matchMedia("(min-width: 1024px)");
@@ -44,7 +44,7 @@ export function MobileBar({ items, all, base, more }: { items: ShellItem[]; all:
       {open && createPortal(
         <dialog ref={drawer} onClose={() => setOpen(false)} onCancel={(e) => { e.preventDefault(); close(); }} aria-label="Menu" className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 lg:hidden">
           <button type="button" aria-label="Close menu" className={`${closing ? "fade-out" : "fade-bg"} absolute inset-0 bg-[rgb(15_23_42/.5)]`} onClick={close} />
-          <div className={`${closing ? "drawer-out" : "drawer-in"} side side-drawer`}>
+          <div className={`${closing ? "drawer-out" : "drawer-in"} side side-drawer`} onClick={(e) => { if ((e.target as Element).closest("a")) setOpen(false); }}>
             <button type="button" aria-label="Close menu" onClick={close} className="icon-btn absolute right-2 top-3"><X aria-hidden /></button>
             {more}
           </div>
