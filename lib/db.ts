@@ -1,5 +1,6 @@
 import mysql, { type Pool, type PoolConnection, type ResultSetHeader } from "mysql2/promise";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { forget } from "./memo";
 
 const g = globalThis as unknown as { __pool?: Pool };
 const transactionConnection = new AsyncLocalStorage<PoolConnection>();
@@ -104,8 +105,13 @@ export async function getSetting<T>(k: string, fallback: T): Promise<T> {
   const r = await one("SELECT v FROM settings WHERE k=?", [k]);
   return r ? pj(r.v, fallback) : fallback;
 }
-export const setSetting = (k: string, v: unknown) =>
-  run("INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v=VALUES(v)", [k, JSON.stringify(v)]);
+export const setSetting = async (k: string, v: unknown) => {
+  const r = await run("INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v=VALUES(v)", [k, JSON.stringify(v)]);
+  if (k === "brand" || k === "seo") forget(ROOT_META_KEY); // the site-wide title and icon show the change at once
+  return r;
+};
+/** memo() key of the root layout's brand + SEO read (app/layout.tsx). */
+export const ROOT_META_KEY = "root:meta";
 
 export type PlatformBrand = { name: string; logo: string; icon: string; company: string; email: string; phone: string; address: string; website: string; profiles: string };
 /** The owner's brand from Site settings; the name falls back to NEXT_PUBLIC_PRODUCT_NAME. Never throws. */

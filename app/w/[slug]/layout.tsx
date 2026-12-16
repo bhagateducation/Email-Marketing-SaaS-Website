@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { KeyRound, LifeBuoy, LogOut, TriangleAlert } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
-import { one, pj, run } from "@/lib/db";
+import { one, run } from "@/lib/db";
 import { canSend } from "@/lib/mail";
 import { ROLES } from "@/lib/perm";
 import { fmtDate, KINDS, PREMIUM_PAGES } from "@/lib/pure";
@@ -18,10 +18,11 @@ import { endSupport } from "@/app/actions/admin";
 import { SendProgress } from "@/components/send-progress";
 import { FREE_LIMITS } from "@/lib/plan-limits";
 
-/** Your business's own icon in the browser tab, when it uploaded one. */
+/** Your business's own icon in the browser tab, when it uploaded one. Uses the request's wsCtx (no extra read); if that
+ * fails (signed out, not found) the layout below raises the same redirect or 404. */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
-  const w = await one("SELECT brand FROM workspaces WHERE slug=?", [(await params).slug]).catch(() => null);
-  const icon = pj<{ icon?: string }>(w?.brand, {}).icon;
+  const ctx = await wsCtx((await params).slug).catch(() => null);
+  const icon = ctx?.brand.icon;
   return icon ? { icons: { icon } } : {};
 }
 
@@ -30,9 +31,17 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const ctx = await wsCtx(slug);
   const { ws, user } = ctx;
   const base = `/${slug}`;
-  const others = await myWorkspaces(user.id);
-  // One-time alert after the platform owner reset this person's password: shown once, then cleared.
-  const pwNotice = ctx.support ? null : (await one("SELECT password_notice FROM users WHERE id=? AND password_notice IS NOT NULL", [user.id]).catch((e) => { console.error("[layout] password notice", e); return null; }))?.password_notice as string | undefined; // a one-time notice; its check failing must not close the panel
+  // The layout's own reads run side by side.
+  const [others, pwNotice, scope, failedNow] = await Promise.all([
+    myWorkspaces(user.id),
+    // One-time alert after the platform owner reset this person's password: shown once, then cleared.
+    ctx.support ? null : one("SELECT password_notice FROM users WHERE id=? AND password_notice IS NOT NULL", [user.id]).catch((e) => { console.error("[layout] password notice", e); return null; }).then((r) => r?.password_notice as string | undefined), // a one-time notice; its check failing must not close the panel
+    readScope(),
+    // Alert when the mail account starts rejecting emails, so a stopped sender is noticed within the hour, not days later.
+    // The banner must never take the whole panel down, but a failed check is shown (and logged), not read as "no failures": -1 = could not check.
+    ctx.can("campaigns.manage") ? one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)", [ws.id])
+      .then((r) => Number(r?.n ?? 0), (e) => { console.error("[layout] failed-email check", e); return -1; }) : 0,
+  ]);
   if (pwNotice) await run("UPDATE users SET password_notice=NULL WHERE id=?", [user.id]);
   const tz = ws.timezone;
   // Menu from lib/nav.ts. A section the person can open only part of links to that part (landingHref); the section's own
@@ -46,11 +55,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   }));
   const jar = await cookies();
 
-  // Alert when the mail account starts rejecting emails, so a stopped sender is noticed within the hour, not days later.
-  const scope = await readScope(), scopeLabel = KINDS.find(([k]) => k === scope)?.[1];
-  // The banner must never take the whole panel down, but a failed check is shown (and logged), not read as "no failures": -1 = could not check.
-  const failedNow = ctx.can("campaigns.manage") ? await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)", [ws.id])
-    .then((r) => Number(r?.n ?? 0), (e) => { console.error("[layout] failed-email check", e); return -1; }) : 0;
+  const scopeLabel = KINDS.find(([k]) => k === scope)?.[1];
   const billingNote =
     ws.status === "pending" ? "Choose a plan to activate this workspace."
     : ws.status === "trialing" && ctx.access === "full" ? `Free trial ends ${fmtDate(ws.trial_ends_at, tz)}.`
