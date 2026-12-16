@@ -26,6 +26,10 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const sp = await searchParams;
   const ctx = await wsPage(slug);
   const { ws } = ctx, id = ws.id, base = `/${slug}`;
+  // First visit after choosing a plan: the guided setup comes first. "Skip setup" ends it for good; Settings keeps a link to it.
+  // Checked before the reads below, so the redirect does not wait for them.
+  const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full" && !ctx.support;
+  if (setupLeft) redirect(`${base}/onboarding`);
   // Everything below follows the period picked in the date bar (default: today). Longer than 92 days: the newest 92.
   const span = spanOf(sp, ws.timezone, "today")!, capped = +span.to - +span.from > 92 * 864e5;
   const from = capped ? new Date(+span.to - 92 * 864e5) : span.from, to = span.to, per = spanQuery(span);
@@ -76,9 +80,6 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const pk = pRow;
   const sum = (k: keyof DayActivity) => [...byDay].reduce((a, [day, d]) => a + (inPeriod.has(day) ? d[k] : 0), 0);
   const pSum = (k: keyof DayActivity) => [...pDays.values()].reduce((a, d) => a + d[k], 0);
-  const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full" && !ctx.support;
-  // First visit after choosing a plan: the guided setup comes first. "Skip setup" ends it for good; Settings keeps a link to it.
-  if (setupLeft) redirect(`${base}/onboarding`);
 
   return (
     <>

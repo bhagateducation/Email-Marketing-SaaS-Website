@@ -21,12 +21,15 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
   // Workspace id is part of every lookup: an id from another institute simply does not exist here.
   const lead = await one("SELECT l.*, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.id=? AND l.workspace_id=?", [Number(id) || 0, ws]);
   if (!lead) notFound();
-  const acts = await q("SELECT type, detail, created_at FROM lead_activities WHERE lead_id=? AND workspace_id=? ORDER BY id DESC LIMIT 100", [lead.id, ws]);
-  const courses = await q("SELECT id, name, fee FROM courses WHERE workspace_id=? ORDER BY name", [ws]);
-  const batches = await q("SELECT id, name FROM batches WHERE workspace_id=? ORDER BY start_date DESC", [ws]);
-  const offers = await q("SELECT id, name FROM offers WHERE workspace_id=? AND status='active' ORDER BY name", [ws]);
-  const enrollments = await q("SELECT e.created_at, e.amount, e.source, e.status, c.name course FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=? AND e.workspace_id=? ORDER BY e.id DESC", [lead.id, ws]);
-  const runs = await q("SELECT r.status, r.note, r.created_at, w.name FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.lead_id=? AND r.workspace_id=? AND r.is_test=0 ORDER BY r.id DESC LIMIT 10", [lead.id, ws]);
+  // Independent reads, side by side.
+  const [acts, courses, batches, offers, enrollments, runs] = await Promise.all([
+    q("SELECT type, detail, created_at FROM lead_activities WHERE lead_id=? AND workspace_id=? ORDER BY id DESC LIMIT 100", [lead.id, ws]),
+    q("SELECT id, name, fee FROM courses WHERE workspace_id=? ORDER BY name", [ws]),
+    q("SELECT id, name FROM batches WHERE workspace_id=? ORDER BY start_date DESC", [ws]),
+    q("SELECT id, name FROM offers WHERE workspace_id=? AND status='active' ORDER BY name", [ws]),
+    q("SELECT e.created_at, e.amount, e.source, e.status, c.name course FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=? AND e.workspace_id=? ORDER BY e.id DESC", [lead.id, ws]),
+    q("SELECT r.status, r.note, r.created_at, w.name FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.lead_id=? AND r.workspace_id=? AND r.is_test=0 ORDER BY r.id DESC LIMIT 10", [lead.id, ws]),
+  ]);
   const utm = pj<Record<string, string>>(lead.utm, {});
   const canEdit = ctx.can("leads.edit");
   const opts = (rows: Row[]) => rows.map((r) => [r.id, r.name] as [number, string]);

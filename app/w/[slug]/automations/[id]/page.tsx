@@ -17,19 +17,20 @@ export const metadata = { title: "Workflow editor" };
 export default async function Workflow({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
   const ctx = await wsPage(slug, "automations.manage");
-  const layouts = await layoutOverrides();
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Automations" points={["Welcome, follow-up and win-back emails", "Runs by itself on app events"]} />;
-  const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [Number(id) || 0, ctx.ws.id]);
+  const [layouts, wf] = await Promise.all([layoutOverrides(), one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [Number(id) || 0, ctx.ws.id])]);
   if (!wf) notFound();
   const cfg = pj<{ course_id?: number; kind?: string; days_before?: number; manual?: number; timer_hours?: number }>(wf.trigger_config, {});
   const manual = !!cfg.manual, tz = ctx.ws.timezone;
   // Students collected while "Send by hand" is on, per period, and how many of them already got each email.
   const periods = (["today", "yesterday", "7", "30"] as const).map((k) => spanOf({ range: k }, tz)!);
-  const held = (await one(`SELECT COUNT(*) total, ${periods.map((_, i) => `SUM(created_at >= ? AND created_at < ?) c${i}`).join(", ")} FROM workflow_runs WHERE workspace_id=? AND workflow_id=? AND status='manual'`,
-    [...periods.flatMap((p) => [p.from, p.to]), ctx.ws.id, wf.id])) ?? {};
-  const got = new Map((await q("SELECT SUBSTRING_INDEX(m.dedupe, ':', -1) k, COUNT(*) n FROM messages m JOIN workflow_runs r ON r.id=m.run_id WHERE m.workspace_id=? AND r.workflow_id=? AND r.status='manual' GROUP BY k", [ctx.ws.id, wf.id])).map((r) => [String(r.k), Number(r.n)]));
+  const [held, got, courses] = await Promise.all([
+    one(`SELECT COUNT(*) total, ${periods.map((_, i) => `SUM(created_at >= ? AND created_at < ?) c${i}`).join(", ")} FROM workflow_runs WHERE workspace_id=? AND workflow_id=? AND status='manual'`,
+      [...periods.flatMap((p) => [p.from, p.to]), ctx.ws.id, wf.id]).then((r) => r ?? {}),
+    q("SELECT SUBSTRING_INDEX(m.dedupe, ':', -1) k, COUNT(*) n FROM messages m JOIN workflow_runs r ON r.id=m.run_id WHERE m.workspace_id=? AND r.workflow_id=? AND r.status='manual' GROUP BY k", [ctx.ws.id, wf.id]).then((rows) => new Map(rows.map((r) => [String(r.k), Number(r.n)]))),
+    q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [ctx.ws.id]).then((rows) => rows.map((c) => [c.id, c.name] as [number, string])),
+  ]);
   const emails = pj<Step[]>(wf.steps, []).map((st, i) => [i, st] as const).filter(([, st]) => st.type === "email") as (readonly [number, Extract<Step, { type: "email" }>])[];
-  const courses = (await q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [ctx.ws.id])).map((c) => [c.id, c.name] as [number, string]);
   const action = saveWorkflow.bind(null, slug);
   // Same rule as the list: active but its email type or the main switch is off means nothing sends.
   const on = wf.status === "active" && autoMailAllowed(ctx.ws.automail, wf.trigger_type);

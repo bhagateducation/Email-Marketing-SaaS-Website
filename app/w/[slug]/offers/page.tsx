@@ -21,11 +21,14 @@ export default async function Offers({ params, searchParams }: { params: Promise
   if (!canManage && !canReview) return <Restricted what="offers" />;
   const tab = (await searchParams).tab === "scholarships" || !canManage ? "scholarships" : "offers";
   const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}/offers`;
-  const offers = await q("SELECT o.*, c.name course FROM offers o LEFT JOIN courses c ON c.id=o.course_id WHERE o.workspace_id=? ORDER BY o.status='active' DESC, o.id DESC", [id]);
-  const apps = await q("SELECT a.*, l.name, l.email, o.name offer, o.max_redemptions, o.claimed_count, u.name reviewer FROM scholarship_applications a JOIN leads l ON l.id=a.lead_id JOIN offers o ON o.id=a.offer_id LEFT JOIN users u ON u.id=a.reviewer_id WHERE a.workspace_id=? ORDER BY a.status='pending' DESC, a.id DESC LIMIT 200", [id]);
-  const courses = (await q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id])).map((c) => [c.id, c.name] as [number, string]);
-  // Counted separately: the list above stops at 200 rows.
-  const pending = Number((await q("SELECT COUNT(*) n FROM scholarship_applications WHERE workspace_id=? AND status='pending'", [id]))[0]?.n ?? 0);
+  // Independent reads, side by side.
+  const [offers, apps, courses, pending] = await Promise.all([
+    q("SELECT o.*, c.name course FROM offers o LEFT JOIN courses c ON c.id=o.course_id WHERE o.workspace_id=? ORDER BY o.status='active' DESC, o.id DESC", [id]),
+    q("SELECT a.*, l.name, l.email, o.name offer, o.max_redemptions, o.claimed_count, u.name reviewer FROM scholarship_applications a JOIN leads l ON l.id=a.lead_id JOIN offers o ON o.id=a.offer_id LEFT JOIN users u ON u.id=a.reviewer_id WHERE a.workspace_id=? ORDER BY a.status='pending' DESC, a.id DESC LIMIT 200", [id]),
+    q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id]).then((rows) => rows.map((c) => [c.id, c.name] as [number, string])),
+    // Counted separately: the list above stops at 200 rows.
+    q("SELECT COUNT(*) n FROM scholarship_applications WHERE workspace_id=? AND status='pending'", [id]).then((rows) => Number(rows[0]?.n ?? 0)),
+  ]);
 
   const OfferForm = ({ o }: { o?: Row }) => (
     <ActionForm action={saveOffer.bind(null, slug)} reset={!o} className="grid gap-3 sm:grid-cols-2">

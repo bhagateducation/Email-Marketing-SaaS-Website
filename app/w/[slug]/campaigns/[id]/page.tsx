@@ -21,33 +21,42 @@ export const metadata = { title: "Campaign" };
 export default async function Campaign({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
   const ctx = await wsPage(slug, "campaigns.manage");
-  const layouts = await layoutOverrides();
   const ws = ctx.ws, tz = ws.timezone;
-  const c = await one("SELECT * FROM campaigns WHERE id=? AND workspace_id=?", [Number(id) || 0, ws.id]);
+  // Independent reads run side by side (each one is a round trip to the database).
+  const [layouts, c] = await Promise.all([layoutOverrides(), one("SELECT * FROM campaigns WHERE id=? AND workspace_id=?", [Number(id) || 0, ws.id])]);
   if (!c) notFound();
   const draft = c.status === "draft";
-  const segments = await q("SELECT id, name FROM segments WHERE workspace_id=? ORDER BY name", [ws.id]);
-  const { where, params: p } = await campaignAudience(ws.id, c.segment_id);
-  const audience = Number((await one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p))!.n);
-  const excluded = Number((await one("SELECT COUNT(*) n FROM leads l WHERE l.workspace_id=? AND (l.consent=0 OR l.unsubscribed_at IS NOT NULL OR l.bounced_at IS NOT NULL)", [ws.id]))!.n);
   // Best time to send: the weekday and hour your students bought most in the last 90 days; schedule about an hour before it.
   const offset = zoneOffsetSql(tz, "created_at", new Date(Date.now() - 91 * 86400000), new Date());
-  const peak = await one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ${offset})) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ${offset})) h, COUNT(*) n FROM inbound_events
-    WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [ws.id]);
+  const [segments, { audience, sample, vars }, excluded, peak, st, unsub, problems, t0] = await Promise.all([
+    q("SELECT id, name FROM segments WHERE workspace_id=? ORDER BY name", [ws.id]),
+    (async () => {
+      const { where, params: p } = await campaignAudience(ws.id, c.segment_id);
+      const [aud, sample] = await Promise.all([
+        one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p),
+        one(`SELECT l.* FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT 1`, p),
+      ]);
+      return { audience: Number(aud!.n), sample, vars: await mergeVars(ws, sample ?? { name: ctx.user.name, email: ctx.user.email }, {}) };
+    })(),
+    one("SELECT COUNT(*) n FROM leads l WHERE l.workspace_id=? AND (l.consent=0 OR l.unsubscribed_at IS NOT NULL OR l.bounced_at IS NOT NULL)", [ws.id]).then((r) => Number(r!.n)),
+    one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ${offset})) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ${offset})) h, COUNT(*) n FROM inbound_events
+    WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [ws.id]),
+    one(
+      `SELECT COUNT(*) total, SUM(status='sent') sent, SUM(status='queued' OR status='sending') queued, SUM(status='bounced') bounced, SUM(status='failed') failed, SUM(status='skipped') skipped,
+            SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked FROM messages WHERE campaign_id=? AND workspace_id=?`, [c.id, ws.id]).then((r) => r!),
+    one("SELECT COUNT(DISTINCT l.id) n FROM messages m JOIN leads l ON l.id=m.lead_id AND l.workspace_id=m.workspace_id WHERE m.campaign_id=? AND m.workspace_id=? AND l.unsubscribed_at >= m.sent_at", [c.id, ws.id]).then((r) => Number(r!.n)),
+    draft ? [] : q("SELECT to_email, status, error FROM messages WHERE campaign_id=? AND workspace_id=? AND status IN ('bounced','failed','skipped') ORDER BY id DESC LIMIT 25", [c.id, ws.id]),
+    // Results over time start at the first email that went out (none while nothing is sent: MIN over no rows is NULL).
+    draft ? null : one("SELECT MIN(sent_at) t FROM messages WHERE campaign_id=? AND workspace_id=? AND status='sent'", [c.id, ws.id]).then((r) => (r?.t as Date | null) ?? null),
+  ]);
   const bestTime = peak ? `${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][Number(peak.wd) - 1]} around ${hour12(Number(peak.h) + 23)}` : "";
-  const sample = await one(`SELECT l.* FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT 1`, p);
-  const vars = await mergeVars(ws, sample ?? { name: ctx.user.name, email: ctx.user.email }, {});
-  const st = (await one(
-    `SELECT COUNT(*) total, SUM(status='sent') sent, SUM(status='queued' OR status='sending') queued, SUM(status='bounced') bounced, SUM(status='failed') failed, SUM(status='skipped') skipped,
-            SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked FROM messages WHERE campaign_id=? AND workspace_id=?`, [c.id, ws.id]))!;
-  const unsub = Number((await one("SELECT COUNT(DISTINCT l.id) n FROM messages m JOIN leads l ON l.id=m.lead_id AND l.workspace_id=m.workspace_id WHERE m.campaign_id=? AND m.workspace_id=? AND l.unsubscribed_at >= m.sent_at", [c.id, ws.id]))!.n);
   const sent = Number(st.sent ?? 0), rate = (v: unknown) => (sent ? Math.round((Number(v ?? 0) / sent) * 1000) / 10 : 0);
-  const problems = draft ? [] : await q("SELECT to_email, status, error FROM messages WHERE campaign_id=? AND workspace_id=? AND status IN ('bounced','failed','skipped') ORDER BY id DESC LIMIT 25", [c.id, ws.id]);
   const canSend = ctx.can("campaigns.send");
   // Results over time: opens and clicks in each hour after the first email went out (first 48 hours), and students credited as enrolled by this campaign.
-  const t0 = !draft && sent > 0 ? (await one("SELECT MIN(sent_at) t FROM messages WHERE campaign_id=? AND workspace_id=? AND status='sent'", [c.id, ws.id]))?.t as Date | null : null;
-  const hourly = t0 ? await Promise.all((["opened_at", "clicked_at"] as const).map(async (col) => new Map((await q(`SELECT FLOOR(TIMESTAMPDIFF(MINUTE, ?, ${col}) / 60) h, COUNT(*) n FROM messages WHERE campaign_id=? AND workspace_id=? AND ${col} IS NOT NULL AND ${col} >= ? GROUP BY h HAVING h < 48`, [t0, c.id, ws.id, t0])).map((r) => [Number(r.h), Number(r.n)] as const)))) : null;
-  const enrolled = t0 ? Number((await one("SELECT COUNT(DISTINCT lead_id) n FROM enrollments WHERE campaign_id=? AND workspace_id=? AND status='active'", [c.id, ws.id]))?.n ?? 0) : 0;
+  const [hourly, enrolled] = t0 && sent > 0 ? await Promise.all([
+    Promise.all((["opened_at", "clicked_at"] as const).map(async (col) => new Map((await q(`SELECT FLOOR(TIMESTAMPDIFF(MINUTE, ?, ${col}) / 60) h, COUNT(*) n FROM messages WHERE campaign_id=? AND workspace_id=? AND ${col} IS NOT NULL AND ${col} >= ? GROUP BY h HAVING h < 48`, [t0, c.id, ws.id, t0])).map((r) => [Number(r.h), Number(r.n)] as const)))),
+    one("SELECT COUNT(DISTINCT lead_id) n FROM enrollments WHERE campaign_id=? AND workspace_id=? AND status='active'", [c.id, ws.id]).then((r) => Number(r?.n ?? 0)),
+  ]) : [null, 0] as const;
   const lastHour = hourly ? Math.max(5, ...[...hourly[0].keys(), ...hourly[1].keys()]) : 0, hours = Array.from({ length: Math.min(47, lastHour) + 1 }, (_, h) => h);
 
   return (
