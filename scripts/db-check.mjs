@@ -432,6 +432,41 @@ await check("email timeline and the AI agent read one business only, hide addres
   assert.equal(await A.agentWs("AbcdefghijKLMNOPqrst-1234"), null);
 });
 
+await check("video watched: one row per student and video, resends not counted, no flood in the event log, cleaned up with the student", async () => {
+  const { handleAppx } = await L("appx"), { deleteLeads } = await L("domain"), { sweepVideos } = await L("retention");
+  const plan = (await run("INSERT INTO plans (code, name, limits) VALUES ('video-plan', 'Video', ?)", [JSON.stringify({ contacts: 100, sends: 100, seats: 5, pages: 5, workflows: 5, storage: 1e9 })])).insertId;
+  const token = "a1".repeat(16), w = (await run("INSERT INTO workspaces (name, slug, timezone, status, plan_id, integration) VALUES ('Video', 'video-test', 'Asia/Kolkata', 'active', ?, ?)", [plan, JSON.stringify({ token, secret: "s3cret", consent: true })])).insertId;
+  const c = (await run("INSERT INTO courses (workspace_id, name, fee) VALUES (?, 'Army X - 2027', 999)", [w])).insertId;
+  const send = (o, secret = "s3cret") => handleAppx(token, "video-watched", JSON.stringify({ name: "Asha", email: "asha@x.test", phone: "9000000001", courseName: "Army X - 2027*", videoTitle: "Demo Class- 02", timestamp: "2026-01-05 22:12:00", ...o }), "application/json", secret);
+  const views = () => q("SELECT * FROM video_views WHERE workspace_id=? ORDER BY title", [w]);
+  const logged = async () => Number((await one("SELECT COUNT(*) n FROM inbound_events WHERE workspace_id=?", [w])).n);
+  assert.equal((await send({})).status, "processed");
+  await send({}); // Appx retry
+  let v = await views();
+  assert.deepEqual([v.length, v[0].views, v[0].demo, v[0].course_id, v[0].course], [1, 1, 1, c, "Army X - 2027"]);
+  await send({ timestamp: "2026-01-06 22:12:00" });
+  assert.equal((await views())[0].views, 2);
+  // No email: the phone finds the student; a number shared by two students is refused rather than guessed.
+  await send({ email: "", videoTitle: "Maths 1" });
+  v = await views(); assert.equal(v.length, 2); assert.equal(v[1].lead_id, v[0].lead_id); assert.equal(v[1].demo, 0);
+  await run("INSERT INTO leads (workspace_id, email, name, phone) VALUES (?, 'brother@x.test', 'B', '+91 90000 00001')", [w]);
+  assert.equal(await logged(), 0);
+  assert.match((await send({ email: "", videoTitle: "Maths 2" })).note, /valid email/);
+  await send({ email: "", videoTitle: "Maths 3" });
+  assert.equal(await logged(), 1); // same reason, logged once
+  assert.equal((await send({}, "wrong")).code, 401); assert.equal(await logged(), 2);
+  assert.match((await send({ videoTitle: "" })).note, /video title/);
+  const lead = await one("SELECT id, tags FROM leads WHERE workspace_id=? AND email='asha@x.test'", [w]);
+  assert.equal(lead.tags, "video-watcher"); // never "app-user": that would put old buyers in "signed up, not bought"
+  await run("UPDATE video_views SET last_at='2020-01-01' WHERE workspace_id=? AND title='Maths 1'", [w]);
+  await run("UPDATE video_views SET last_at=UTC_TIMESTAMP() WHERE workspace_id=? AND title='Demo Class- 02'", [w]);
+  await sweepVideos(); assert.equal((await views()).length, 1);
+  await deleteLeads(w, [lead.id]); assert.equal((await views()).length, 0);
+  // The other events still go through the shared sender check.
+  assert.equal((await handleAppx(token, "signup", "email=new@x.test&name=N", "application/x-www-form-urlencoded", "wrong")).code, 401);
+  assert.equal((await handleAppx(token, "signup", "email=new@x.test&name=N", "application/x-www-form-urlencoded", "s3cret")).status, "processed");
+});
+
 for (const r of results) console.log(r.join("  "));
 console.log(`${results.filter((r) => r[0] === "PASS").length}/${results.length} passed`);
 await db.pool().end();

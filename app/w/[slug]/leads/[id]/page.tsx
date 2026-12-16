@@ -27,6 +27,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
   const offers = await q("SELECT id, name FROM offers WHERE workspace_id=? AND status='active' ORDER BY name", [ws]);
   const enrollments = await q("SELECT e.created_at, e.amount, e.source, e.status, c.name course FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=? AND e.workspace_id=? ORDER BY e.id DESC", [lead.id, ws]);
   const runs = await q("SELECT r.status, r.note, r.created_at, w.name FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.lead_id=? AND r.workspace_id=? AND r.is_test=0 ORDER BY r.id DESC LIMIT 10", [lead.id, ws]);
+  const videos = await q("SELECT title, course, demo, views, last_at FROM video_views WHERE workspace_id=? AND lead_id=? ORDER BY last_at DESC LIMIT 100", [ws, lead.id]);
   const utm = pj<Record<string, string>>(lead.utm, {});
   const canEdit = ctx.can("leads.edit");
   const opts = (rows: Row[]) => rows.map((r) => [r.id, r.name] as [number, string]);
@@ -78,6 +79,18 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
               <ul className="space-y-1.5 text-[12.5px]">
                 {enrollments.map((e, i) => <li key={`e${i}`} className="flex items-center justify-between gap-2"><span className="min-w-0 truncate" title={`${e.course} · ${fmtDate(e.created_at, tz)}`}><b className="text-ink">{e.course}</b> · {money(Number(e.amount))}</span>{e.status === "refunded" ? <Badge tone="red">refunded</Badge> : <Badge tone={e.source === "manual" ? "blue" : "green"}>{e.source === "appx" ? "Appx purchase" : e.source === "checkout" ? "verified checkout" : "manual"}</Badge>}</li>)}
                 {runs.map((r, i) => <li key={`r${i}`} className="flex justify-between gap-2"><span className="min-w-0 truncate" title={r.note ?? ""}>{r.name}{r.note ? ` · ${r.note}` : ""}</span><Badge>{r.status}</Badge></li>)}
+              </ul>
+            </Card>
+          )}
+          {videos.length > 0 && (
+            <Card title={`Videos watched (${videos.length === 100 ? "latest 100" : videos.length})`}>
+              <ul className="max-h-80 space-y-2 overflow-y-auto text-[12.5px]">
+                {videos.map((v, i) => (
+                  <li key={i}>
+                    <div className="flex items-start justify-between gap-2"><span className="min-w-0 break-words font-semibold text-ink">{v.title}</span>{v.demo ? <Badge tone="orange">demo</Badge> : null}</div>
+                    <div className="text-[11px] text-mute">{v.course ? `${v.course} · ` : ""}{fmtDate(v.last_at, tz, true)}{v.views > 1 ? ` · watched ${v.views} times` : ""}</div>
+                  </li>
+                ))}
               </ul>
             </Card>
           )}

@@ -17,6 +17,8 @@ export const APPX_EVENTS = {
     benefit: "Lets you announce new tests to test takers and track how many tests you publish." },
   contact: { label: "Website Contact Submission", hint: "Creates the lead and starts “New enquiry” workflows.",
     benefit: "Website enquiries land in the same lead list and funnel as app signups." },
+  "video-watched": { label: "Video Watched By Student", hint: "Saves which class the student watched, once per video with a count. Creates the student if new.",
+    benefit: "See what each student is really studying, and who is watching demo classes but has not bought yet." },
   refund: { label: "Payment Refund", hint: "Marks the enrollment as refunded.",
     benefit: "Net sales and refund rate per course stay accurate, and refunded students get a feedback email instead of sales emails." },
 } as const;
@@ -35,6 +37,7 @@ export const APPX_KEYS: Record<AppxEvent, [string, string][]> = {
   "course-published": same(["courseId", "title", "price", "mrp", "validity", "category", "thumbnail", "publishedAt"]),
   "test-uploaded": [["testTitle", "title"], ...same(["testSeriesName", "type", "uploadedBy", "totalQuestions", "totalMarks", "duration", "scheduledAt", "publishedAt"])],
   contact: [...BASE, ["datetime", "Datetime"]],
+  "video-watched": [["name", "Student Name"], ["email", "Student Email"], ["phone", "Student Phone"], ["courseName", "Course Name"], ["videoTitle", "Video Title"], ["timestamp", "Timestamp"]],
   // Refunds carry no student name: Appx only offers the phone and the email.
   refund: [["transactionId", "Transaction ID"], ["paymentAmount", "Amount"], ["userPhone", "User Phone"], ["userEmail", "User Email"]],
 };
@@ -118,6 +121,11 @@ export const parseWhen = (raw: string) => {
 };
 export const amountOf =(s: string) => { const n = Number(s.replace(/[^0-9.]/g, "")); return Number.isFinite(n) ? Math.round(n) : 0; };
 
+/** In "video watched" events Appx ends the course name with a "*" that purchases and demo leads do not have. */
+export const courseOfVideo = (name: string) => name.replace(/\s*\*\s*$/, "").trim();
+/** Appx does not say which videos are demos, so the word in the title decides. */
+export const isDemoVideo = (title: string) => /\bdemo\b/i.test(title);
+
 /** A phone number in a name field (older refund webhooks map userName to Appx's "User Phone"). */
 const isPhone = (s: string) => /^\+?[\d\s()-]+$/.test(s) && s.replace(/\D/g, "").length >= 10;
 
@@ -140,6 +148,7 @@ export function normalize(b: Record<string, string>) {
     expiry: pick(b, "expiryDate", "validTill"),
     when: pick(b, "scheduledAt", "purchaseDate", "submittedAt", "datetime", "timestamp"),
     test: pick(b, "testTitle", "testSeriesName"),
+    video: pick(b, "videoTitle", "videoName", "lectureName"),
     marks: pick(b, "marksObtained"),
     total: pick(b, "totalMarks"),
     note: ["info1", "info2", "info3", "info4", "info5", "message"].map((k) => pick(b, k)).filter(Boolean).join(" · ").slice(0, 400),
@@ -158,6 +167,7 @@ export function rejectFix(note: string) {
   if (/X-(Webhook-Secret|Razorpay-Signature)/i.test(note)) return "Copy the secret from this page into the webhook in the sending tool.";
   if (/valid email/i.test(note)) return "The student has no valid email, or the email key is missing in the webhook. Check the key, then add the student by hand in Leads.";
   if (/No course/i.test(note)) return "Add the course name key (itemName, or title for a new course) to the webhook.";
+  if (/No video title/i.test(note)) return "Add the video title key (videoTitle) to the webhook.";
   if (/limit reached/i.test(note)) return "Your plan is full. Upgrade it on Billing or remove old leads.";
   return "Check the reason, correct it in the sending tool and send the event again.";
 }

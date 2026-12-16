@@ -2,7 +2,7 @@ import { one, q, run, tx, pj, isDup, updateWsJson, type Row } from "./db";
 import { bump } from "./live";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
-import { APPX_EVENTS, applyMap, normalize, parseBody, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
+import { APPX_EVENTS, applyMap, courseOfVideo, isDemoVideo, normalize, parseBody, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
 import { escapeHtml, hmac, isEmail, randomToken, safeEqual, sha256 } from "./pure";
 import { cleanHtml } from "./mail";
 import { openSecret, sealSecret } from "./secret-box";
@@ -38,6 +38,7 @@ type Out = { code: number; status: "processed" | "duplicate" | "rejected" | "log
 
 /** Receives one Appx webhook. The URL token identifies the workspace; the optional header secret proves it is Appx. */
 export async function handleAppx(token: string, event: string, raw: string, contentType: string, secretHeader: string | null, source: "appx" | "webhook" = "appx"): Promise<Out> {
+  if (event === "video-watched") return handleVideo(token, raw, contentType, secretHeader, source);
   try {
     return await tx(() => processAppx(token, event, raw, contentType, secretHeader, source));
   } catch (e) {
@@ -49,25 +50,87 @@ export async function handleAppx(token: string, event: string, raw: string, cont
   }
 }
 
+/** The endpoint's settings, and why this call must be refused (wrong secret, suspended business), if it must. */
+async function checkSender(ws: Row, secretHeader: string | null, source: "appx" | "webhook"): Promise<{ integ: Integration | Hook; deny: Out | null }> {
+  const stored = pj<Partial<Integration> & { hook?: { secret?: string } }>(ws.integration, {});
+  const integ = source === "webhook" ? await hookFor(ws) : { token: stored.token ?? "", secret: openSecret(stored.secret), consent: stored.consent ?? true };
+  // A secret that was set but can no longer be opened (app key changed without APP_SECRET_OLD) must not turn into "no secret".
+  const sealed: unknown = source === "webhook" ? stored.hook?.secret : stored.secret;
+  const no = (code: number, note: string) => ({ integ, deny: { code, status: "rejected", note } as Out });
+  if (typeof sealed === "string" && sealed.startsWith("v2.") && !openSecret(sealed)) return no(401, "the webhook secret cannot be read with the current app key: create a new secret");
+  if (integ.secret && !safeEqual(integ.secret, secretHeader)) return no(401, "missing or wrong X-Webhook-Secret header");
+  if (ws.status === "suspended") return no(403, "workspace suspended");
+  return { integ, deny: null };
+}
+
+/**
+ * "Video watched" arrives far more often than every other event together (thousands an hour in the evening), so it has its own light path:
+ * the business's row is not locked, so sales and signups never wait behind videos, and a view updates one row in video_views instead of
+ * adding a row to the event log that analytics reads. Refusals are logged, the same reason at most once in 10 minutes.
+ */
+async function handleVideo(token: string, raw: string, contentType: string, secretHeader: string | null, source: "appx" | "webhook"): Promise<Out> {
+  if (!/^[a-f0-9]{32}$/.test(token)) return { code: 404, status: "rejected", note: "unknown endpoint" };
+  const ws = await one(`SELECT id, status, integration FROM workspaces WHERE ${source === "webhook" ? "hook_token" : "appx_token"}=?`, [token]);
+  if (!ws) return { code: 404, status: "rejected", note: "unknown endpoint" };
+  const { integ, deny } = await checkSender(ws, secretHeader, source);
+  let out: Out;
+  if (deny) out = deny;
+  else if (raw.length > 64000) out = { code: 413, status: "rejected", note: "payload too large" };
+  else try {
+    const body = parseBody(raw, contentType);
+    return await recordVideo(ws, integ, normalize(source === "webhook" ? applyMap(body, (integ as Hook).map) : body));
+  } catch (e) {
+    if (!(e instanceof Fail)) throw e;
+    out = { code: 200, status: "rejected", note: e.message };
+  }
+  const note = out.note.slice(0, 480);
+  if (!(await one("SELECT id FROM inbound_events WHERE workspace_id=? AND source=? AND status='rejected' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE) AND event='video-watched' AND note=? LIMIT 1", [ws.id, source, note]))) {
+    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, body_hash, payload) VALUES (?,?,'video-watched','rejected',?,?,?)", [ws.id, source, note, sha256("video-watched" + raw), out.code === 200 ? raw : ""]);
+    bump(ws.id);
+  }
+  return out;
+}
+
+async function recordVideo(ws: Row, integ: Integration, d: ReturnType<typeof normalize>): Promise<Out> {
+  const wsId = ws.id as number, title = d.video.slice(0, 190), digits = d.phone.replace(/\D/g, "").slice(-10);
+  if (!title) throw new Fail("No video title in payload (map videoTitle).");
+  let lead: Row | null = null;
+  if (isEmail(d.email)) lead = await one("SELECT id, phone FROM leads WHERE workspace_id=? AND email=?", [wsId, d.email]);
+  else if (digits.length === 10) {
+    // No email: the phone finds the student, but only when it belongs to exactly one (brothers and sisters share numbers).
+    const same = await q("SELECT id, phone FROM leads WHERE workspace_id=? AND phone_key=? LIMIT 2", [wsId, digits]);
+    if (same.length === 1) lead = same[0];
+  }
+  if (!lead) {
+    if (!isEmail(d.email)) throw new Fail("No valid email in payload (map email or userEmail).");
+    // Not tagged "app-user": someone who bought long ago would then count as "signed up, not bought" and get sales emails.
+    lead = await upsertLead(wsId, { email: d.email, name: d.name, phone: d.phone, source: "appx", tags: "video-watcher", consent: integ.consent,
+      consentText: "Collected in your business's Appx app (institute confirms students agreed to email)" });
+  } else if (!lead.phone && d.phone) await run("UPDATE leads SET phone=? WHERE id=? AND (phone IS NULL OR phone='')", [d.phone, lead.id]);
+  const name = courseOfVideo(d.course).slice(0, 160);
+  const course = name ? await one("SELECT id FROM courses WHERE workspace_id=? AND name=? ORDER BY id LIMIT 1", [wsId, name]) : null;
+  const sent = parseWhen(d.when), now = new Date(), at = sent && sent < now ? sent : now;
+  at.setMilliseconds(0); // DATETIME keeps whole seconds; a resend must compare as equal, not later
+  // Appx resends the same view on retry: only a later time counts as watching again. "views" comes first because MariaDB assigns left to right.
+  await run(`INSERT INTO video_views (workspace_id, lead_id, video_key, course_id, course, title, demo, first_at, last_at) VALUES (?,?,?,?,?,?,?,?,?)
+    ON DUPLICATE KEY UPDATE views = views + IF(VALUES(last_at) > last_at, 1, 0), course_id = COALESCE(VALUES(course_id), course_id), first_at = LEAST(first_at, VALUES(first_at)), last_at = GREATEST(last_at, VALUES(last_at))`,
+    [wsId, lead.id, sha256(`${name}\n${title}`.toLowerCase()), course?.id ?? null, name, title, isDemoVideo(title) ? 1 : 0, at, at]);
+  return { code: 200, status: "processed", note: `Video watched: ${title}`, leadId: lead.id };
+}
+
 async function processAppx(token: string, event: string, raw: string, contentType: string, secretHeader: string | null, source: "appx" | "webhook"): Promise<Out> {
   if (!(event in APPX_EVENTS)) return { code: 404, status: "rejected", note: "unknown event" };
   if (!/^[a-f0-9]{32}$/.test(token)) return { code: 404, status: "rejected", note: "unknown endpoint" };
   // Indexed, exact lookup: only this business's row is read and locked.
   const ws = await one(`SELECT * FROM workspaces WHERE ${source === "webhook" ? "hook_token" : "appx_token"}=? FOR UPDATE`, [token]);
   if (!ws) return { code: 404, status: "rejected", note: "unknown endpoint" };
-  const stored = pj<Partial<Integration>>(ws.integration, {});
-  const integ = source === "webhook" ? await hookFor(ws) : { token, secret: openSecret(stored.secret), consent: stored.consent ?? true };
-  // A secret that was set but can no longer be opened (app key changed without APP_SECRET_OLD) must not turn into "no secret".
-  const sealedButUnreadable = (v: unknown) => typeof v === "string" && v.startsWith("v2.") && !openSecret(v);
-  const unreadable = sealedButUnreadable(source === "webhook" ? pj<{ hook?: { secret?: string } }>(ws.integration, {}).hook?.secret : stored.secret);
+  const { integ, deny } = await checkSender(ws, secretHeader, source);
   const log = async (o: Out, payload = raw) => {
     bump(ws.id); // after the transaction commits, open pages of this business refresh
     await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, source, event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload]);
     return o;
   };
-  if (unreadable) return log({ code: 401, status: "rejected", note: "the webhook secret cannot be read with the current app key: create a new secret" }, "");
-  if (integ.secret && !safeEqual(integ.secret, secretHeader)) return log({ code: 401, status: "rejected", note: "missing or wrong X-Webhook-Secret header" }, "");
-  if (ws.status === "suspended") return log({ code: 403, status: "rejected", note: "workspace suspended" });
+  if (deny) return log(deny, deny.code === 401 ? "" : raw);
   if (raw.length > 64000) return log({ code: 413, status: "rejected", note: "payload too large" }, "");
   // Appx resends the same body on retry: treat an identical body within 24 hours as already handled.
   if (await one("SELECT id FROM inbound_events WHERE workspace_id=? AND body_hash=? AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)", [ws.id, sha256(event + raw)])) {
