@@ -1,6 +1,9 @@
 // Short in-memory cache for heavy dashboard reads. shortcut: per server process; move to a daily summary table if one institute outgrows it.
 // Holds the promise, so requests that arrive while the first one is still reading wait for it instead of running the same query again.
-const store = new Map<string, { at: number; keep: number; v: Promise<unknown>; next?: Promise<unknown> }>();
+// On globalThis: Next can load this file more than once in one process (page, route handler and action bundles), and
+// forget() called from an action must reach the copy the page reads.
+type MemoEntry = { at: number; keep: number; v: Promise<unknown>; next?: Promise<unknown> };
+const store = ((globalThis as unknown as { __memoStore?: Map<string, MemoEntry> }).__memoStore ??= new Map<string, MemoEntry>());
 /** Under `ttlMs` old: served as is. Up to `staleMs` old: served at once and read again in the background. */
 export async function memo<T>(key: string, ttlMs: number, fn: () => Promise<T>, staleMs = ttlMs): Promise<T> {
   const hit = store.get(key), age = hit ? Date.now() - hit.at : Infinity;

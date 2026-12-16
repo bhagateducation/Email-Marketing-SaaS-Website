@@ -123,11 +123,14 @@ export type WsCtx = {
  */
 type AuthEntry = { ws: Ws; viaClient: boolean; role: string; perms: Perm[] | null; support: Row | null };
 const AUTH_TTL_MS = 15_000;
-const authCache = ttlCache<string, AuthEntry>(AUTH_TTL_MS);
+// On globalThis: Next may load this file more than once in one process (page, route handler and action bundles), and a
+// bumpAuth from an action must clear the copy a route handler reads.
+const ga = globalThis as unknown as { __authCache?: ReturnType<typeof ttlCache<string, AuthEntry>>; __authGen?: { n: number } };
+const authCache = (ga.__authCache ??= ttlCache<string, AuthEntry>(AUTH_TTL_MS));
 const authKey = (clientSid: string, ownerSid: string, slug: string) => `${clientSid}|${ownerSid}|${slug}`;
-let authGen = 0; // a drop while a miss is being read: that read must not be kept
+const authGen = (ga.__authGen ??= { n: 0 }); // a drop while a miss is being read: that read must not be kept
 const dropAuth = (pred: (k: string, e: AuthEntry | undefined) => boolean) => {
-  authGen++;
+  authGen.n++;
   authCache.drop((k) => pred(k, authCache.get(k)));
 };
 /** Forget every kept access decision for one workspace: call after any membership, role, group, permission, status or support change. */
@@ -135,7 +138,7 @@ export function bumpAuth(wsId: number) { dropAuth((_k, e) => !e || e.ws.id === w
 /** Forget the kept access decisions of one session (by session row id, the sha256 of its cookie), e.g. on sign-out. */
 export function dropAuthSession(sid: string) { dropAuth((k) => k.split("|").slice(0, 2).includes(sid)); }
 // Safety net: a write from any code path to the tables behind the decision drops everything (it refills with one query).
-onWatchedWrite(() => dropAuth(() => true));
+onWatchedWrite("auth", () => dropAuth(() => true));
 
 /** Reads the workspace, the client's active membership and its permission group in one query. */
 async function readWsAccess(slug: string, client: User | null) {
@@ -166,7 +169,7 @@ export const wsCtx = cache(async (slug: string): Promise<WsCtx> => {
   let e = authCache.get(key);
   if (e?.support && !(new Date(e.support.expires_at) > new Date())) { authCache.drop((k) => k === key); e = undefined; }
   if (!e) {
-    const gen = authGen;
+    const gen = authGen.n;
     const read = await readWsAccess(slug, client);
     if (!read) notFound();
     const { ws, m } = read;
@@ -179,7 +182,7 @@ export const wsCtx = cache(async (slug: string): Promise<WsCtx> => {
       if (!support) notFound();
       e = { ws, viaClient: false, role: "support", perms: null, support };
     } else notFound();
-    if (gen === authGen) authCache.set(key, e);
+    if (gen === authGen.n) authCache.set(key, e);
   }
   // Checked on every request, cached or not.
   if (e.viaClient) await requireUser(); // two-step sign-in check

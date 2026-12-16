@@ -2,7 +2,7 @@ import mysql, { type Pool, type PoolConnection, type ResultSetHeader } from "mys
 import { AsyncLocalStorage } from "node:async_hooks";
 import { forget } from "./memo.ts";
 
-const g = globalThis as unknown as { __pool?: Pool };
+const g = globalThis as unknown as { __pool?: Pool; __writeHooks?: Map<string, (table: string) => void> };
 const transactionConnection = new AsyncLocalStorage<PoolConnection>();
 const connection = () => transactionConnection.getStore() ?? pool();
 
@@ -42,10 +42,12 @@ const fakeLatency = Number(process.env.DB_FAKE_LATENCY_MS) || 0;
  * so a request that read the old row meanwhile cannot keep it.
  */
 const WATCHED = /^\s*(?:UPDATE|DELETE\s+FROM|INSERT\s+(?:IGNORE\s+)?INTO|REPLACE\s+INTO)\s+`?(workspaces|memberships|permission_groups|support_sessions)\b/i;
-const writeHooks = new Set<(table: string) => void>();
+// On globalThis like the pool: Next can load this file more than once (pages, route handlers), and a write seen by any copy must reach every listener.
+const writeHooks = (g.__writeHooks ??= new Map());
 const wroteInTx = new WeakSet<PoolConnection>();
-export function onWatchedWrite(fn: (table: string) => void) { writeHooks.add(fn); }
-function reportWrite(table: string) { for (const fn of writeHooks) { try { fn(table); } catch (e) { console.error("[db] write hook", e); } } }
+/** Registers (or replaces, by name) a listener for writes to the watched tables. */
+export function onWatchedWrite(name: string, fn: (table: string) => void) { writeHooks.set(name, fn); }
+function reportWrite(table: string) { for (const fn of writeHooks.values()) { try { fn(table); } catch (e) { console.error("[db] write hook", e); } } }
 export const watchedTable = (sql: string) => WATCHED.exec(sql)?.[1]?.toLowerCase() ?? null;
 
 async function send(sql: string, params: unknown[], c: Q) {
