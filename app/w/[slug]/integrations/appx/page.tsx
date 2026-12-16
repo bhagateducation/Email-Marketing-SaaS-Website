@@ -23,12 +23,14 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
   const ctx = await wsPage(slug, "settings.manage");
   const integ = await integrationFor(ctx.ws);
   const base = `${APP_URL()}/api/integrations/appx/${integ.token}`;
-  const [log, seenRows, status] = await Promise.all([
+  const [log, seenRows, status, videos] = await Promise.all([
     q("SELECT e.id, e.event, e.status, e.note, e.lead_id, e.created_at, l.email FROM inbound_events e LEFT JOIN leads l ON l.id=e.lead_id WHERE e.workspace_id=? AND e.source='appx' ORDER BY e.id DESC LIMIT 50", [ctx.ws.id]),
     q("SELECT DISTINCT event FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged','duplicate')", [ctx.ws.id]),
     integrationStatus(ctx.ws),
+    q("SELECT COUNT(*) n, COALESCE(SUM(demo),0) demo, COUNT(DISTINCT lead_id) students, MAX(last_at) last FROM video_views WHERE workspace_id=? AND last_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)", [ctx.ws.id]),
   ]);
-  const seen = new Set(seenRows.map((r) => r.event)), me = status.find((x) => x.key === "appx")!;
+  const video = videos[0];
+  const seen = new Set([...seenRows.map((r) => r.event), ...(Number(video.n) ? ["video-watched"] : [])]), me = status.find((x) => x.key === "appx")!;
   const save = saveIntegration.bind(null, slug);
   const events = Object.keys(APPX_EVENTS) as AppxEvent[];
 
@@ -85,6 +87,9 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
           <Card key={ev} title={APPX_EVENTS[ev].label} icon={ev === "signup" ? <UserPlus /> : ev === "test-submitted" ? <ClipboardCheck /> : undefined} className={i === events.length - 1 && events.length % 2 ? "lg:col-span-2" : undefined} actions={seen.has(ev) ? <Badge tone="green">receiving</Badge> : <Badge tone="gray">not connected yet</Badge>}>
             <p className="mb-1 text-[12.5px]"><b className="text-ink">What it does:</b> {APPX_EVENTS[ev].hint}</p>
             <p className="mb-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12.5px] text-emerald-900"><b>Why it helps:</b> {APPX_EVENTS[ev].benefit}</p>
+            {ev === "video-watched" && <p className="mb-2 text-[12.5px]">{Number(video.n)
+              ? <><b className="text-ink">Last 24 hours:</b> {Number(video.students).toLocaleString("en-IN")} {Number(video.students) === 1 ? "student" : "students"}, {Number(video.n).toLocaleString("en-IN")} {Number(video.n) === 1 ? "video" : "videos"} ({Number(video.demo).toLocaleString("en-IN")} demo). Latest {fmtDate(video.last, ctx.ws.timezone, true)}.</>
+              : "No videos in the last 24 hours."} Views are shown here and on each student’s page, not in the event log below.</p>}
             <div className="space-y-2">
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="Webhook URL" />Webhook URL</span><CopyButton text={`${base}/${ev}`} label="Copy URL" /></div>

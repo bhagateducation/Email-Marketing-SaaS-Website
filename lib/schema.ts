@@ -111,6 +111,12 @@ export const MIGRATIONS: Record<number, string[]> = {
   28: [
     "CREATE TABLE IF NOT EXISTS live_ver (workspace_id INT UNSIGNED NOT NULL PRIMARY KEY, v BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB",
   ],
+  // 29: videos watched in the app. One row per student and video with a count, not one per view: this is by far the busiest app event.
+  29: [
+    `CREATE TABLE IF NOT EXISTS video_views (workspace_id BIGINT UNSIGNED NOT NULL, lead_id BIGINT UNSIGNED NOT NULL, video_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      course_id BIGINT UNSIGNED NULL, course VARCHAR(160) NOT NULL DEFAULT '', title VARCHAR(190) NOT NULL, demo TINYINT NOT NULL DEFAULT 0, views INT UNSIGNED NOT NULL DEFAULT 1,
+      first_at DATETIME NOT NULL, last_at DATETIME NOT NULL, PRIMARY KEY (workspace_id, lead_id, video_key), KEY ws_last (workspace_id, last_at)) ${T}`,
+  ],
   // Student search at any size (lib/search.ts): phone_key holds a number's last 10 digits, and a full-text index finds words in names and emails.
   // Generated columns fill themselves for every old and new row; nothing in the app writes them.
   26: [

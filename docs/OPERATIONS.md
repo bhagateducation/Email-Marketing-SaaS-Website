@@ -24,6 +24,7 @@ A time-limited access override from Super Admin grants full access over read-onl
 
 - Leads, activity, campaigns and enrollments are kept until the institute deletes them or the workspace is deleted on request.
 - Opt-outs and hard bounces are kept permanently in `suppressions`, even when a lead is deleted, so re-imports cannot resubscribe anyone.
+- Videos watched in the app (`video_views`, one row per student and video) are deleted 180 days after the student last watched them.
 - Sessions expire (30 days for institute users, 12 hours for staff) and are purged by the job runner.
 - `audit_logs`, `webhook_events`, `subscription_events` and `invoices` are kept for at least 8 years for accounting and dispute purposes.
 - Recommended: purge `messages.html` bodies older than 180 days, keeping the delivery rows.

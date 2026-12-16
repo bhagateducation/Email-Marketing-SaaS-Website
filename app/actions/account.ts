@@ -434,7 +434,7 @@ export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData
     name: "Sample Student", email: `sample.student+${randomToken(3)}@example.test`, phone: "+91 90000 00000", district: "Sample City",
     itemName: course?.name ?? "Sample Course", courseName: course?.name ?? "Sample Course", title: course?.name ?? "Sample Course",
     transactionId: `TEST-${randomToken(4)}`, paymentAmount: "4999", price: "4999", purchaseLink: "https://example.test/course",
-    testTitle: "Weekly Mock Test 1", marksObtained: "62", totalMarks: "100", status: "test",
+    testTitle: "Weekly Mock Test 1", videoTitle: "Demo Class 1", marksObtained: "62", totalMarks: "100", status: "test",
   };
   const r = await handleAppx(integ.token, event, JSON.stringify(sample), "application/json", integ.secret || null, hookMode ? "webhook" : "appx");
   revalidatePath(`/w/${slug}`, "layout");

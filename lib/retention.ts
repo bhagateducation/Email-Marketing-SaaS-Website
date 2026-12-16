@@ -64,11 +64,20 @@ export async function deleteYear(wsId: number, kind: keyof typeof ARCHIVE, year:
 export const retentionOf = (wsId: number) => getSetting<Partial<Retention>>(`retention:${wsId}`, {}).then((v) => ({ bodies: 0, emails: 0, events: 0, ...v }) as Retention);
 export const saveRetention = (wsId: number, r: Retention) => setSetting(`retention:${wsId}`, r);
 
+export const VIDEO_DAYS = 180;
+/** Daily, for every business: videos not watched again for VIDEO_DAYS days go. Without this the table would only ever grow. */
+export async function sweepVideos() {
+  const cutoff = new Date(Date.now() - VIDEO_DAYS * 864e5);
+  for (const w of await q("SELECT id FROM workspaces"))
+    for (let i = 0, n = 5000; i < 10 && n === 5000; i++) n = (await run("DELETE FROM video_views WHERE workspace_id=? AND last_at < ? LIMIT 5000", [w.id, cutoff])).affectedRows;
+}
+
 /**
  * Daily, for every business that turned it on: clears what is older than its chosen age. At most 50,000 rows per business per
  * kind each day, so a first run on years of data spreads over several nights instead of one long, heavy night.
  */
 export async function retentionSweep() {
+  await sweepVideos();
   const rows = await q("SELECT k, v FROM settings WHERE k LIKE 'retention:%'");
   for (const r of rows) {
     const wsId = Number(String(r.k).slice(10));
