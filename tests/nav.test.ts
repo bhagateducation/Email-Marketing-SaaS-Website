@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NAV_ENTRIES, activeHref, navFor } from "../lib/nav.ts";
+import { NAV_ENTRIES, activeHref, landingHref, navFor } from "../lib/nav.ts";
+import { ROLES, type Perm } from "../lib/perm.ts";
 
 const hrefs = (g: { items: { href: string }[] }[]) => g.flatMap((x) => x.items.map((i) => i.href));
 
@@ -51,4 +52,40 @@ test("activeHref", () => {
   assert.equal(activeHref("/", NAV_ENTRIES), "");
   assert.equal(activeHref("/?tab=a", NAV_ENTRIES), "");
   assert.equal(activeHref("/nothing", NAV_ENTRIES), null);
+});
+
+const role = (r: string) => (p: Perm) => ROLES[r].perms.includes(p);
+
+test("viewer (leads.view + reports.view) sees no manage-only items", () => {
+  const h = hrefs(navFor(role("viewer")));
+  for (const x of ["/customers", "/leads", "/appx-analytics", "/growth", "/emails"]) assert.ok(h.includes(x), x);
+  for (const x of ["/leads/import", "/enrollments", "/offers", "/pages", "/meta-ads", "/ads", "/courses", "/integrations", "/settings", "/team", "/billing", "/storage"]) assert.ok(!h.includes(x), x);
+});
+
+test("role without reports.view or leads.view: insight and student items hidden", () => {
+  const h = hrefs(navFor((p) => p === "billing.manage"));
+  assert.deepEqual(h, ["", "/billing"]);
+  // The Billing role also has reports.view: it sees insights but still no student pages.
+  const b = hrefs(navFor(role("billing")));
+  for (const x of ["/customers", "/leads", "/enrollments"]) assert.ok(!b.includes(x), x);
+  const none = hrefs(navFor((p) => p === "billing.manage" || p === "campaigns.manage"));
+  for (const x of ["/customers", "/leads", "/appx-analytics", "/growth", "/enrollments"]) assert.ok(!none.includes(x), x);
+});
+
+test("scholarship reviewer keeps Offers, landing on the review tab", () => {
+  const groups = navFor(role("admissions"));
+  const offers = groups.flatMap((g) => g.items).find((e) => e.href === "/offers");
+  assert.ok(offers);
+  assert.equal(landingHref(offers, role("admissions")), "/offers?tab=scholarships");
+  assert.equal(landingHref(offers, role("marketing")), "/offers");
+});
+
+test("Email lands on the part the person can open", () => {
+  const email = NAV_ENTRIES.find((e) => e.href === "/emails")!;
+  assert.equal(landingHref(email, () => true), "/emails");
+  assert.equal(landingHref(email, role("viewer")), "/reports");
+  assert.equal(landingHref(email, (p) => p === "automations.manage"), "/automations");
+  assert.ok(hrefs(navFor((p) => p === "automations.manage")).includes("/emails"));
+  assert.equal(activeHref("/reports", [{ href: "/reports", match: ["/emails", ...(email.match ?? [])] }]), "/reports");
+  assert.equal(activeHref("/campaigns/3", [{ href: "/reports", match: ["/emails", ...(email.match ?? [])] }]), "/reports");
 });

@@ -27,10 +27,11 @@ export const NAV_ENTRIES: NavEntry[] = [
   { href: "/enrollments", label: "Enrollments", icon: "GraduationCap", perm: "enrollments.manage", group: "Students" },
   { href: "/leads/import", label: "Import", icon: "Upload", perm: "leads.edit", group: "Students" },
 
-  // Email is visible to anyone who can run campaigns or view reports; the Email section itself checks its own sub-permissions.
-  { href: "/emails", label: "Email", icon: "Mail", perm: null, anyOf: ["campaigns.manage", "reports.view"], group: "Messaging", match: ["/campaigns", "/automations", "/email-automation", "/appx-marketing", "/reports"] },
+  // Email is visible to anyone who can run campaigns, view reports or manage automations; landingHref() opens the part they can use.
+  { href: "/emails", label: "Email", icon: "Mail", perm: null, anyOf: ["campaigns.manage", "reports.view", "automations.manage"], group: "Messaging", match: ["/campaigns", "/automations", "/email-automation", "/appx-marketing", "/reports"] },
   { href: "/whatsapp", label: "WhatsApp", icon: "MessageCircle", perm: "campaigns.manage", group: "Messaging", ready: false },
-  { href: "/offers", label: "Offers", icon: "Tag", perm: "offers.manage", group: "Messaging" },
+  // Scholarship reviewers without offers.manage still need the Offers page (its scholarship tab).
+  { href: "/offers", label: "Offers", icon: "Tag", perm: null, anyOf: ["offers.manage", "scholarships.review"], group: "Messaging" },
   { href: "/pages", label: "Landing pages", icon: "LayoutTemplate", perm: "pages.manage", group: "Messaging" },
 
   { href: "/appx-analytics", label: "Analytics", icon: "ChartPie", perm: "reports.view", group: "Insights" },
@@ -57,6 +58,14 @@ export function navFor(can: (p: Perm) => boolean): { group: string; items: NavEn
   })).filter((g) => g.items.length > 0);
 }
 
+// Where an entry's link lands for this person: a section they can open only part of opens on that part
+// (Email without campaigns.manage opens its reports or automations; Offers for a scholarship reviewer opens the review tab).
+export function landingHref(e: Pick<NavEntry, "href">, can: (p: Perm) => boolean): string {
+  if (e.href === "/emails" && !can("campaigns.manage")) return can("reports.view") ? "/reports" : "/automations";
+  if (e.href === "/offers" && !can("offers.manage")) return "/offers?tab=scholarships";
+  return e.href;
+}
+
 function segs(p: string): string[] {
   return p.split(/[?#]/)[0].split("/").filter(Boolean);
 }
@@ -69,7 +78,7 @@ function prefixLen(path: string[], base: string): number {
 
 // Returns the href of the entry whose href (or match prefix) is the longest segment-wise prefix of `path`.
 // `path` is relative to the workspace and may carry a query string.
-export function activeHref(path: string, entries: NavEntry[]): string | null {
+export function activeHref(path: string, entries: Pick<NavEntry, "href" | "match">[]): string | null {
   const p = segs(path);
   if (p.length === 0) return entries.some((e) => e.href === "") ? "" : null;
   let best: string | null = null, bestLen = 0;

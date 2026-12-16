@@ -22,7 +22,10 @@
   --color-brand-fill: var(--primary-fill);
   --color-indigo-50: #f3f7ff; --color-indigo-100: #eaf1ff; --color-indigo-200: #bfd3ff; --color-indigo-300: #93b4fb; --color-indigo-400: #6b95f5;
   --color-indigo-500: #3b82f6; --color-indigo-600: #2563eb; --color-indigo-700: #1d4ed8; --color-indigo-800: #1e40af; --color-indigo-900: #1e3a8a;
-  --shadow-soft: none;
+  /* No shadows on the page (armystudy look); only pop-ups (menus, drawers, sheets) use shadow-pop. `0 0 #0000` rather than
+     `none` so it stays valid inside Tailwind's box-shadow list. */
+  --shadow-soft: 0 0 #0000;
+  --shadow-pop: var(--pop-shadow);
   --radius-card: 14px;
   --radius-ctl: 10px;
   /* One motion curve for every hover, tab and button: quick start, soft landing. */
@@ -89,7 +92,7 @@
   .btn:not(:disabled):hover { background-color: var(--soft); border-color: var(--ctl-strong); }
   .btn-primary { background-color: var(--primary); border-color: var(--primary); color: var(--on-primary); }
   .btn-primary:not(:disabled):hover { background-color: var(--primary-hover); border-color: var(--primary-hover); }
-  .btn:active, .btn-primary:active, .btn-danger:active, .seg-tab:active, .nav-link:active, .lift:active { transform: scale(.97); transition-duration: 60ms; }
+  .btn:active, .btn-primary:active, .btn-danger:active, .seg-tab:active, .side-item:active, .lift:active { transform: scale(.97); transition-duration: 60ms; }
   .btn-danger { color: var(--bad-ink); border-color: var(--bad-line); }
   .btn-danger:not(:disabled):hover { background-color: var(--bad-soft); }
   .btn-sm { height: 34px; padding: 0 12px; font-size: 12.5px; border-radius: 9px; }
@@ -177,7 +180,6 @@
   .drawer-out { animation: drawer-out 0.24s cubic-bezier(.4,0,.6,1) both; }
   .fade-out { animation: fadebg 0.24s ease reverse both; }
   .fade-bg { animation: fadebg 0.25s ease both; }
-  .nav-progress { animation: progress 6s cubic-bezier(.05,.8,.2,1) forwards; }
   .chart-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .6s cubic-bezier(.4,0,.2,1) forwards; }
   .chart-fade { animation: fade 0.35s ease-out both; }
   .chart-grow { transform-origin: bottom; animation: grow 0.4s cubic-bezier(.2,.8,.2,1) both; }
@@ -205,20 +207,7 @@
 
 @utility menu-item { @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-ink hover:bg-gray-50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0 [&>svg]:text-ink; }
 
-/* Sidebar rail: icons never move; labels fade in and out and are clipped by the narrow rail, so nothing jumps. */
-/* One easing for the slide, the label fade and the group headings, so the rail opens as one movement. */
-/* The sidebar floats beside the page as a rounded white card. */
-/* Opening: the rail widens on a soft ease-out curve and the labels fade in just after it starts. Closing: labels fade first, then it narrows. */
-.sidebar { --nav-ease: cubic-bezier(.22,1,.36,1); width: 68px; border-radius: 24px; transition: width .3s var(--nav-ease), box-shadow .3s var(--nav-ease); contain: layout; will-change: width; }
-.sidebar[data-wide] { width: 248px; }
-.sidebar .nav-label { white-space: nowrap; opacity: 1; transform: none; transition: opacity .22s ease .08s, transform .3s var(--nav-ease) .04s; }
-.sidebar:not([data-wide]) .nav-label { opacity: 0; transform: translateX(-6px); pointer-events: none; transition: opacity .1s ease, transform .15s ease; }
-.sidebar .nav-group + .nav-group { margin-top: 8px; }
-.sidebar .nav-group-label { height: 20px; line-height: 20px; overflow: hidden; transition: color .16s ease .06s; }
-/* Rail: each heading folds into a thin divider, so icons sit evenly with no empty rows. */
-.sidebar:not([data-wide]) .nav-group-label { color: transparent; background: linear-gradient(var(--color-line, #e5e7eb), var(--color-line, #e5e7eb)) center / calc(100% - 20px) 1px no-repeat; transition: color .08s ease; }
-.sidebar:not([data-wide]) .nav-group:first-child .nav-group-label { background: none; }
-@media (prefers-reduced-motion: reduce) { .sidebar, .sidebar *, dialog, dialog::backdrop { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { dialog, dialog::backdrop { transition: none !important; } }
 /* Every expandable section header gets a chevron that turns when it opens, unless it brings its own icon (a chevron or a "+" button). */
 details > summary { list-style: none; display: flex; align-items: center; gap: 6px; }
 details > summary::-webkit-details-marker { display: none; }
@@ -229,9 +218,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 /* Sections open and close smoothly (browsers without this keep the instant open). */
 details::details-content { block-size: 0; overflow: clip; opacity: 0; transition: block-size .3s cubic-bezier(.22,1,.36,1), opacity .25s ease, content-visibility .3s allow-discrete; }
 details[open]::details-content { block-size: auto; opacity: 1; }
-.sidebar .nav-dot { display: none; }
-.sidebar:not([data-wide]) .nav-hide { display: none; }
-.sidebar:not([data-wide]) .nav-dot { display: block; }
 /* Popups become bottom sheets on phones; the "i" card too. */
 .info-pop { position: fixed; display: block; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; }
 @media (max-width: 639px) {
@@ -286,7 +272,6 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 .row-toggle { display: inline-flex; height: 30px; width: 30px; align-items: center; justify-content: center; border-radius: 999px; color: var(--color-ink); transition: background-color .2s, transform .3s cubic-bezier(.22,1,.36,1); }
 .row-toggle:hover { background: var(--color-gray-100); }
 .row-toggle[aria-expanded="true"] { transform: rotate(180deg); }
-.nav-scroll { scrollbar-width: none; }
 
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -307,32 +292,6 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   html { scroll-behavior: auto; }
   .chart-draw { stroke-dashoffset: 0; }
 }
-/* Sub-menus open by animating a grid row from 0fr to 1fr: real height, no measuring, GPU-cheap. A line on the left joins
-   the sub-pages; the open one carries a short brand marker on that line. */
-.sub-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .32s cubic-bezier(.22,1,.36,1), opacity .2s ease; }
-.sub-wrap[data-open] { grid-template-rows: 1fr; opacity: 1; }
-.sub-inner { min-height: 0; overflow: hidden; }
-.sidebar:not([data-wide]) .sub-wrap { display: none; }
-.sub-links::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--color-line); }
-.sub-link[aria-current]::before { content: ""; position: absolute; left: -13px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--color-brand); }
-.sub-wrap[data-open] .sub-link { animation: sub-in .32s cubic-bezier(.22,1,.36,1) both; }
-.sub-wrap[data-open] .sub-link:nth-child(n+3) { animation-delay: 30ms; } .sub-wrap[data-open] .sub-link:nth-child(n+5) { animation-delay: 60ms; } .sub-wrap[data-open] .sub-link:nth-child(n+7) { animation-delay: 90ms; }
-@keyframes sub-in { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
-
-/* Menu icon tiles: solid colour with a white icon (the look of the brand), a soft coloured glow, a ring on the open page. */
-.nt { --t: #1f3fb4; background: var(--t); color: #fff; box-shadow: 0 6px 14px -6px var(--t); transition: box-shadow .2s ease, transform .2s cubic-bezier(.22,1,.36,1); }
-.nt-royal { --t: #1f3fb4; } .nt-peri { --t: #5a63ea; } .nt-rose { --t: #c0265f; } .nt-violet { --t: #6a3fd6; } .nt-sky { --t: #0b6fb0; } .nt-slate { --t: #3a4566; } .nt-meta { --t: #0866ff; }
-.nt.nt-on { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px color-mix(in oklab, var(--t) 45%, transparent), 0 8px 16px -6px var(--t); }
-.nav-link:hover .nt { transform: scale(1.07); }
-.nt-gads { background: #fff; color: inherit; box-shadow: inset 0 0 0 1px var(--color-line); }
-.nt-gads.nt-on { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px #fbbc0466; }
-/* Sub-page icons: small solid tiles in their own colours, so a sub-menu reads as quickly as the main one. */
-.sub-ico { display: inline-flex; width: 22px; height: 22px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; color: #fff; background: var(--ico, #1f3fb4); }
-.sub-ico > svg { width: 13px; height: 13px; }
-/* Hovering the rail opens it over the page (no layout shift); only pinning pushes the page. */
-.sidebar[data-wide]:not([data-pinned]) { box-shadow: 10px 0 40px -14px rgba(15, 23, 42, .28); }
-
-
 /* ---- public website motion */
 .marquee { mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
 .marquee-track { animation: marquee linear infinite; }
@@ -448,9 +407,6 @@ html[data-theme="dark"] :is([class*="bg-gray-900/"], [class*="bg-slate-900/"], [
 /* What-you-see email areas (visual editor, design preview) stay light in dark mode, like the email the student gets. */
 html[data-theme="dark"] .email-canvas { color-scheme: light; background-color: #fff !important; color: #1f2937; --color-ink: #111827; --color-copy: #4b5563; --color-mute: #6b7280; --color-line: #e6e9f2; --color-surface: #fff; --color-gray-800: #1f2937; --color-gray-50: #f9fafb; --color-gray-100: #f3f4f6; --color-gray-200: #e5e7eb; }
 
-/* Sliding highlight behind the open page in the sidebar (moves on click, eased like the rest of the menu). */
-.nav-ink { position: absolute; left: 12px; right: 12px; top: 0; height: 40px; border-radius: 12px; background: var(--color-indigo-50); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-brand) 14%, transparent); opacity: 0; pointer-events: none;
-  transition: transform .38s cubic-bezier(.22,.8,.24,1), height .38s cubic-bezier(.22,.8,.24,1), opacity .2s ease; will-change: transform; }
 /* Live dashboard. Only transform and opacity move, so it stays smooth on phones. */
 .live-dot { position: relative; }
 .live-dot::after, .live-radar::before, .live-radar::after { content: ""; position: absolute; inset: 0; border-radius: 999px; background: inherit; opacity: 0; animation: live-ping 2.4s cubic-bezier(0,0,.2,1) infinite; }
@@ -485,12 +441,9 @@ html[data-theme="dark"] .email-canvas { color-scheme: light; background-color: #
   .tbl a:active, .card a:active { opacity: .7; }
   .lift:hover { transform: none; }
 }
-/* The phone menu has no sliding highlight, so the open page is marked directly. */
-dialog .nav-link:is([aria-current], [data-nav-current]) { background: var(--color-indigo-100); }
 /* Every spinner in the panel: a thin ring with a coloured head, turning fast. */
 svg.lucide-loader-circle.animate-spin { border: 2px solid color-mix(in srgb, currentColor 18%, transparent); border-top-color: var(--color-brand); border-radius: 50%; animation: spin .7s linear infinite; }
 svg.lucide-loader-circle.animate-spin > * { display: none; }
-@media (prefers-reduced-motion: reduce) { .nav-ink { transition: none; } }
 
 /* A secret shown as dots until asked for; a soft flash when it appears. */
 .secret-field { display: flex; align-items: center; gap: .5rem; border-radius: .5rem; background: var(--color-gray-50); padding: .375rem .375rem .375rem .625rem; color: var(--color-ink); }
@@ -522,15 +475,6 @@ html[data-theme="dark"] .int-pill[data-state="attention"] { background: color-mi
 html[data-theme="dark"] .int-pill, html[data-theme="dark"] .int-meter > span:not([data-state="connected"]):not([data-state="attention"]) { background-color: color-mix(in oklab, var(--color-gray-500) 25%, transparent); }
 @media (prefers-reduced-motion: reduce) { .int-card::after, .int-pill .int-dot::after { animation: none; } }
 
-/* The collapsed rail keeps its whole height for menu items: the footer (arrange, account, sign out) shows when it opens. */
-.sidebar:not([data-wide]) .nav-foot { padding: 0; border-color: transparent; }
-.sidebar:not([data-wide]) .nav-foot > * { display: none; }
-/* Collapsed rail: the page finder folds away and section titles shrink to a thin divider, so every item fits without
-   scrolling; both unfold in step with the width when the rail opens, so the rows glide instead of jumping. */
-.sidebar .nav-find { height: 40px; overflow: hidden; transition: height .3s var(--nav-ease), padding .3s var(--nav-ease); }
-.sidebar:not([data-wide]) .nav-find { height: 0; padding-bottom: 0; }
-.sidebar:not([data-wide]) .nav-group-label { height: 9px; }
-.sidebar .nav-group-label { transition: height .3s var(--nav-ease), color .16s ease .06s; }
 /* Second row of tabs (parts of one tab): small pills, quieter than the main tabs. */
 .sub-pills { display: flex; gap: .375rem; overflow-x: auto; scrollbar-width: none; padding: 1px; }
 .sub-pill { position: relative; display: inline-flex; flex-shrink: 0; align-items: center; gap: .375rem; height: 30px; border-radius: 999px; border: 1px solid var(--color-line); background: var(--color-surface); padding: 0 .75rem; font-size: 12.5px; font-weight: 500; color: var(--color-copy); transition: background-color .15s, color .15s, border-color .15s; }
@@ -538,9 +482,6 @@ html[data-theme="dark"] .int-pill, html[data-theme="dark"] .int-meter > span:not
 .sub-pill:hover { color: var(--color-ink); border-color: color-mix(in oklab, var(--color-brand) 30%, var(--color-line)); }
 .sub-pill[aria-current] { background: var(--color-brand); border-color: var(--color-brand); color: #fff; }
 html[data-theme="dark"] .sub-pill[aria-current] { background: var(--color-brand-fill); border-color: var(--color-brand-fill); }
-/* Short screens: the collapsed rail tightens its rows so every item stays visible without scrolling. */
-@media (max-height: 820px) { .sidebar:not([data-wide]) .nav-link { height: 36px; } .sidebar:not([data-wide]) .nav-group + .nav-group { margin-top: 4px; } }
-@media (max-height: 720px) { .sidebar:not([data-wide]) .nav-link { height: 32px; } .sidebar:not([data-wide]) .nav-link .nt { width: 28px; height: 28px; } .sidebar:not([data-wide]) .nav-group-label { height: 6px; } }
 /* Live updates chip in the top bar. */
 .live-chip { display: inline-flex; flex-shrink: 0; align-items: center; gap: .375rem; height: 28px; border-radius: 999px; padding: 0 .625rem; font-size: 11.5px; font-weight: 600; color: var(--color-emerald-800); background: var(--color-emerald-50); border: 1px solid color-mix(in oklab, var(--color-emerald-500) 25%, transparent); transition: background-color .3s, color .3s; }
 .live-chip-dot { position: relative; width: 7px; height: 7px; border-radius: 999px; background: var(--color-emerald-500); }
@@ -551,3 +492,61 @@ html[data-theme="dark"] .sub-pill[aria-current] { background: var(--color-brand-
 .live-chip[data-state="off"] .live-chip-dot { background: var(--color-gray-400); }
 .live-chip[data-state="off"] .live-chip-dot::after { animation: none; }
 html[data-theme="dark"] .live-chip:not([data-state="off"]) { color: var(--color-emerald-300); background: color-mix(in oklab, var(--color-emerald-500) 16%, transparent); }
+
+/* ---- App shell (components/shell): sidebar 248px (72px rail), top bar 64px (56px on phones), phone bottom bar. */
+:root { --topbar-h: 56px; --mobile-bar-h: calc(60px + env(safe-area-inset-bottom)); }
+@media (min-width: 1024px) { :root { --topbar-h: 64px; --mobile-bar-h: 0px; } }
+@layer components {
+  .side { position: sticky; top: 0; height: 100dvh; width: 248px; flex-shrink: 0; flex-direction: column; padding: 16px 12px; background: var(--side); border-right: 1px solid var(--border); transition: width .2s ease; }
+  .side[data-rail] { width: 72px; }
+  .side[data-rail] .side-label { display: none; }
+  .side-drawer { position: absolute; inset-block: 0; left: 0; display: flex; width: min(280px, 86vw); height: auto; border-right: 0; box-shadow: var(--pop-shadow); }
+  .side-brand { display: flex; min-width: 0; align-items: center; gap: 8px; height: 40px; padding: 0 6px; margin-bottom: 14px; flex-shrink: 0; }
+  .side[data-rail] .side-brand { justify-content: center; padding: 0; }
+  .side-nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--ctl) transparent; }
+  .side-group + .side-group { margin-top: 14px; }
+  .side-head { padding: 0 10px 6px; font-size: 11px; font-weight: 700; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .side[data-rail] .side-group + .side-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .side-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 8px 10px; border-radius: 9px; color: var(--ink2); font-size: 13.5px; font-weight: 600; line-height: 1.25; text-align: left; transition: background-color .15s ease, color .15s ease; }
+  .side-item + .side-item, .side-item + form, form + .side-item { margin-top: 2px; }
+  .side-item > svg { width: 18px; height: 18px; flex-shrink: 0; stroke-width: 1.8; }
+  .side-item:hover { background: var(--soft); color: var(--text); }
+  .side-item[aria-current="page"] { background: var(--primary-soft); color: var(--primary-ink); }
+  .side[data-rail] .side-item { justify-content: center; padding: 8px 0; }
+  .side-lock { width: 14px; height: 14px; flex-shrink: 0; color: var(--muted); }
+  .side-foot { flex-shrink: 0; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .side-user { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 6px 8px 8px; }
+  .side[data-rail] .side-user { justify-content: center; padding: 6px 0 8px; }
+  .side-avatar { display: flex; width: 32px; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 10px; background: var(--primary-soft); color: var(--primary-ink); font-size: 13px; font-weight: 800; }
+  @media (max-width: 1023px) { .side-item { min-height: 44px; } }
+
+  .topbar { display: flex; height: var(--topbar-h); align-items: center; gap: 10px; padding: 0 14px; background: var(--side); border-bottom: 1px solid var(--border); }
+  @media (min-width: 640px) { .topbar { padding: 0 28px; gap: 12px; } }
+  .icon-btn { display: inline-flex; width: 36px; height: 36px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: var(--radius-ctl); color: var(--ink2); transition: background-color .15s ease, color .15s ease; }
+  .icon-btn:hover { background: var(--soft); color: var(--text); }
+  .icon-btn > svg { width: 18px; height: 18px; }
+
+  /* Opaque even where the tone colour is translucent (dark mode), because the strip is sticky over the page. */
+  .notices { position: relative; }
+  .notices:not([data-all]) .notices-list > :nth-child(n+3) { display: none; }
+  .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 14px; font-size: 12.5px; font-weight: 500; line-height: 1.4; border-bottom: 1px solid var(--border); background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--side); color: var(--primary-ink); }
+  @media (min-width: 640px) { .notice { padding: 7px 28px; } }
+  .notice > svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .notice > span { flex: 1 1 220px; min-width: 0; }
+  .notice :is(.btn, .btn-primary, .btn-sm) { height: 28px; padding: 0 10px; font-size: 12px; }
+  .notice[data-tone="warn"] { background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--side); color: var(--warn-ink); }
+  .notice[data-tone="bad"] { background: linear-gradient(var(--bad-soft), var(--bad-soft)), var(--side); color: var(--bad-ink); }
+  .notice[data-tone="support"] { background: var(--text); color: var(--card); }
+  .notice[data-tone="support"] > svg { color: var(--warn); }
+  .notices-more { position: absolute; right: 14px; top: 100%; z-index: 1; height: 22px; padding: 0 10px; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 9px 9px; background: var(--side); color: var(--primary-ink); font-size: 11.5px; font-weight: 700; }
+  @media (min-width: 640px) { .notices-more { right: 28px; } }
+
+  .mobile-bar { position: fixed; inset-inline: 0; bottom: 0; z-index: 40; display: grid; height: var(--mobile-bar-h); padding-bottom: env(safe-area-inset-bottom); background: var(--side); border-top: 1px solid var(--border); }
+  .mobile-tab { display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font-size: 11px; font-weight: 600; }
+  .mobile-tab > svg { width: 20px; height: 20px; stroke-width: 1.8; }
+  .mobile-tab[aria-current="page"] { color: var(--primary); }
+  .mobile-tab:active { transform: scale(.95); }
+
+  .top-progress { position: fixed; inset-inline: 0; top: 0; z-index: 90; height: 2px; pointer-events: none; }
+  .top-progress > .nav-progress { height: 100%; background: var(--primary); animation: progress 6s cubic-bezier(.05,.8,.2,1) forwards; }
+}

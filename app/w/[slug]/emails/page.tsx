@@ -307,6 +307,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
         </>}
         {(tab === "overview" || tab === "target") && <FilterMenu bare />}
       </PageHeader>
+      {(tab === "live" || tab === "log") && <EmailNav slug={slug} section={tab} can={ctx.can} />}
       {tab === "overview" && <EmailNav slug={slug} section="reports" current="summary" can={ctx.can} />}
       {tab === "target" && <EmailNav slug={slug} section="campaigns" current="target" can={ctx.can} />}
       {(tab === "settings" || tab === "design") && <EmailNav slug={slug} section="settings" current={tab === "design" ? "design" : "delivery"} can={ctx.can} />}

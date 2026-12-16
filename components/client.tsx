@@ -1,15 +1,19 @@
 "use client";
-import { Children, Fragment, cloneElement, createContext, isValidElement, startTransition, useActionState, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { publicPathname } from "@/lib/paths";
 import { headIcon, iconFor, toneOf } from "./icons";
-import { Search as SearchIcon, Activity, BarChart3, CreditCard as CreditCardIcon, Smartphone, Target, Webhook, GripVertical, ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, ArrowUpDown, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, LayoutGrid, ChevronDown, ChevronUp, CircleAlert, Copy, Download, Loader2, Menu, MoreVertical, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, X, LayoutDashboard, ListChecks, BadgeIndianRupee, Package, Users, ClipboardCheck, Megaphone, Crown, MailOpen, Crosshair, Inbox, Bot, Settings2, LayoutTemplate, Plug, Radio, Layers, Flame, Image as ImageIcon, Lock, Sun, Moon, Monitor, Eye, EyeOff } from "lucide-react";
+import { ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, ChevronDown, CircleAlert, Copy, Download, Loader2, MoreVertical, SlidersHorizontal, X, Sun, Moon, Monitor, Eye, EyeOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { ScopeField, useScope } from "@/components/scope-picker";
-import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
 import { Tick } from "@/components/tick";
+import { Sidebar } from "@/components/shell/sidebar";
+import { Topbar } from "@/components/shell/topbar";
+import { TopProgress, NAV_START } from "@/components/shell/progress";
+import { MobileBar } from "@/components/shell/mobile";
+import { NavList, useActiveItem, type ShellGroup, type ShellItem } from "@/components/shell/nav-list";
 
 export type Result = { ok?: string; error?: string } | undefined;
 type Action = (prev: Result, fd: FormData) => Promise<Result>;
@@ -278,76 +282,6 @@ export function InfoTip({ title, children }: { title: string; children: ReactNod
   );
 }
 
-/** Phone navigation: the four most used pages in a bottom tab bar, fetched ahead (phones only: the bar is hidden on desktop) so a tap opens them at once. Everything else is in the menu (☰) that slides in from the left. */
-const PHONE_TABS = ["Dashboard", "Student database", "Email Marketing", "Analytics"];
-function MobileTabs({ nav }: { nav: NavItem[] }) {
-  const path = publicPathname(usePathname());
-  const picked = PHONE_TABS.map((l) => nav.find((n) => n.label === l)).filter(Boolean) as NavItem[];
-  const main = [...picked, ...nav.filter((n) => !picked.includes(n))].slice(0, 4); // pages this person cannot open are replaced by the next ones
-  return (
-    <nav aria-label="Shortcuts" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(0_0_0/.18)] backdrop-blur-md lg:hidden">
-      {main.map((i) => {
-        const on = navOn(i, path);
-        return (
-          <Link key={i.href} href={i.href} prefetch aria-current={on ? "page" : undefined} className="relative flex h-[58px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium text-mute transition active:scale-95 aria-[current]:text-brand">
-            <TabIcon className={cx("flex h-8 w-8 items-center justify-center rounded-full [&>svg]:h-[18px] [&>svg]:w-[18px]", tile(i.tone, on))}>{i.icon}</TabIcon>
-            <span className="max-w-full truncate px-1">{i.label.replace(/ database$/, "").replace(/ Marketing$/, "")}</span>
-            {i.isNew && <span className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-pink-500" />}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-/** Phone sidebar: the full menu slides in from the left, with every section and its sub-pages (tap the arrow to open them). */
-function MobileDrawer({ nav, brand, footer }: { nav: NavItem[]; brand: ReactNode; footer?: ReactNode }) {
-  const [open, setOpenNow] = useState(false), [closing, setClosing] = useState(false), isOpen = useRef(false);
-  isOpen.current = open;
-  // Closing slides the menu back out before it is removed, so it leaves the way it came in.
-  const setOpen = useCallback((v: boolean) => {
-    if (v) { setClosing(false); setOpenNow(true); return; }
-    if (!isOpen.current) return;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setOpenNow(false); return; }
-    setClosing(true); setTimeout(() => { setOpenNow(false); setClosing(false); }, 230);
-  }, []);
-  const drawer = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (open && drawer.current && !drawer.current.open) drawer.current.showModal();
-    const desktop = matchMedia("(min-width: 1024px)");
-    const closeOnDesktop = () => { if (desktop.matches) drawer.current?.close(); };
-    desktop.addEventListener("change", closeOnDesktop);
-    return () => desktop.removeEventListener("change", closeOnDesktop);
-  }, [open]);
-  const path = publicPathname(usePathname());
-  const query = useSearchParams().toString();
-  useEffect(() => setOpen(false), [path, query]);
-  useBackClose(open, () => setOpen(false));
-  useEffect(() => { document.documentElement.style.overflow = open ? "hidden" : ""; return () => { document.documentElement.style.overflow = ""; }; }, [open]);
-  const groups = [...new Set(nav.map((n) => n.group ?? ""))];
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} className="-ml-1 rounded-lg p-1.5 text-ink hover:bg-gray-100 lg:hidden"><Menu className="h-5 w-5" /></button>
-      {open && createPortal(
-        <dialog ref={drawer} onClose={() => setOpen(false)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 lg:hidden" aria-label="Menu">
-          <button type="button" aria-label="Close menu" className={cx(closing ? "fade-out" : "fade-bg", "absolute inset-0 bg-gray-900/45 backdrop-blur-[2px]")} onClick={() => setOpen(false)} />
-          <div className={cx(closing ? "drawer-out" : "drawer-in", "absolute inset-y-0 left-0 flex w-[86vw] max-w-[320px] flex-col rounded-r-3xl bg-surface shadow-2xl")}>
-            <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4"><div className="min-w-0 flex-1 overflow-hidden">{brand}</div><button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-ink hover:bg-gray-100"><X className="h-5 w-5" /></button></div>
-            <nav className="nav-scroll flex-1 overflow-y-auto px-3 py-3" aria-label="Main">
-              {groups.map((g) => (
-                <div key={g} className="mb-3 space-y-0.5">
-                  {g && <div className="px-2 pb-1 text-[11px] font-semibold text-mute">{g}</div>}
-                  {nav.filter((n) => (n.group ?? "") === g).map((i) => <NavLink key={i.href} item={i} />)}
-                </div>
-              ))}
-            </nav>
-            {footer && <div className="shrink-0 border-t border-line p-3 pb-[calc(12px+env(safe-area-inset-bottom))]">{footer}</div>}
-          </div>
-        </dialog>, document.body)}
-    </>
-  );
-}
-
 /** Light, dark or the phone's own setting. Saved in this browser; the page script in the root layout applies it before paint. */
 export function ThemeToggle() {
   const [mode, setMode] = useState<"system" | "light" | "dark">("light");
@@ -363,132 +297,7 @@ export function ThemeToggle() {
   const next = { system: "light", light: "dark", dark: "system" } as const;
   const I = mode === "dark" ? Moon : mode === "light" ? Sun : Monitor;
   const label = `Theme: ${mode === "system" ? "same as device" : mode}. Click to change.`;
-  return <button type="button" title={label} aria-label={label} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition hover:border-indigo-200 hover:text-brand" onClick={() => { const v = next[mode]; setMode(v); try { localStorage.setItem("theme", v); } catch { /* ignore */ } }}><I className="h-[18px] w-[18px]" /></button>;
-}
-
-export type NavItem = { href: string; label: string; icon: ReactNode; tone?: string; group?: string; isNew?: boolean; locked?: boolean; exact?: boolean; count?: number; also?: string[]; children?: { href: string; label: string; group?: string; also?: string[] }[]; find?: { href: string; label: string }[] };
-
-// Menu icon tiles: a soft tint of the item's colour with the icon in that colour, so the menu reads calmly; the open page
-// (and the hovered row) fills with the colour. Same tiles in the rail, phone tabs, "More" sheet and page finder.
-const TILE: Record<string, string> = {
-  indigo: "nt-royal", emerald: "nt-sky", amber: "nt-peri", pink: "nt-rose", sky: "nt-royal", violet: "nt-violet",
-  teal: "nt-peri", rose: "nt-rose", slate: "nt-slate", orange: "nt-violet", meta: "nt-meta", gads: "nt-gads",
-};
-const tile = (tone: string | undefined, on: boolean) => cx("nt", TILE[tone ?? "indigo"] ?? "nt-royal", on && "nt-on");
-const setCookie = (k: string, v: string) => { document.cookie = `${k}=${encodeURIComponent(v)}; path=/; max-age=31536000; samesite=lax`; };
-
-// Icons for the sub-pages under a menu item; anything else falls back to iconFor().
-const SUB_ICON: Record<string, LucideIcon> = {
-  Overview: LayoutDashboard, "All metrics": ListChecks, Revenue: BadgeIndianRupee, "Products & categories": Package, "Students & funnel": Users, Tests: ClipboardCheck, "Ads & ROI": Megaphone,
-  "All students": Users, "Paid customers": Crown, "Email database": MailOpen, "Who to email": Crosshair, "Every email": Inbox, "Automatic emails": Bot, "Campaign emails": Megaphone,
-  "Delivery settings": Settings2, "Live sending": Radio, "Live dashboard": Radio, "Email campaigns": Megaphone, "Email logs": Inbox, "Email settings": Settings2, "Email reports": BarChart3, "All campaigns": Megaphone, Templates: LayoutTemplate, "Connect & results": Plug, "Live report": Radio,
-  Campaigns: Megaphone, "Ad sets": Layers, "Ad groups": Layers, Ads: Flame, Creatives: ImageIcon, "Images, videos & text": ImageIcon, "Audience & placements": Users, "Networks, devices & places": Radio,
-  "Leads & follow-up": UserRound, "Import students": Download, "Business & branding": Building2, "Team & roles": Users, "Plan & billing": CreditCardIcon, "Storage & data": Layers,
-  "Sales from ads": BadgeIndianRupee, "All integrations": Plug, "Appx app": Smartphone, Webhooks: Webhook, Razorpay: CreditCardIcon, "Email sending": MailIcon, "Meta Ads": MetaLogo as unknown as LucideIcon, "Google Ads": GoogleAdsLogo as unknown as LucideIcon, Conversions: ListChecks,
-};
-/** A menu item is open on its own page and on the other pages it groups (Email Marketing covers campaigns, automations and reports). */
-const navOn = (i: NavItem, path: string) => [i.href, ...(i.also ?? [])].some((h) => (i.exact && !i.also ? path === h : path === h || path.startsWith(h + "/")));
-const SidebarMode = createContext({ compact: false, expanded: true, expand: () => {} });
-/** Sidebar link with a coloured icon tile. The label hides when the rail is collapsed. */
-/** Sub-pages under a menu item. A child is active when its path and its ?tab match the current page. */
-function SubLinks({ items, id, open }: { items: { href: string; label: string; group?: string; also?: string[] }[]; id: string; open: boolean }) {
-  const path = publicPathname(usePathname()), sp = useSearchParams();
-  // Exactly one sub-page is marked: a link to this page's own ?tab wins; otherwise the longest path that contains this page
-  // (so /integrations/email marks "Email sending", not "All integrations", and a workflow page marks "Email campaigns").
-  const active = (() => {
-    const tab = sp.get("tab");
-    const pats = items.flatMap((c, i) => [c.href, ...(c.also ?? [])].map((h) => { const u = new URL(h, "http://x"); return { i, p: u.pathname, t: u.searchParams.get("tab") }; }));
-    const exact = pats.find((x) => x.t && x.p === path && x.t === tab);
-    if (exact) return exact.i;
-    return pats.filter((x) => !x.t && (path === x.p || path.startsWith(x.p + "/"))).sort((a, b) => b.p.length - a.p.length)[0]?.i ?? -1;
-  })();
-  return (
-    // Always in the page, so opening and closing can animate its height; `inert` keeps a closed one out of tab order and screen readers.
-    <div id={id} className="sub-wrap" data-open={open || undefined} inert={!open}><div className="sub-inner"><div className="sub-links nav-label relative ml-[21px] mt-0.5 space-y-px pl-3">
-      {items.map((c, i) => {
-        const on = i === active;
-        return <Fragment key={c.href}>{c.group && c.group !== items[i - 1]?.group && <div className="px-2 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wide text-mute first:pt-0.5">{c.group}</div>}<Link href={c.href} prefetch={false} aria-current={on ? "page" : undefined} className={cx("sub-link relative flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition-colors", on ? "bg-indigo-50 font-semibold text-brand" : "text-copy hover:bg-gray-50 hover:text-ink")}>{(() => { const I = SUB_ICON[c.label] ?? iconFor(c.label); return <span className={cx("sub-ico", toneOf(c.label).replace("ico ", ""))} aria-hidden><I strokeWidth={2.3} /></span>; })()}<span className="truncate">{c.label}</span></Link></Fragment>;
-      })}
-    </div></div></div>
-  );
-}
-
-export function NavLink({ item, onMove, editing }: { item: NavItem; editing?: boolean; onMove?: (dir: -1 | 1) => void }) {
-  const path = publicPathname(usePathname());
-  const mode = useContext(SidebarMode), panelId = useId();
-  const on = navOn(item, path);
-  const [open, setOpen] = useState(on && !mode.compact), picked = useRef(false);
-  useEffect(() => {
-    if (mode.compact && !mode.expanded) { picked.current = false; setOpen(false); }
-    else setOpen(picked.current || (on && !mode.compact));
-  }, [on, path, mode.compact, mode.expanded]);
-  if (item.children?.length && !editing) return (
-    <div>
-      <NavLinkInner item={item} on={on} expanded={open} controls={panelId} onToggle={() => {
-        mode.expand();
-        setOpen(current => { picked.current = !current; return !current; });
-      }} />
-      <SubLinks items={item.children} id={panelId} open={open} />
-    </div>
-  );
-  return <NavLinkInner item={item} on={on} editing={editing} onMove={onMove} />;
-}
-
-function NavLinkInner({ item, on, onMove, editing, onToggle, expanded, controls }: { item: NavItem; on: boolean; editing?: boolean; onMove?: (dir: -1 | 1) => void; onToggle?: () => void; expanded?: boolean; controls?: string }) {
-  const tone = item.tone ?? "indigo";
-  const className = cx("nav-link group/l relative flex h-10 w-full items-center gap-2.5 rounded-xl px-1.5 text-left text-[13px] font-medium transition-colors", on ? "font-semibold text-ink" : "text-copy hover:text-ink");
-  const content = <>
-      <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-full [&>svg]:h-[17px] [&>svg]:w-[17px]", tile(tone, on))}>{item.icon}</span>
-      <span className="nav-label min-w-0 flex-1 truncate">{item.label}</span>
-      {item.isNew && <span className="nav-label chip bg-[#c0265f] px-1.5 py-0 text-[9.5px] text-white">NEW</span>}
-      {item.isNew && <span className="nav-dot absolute left-9 top-1.5 h-2 w-2 rounded-full bg-pink-500 ring-2 ring-white" />}
-      {item.count ? <span className="nav-label chip bg-indigo-50 text-brand">{item.count}</span> : null}
-      {item.locked && <Lock className="nav-label h-3.5 w-3.5 shrink-0 text-ink" aria-label="Paid plans" />}
-      {onToggle && <ChevronDown className={cx("nav-label h-4 w-4 shrink-0 text-mute transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)]", expanded && "rotate-180")} aria-hidden />}
-      {editing && onMove && (
-        <span className="nav-label flex shrink-0 items-center gap-0.5">
-          <GripVertical className="h-4 w-4 cursor-grab text-mute" aria-hidden />
-          <button type="button" aria-label={`Move ${item.label} up`} className="rounded p-0.5 hover:bg-gray-100" onClick={(e) => { e.preventDefault(); onMove(-1); }}><ChevronUp className="h-3.5 w-3.5" /></button>
-          <button type="button" aria-label={`Move ${item.label} down`} className="rounded p-0.5 hover:bg-gray-100" onClick={(e) => { e.preventDefault(); onMove(1); }}><ChevronDown className="h-3.5 w-3.5" /></button>
-        </span>
-      )}
-    </>;
-  if (editing) return <div className={className} title={item.label}>{content}</div>;
-  if (onToggle) return <button type="button" className={className} title={item.label} aria-label={item.label} aria-expanded={expanded} aria-controls={controls} data-nav-current={on || undefined} onClick={onToggle}>{content}</button>;
-  return <Link href={item.href} prefetch={false} aria-current={on ? "page" : undefined} title={item.label} className={className}>{content}</Link>;
-}
-
-/**
- * Thin bar at the top from the moment a link or filter is pressed until the new page is on screen, so a slow page
- * never looks like the click did nothing. Starts on any same-site link click or GET form submit; ends when the address changes.
- */
-export function NavProgress() {
-  const [busy, setBusy] = useState(false);
-  const path = usePathname(), sp = useSearchParams();
-  useEffect(() => setBusy(false), [path, sp]);
-  useEffect(() => {
-    const go = (url: string) => { const u = new URL(url, location.href); if (u.origin === location.origin && u.pathname + u.search !== location.pathname + location.search) setBusy(true); };
-    const click = (e: MouseEvent) => {
-      const a = (e.target as Element)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
-      go(a.href);
-    };
-    const submit = (e: SubmitEvent) => { const f = e.target as HTMLFormElement; if (f.method.toLowerCase() === "get") go(`${f.action}?${new URLSearchParams(new FormData(f) as never)}`); };
-    // Capture phase: Next's links cancel the browser's own navigation before a normal listener would see the click.
-    document.addEventListener("click", click, true); document.addEventListener("submit", submit, true);
-    return () => { document.removeEventListener("click", click, true); document.removeEventListener("submit", submit, true); };
-  }, []);
-  useEffect(() => { if (!busy) return; const t = setTimeout(() => setBusy(false), 12000); return () => clearTimeout(t); }, [busy]); // never stuck, e.g. a link whose click a page handles itself
-  // After a quarter second the whole page dims under a loader, so a slower page is clearly loading (quick ones never flash it).
-  const [slow, setSlow] = useState(false);
-  useEffect(() => { setSlow(false); if (!busy) return; const t = setTimeout(() => setSlow(true), 250); return () => clearTimeout(t); }, [busy]);
-  if (!busy) return null;
-  return <>
-    <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[90] h-[3px]"><div className="nav-progress h-full rounded-r-full bg-brand shadow-[0_0_8px_rgb(99_102_241/.6)]" /></div>
-    {slow && <div role="status" aria-live="polite" className="fade-bg fixed inset-0 z-[85] flex items-center justify-center bg-page/55 backdrop-blur-[2px]">
-      <span className="flex items-center gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3 text-[13px] font-semibold text-ink shadow-xl"><Loader2 className="h-5 w-5 animate-spin text-brand" />Loading…</span>
-    </div>}
-  </>;
+  return <button type="button" title={label} aria-label={label} className="icon-btn" onClick={() => { const v = next[mode]; setMode(v); try { localStorage.setItem("theme", v); } catch { /* ignore */ } }}><I className="h-[18px] w-[18px]" /></button>;
 }
 
 /** Date filter pills (desktop). The pressed one turns selected at once; the page follows when it has loaded. */
@@ -503,12 +312,6 @@ export function PeriodPills({ items }: { items: { label: string; href: string; o
   })}</>;
 }
 
-/** A bottom-bar icon: answers the tap at once with a ring while the page comes. */
-function TabIcon({ className, children }: { className: string; children: ReactNode }) {
-  const { pending } = useLinkStatus();
-  return <span className={cx(className, pending && "scale-110 ring-4 ring-brand/20")}>{children}</span>;
-}
-
 /** Small spinner inside a tab link while its page loads. Not used in the sidebar menu. */
 export function LinkSpinner() {
   const { pending } = useLinkStatus();
@@ -516,249 +319,46 @@ export function LinkSpinner() {
 }
 
 /**
- * App frame. Desktop: an icon rail that opens on hover, or stays open when pinned. Mobile: a slide-over drawer.
- * Pin state and menu order live in cookies so the server renders the same layout (no flash).
+ * App frame: sidebar (desktop), top bar with the notices strip under it (both sticky), the page, and the phone bottom bar.
+ * `groups` hrefs are relative to `base` ("/<slug>" or "/admin"). Nothing here remounts the page on navigation.
  */
-export function Shell({ nav, brand, mark, footer, top, banner, children, scope, live: liveSlug, initialPinned = false, initialOrder = [], initialGroups = {} }: {
-  live?: string; nav: NavItem[]; brand: ReactNode; mark: ReactNode; footer?: ReactNode; top: ReactNode; banner?: ReactNode; children: ReactNode; scope: string; initialPinned?: boolean; initialOrder?: string[]; initialGroups?: Record<string, string>;
+export function Shell({ groups, base, name, brand, mark, footer, search, switcher, notices, live: liveSlug, initialRail = false, children }: {
+  groups: ShellGroup[]; base: string; name: string; brand: ReactNode; mark: ReactNode; footer?: ReactNode; search?: { action: string; placeholder: string };
+  switcher?: ReactNode; notices?: ReactNode; live?: string; initialRail?: boolean; children: ReactNode;
 }) {
-  const [pinned, setPinned] = useState(initialPinned);
-  const [hover, setHover] = useState(false);
-  const [focusWithin, setFocusWithin] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [order, setOrder] = useState<string[]>(initialOrder);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const sidebar = useRef<HTMLElement>(null);
-  const expandSidebar = useCallback(() => { clearTimeout(timer.current); setHover(true); }, []);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const path = publicPathname(usePathname()), router = useRouter();
-  const [find, setFind] = useState("");
-  // The hover panel closes only when the pointer leaves it, so clicking between options keeps it open.
-  // Items can be dragged to any position, also into another section: `ov` holds the section an item was moved to.
-  const groups = [...new Set(nav.map((n) => n.group ?? ""))];
-  const [ov, setOv] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(initialGroups).filter(([, g]) => groups.includes(g))));
-  const eff = nav.map((n) => (ov[n.href] != null ? { ...n, group: ov[n.href] } : n));
-  const rank = (h: string) => { const i = order.indexOf(h); return i < 0 ? 1e3 + nav.findIndex((n) => n.href === h) : i; };
-  const sorted = groups.map((g) => [g, eff.filter((n) => (n.group ?? "") === g).sort((a, b) => rank(a.href) - rank(b.href))] as const);
-  const flat = sorted.flatMap(([, items]) => items);
-  const save = (o: string[], v: Record<string, string>) => {
-    setCookie(`nav_order_${scope}`, o.join(","));
-    const moved = Object.fromEntries(Object.entries(v).filter(([h, g]) => (nav.find((n) => n.href === h)?.group ?? "") !== g));
-    setCookie(`nav_group_${scope}`, Object.keys(moved).length ? JSON.stringify(moved) : "");
-  };
-  const move = (href: string, dir: -1 | 1) => {
-    const hrefs = flat.map((i) => i.href);
-    const g = eff.find((n) => n.href === href)?.group ?? "";
-    const i = hrefs.indexOf(href), j = i + dir;
-    if (j < 0 || j >= hrefs.length || (eff.find((n) => n.href === hrefs[j])?.group ?? "") !== g) return; // the arrows reorder within a section; drag to change section
-    [hrefs[i], hrefs[j]] = [hrefs[j], hrefs[i]];
-    setOrder(hrefs); save(hrefs, ov);
-  };
-
-  // Drag and drop. The row follows the pointer; the others slide aside (FLIP) as it passes over them; dropping saves the position.
-  const rows = useRef(new Map<string, HTMLElement>()), zones = useRef(new Map<string, HTMLElement>()), navBox = useRef<HTMLElement>(null);
-  const live = useRef({ order, ov, eff, groups, flat });
-  live.current = { order, ov, eff, groups, flat };
-  const flip = useRef<Map<string, number> | null>(null), place = useRef<() => void>(() => {});
-  const [dragging, setDragging] = useState<string | null>(null);
-  useLayoutEffect(() => {
-    const prev = flip.current;
-    if (prev) {
-      flip.current = null;
-      for (const [h, top] of prev) {
-        const el = rows.current.get(h);
-        if (!el || h === dragging) continue;
-        const dy = top - el.getBoundingClientRect().top;
-        if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 190, easing: "cubic-bezier(.2,.8,.2,1)" });
-      }
-    }
-    place.current();
-  }, [order, ov, dragging]);
-  const startDrag = (e: React.PointerEvent, href: string) => {
-    if (!editing || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
-    const el = rows.current.get(href);
-    if (!el) return;
-    e.preventDefault();
-    const grab = e.clientY - el.getBoundingClientRect().top;
-    let y = e.clientY, shift = 0, edge = 0;
-    const L = live.current;
-    setOrder(L.flat.map((i) => i.href)); live.current.order = L.flat.map((i) => i.href); // from now on every item has its own position
-    setDragging(href);
-    place.current = () => { // keep the row under the pointer, whatever the layout did
-      el.style.transform = "none";
-      const natural = el.getBoundingClientRect().top;
-      shift = y - grab - natural;
-      el.style.transform = `translateY(${shift}px)`;
-    };
-    const reorder = () => {
-      const { order: ord, ov: o, eff: items, groups: gs } = live.current;
-      const gOf = (h: string) => o[h] ?? items.find((n) => n.href === h)?.group ?? "";
-      let g = gs[0];
-      for (const x of gs) { const z = zones.current.get(x); if (z && z.getBoundingClientRect().top <= y) g = x; }
-      const inG = ord.filter((h) => h !== href && gOf(h) === g);
-      const before = inG.find((h) => { const r = rows.current.get(h)?.getBoundingClientRect(); return r ? y < r.top + r.height / 2 : false; });
-      const rest = ord.filter((h) => h !== href);
-      const at = before ? rest.indexOf(before) : inG.length ? rest.indexOf(inG[inG.length - 1]) + 1 : rest.length;
-      const next = [...rest.slice(0, at), href, ...rest.slice(at)];
-      if (next.join() === ord.join() && gOf(href) === g) return;
-      flip.current = new Map(ord.map((h) => [h, rows.current.get(h)?.getBoundingClientRect().top ?? 0]));
-      const nov = { ...o, [href]: g };
-      live.current.order = next; live.current.ov = nov;
-      setOrder(next); setOv(nov);
-    };
-    const onMove = (ev: PointerEvent) => {
-      y = ev.clientY;
-      const nb = navBox.current?.getBoundingClientRect();
-      edge = nb ? (y < nb.top + 48 ? -1 : y > nb.bottom - 48 ? 1 : 0) : 0;
-      place.current(); reorder();
-    };
-    const timer = setInterval(() => { if (edge && navBox.current) { navBox.current.scrollTop += edge * 9; place.current(); reorder(); } }, 16);
-    const end = () => {
-      clearInterval(timer);
-      removeEventListener("pointermove", onMove); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
-      const from = shift;
-      el.style.transform = "";
-      el.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { duration: 170, easing: "cubic-bezier(.2,.8,.2,1)" });
-      place.current = () => {};
-      setDragging(null);
-      save(live.current.order, live.current.ov);
-    };
-    addEventListener("pointermove", onMove); addEventListener("pointerup", end); addEventListener("pointercancel", end);
-    requestAnimationFrame(() => place.current());
-  };
-  // "Find a page": menu items, their sub-pages and the tabs inside them (item.find), by name.
-  const fq = find.trim().toLowerCase();
-  const hits = fq ? flat.flatMap((i) => [{ href: i.href, label: i.label, parent: "", item: i }, ...[...(i.children ?? []), ...(i.find ?? [])].filter((c) => c.href !== i.href).map((c) => ({ href: c.href, label: c.label, parent: i.label, item: i }))])
-    .filter((x, k, all) => `${x.label} ${x.parent}`.toLowerCase().includes(fq) && all.findIndex((y) => y.href === x.href) === k).slice(0, 14) : [];
-  useEffect(() => setFind(""), [path]);
-  // Sliding highlight behind the open page's menu item. It moves the moment an item is clicked (not when the page arrives),
-  // and follows when sub-menus open or close, so the menu feels instant.
-  const ink = useRef<HTMLSpanElement>(null);
-  const inkTo = useCallback((el?: Element | null) => {
-    const box = navBox.current, i = ink.current;
-    el ??= box?.querySelector('.nav-link[aria-current="page"], .nav-link[data-nav-current]');
-    if (!box || !i) return;
-    if (!el) { i.style.opacity = "0"; return; }
-    const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
-    i.style.transform = `translateY(${r.top - b.top + box.scrollTop}px)`; i.style.height = `${r.height}px`; i.style.opacity = "1";
-  }, []);
-  useEffect(() => {
-    const box = navBox.current;
-    if (!box) return;
-    inkTo();
-    // While a sub-menu opens or closes, the rows below it slide; the highlight follows them frame by frame until it settles.
-    let raf = 0, until = 0;
-    const follow = () => { inkTo(); if (performance.now() < until) raf = requestAnimationFrame(follow); };
-    const mo = new MutationObserver(() => { until = performance.now() + 380; cancelAnimationFrame(raf); raf = requestAnimationFrame(follow); });
-    mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-current", "data-nav-current", "data-open"] });
-    return () => { mo.disconnect(); cancelAnimationFrame(raf); };
-  }, [path, inkTo]);
-  // The open page's menu item stays in view: a long menu scrolls to it on every page change.
-  useEffect(() => {
-    const box = navBox.current, el = box?.querySelector<HTMLElement>('[aria-current="page"]') ?? box?.querySelector<HTMLElement>('[data-nav-current]');
-    if (!box || !el) return;
-    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-    if (top < box.scrollTop + 8 || top > box.scrollTop + box.clientHeight - 56) box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3), behavior: "instant" });
-  }, [path]);
-  const pin = (v: boolean) => { setPinned(v); setHover(false); setCookie("nav_pin", v ? "1" : "0"); };
-  const wide = pinned || hover || focusWithin || editing;
-  const sidebarMode = useMemo(() => ({ compact: !pinned, expanded: wide, expand: expandSidebar }), [pinned, wide, expandSidebar]);
-  useEffect(() => {
-    if (pinned || !wide || editing || find) return;
-    const outside = (e: PointerEvent) => { if (!sidebar.current?.contains(e.target as Node)) { clearTimeout(timer.current); setHover(false); setFocusWithin(false); } };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [pinned, wide, editing, find]);
-  // The page makes room for the sidebar in one layout pass, then slides into place on the GPU, in step with the sidebar.
-  const content = useRef<HTMLDivElement>(null), firstPaint = useRef(true);
-  useLayoutEffect(() => {
-    if (firstPaint.current) { firstPaint.current = false; return; }
-    const el = content.current;
-    if (!el || innerWidth < 1024 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    // Web Animations leave nothing on the element when they end, so the page can never stay shifted sideways.
-    const a = el.animate([{ transform: `translateX(${pinned ? -172 : 172}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.22,.8,.24,1)" });
-    return () => a.cancel();
-  }, [pinned]);
-  // Hover intent: opens after a short rest, closes shortly after the pointer leaves. The page shrinks beside it, sliding in step.
-  const enter = () => { clearTimeout(timer.current); if (!hover) timer.current = setTimeout(() => setHover(true), 120); };
-  const leave = () => { clearTimeout(timer.current); if (!editing && !find) timer.current = setTimeout(() => setHover(false), 150); };
-
+  const all = groups.flatMap((g) => g.items);
+  const [active] = useActiveItem(base, all);
+  const group = groups.find((g) => g.items.some((i) => i.href === active));
+  const current = group?.items.find((i) => i.href === active);
+  // Phone bar: Overview, Students, Hot leads, Email when the person has them; free places go to the next menu items.
+  const own = (i: ShellItem, h: string) => i.href.split("?")[0] === h || !!i.match?.includes(h);
+  const picked = PHONE_TABS.map((h) => all.find((i) => own(i, h))).filter((i): i is ShellItem => !!i);
+  const tabs = [...picked, ...all.filter((i) => !picked.includes(i))].slice(0, 4);
   return (
-    <div className={cx("min-h-screen pb-[76px] lg:pb-0", pinned ? "lg:pl-[260px]" : "lg:pl-[80px]")}>
-      <NavProgress />
+    <div className="flex min-h-dvh">
+      <TopProgress />
       <Toaster />
-      <aside ref={sidebar} aria-label="Sidebar" data-wide={wide || undefined} data-pinned={pinned || undefined} onMouseEnter={enter} onMouseLeave={leave}
-        onFocus={(e) => { if (e.target.matches(":focus-visible")) setFocusWithin(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFocusWithin(false); }}
-        className={cx("sidebar fixed inset-y-3 left-3 z-40 hidden flex-col overflow-hidden border border-line bg-surface shadow-soft lg:flex")}>
-        <SidebarMode.Provider value={sidebarMode}>
-        <div className="relative flex h-14 shrink-0 items-center px-[18px]">
-          <div className={cx("min-w-0 flex-1 overflow-hidden whitespace-nowrap", wide && "pr-8")}>{brand}</div>
-          <button type="button" onClick={() => pin(!pinned)} className="nav-label absolute right-3 rounded-full p-1.5 text-brand hover:bg-indigo-50" aria-label={pinned ? "Collapse sidebar" : "Keep sidebar open"} title={pinned ? "Collapse sidebar" : "Keep sidebar open"}>
-            {pinned ? <PanelLeftClose className="h-[18px] w-[18px]" /> : <PanelLeftOpen className="h-[18px] w-[18px]" />}
-          </button>
+      <Sidebar groups={groups} base={base} brand={brand} mark={mark} footer={footer} initialRail={initialRail} />
+      <div className="flex min-w-0 flex-1 flex-col pb-[var(--mobile-bar-h)]">
+        <div className="sticky top-0 z-30">
+          <Topbar mark={mark} crumb={current && group?.group !== current.label ? group?.group : undefined} title={current?.label ?? name} search={search} switcher={switcher}
+            actions={<>{liveSlug && <LiveSync slug={liveSlug} />}<ThemeToggle /><InstallApp /></>} />
+          {notices}
         </div>
-        {!editing && (
-          <div className="nav-find nav-label shrink-0 px-3 pb-2">
-            <label className="relative block"><span className="sr-only">Find a page</span><SearchIcon className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" aria-hidden />
-              <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a page" className="input h-8 pl-8 text-[12.5px]" autoComplete="off"
-                onKeyDown={(e) => { if (e.key === "Enter" && hits[0]) { e.preventDefault(); router.push(hits[0].href); setFind(""); } else if (e.key === "Escape") setFind(""); }} />
-            </label>
-          </div>
-        )}
-        <nav ref={navBox} className="nav-scroll relative flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3" aria-label="Main"
-          onPointerDownCapture={(e) => { const a = (e.target as Element).closest("a.nav-link"); if (a && !editing && e.button === 0) inkTo(a); /* a section heading only opens its pages: the highlight stays */ }}>
-          {!fq && !editing && <span ref={ink} className="nav-ink" aria-hidden />}
-          {fq ? (
-            <div className="space-y-0.5" role="list" aria-label="Pages found">
-              {hits.length === 0 && <p className="nav-label px-2 py-3 text-[12px] text-mute">No page called &ldquo;{find.trim()}&rdquo;.</p>}
-              {hits.map((x, k) => (
-                <Link key={x.href} href={x.href} prefetch={false} role="listitem" onClick={() => setFind("")} className={cx("flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-[13px] text-copy hover:bg-indigo-50 hover:text-brand", k === 0 && "bg-indigo-50 text-brand")}>
-                  <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-full [&>svg]:h-4 [&>svg]:w-4", tile(x.item.tone, false))}>{x.item.icon}</span>
-                  <span className="nav-label min-w-0 flex-1"><span className="block truncate font-medium">{x.label}</span>{x.parent && <span className="block truncate text-[11px] text-mute">{x.parent}</span>}</span>
-                </Link>
-              ))}
-            </div>
-          ) : sorted.map(([g, items]) => (!items.length && !editing ? null : (
-            <div key={g} ref={(z) => { if (z) zones.current.set(g, z); else zones.current.delete(g); }} className="nav-group space-y-0.5">
-              {g && <div className="nav-group-label truncate px-2.5 text-[10.5px] font-semibold uppercase tracking-[.08em] text-mute/80">{g}</div>}
-              {items.map((item) => (
-                <div key={item.href} ref={(r) => { if (r) rows.current.set(item.href, r); else rows.current.delete(item.href); }} onPointerDown={(e) => startDrag(e, item.href)}
-                  className={cx(editing && "touch-none select-none", dragging === item.href && "relative z-50 cursor-grabbing rounded-xl bg-white shadow-lg ring-1 ring-brand/30")}>
-                  <NavLink item={item} editing={editing} onMove={(d) => move(item.href, d)} />
-                </div>
-              ))}
-              {editing && !items.length && <div className="nav-label mx-1 rounded-lg border border-dashed border-line py-2.5 text-center text-[11.5px] text-mute">Drop here</div>}
-            </div>
-          )))}
-        </nav>
-        <div className="nav-foot shrink-0 border-t border-line p-3">
-          <div className="nav-label mb-1 flex gap-1">
-            <button type="button" onClick={() => setEditing(!editing)} className={cx("btn btn-sm flex-1", editing && "border-brand text-brand")}><ArrowUpDown className="h-3.5 w-3.5" />{editing ? "Done" : "Arrange menu"}</button>
-            {editing && (order.length > 0 || Object.keys(ov).length > 0) && <button type="button" className="btn btn-sm" onClick={() => { setOrder([]); setOv({}); setCookie(`nav_order_${scope}`, ""); setCookie(`nav_group_${scope}`, ""); }}>Reset</button>}
-          </div>
-          {footer}
-        </div>
-        </SidebarMode.Provider>
-      </aside>
-      <MobileTabs nav={flat} />
-      <div ref={content} className="min-w-0">
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-line bg-white/95 px-3 sm:px-5 lg:border-transparent lg:bg-page/95">
-        <MobileDrawer nav={flat} brand={brand} footer={footer} />
-        <span className="shrink-0 lg:hidden">{mark}</span>
-        {/* Page-specific items take the free space; the theme and install buttons always end the bar, the same size, side by side. */}
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">{top}</div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {liveSlug && <LiveSync slug={liveSlug} />}
-          <ThemeToggle />
-          <InstallApp />
-        </div>
-      </header>
-      {banner}
-      <main key={path} className="page-in mx-auto min-w-0 max-w-[1680px] px-3 py-4 sm:px-4 sm:py-5 xl:px-6">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1400px] px-[14px] pb-12 pt-4 sm:px-7 sm:pb-[60px] sm:pt-5">{children}</main>
       </div>
+      <MobileBar items={tabs} all={all} base={base} more={
+        <>
+          <div className="side-brand pr-10">{brand}</div>
+          {switcher && <div className="mb-3 px-1.5 sm:hidden">{switcher}</div>}
+          <NavList groups={groups} base={base} />
+          {footer && <div className="side-foot">{footer}</div>}
+        </>
+      } />
     </div>
   );
 }
+const PHONE_TABS = ["", "/customers", "/hot-leads", "/emails"];
 
 /**
  * Keeps every open page of a business up to date without reloading. Every few seconds (only while the tab is visible) it
@@ -1083,7 +683,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   return (
     <div className="group/t relative">
       {selecting && (
-        <form action={run} className="sticky top-14 z-10 flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50/95 px-3 py-2 text-[12.5px] backdrop-blur">
+        <form action={run} className="sticky top-[var(--topbar-h)] z-10 flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50/95 px-3 py-2 text-[12.5px] backdrop-blur">
           {picked.map((id) => <input key={id} type="hidden" name="ids" value={id} />)}
           <b className="text-ink">{picked.length ? `${picked.length} ${picked.length === 1 ? (bulk?.noun ?? "rows").replace(/s$/, "") : bulk?.noun ?? "rows"} selected` : "Tick rows, or tap a row, to select it"}</b>
           {picked.length > 0 && <button type="button" className="text-brand underline" onClick={() => setPicked([])}>Clear</button>}
@@ -1130,8 +730,9 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
 
 /** <select> that navigates on change (workspace switcher, filters). */
 export function JumpSelect({ options, value, label }: { options: [string, string][]; value: string; label: string }) {
+  const router = useRouter();
   return (
-    <select aria-label={label} className="input h-7 max-w-[190px] py-0 text-[12px]" value={value} onChange={(e) => { window.location.href = e.target.value; }}>
+    <select aria-label={label} className="input h-9 max-w-[200px] py-0 text-[13px]" value={value} onChange={(e) => { dispatchEvent(new Event(NAV_START)); router.push(e.target.value); }}>
       {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   );
@@ -1265,7 +866,7 @@ export function InstallApp() {
         : ["Look for the install icon at the right end of the address bar, or open the browser menu.", `Choose Install ${PRODUCT_NAME}.`];
   return (
     <>
-      <button type="button" onClick={go} className="btn pop-in h-8 shrink-0 border-brand/30 bg-brand/5 px-2.5 text-[12px] text-brand hover:bg-brand/10 min-[420px]:px-3" title={env === "desktop" ? "Install on this computer" : "Install on this phone"}>
+      <button type="button" onClick={go} className="btn pop-in h-9 shrink-0 border-brand/30 bg-brand/5 px-2.5 text-[12px] text-brand hover:bg-brand/10 min-[420px]:px-3" title={env === "desktop" ? "Install on this computer" : "Install on this phone"}>
         <Download className="h-3.5 w-3.5" /><span className="hidden min-[420px]:inline">{env === "desktop" ? "Install on computer" : "Install app"}</span>
       </button>
       {help && (
