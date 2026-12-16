@@ -12,12 +12,12 @@ test("navFor with all perms returns groups in order", () => {
 
 test("navFor drops entries that are not ready", () => {
   const all = hrefs(navFor(() => true));
-  for (const h of ["/hot-leads", "/getting-started", "/monitor", "/audience", "/whatsapp", "/smart-analytics", "/sales", "/health"]) assert.ok(!all.includes(h), h);
-  assert.ok(all.includes("/customers"));
+  for (const h of ["/getting-started", "/monitor", "/audience", "/whatsapp", "/smart-analytics", "/sales", "/health"]) assert.ok(!all.includes(h), h);
+  assert.ok(all.includes("/customers") && all.includes("/hot-leads"));
 });
 
 test("NAV_ENTRIES keeps not-ready entries with perm and group", () => {
-  const e = NAV_ENTRIES.find((x) => x.href === "/hot-leads");
+  const e = NAV_ENTRIES.find((x) => x.href === "/audience");
   assert.ok(e);
   assert.equal(e.perm, "leads.view");
   assert.equal(e.group, "Students");

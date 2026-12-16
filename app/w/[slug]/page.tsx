@@ -9,6 +9,7 @@ import { memo } from "@/lib/memo";
 import { LIMIT_LABELS, limitsFor, resetDate, usageFor, type Limits } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Meter, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
+import { CALL_DUE_SQL } from "@/lib/call-log";
 import { HOT_BASE, SCORE_BASE, SCORE_SQL } from "@/lib/domain";
 import { Phone } from "lucide-react";
 import { AreaChart, Donut, Funnel } from "@/components/charts";
@@ -51,7 +52,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   // Who to call today: unpaid students most likely to buy, with a phone number.
   canLeads ? memo(`dcall|${id}`, 300_000, () => q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
-      AND ${SCORE_BASE} >= ${HOT_BASE} HAVING score >= 50 ORDER BY score DESC, l.id DESC LIMIT 6`, [id])) : [], // "hot" everywhere = lead score 50+; emails add at most 20, so under HOT_BASE without them never gets there
+      AND ${CALL_DUE_SQL} AND ${SCORE_BASE} >= ${HOT_BASE} HAVING score >= 50 ORDER BY score DESC, l.id DESC LIMIT 6`, [id])) : [], // "hot" everywhere = lead score 50+; emails add at most 20, so under HOT_BASE without them never gets there
   memo(`dp|${id}|${m(pFrom)}|${m(from)}`, 60_000, () => one(`SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
@@ -72,7 +73,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const attention: [string, string, string][] = [];
   if (failed24 > 0) attention.push([`${failed24.toLocaleString("en-IN")} emails failed in 24 hours`, `${base}/reports?range=today`, "Why and retarget"]);
   if (k.pendingApps > 0 && ctx.can("scholarships.review")) attention.push([`${k.pendingApps} scholarship application${k.pendingApps > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);
-  if (callList.length > 0) attention.push([`${callList.length}+ hot students are waiting for a call`, `${base}/leads?smart=hot_score_not_bought`, "Open list"]);
+  if (callList.length > 0) attention.push([`${callList.length}+ hot students are waiting for a call`, `${base}/hot-leads`, "Open list"]);
   const pk = pRow;
   const sum = (k: keyof DayActivity) => [...byDay].reduce((a, [day, d]) => a + (inPeriod.has(day) ? d[k] : 0), 0);
   const pSum = (k: keyof DayActivity) => [...pDays.values()].reduce((a, d) => a + d[k], 0);
@@ -143,8 +144,8 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         </Card>
         <div className="min-w-0 space-y-3">
           {callList.length > 0 && (
-            <Card title="Call these students today" icon={<Phone />} info={<ul><li>The 6 leads added in the last 60 days with a phone number and no enrollment, highest lead score first.</li><li>The score adds points for videos, demos, tests and cancelled payments in your app, email opens and clicks in the last 30 days, and joining this week. App points halve every few days, and a course the student already has gives none. Change the points in Settings.</li><li>Tap the phone or WA button to reach them; All hot lists every unpaid student scoring 50 or more.</li></ul>} pad={false}
-              actions={<Link href={`${base}/leads?smart=hot_score_not_bought`} className="btn btn-sm">All hot</Link>}>
+            <Card title="Call these students today" icon={<Phone />} info={<ul><li>The 6 leads added in the last 60 days with a phone number and no enrollment, highest lead score first.</li><li>The score adds points for videos, demos, tests and cancelled payments in your app, email opens and clicks in the last 30 days, and joining this week. App points halve every few days, and a course the student already has gives none. Change the points in Settings.</li><li>Tap the phone or WA button to reach them; All hot opens the Hot leads page, where you also save how each call went. Students you just called leave this list for a while.</li></ul>} pad={false}
+              actions={<Link href={`${base}/hot-leads`} className="btn btn-sm">All hot</Link>}>
               <ul className="divide-y divide-line/70">
                 {callList.map((l) => (
                   <li key={l.id} className="flex items-center gap-2 px-4 py-2.5">

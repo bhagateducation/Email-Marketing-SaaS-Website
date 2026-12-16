@@ -477,7 +477,7 @@ async function kindOfCourse(wsId: number, courseId?: number | null) {
 export async function deleteLeads(wsId: number, ids: number[]) {
   if (!ids.length) return 0;
   return tx(async (c) => {
-    for (const t of ["enrollments", "offer_claims", "scholarship_applications", "workflow_runs", "messages", "inbound_events", "video_views", "intent_signals", "lead_scores", "lead_activities"])
+    for (const t of ["enrollments", "offer_claims", "scholarship_applications", "workflow_runs", "messages", "inbound_events", "video_views", "intent_signals", "lead_scores", "call_logs", "call_state", "lead_activities"])
       await run(`DELETE FROM ${t} WHERE workspace_id=? AND lead_id IN (?)`, [wsId, ids], c);
     return (await run("DELETE FROM leads WHERE workspace_id=? AND id IN (?)", [wsId, ids], c)).affectedRows;
   });
@@ -491,7 +491,8 @@ export async function trigger(wsId: number, type: string, leadId: number, ctx: T
   // A course switched off (Courses page) gets no automatic emails.
   if (ctx.courseId && (await courseOff(wsId, ctx.courseId))) return;
   const flows = await q("SELECT id, trigger_config FROM workflows WHERE workspace_id=? AND trigger_type=? AND status='active'", [wsId, type]);
-  const kind = flows.length ? await kindOfCourse(wsId, ctx.courseId) : null;
+  if (!flows.length || (await (await import("./call-log")).heldByCall(wsId, leadId, type, ctx.courseId))) return;
+  const kind = await kindOfCourse(wsId, ctx.courseId);
   // A product type with its own automation (say "Test series: payment recovery") gets only that one, not the "All products" one as well.
   const ownFlow = new Set(flows.map((f) => pj<Row>(f.trigger_config, {})).filter((c) => c.kind && (c.manual || auto)).map((c) => String(c.kind)));
   for (const f of flows) {

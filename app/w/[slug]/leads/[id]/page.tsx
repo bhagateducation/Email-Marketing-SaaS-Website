@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { UserRound as UserRoundIcon } from "lucide-react";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { PhoneCall, ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { money } from "@/lib/billing";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj, type Row } from "@/lib/db";
@@ -39,6 +39,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
       <Link href={`/${slug}/leads`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All leads</Link>
       <PageHeader icon={<UserRoundIcon />} tone="blue" title={lead.name || lead.email} desc={lead.email}>
         <Badge>{lead.status}</Badge><ScoreBadge score={Number(lead.score)} />
+        <Link href={`/${slug}/hot-leads?view=all&student=${lead.id}#student`} className="btn"><PhoneCall className="h-3.5 w-3.5" />Calls</Link>
         {ctx.can("enrollments.manage") && (
           <Modal label={<><Plus className="h-3.5 w-3.5" />Record enrollment</>} title="Record enrollment" className="btn-primary">
             <ActionForm action={recordEnrollment.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">

@@ -502,6 +502,44 @@ await check("lead score: built from app activity, fades, drops a course the stud
   for (const t of ["intent_signals", "lead_scores"]) assert.equal(Number((await one(`SELECT COUNT(*) n FROM ${t} WHERE workspace_id=? AND lead_id=?`, [w, id])).n), 0, t);
 });
 
+await check("sales calls: saved once, move the student off the list, pause sales emails, undo puts them back, stay inside the business", async () => {
+  const { handleAppx } = await L("appx"), { trigger, deleteLeads, SCORE_SQL } = await L("domain"), C = await L("call-log"), H = await L("hot-leads");
+  const plan = (await one("SELECT id FROM plans WHERE code='video-plan'")).id, token = "c4".repeat(16);
+  const w = (await run("INSERT INTO workspaces (name, slug, timezone, status, plan_id, automail, integration) VALUES ('Calls', 'calls-test', 'Asia/Kolkata', 'active', ?, ?, ?)", [plan, JSON.stringify({ on: true, types: { "payment.cancelled": true, "demo.booked": true } }), JSON.stringify({ token, secret: "", consent: true })])).insertId;
+  const other = (await run("INSERT INTO workspaces (name, slug, timezone, status, plan_id) VALUES ('Other', 'calls-other', 'Asia/Kolkata', 'active', ?)", [plan])).insertId;
+  for (const c of ["NDA 2027", "CDS"]) await run("INSERT INTO courses (workspace_id, name) VALUES (?,?)", [w, c]);
+  const send = (event, o) => handleAppx(token, event, JSON.stringify({ name: "Ravi", email: "ravi@calls.test", phone: "9000000021", ...o }), "application/json", null);
+  await send("payment-cancelled", { itemName: "NDA 2027", transactionId: "k1", status: "failed" });
+  const id = (await one("SELECT id FROM leads WHERE workspace_id=?", [w])).id, u = (await one("SELECT id FROM users ORDER BY id LIMIT 1"))?.id ?? 1;
+  const list = async (f = {}, ws = w) => { const x = H.hotWhere(ws, f, "", new Date(Date.now() - 36e5)); return (await q(`SELECT l.id, ${SCORE_SQL} score FROM ${H.HOT_FROM} WHERE ${x.where} ORDER BY ${x.order}`, x.params)).map((r) => r.id); };
+  const score = async () => Number((await one(`SELECT ${SCORE_SQL} s FROM leads l WHERE l.id=?`, [id])).s);
+  let i = 0; const call = (outcome, o = {}) => C.logCall(o.ws ?? w, { leadId: id, outcome, course: "NDA 2027", note: "", userId: u, userName: "Owner", idem: (++i).toString(16).padStart(32, "0"), ...o });
+  const wf = (type) => run("INSERT INTO workflows (workspace_id, name, trigger_type, trigger_config, steps, draft_steps, status) VALUES (?,?,?,'{}','[]','[]','active')", [w, type, type]).then((r) => r.insertId);
+  const sale = await wf("payment.cancelled"), demo = await wf("demo.booked"), runs = async (f) => (await q("SELECT status FROM workflow_runs WHERE workflow_id=? ORDER BY id", [f])).map((r) => r.status);
+  const courseId = async (n) => (await one("SELECT id FROM courses WHERE workspace_id=? AND name=?", [w, n])).id, nda = await courseId("NDA 2027"), cds = await courseId("CDS");
+  const top = await one("SELECT top_course, seen_at FROM lead_scores WHERE lead_id=?", [id]); assert.equal(top.top_course, "NDA 2027"); assert.ok(top.seen_at);
+  assert.deepEqual([await list(), await list({ course: "NDA 2027", active: "1", paid: "no" }), await list({ course: "CDS" }), await list({ paid: "yes" }), await list({ view: "called" }), await list({}, other)], [[id], [id], [], [], [], []]);
+  await assert.rejects(call("interested", { ws: other }), /not found/); await assert.rejects(call("nope"), /how the call went/); await assert.rejects(call("bought", { course: "" }), /course/);
+  // No answer: off the list until tomorrow, emails still go.
+  const idem = "f".repeat(32); assert.deepEqual([await call("no_answer", { idem }), await call("no_answer", { idem })], [true, false]);
+  assert.deepEqual([await list(), await list({ view: "all" }), await list({ view: "called" })], [[], [id], [id]]);
+  await trigger(w, "payment.cancelled", id, { courseId: nda, key: "a" }); assert.deepEqual(await runs(sale), ["running"]);
+  await call("no_answer"); await call("no_answer"); // third in a row: waits for something new in the app
+  await run("UPDATE call_state SET last_at=DATE_SUB(last_at, INTERVAL 5 DAY) WHERE lead_id=?", [id]); await run("UPDATE lead_scores SET seen_at=DATE_SUB(seen_at, INTERVAL 9 DAY) WHERE lead_id=?", [id]); assert.deepEqual(await list(), []);
+  await run("UPDATE lead_scores SET seen_at=UTC_TIMESTAMP() WHERE lead_id=?", [id]); assert.deepEqual(await list(), [id]);
+  // Interested: sales emails under way stop and none start, demo emails still go.
+  await call("interested"); assert.deepEqual(await runs(sale), ["cancelled"]); assert.deepEqual(await list(), []);
+  await trigger(w, "payment.cancelled", id, { courseId: cds, key: "b" }); await trigger(w, "demo.booked", id, { courseId: cds, key: "b" });
+  assert.deepEqual([await runs(sale), await runs(demo)], [["cancelled"], ["running"]]);
+  await C.undoCall(w, (await one("SELECT MAX(id) id FROM call_logs WHERE lead_id=?", [id])).id);
+  await trigger(w, "payment.cancelled", id, { courseId: cds, key: "b" }); assert.deepEqual(await runs(sale), ["cancelled", "running"]);
+  // Not interested in one course: its points go and only its emails stop.
+  assert.equal(await score(), 85); await call("not_interested"); assert.equal(await score(), 10); assert.deepEqual(await runs(sale), ["cancelled", "running"]);
+  await trigger(w, "payment.cancelled", id, { courseId: nda, key: "c" }); assert.equal((await runs(sale)).length, 2);
+  await assert.rejects(C.undoCall(other, (await one("SELECT MAX(id) id FROM call_logs WHERE lead_id=?", [id])).id), /already removed/);
+  await deleteLeads(w, [id]); for (const t of ["call_logs", "call_state"]) assert.equal(Number((await one(`SELECT COUNT(*) n FROM ${t} WHERE lead_id=?`, [id])).n), 0, t);
+});
+
 for (const r of results) console.log(r.join("  "));
 console.log(`${results.filter((r) => r[0] === "PASS").length}/${results.length} passed`);
 await db.pool().end();
