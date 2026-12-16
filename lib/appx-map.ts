@@ -35,7 +35,8 @@ export const APPX_KEYS: Record<AppxEvent, [string, string][]> = {
   "course-published": same(["courseId", "title", "price", "mrp", "validity", "category", "thumbnail", "publishedAt"]),
   "test-uploaded": [["testTitle", "title"], ...same(["testSeriesName", "type", "uploadedBy", "totalQuestions", "totalMarks", "duration", "scheduledAt", "publishedAt"])],
   contact: [...BASE, ["datetime", "Datetime"]],
-  refund: [["transactionId", "TransactionId"], ["paymentAmount", "amount"], ...same(["userName", "userEmail"])],
+  // Refunds carry no student name: Appx only offers the phone and the email.
+  refund: [["transactionId", "Transaction ID"], ["paymentAmount", "Amount"], ["userPhone", "User Phone"], ["userEmail", "User Email"]],
 };
 
 /** Accepts a JSON body or a key=value form body. */
@@ -117,11 +118,15 @@ export const parseWhen = (raw: string) => {
 };
 export const amountOf =(s: string) => { const n = Number(s.replace(/[^0-9.]/g, "")); return Number.isFinite(n) ? Math.round(n) : 0; };
 
+/** A phone number in a name field (older refund webhooks map userName to Appx's "User Phone"). */
+const isPhone = (s: string) => /^\+?[\d\s()-]+$/.test(s) && s.replace(/\D/g, "").length >= 10;
+
 export function normalize(b: Record<string, string>) {
+  const name = pick(b, "name", "userName", "studentName", "fullName"), numberAsName = isPhone(name);
   return {
-    name: pick(b, "name", "userName", "studentName", "fullName"),
+    name: numberAsName ? "" : name,
     email: pick(b, "email", "userEmail", "emailId").toLowerCase(),
-    phone: pick(b, "phone", "userPhone", "mobile", "phoneNumber").slice(0, 30),
+    phone: (pick(b, "phone", "userPhone", "mobile", "phoneNumber") || (numberAsName ? name : "")).slice(0, 30),
     district: pick(b, "district", "city"),
     course: pick(b, "courseName", "itemName", "title", "testSeriesName"),
     courseId: pick(b, "courseId", "itemId"),

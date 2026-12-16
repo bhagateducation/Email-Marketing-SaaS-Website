@@ -55,7 +55,7 @@ test("coupon maths never goes negative", () => {
   assert.equal(discounted(1000, null), 1000);
 });
 
-import { amountOf, appxStats, normalize, parseBody, pick } from "../lib/appx-map.ts";
+import { APPX_KEYS, amountOf, appxStats, normalize, parseBody, pick } from "../lib/appx-map.ts";
 test("appx: JSON and key-value bodies, aliases, unfilled placeholders", () => {
   assert.equal(parseBody('{"userEmail":"A@B.in","data":{"itemName":"NDA"}}').itemName, "NDA");
   assert.equal(parseBody("email=a%40b.in&name=Asha", "application/x-www-form-urlencoded").email, "a@b.in");
@@ -250,4 +250,20 @@ test("every stored webhook rejection reason gets its own fix", async () => {
 test("Appx's free_course marker is not a transaction ID", () => {
   assert.equal(normalize({ userEmail: "a@x.in", transactionId: "free_course" }).txn, "");
   assert.equal(normalize({ userEmail: "a@x.in", transactionId: "pay_1" }).txn, "pay_1");
+});
+
+test("appx refund: a phone number sent as userName is the phone, never the student's name", () => {
+  // Appx's Payment Refund event has no name field, and our guide used to map userName to its "User Phone".
+  const d = normalize({ transactionId: "T1", paymentAmount: "699", userName: "9000000001", userEmail: "a@x.in" });
+  assert.equal(d.name, ""); assert.equal(d.phone, "9000000001");
+  assert.equal(normalize({ userName: "+91 90000-00001" }).phone, "+91 90000-00001");
+  // A phone that came in its own key wins, and the number still does not become the name.
+  const both = normalize({ userName: "9000000001", userPhone: "9000000002" });
+  assert.equal(both.name, ""); assert.equal(both.phone, "9000000002");
+  // Real names stay, including ones with digits.
+  assert.equal(normalize({ userName: "Asha" }).name, "Asha");
+  assert.equal(normalize({ name: "Ravi 2027" }).name, "Ravi 2027");
+  // The setup guide no longer asks for a name Appx cannot send.
+  const keys = APPX_KEYS.refund.map(([k]) => k);
+  assert.ok(keys.includes("userPhone")); assert.ok(!keys.includes("userName"));
 });
