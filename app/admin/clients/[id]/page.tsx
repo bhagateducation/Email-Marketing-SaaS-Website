@@ -41,14 +41,14 @@ export default async function Client({ params }: { params: Promise<{ id: string 
 
   return (
     <>
-      <Link href="/admin/clients" className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All clients</Link>
+      <Link href="/admin/clients" className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All clients</Link>
       <PageHeader icon={<Building2Icon />} tone="blue" title={ws.name} desc={`/${ws.slug} · joined ${fmtDate(ws.created_at)}`}>
         <Badge>{ws.status}</Badge>
         <a href={`/${ws.slug}`} target="_blank" rel="noreferrer" className="btn btn-sm"><ExternalLink className="h-3.5 w-3.5" />Open panel URL</a>
         {can("support.view") && (
           <Modal label="Open support view" title="Open scoped support view" className="btn-primary">
             <ActionForm action={startSupport.bind(null, id)} className="space-y-3">
-              <p className="text-[12.5px]">You will see this workspace as a {can("support.edit") ? "support editor" : "read-only viewer"}. A banner shows throughout, and every page and action is logged with your reason.</p>
+              <p className="text-sm">You will see this workspace as a {can("support.edit") ? "support editor" : "read-only viewer"}. A banner shows throughout, and every page and action is logged with your reason.</p>
               <Reason />
               <Select label="Duration" name="minutes" defaultValue="60" options={[["30", "30 minutes"], ["60", "1 hour"], ["120", "2 hours"], ["240", "4 hours"]]} />
               <Submit>Start support view</Submit>
@@ -67,9 +67,9 @@ export default async function Client({ params }: { params: Promise<{ id: string 
       <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
         <div className="space-y-3">
           <Card title="Subscription">
-            <dl className="grid grid-cols-[minmax(90px,140px)_minmax(0,1fr)] gap-y-1 text-[12.5px] [&_dd]:min-w-0 [&_dd]:break-words">
+            <dl className="grid grid-cols-[minmax(90px,140px)_minmax(0,1fr)] gap-y-1 text-sm [&_dd]:min-w-0 [&_dd]:break-words">
               <dt className="text-mute">Plan</dt><dd>{ws.plan ?? "None"} · {ws.billing_interval}</dd>
-              <dt className="text-mute">Provider ref</dt><dd className="font-mono text-[11.5px]">{ws.provider_subscription_id ?? "—"} ({providerName()})</dd>
+              <dt className="text-mute">Provider ref</dt><dd className="font-mono text-xs">{ws.provider_subscription_id ?? "—"} ({providerName()})</dd>
               <dt className="text-mute">Period ends</dt><dd>{fmtDate(ws.current_period_end, "Asia/Kolkata", true)}{ws.cancel_at_period_end ? " (cancels)" : ""}</dd>
               <dt className="text-mute">Trial ends</dt><dd>{fmtDate(ws.trial_ends_at, "Asia/Kolkata", true)}</dd>
               <dt className="text-mute">Grace ends</dt><dd>{fmtDate(ws.grace_ends_at, "Asia/Kolkata", true)}</dd>
@@ -79,7 +79,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
               {can("clients.manage") && (ws.status === "suspended" ? (
                 <Modal label="Reactivate" title="Reactivate workspace" className="btn-primary btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="reactivate" /><Reason /><Submit>Reactivate</Submit></ActionForm></Modal>
               ) : (
-                <Modal label="Suspend" title="Suspend workspace" className="btn-danger btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="suspend" /><p className="text-[12.5px]">Members are locked out, public pages go offline and sending stops. Data is kept.</p><Reason /><Submit className="btn-danger">Suspend</Submit></ActionForm></Modal>
+                <Modal label="Suspend" title="Suspend workspace" className="btn-danger btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="suspend" /><p className="text-sm">Members are locked out, public pages go offline and sending stops. Data is kept.</p><Reason /><Submit className="btn-danger">Suspend</Submit></ActionForm></Modal>
               ))}
               {can("clients.manage") && (
                 <Modal label="Time-limited access" title="Grant temporary full access" className="btn btn-sm">
@@ -96,7 +96,7 @@ export default async function Client({ params }: { params: Promise<{ id: string 
                 <>
                   <Modal label="Mark paid (offline)" title="Payment received outside the gateway" className="btn btn-sm">
                     <ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="mark_paid" />
-                      <p className="text-[12.5px]">For UPI, bank transfer or cash. Gives full access for the months paid and records an invoice.</p>
+                      <p className="text-sm">For UPI, bank transfer or cash. Gives full access for the months paid and records an invoice.</p>
                       <Select label="Plan" name="plan_id" defaultValue={ws.plan_id ?? ""} options={plans} />
                       <div className="grid grid-cols-2 gap-2"><Field label="Months" name="months" type="number" min={1} max={36} defaultValue={1} /><Field label="Amount received (₹)" name="amount" type="number" min={0} defaultValue={0} /></div>
                       <Reason /><Submit>Activate</Submit></ActionForm>
@@ -117,8 +117,8 @@ export default async function Client({ params }: { params: Promise<{ id: string 
           {can("billing.manage") && (
             <Card title="Subscription history and invoices" pad={false}>
               <Table head={["When", "Event", "Detail"]}>
-                {invoices.map((i) => <tr key={`i${i.id}`}><td className="whitespace-nowrap">{fmtDate(i.paid_at ?? i.created_at, "Asia/Kolkata", true)}</td><td><Badge tone="green">invoice {i.status}</Badge></td><td>{money(i.amount, i.currency)} · <span className="font-mono text-[11px]">{i.provider_invoice_id}</span></td></tr>)}
-                {history.map((h) => <tr key={h.id}><td className="whitespace-nowrap">{fmtDate(h.created_at, "Asia/Kolkata", true)}</td><td className="font-semibold text-ink">{String(h.type).replace(/[._]/g, " ")}</td><td className="max-w-[320px] truncate font-mono text-[11px]">{h.detail}</td></tr>)}
+                {invoices.map((i) => <tr key={`i${i.id}`}><td className="whitespace-nowrap">{fmtDate(i.paid_at ?? i.created_at, "Asia/Kolkata", true)}</td><td><Badge tone="green">invoice {i.status}</Badge></td><td>{money(i.amount, i.currency)} · <span className="font-mono text-xs">{i.provider_invoice_id}</span></td></tr>)}
+                {history.map((h) => <tr key={h.id}><td className="whitespace-nowrap">{fmtDate(h.created_at, "Asia/Kolkata", true)}</td><td className="font-semibold text-ink">{String(h.type).replace(/[._]/g, " ")}</td><td className="max-w-[320px] truncate font-mono text-xs">{h.detail}</td></tr>)}
               </Table>
             </Card>
           )}
@@ -134,14 +134,14 @@ export default async function Client({ params }: { params: Promise<{ id: string 
           <Card title="Usage"><div className="space-y-2.5">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <Meter key={k} mb={k === "storage"} label={LIMIT_LABELS[k]} used={use[k]} limit={lim[k]} />)}</div></Card>
           {can("clients.manage") && (
             <Card title="Logins & passwords" icon={<KeyRound />}>
-              {emails.length === 0 ? <p className="text-[12.5px] text-mute">No members with an account yet.</p> : (
+              {emails.length === 0 ? <p className="text-sm text-mute">No members with an account yet.</p> : (
                 <div className="flex flex-wrap gap-1.5">
                   <Modal label="Edit profile" title="Edit a member's profile" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="edit_member" /><Select label="Member" name="email" options={emails} /><Field label="Name" name="name" maxLength={120} hint="Leave a field blank to keep it." /><Field label="New sign-in email" name="new_email" type="email" autoComplete="off" hint="They are signed out and the old address is told." /><Field label="Mobile number" name="phone" type="tel" maxLength={20} placeholder="+91 98765 43210" />{R}<Submit>Save profile</Submit></ActionForm></Modal>
                   <Modal label="Send reset link" title="Email a password reset link" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="reset_link" /><Select label="Member" name="email" options={emails} />{R}<Submit>Send link</Submit></ActionForm></Modal>
                   <Modal label="Set new password" title="Set a new password" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="set_password" /><Select label="Member" name="email" options={emails} /><Field label="New password" name="password" type="text" required minLength={10} autoComplete="off" hint="At least 10 characters with letters and numbers. They are signed out everywhere." />{R}<Submit>Set password</Submit></ActionForm></Modal>
                   <Modal label="Block / unblock login" title="Block or unblock a login" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><Select label="Member" name="email" options={emails} />{R}<div className="flex gap-2"><button name="intent" value="block_login" className="btn-danger">Block</button><button name="intent" value="unblock_login" className="btn">Unblock</button></div></ActionForm></Modal>
                   <Modal label="Make owner" title="Transfer ownership" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="transfer_owner" /><Select label="New owner" name="email" options={emails} hint="The current owner becomes an admin." />{R}<Submit>Transfer</Submit></ActionForm></Modal>
-                  <Modal label="Sign out everyone" title="Sign out all members" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="signout_all" /><p className="text-[12.5px]">Every member must sign in again.</p>{R}<Submit>Sign out all</Submit></ActionForm></Modal>
+                  <Modal label="Sign out everyone" title="Sign out all members" className="btn btn-sm"><ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="signout_all" /><p className="text-sm">Every member must sign in again.</p>{R}<Submit>Sign out all</Submit></ActionForm></Modal>
                 </div>
               )}
             </Card>
@@ -155,20 +155,20 @@ export default async function Client({ params }: { params: Promise<{ id: string 
               </div>
               <ActionForm action={act} className="mt-3 space-y-2 border-t border-line pt-3"><input type="hidden" name="intent" value="note" /><input type="hidden" name="reason" value="Internal note" />
                 <label className="block"><span className="label inline-flex items-center gap-1"><StickyNote className="h-3.5 w-3.5" />Internal note (only staff see it)</span><textarea name="note" rows={3} defaultValue={note.text ?? ""} maxLength={4000} className="input h-auto py-2" /></label>
-                {note.at && <p className="text-[11px] text-mute">Last saved by {note.by} · {fmtDate(note.at, "Asia/Kolkata", true)}</p>}
+                {note.at && <p className="text-xs text-mute">Last saved by {note.by} · {fmtDate(note.at, "Asia/Kolkata", true)}</p>}
                 <Submit className="btn btn-sm">Save note</Submit>
               </ActionForm>
             </Card>
           )}
           <Card title="Members">
-            <ul className="space-y-1.5 text-[12px]">{members.map((m, i) => <li key={i} className="flex justify-between gap-2"><span className="min-w-0"><span className="block truncate text-ink" title={m.email}>{m.name || m.email}</span><span className="block truncate text-[11px] text-mute">{m.email}{m.phone ? ` · ${m.phone}` : ""}</span></span><span className="whitespace-nowrap text-mute">{ROLES[m.role]?.label}{m.status === "invited" ? " · invited" : ""}</span></li>)}</ul>
+            <ul className="space-y-1.5 text-xs">{members.map((m, i) => <li key={i} className="flex justify-between gap-2"><span className="min-w-0"><span className="block truncate text-ink" title={m.email}>{m.name || m.email}</span><span className="block truncate text-xs text-mute">{m.email}{m.phone ? ` · ${m.phone}` : ""}</span></span><span className="whitespace-nowrap text-mute">{ROLES[m.role]?.label}{m.status === "invited" ? " · invited" : ""}</span></li>)}</ul>
           </Card>
           {can("clients.manage") && (
             <Card title="Danger zone" icon={<Trash2 />}>
-              <p className="text-[12px] text-copy">Deletes the client and all its students, emails, pages and settings. Invoices and the audit log are kept. This cannot be undone.</p>
+              <p className="text-xs text-copy">Deletes the client and all its students, emails, pages and settings. Invoices and the audit log are kept. This cannot be undone.</p>
               <Modal label="Delete client" title={`Delete ${ws.name}?`} className="btn-danger btn-sm mt-2">
                 <ActionForm action={act} className="space-y-3"><input type="hidden" name="intent" value="delete" />
-                  <p className="text-[12.5px]">Everything in this workspace is removed for good. Any running subscription is cancelled.</p>
+                  <p className="text-sm">Everything in this workspace is removed for good. Any running subscription is cancelled.</p>
                   <Field label={`Type ${ws.slug} to confirm`} name="confirm" required autoComplete="off" />{R}<Submit className="btn-danger">Delete permanently</Submit>
                 </ActionForm>
               </Modal>

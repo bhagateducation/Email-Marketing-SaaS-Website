@@ -73,10 +73,10 @@ export default async function AdminHome() {
           )}
         </Card>
         <Card title="Trials and plans ending soon" pad={false} sub="Call them before they lapse">
-          {ending.length === 0 ? <Empty title="Nothing ending in the next 2 weeks" /> : <ul className="divide-y divide-line">{ending.map((w) => <li key={w.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><Link href={`/admin/clients/${w.id}`} className="truncate font-semibold text-ink hover:text-brand">{w.name}</Link><span className="whitespace-nowrap text-mute">{w.status === "trialing" ? "trial" : "plan"} ends {fmtDate(w.trial_ends_at ?? w.current_period_end)}</span></li>)}</ul>}
+          {ending.length === 0 ? <Empty title="Nothing ending in the next 2 weeks" /> : <ul className="divide-y divide-line">{ending.map((w) => <li key={w.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm"><Link href={`/admin/clients/${w.id}`} className="truncate font-semibold text-ink hover:text-brand">{w.name}</Link><span className="whitespace-nowrap text-mute">{w.status === "trialing" ? "trial" : "plan"} ends {fmtDate(w.trial_ends_at ?? w.current_period_end)}</span></li>)}</ul>}
         </Card>
         <Card title="Payment problems" pad={false} sub="Past due or expired">
-          {risk.length === 0 ? <Empty title="No payment problems" /> : <ul className="divide-y divide-line">{risk.map((w) => <li key={w.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><Link href={`/admin/clients/${w.id}`} className="truncate font-semibold text-ink hover:text-brand">{w.name}</Link><Badge>{w.status}</Badge></li>)}</ul>}
+          {risk.length === 0 ? <Empty title="No payment problems" /> : <ul className="divide-y divide-line">{risk.map((w) => <li key={w.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm"><Link href={`/admin/clients/${w.id}`} className="truncate font-semibold text-ink hover:text-brand">{w.name}</Link><Badge>{w.status}</Badge></li>)}</ul>}
         </Card>
       </div>
     </>

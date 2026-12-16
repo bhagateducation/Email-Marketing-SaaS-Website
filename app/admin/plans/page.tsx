@@ -46,9 +46,9 @@ export default async function Plans() {
             const l = planLimits(p.limits);
             return (
               <tr key={p.id}>
-                <td><span className="font-semibold text-ink">{p.name}</span><span className="block text-[11px] text-mute">{p.code}</span></td>
-                <td className="whitespace-nowrap">{p.price_lifetime ? <><b>{money(p.price_lifetime, p.currency)}</b><span className="block text-[11px] text-mute">one-time · 3 years</span></> : money(p.price_monthly, p.currency)}</td><td className="whitespace-nowrap">{p.price_lifetime ? "—" : money(p.price_annual, p.currency)}</td><td>{p.trial_days ? `${p.trial_days} days` : "—"}</td>
-                <td className="text-[11.5px]">{l.contacts >= 1e9 ? <b className="text-emerald-700">Everything unlimited</b> : <>{fmtLimit(l.contacts)} contacts · {fmtLimit(l.seats)} seats · {fmtLimit(l.sends)} sends · {fmtLimit(l.pages)} pages · {fmtLimit(l.workflows)} workflows · {fmtLimit(l.storage ?? 1024, "storage")} storage</>}</td>
+                <td><span className="font-semibold text-ink">{p.name}</span><span className="block text-xs text-mute">{p.code}</span></td>
+                <td className="whitespace-nowrap">{p.price_lifetime ? <><b>{money(p.price_lifetime, p.currency)}</b><span className="block text-xs text-mute">one-time · 3 years</span></> : money(p.price_monthly, p.currency)}</td><td className="whitespace-nowrap">{p.price_lifetime ? "—" : money(p.price_annual, p.currency)}</td><td>{p.trial_days ? `${p.trial_days} days` : "—"}</td>
+                <td className="text-xs">{l.contacts >= 1e9 ? <b className="text-emerald-700">Everything unlimited</b> : <>{fmtLimit(l.contacts)} contacts · {fmtLimit(l.seats)} seats · {fmtLimit(l.sends)} sends · {fmtLimit(l.pages)} pages · {fmtLimit(l.workflows)} workflows · {fmtLimit(l.storage ?? 1024, "storage")} storage</>}</td>
                 <td>{p.clients}</td><td>{p.active ? <Badge tone="green">{p.is_public ? "public" : "hidden"}</Badge> : <Badge tone="gray">retired</Badge>}</td>
                 <td className="text-right"><Modal label="Edit" title={`Edit ${p.name}`} wide><PlanForm p={p} /></Modal></td>
               </tr>
