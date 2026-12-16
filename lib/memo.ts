@@ -20,3 +20,26 @@ export async function memo<T>(key: string, ttlMs: number, fn: () => Promise<T>, 
 export const forget = (prefix: string) => { for (const k of store.keys()) if (k.startsWith(prefix)) store.delete(k); };
 /** A time inside a cache key, to the minute: periods that end "now" would otherwise get a new key on every request. */
 export const memoTime = (v: unknown) => (v instanceof Date ? Math.floor(+v / 60_000) : v);
+
+/**
+ * A small time-limited map: an entry is served for `ms` after it was set, then it is gone. `now` is injectable for tests.
+ * Per server process (Hostinger runs one Node process); with several processes each keeps its own copy for at most `ms`.
+ */
+export function ttlCache<K, V>(ms: number, now: () => number = () => Date.now()) {
+  const store = new Map<K, { at: number; v: V }>();
+  return {
+    get(k: K): V | undefined {
+      const hit = store.get(k);
+      if (!hit) return undefined;
+      if (now() - hit.at >= ms) { store.delete(k); return undefined; }
+      return hit.v;
+    },
+    set(k: K, v: V) {
+      store.set(k, { at: now(), v });
+      if (store.size > 500) for (const [key, x] of store) if (now() - x.at >= ms) store.delete(key);
+    },
+    drop(pred: (k: K) => boolean) {
+      for (const k of [...store.keys()]) if (pred(k)) store.delete(k);
+    },
+  };
+}
