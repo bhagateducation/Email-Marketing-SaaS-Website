@@ -8,6 +8,7 @@ export type NavEntry = {
   icon: string; // lucide icon name, mapped to a component by the client shell
   perm: Perm | null; // null = always visible
   group: NavGroup;
+  anyOf?: Perm[]; // when set, at least one of these must also be held
   match?: string[]; // extra path prefixes that keep this item highlighted
   ready?: boolean; // default true; false hides the entry until its page exists
 };
@@ -27,7 +28,7 @@ export const NAV_ENTRIES: NavEntry[] = [
   { href: "/leads/import", label: "Import", icon: "Upload", perm: "leads.edit", group: "Students" },
 
   // Email is visible to anyone who can run campaigns or view reports; the Email section itself checks its own sub-permissions.
-  { href: "/emails", label: "Email", icon: "Mail", perm: null, group: "Messaging", match: ["/campaigns", "/automations", "/email-automation", "/appx-marketing", "/reports"] },
+  { href: "/emails", label: "Email", icon: "Mail", perm: null, anyOf: ["campaigns.manage", "reports.view"], group: "Messaging", match: ["/campaigns", "/automations", "/email-automation", "/appx-marketing", "/reports"] },
   { href: "/whatsapp", label: "WhatsApp", icon: "MessageCircle", perm: "campaigns.manage", group: "Messaging", ready: false },
   { href: "/offers", label: "Offers", icon: "Tag", perm: "offers.manage", group: "Messaging" },
   { href: "/pages", label: "Landing pages", icon: "LayoutTemplate", perm: "pages.manage", group: "Messaging" },
@@ -52,7 +53,7 @@ export const NAV_ENTRIES: NavEntry[] = [
 export function navFor(can: (p: Perm) => boolean): { group: string; items: NavEntry[] }[] {
   return GROUPS.map((group) => ({
     group,
-    items: NAV_ENTRIES.filter((e) => e.group === group && e.ready !== false && (e.perm === null || can(e.perm))),
+    items: NAV_ENTRIES.filter((e) => e.group === group && e.ready !== false && (e.perm === null || can(e.perm)) && (!e.anyOf || e.anyOf.some(can))),
   })).filter((g) => g.items.length > 0);
 }
 

@@ -32,12 +32,13 @@ test("leads.view role sees student items but no admin items", () => {
 test("empty groups are dropped", () => {
   const g = navFor(() => false);
   assert.ok(g.every((x) => x.items.length > 0));
-  assert.deepEqual(g.map((x) => x.group), ["Home", "Messaging"]);
+  assert.deepEqual(g.map((x) => x.group), ["Home"]);
 });
 
 test("email stays visible with campaigns.manage or reports.view only", () => {
   assert.ok(hrefs(navFor((p) => p === "reports.view")).includes("/emails"));
   assert.ok(hrefs(navFor((p) => p === "campaigns.manage")).includes("/emails"));
+  assert.ok(!hrefs(navFor((p) => p === "leads.view")).includes("/emails"));
 });
 
 test("activeHref", () => {
