@@ -1,2 +1,2 @@
 import { PageSkeleton } from "@/components/skeleton";
-export default function Loading() { return <PageSkeleton table />; }
+export default function Loading() { return <PageSkeleton kind="cards" />; }
