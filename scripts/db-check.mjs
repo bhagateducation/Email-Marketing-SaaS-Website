@@ -467,6 +467,41 @@ await check("video watched: one row per student and video, resends not counted, 
   assert.equal((await handleAppx(token, "signup", "email=new@x.test&name=N", "application/x-www-form-urlencoded", "s3cret")).status, "processed");
 });
 
+await check("lead score: built from app activity, fades, drops a course the student has, backfills old events, goes with the student", async () => {
+  const { handleAppx } = await L("appx"), { deleteLeads, SCORE_SQL, SMART_SEGMENTS: SMART } = await L("domain"), S = await L("scores"), { tick } = await L("jobs");
+  const plan = (await one("SELECT id FROM plans WHERE code='video-plan'")).id, token = "b2".repeat(16);
+  const w = (await run("INSERT INTO workspaces (name, slug, timezone, status, plan_id, integration) VALUES ('Score', 'score-test', 'Asia/Kolkata', 'active', ?, ?)", [plan, JSON.stringify({ token, secret: "", consent: true })])).insertId;
+  const send = (event, o) => handleAppx(token, event, JSON.stringify({ name: "Ravi", email: "ravi@x.test", phone: "9000000011", ...o }), "application/json", null);
+  const score = async (email = "ravi@x.test") => Number((await one(`SELECT ${SCORE_SQL} s FROM leads l WHERE l.workspace_id=? AND l.email=?`, [w, email])).s);
+  const hot = async () => (await q(`SELECT l.email FROM leads l WHERE l.workspace_id=? AND ${SMART.hot_score_not_bought.sql}`, [w])).map((r) => r.email);
+  assert.equal((await send("demo-lead", { courseName: "NDA 2027" })).status, "processed");
+  assert.equal(await score(), 35); // demo 25 + new this week 10
+  assert.equal((await one("SELECT course FROM intent_signals WHERE workspace_id=?", [w])).course, "NDA 2027"); // shown as written
+  await send("demo-lead", { courseName: "nda 2027", datetime: "2027-01-05 10:00:00" }); assert.equal(await score(), 35); // once a day per course
+  await send("video-watched", { courseName: "NDA 2027*", videoTitle: "Maths 1" }); assert.equal(await score(), 45);
+  assert.deepEqual(await hot(), []);
+  await send("payment-cancelled", { itemName: "NDA 2027", transactionId: "c1", status: "failed" }); assert.equal(await score(), 100); assert.deepEqual(await hot(), ["ravi@x.test"]);
+  await run("UPDATE lead_scores SET at=DATE_SUB(at, INTERVAL 14 DAY) WHERE workspace_id=?", [w]); assert.equal(await score(), 38); // 110/4 + 10
+  assert.equal((await send("purchase", { itemName: "NDA 2027", transactionId: "t1", paymentAmount: "999", purchaseDate: "2026-12-01 10:00:00" })).status, "processed");
+  assert.equal(await score(), 10); assert.deepEqual(await hot(), []);
+  const id = (await one("SELECT id FROM leads WHERE workspace_id=? AND email='ravi@x.test'", [w])).id, row = await one("SELECT * FROM workspaces WHERE id=?", [w]);
+  assert.equal((await S.interestOf(row, id)).courses[0].has, "bought");
+  await send("refund", { itemName: "NDA 2027", transactionId: "t1" }); assert.equal(await score(), 100); // theirs to buy again
+  // Watches eight classes of a course not bought here: has it already, so it stops counting.
+  for (let i = 1; i <= 8; i++) { await send("video-watched", { email: "meena@x.test", phone: "9000000012", courseName: "Old batch", videoTitle: `Class ${i}` }); if (i === 7) assert.equal(await score("meena@x.test"), 80); }
+  assert.equal(await score("meena@x.test"), 10);
+  // The first start after the update: scores come from events already received, and new points reach every student.
+  await run("DELETE FROM intent_signals WHERE workspace_id=?", [w]); await run("DELETE FROM lead_scores WHERE workspace_id=?", [w]); assert.equal(await score(), 10);
+  const rebuild = async (p) => { await run("DELETE FROM jobs WHERE type='scores.rebuild'"); await S.rebuildSlice(w, p, 1, 2); for (let i = 2; i < 30; i++) { const j = await one("SELECT * FROM jobs WHERE type='scores.rebuild' AND workspace_id=? AND status='pending' ORDER BY id LIMIT 1", [w]); if (!j) return; await run("DELETE FROM jobs WHERE id=?", [j.id]); await S.rebuildSlice(w, JSON.parse(j.payload), i, 2); } throw new Error("rebuild never ends"); };
+  await rebuild({ backfill: true }); assert.equal(await score(), 100);
+  await run("UPDATE workspaces SET scoring=? WHERE id=?", [JSON.stringify({ cancelled: 0, demo: 5, video: 1 }), w]);
+  await S.queueRebuild(w); for (let i = 0; i < 4; i++) await tick(); assert.equal(await score(), 16); // 5 + 1 + 10
+  await run("UPDATE intent_signals SET at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 100 DAY) WHERE workspace_id=?", [w]); await run("UPDATE lead_scores SET at=DATE_SUB(at, INTERVAL 400 DAY) WHERE workspace_id=?", [w]);
+  await S.sweepScores(); for (const t of ["intent_signals", "lead_scores"]) assert.equal(Number((await one(`SELECT COUNT(*) n FROM ${t} WHERE workspace_id=?`, [w])).n), 0, t);
+  await send("demo-lead", { courseName: "CDS" }); await deleteLeads(w, [id]);
+  for (const t of ["intent_signals", "lead_scores"]) assert.equal(Number((await one(`SELECT COUNT(*) n FROM ${t} WHERE workspace_id=? AND lead_id=?`, [w, id])).n), 0, t);
+});
+
 for (const r of results) console.log(r.join("  "));
 console.log(`${results.filter((r) => r[0] === "PASS").length}/${results.length} passed`);
 await db.pool().end();

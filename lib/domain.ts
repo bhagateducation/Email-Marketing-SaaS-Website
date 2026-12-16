@@ -30,16 +30,20 @@ export const RETARGET: Record<string, { label: string; sql: string; n: number }>
   clicked_not_bought: { label: "clicked, didn't buy", sql: `${RMSG("rm.clicked_at IS NOT NULL")} AND NOT ${BOUGHT}`, n: 1 },
   failed: { label: "failed to deliver", sql: RMSG("rm.status IN ('failed','bounced')"), n: 1 },
 };
+/** Points from what the student does in the app (lib/scores.ts), faded to this moment. */
+const INTENT_SQL = `COALESCE((SELECT si.points * POW(0.5, GREATEST(0, TIMESTAMPDIFF(SECOND, si.at, UTC_TIMESTAMP())) / (si.half_life * 86400)) FROM lead_scores si WHERE si.workspace_id = l.workspace_id AND si.lead_id = l.id), 0)`;
 /** The part of the lead score that needs no look at the emails. */
-export const SCORE_BASE = `((${TAG("cancelled-payment")} > 0) * 30 + (${TAG("appx:hot")} > 0) * 25 + (${TAG("demo")} > 0) * 20 + (${TAG("score:high")} > 0) * 15
-  + (${TAG("test-taker")} > 0) * 10 + (${TAG("app-user")} > 0) * 5 + (l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) * 10)`;
+export const SCORE_BASE = `(${INTENT_SQL} + (l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) * 10)`;
+/** Emails add at most 20 points, so under this a student cannot be hot (50+): a cheap first filter. */
+export const HOT_BASE = 29.5;
 /**
- * Lead score 0-100: how likely a student is to buy soon. Built only from signals the app and emails give us.
+ * Lead score 0-100: how likely a student is to buy soon. Videos, demos, tests and cancelled payments in the app (fading every week,
+ * and only for courses they do not have), being new this week, and opening or clicking our emails.
  * Hot >= 50, warm >= 25. Constants only, never user input.
  */
-export const SCORE_SQL = `LEAST(100, ${SCORE_BASE}
+export const SCORE_SQL = `LEAST(100, ROUND(${SCORE_BASE}
   + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 15
-  + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.opened_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 5)`;
+  + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.opened_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 5))`;
 const LAPSED = "NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY))";
 // Building blocks for student categories. Constants only, never user input.
 const ACTIVE_BUY = "e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active'";
@@ -88,7 +92,7 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
     subject: "A new test is live", body: "A new test is live in the app. Attempt it this week and see where you stand." },
   app_users: { label: "All app signups", desc: "Everyone who signed up in your app", sql: TAG("app-user"), group: "App activity",
     subject: "News from {{institute}}", body: "Here is what is new in the app this week." },
-  hot_score_not_bought: { label: "Hot leads (score 50+), not bought", desc: "Most likely to buy soon: demos, cancelled payments, high scores, recent email clicks", sql: `${SCORE_BASE} >= 30 AND ${SCORE_SQL} >= 50 AND NOT ${BOUGHT}`, group: "Hot, warm and cold",
+  hot_score_not_bought: { label: "Hot leads (score 50+), not bought", desc: "Most likely to buy soon: recent videos, demos, tests, cancelled payments and email clicks", sql: `${SCORE_BASE} >= ${HOT_BASE} AND ${SCORE_SQL} >= 50 AND NOT ${BOUGHT}`, group: "Hot, warm and cold",
     subject: "{{first_name|Hi}}, your seat is waiting", body: "You are very close to joining. Reply to this email or call us and we will help you finish enrolling today." },
   lapsed_buyers: { label: "Past buyers, nothing in 90 days", desc: "Bought before but not in the last 90 days: ready for the next course or a renewal", sql: `${BOUGHT} AND ${LAPSED}`, group: "Buyers",
     subject: "Your next step after {{course}}", body: "You did great with your last course. Here is what our students take next, with a loyalty price for you." },
@@ -299,6 +303,7 @@ export async function enroll(wsId: number, e: { leadId: number; courseId: number
     await run("UPDATE workflow_runs SET status='cancelled', note='Lead enrolled in this course', finished_at=UTC_TIMESTAMP() WHERE id IN (?)", [ids]);
     await run("UPDATE messages SET status='skipped', error='Lead enrolled' WHERE run_id IN (?) AND status IN ('queued','paused')", [ids]);
   }
+  await (await import("./scores")).rescore(wsId, [e.leadId]); // what they bought no longer counts as interest
   await trigger(wsId, "enrollment.created", e.leadId, { courseId: e.courseId, key: `enr${id}` });
   return id;
 }
@@ -472,7 +477,7 @@ async function kindOfCourse(wsId: number, courseId?: number | null) {
 export async function deleteLeads(wsId: number, ids: number[]) {
   if (!ids.length) return 0;
   return tx(async (c) => {
-    for (const t of ["enrollments", "offer_claims", "scholarship_applications", "workflow_runs", "messages", "inbound_events", "video_views", "lead_activities"])
+    for (const t of ["enrollments", "offer_claims", "scholarship_applications", "workflow_runs", "messages", "inbound_events", "video_views", "intent_signals", "lead_scores", "lead_activities"])
       await run(`DELETE FROM ${t} WHERE workspace_id=? AND lead_id IN (?)`, [wsId, ids], c);
     return (await run("DELETE FROM leads WHERE workspace_id=? AND id IN (?)", [wsId, ids], c)).affectedRows;
   });

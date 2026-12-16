@@ -142,6 +142,17 @@ export const subscriptionAction = act(async (slug: string, _p: Result, fd: FormD
 });
 
 // ---------------------------------------------------------------- settings
+/** Points of the lead score. Every student's score is worked out again in the background. */
+export const saveScoring = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "settings.scoring");
+  const { readScoring, SCORING } = await import("@/lib/intent");
+  const next = readScoring(Object.fromEntries(Object.keys(SCORING).map((k) => [k, s(fd, k)])));
+  await run("UPDATE workspaces SET scoring=? WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  await (await import("@/lib/scores")).queueRebuild(ctx.ws.id);
+  revalidatePath(`/${slug}`, "layout");
+  return { ok: "Saved. Scores are being updated; this takes a minute or two." };
+});
+
 export const saveSettings = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "settings.save");
   const name = s(fd, "name").slice(0, 120), tz = s(fd, "timezone"), color = s(fd, "color");
