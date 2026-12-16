@@ -18,7 +18,7 @@ export const metadata = { title: "Ads: Meta & Google" };
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 
 const Step = ({ i, children }: { i: number; children: React.ReactNode }) => (
-  <li className="flex gap-2.5"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-[11.5px] font-bold text-white">{i}</span><span className="min-w-0 flex-1 pt-0.5">{children}</span></li>
+  <li className="flex gap-2.5"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">{i}</span><span className="min-w-0 flex-1 pt-0.5">{children}</span></li>
 );
 
 export default async function Ads({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
@@ -65,7 +65,7 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
         <Stat icon={<Target />} tone="purple" label="Campaigns tracked" value={n(Number(by("meta").campaigns) + Number(by("google").campaigns))} />
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]">
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm">
         <b className="text-ink">Connections</b>
         {([["meta", "Meta Ads"], ["google", "Google Ads"]] as const).map(([k, l]) => { const st = conn.find((x) => x.key === k)!; return <Link key={k} href={`/${slug}/integrations/${k}`} className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 hover:bg-gray-50">{l}<Badge tone={STATE[st.state][1]}>{STATE[st.state][0]}</Badge></Link>; })}
         <Link href={`/${slug}/integrations`} className="ml-auto font-semibold text-brand">Manage in Integrations</Link>
@@ -102,13 +102,13 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
             {results.length === 0 ? <Empty title="No ad campaigns synced yet" desc="Connect Meta or Google above. Sales from your app are matched to campaigns automatically." /> : (
               <>
                 <div className="grid grid-cols-2 gap-3 border-b border-line p-3 md:grid-cols-5">
-                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Spend" />Spend</div><div className="text-[17px] font-bold text-ink">{money(t.spend)}</div></div>
-                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Meta says" />Meta says</div><div className="text-[17px] font-bold text-ink">{n(mt.claimed)} sales</div></div>
-                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="App recorded" />App recorded</div><div className="text-[17px] font-bold text-emerald-700">{n(Math.round(t.app))} sales · {money(Math.round(t.rev))}</div></div>
-                  <div><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Real cost per sale" />Real cost per sale</div><div className="text-[17px] font-bold text-ink">{t.app >= 1 ? money(Math.round(t.spend / t.app)) : "—"}</div></div>
-                  <div className="col-span-2 md:col-span-1"><div className="flex items-center gap-1 text-[11.5px] text-mute"><LabelIcon text="Real return" />Real return</div><div className="text-[17px] font-bold text-ink">{t.spend ? `${(t.rev / t.spend).toFixed(1)}×` : "—"}</div></div>
+                  <div><div className="flex items-center gap-1 text-xs text-mute"><LabelIcon text="Spend" />Spend</div><div className="text-lg font-bold text-ink">{money(t.spend)}</div></div>
+                  <div><div className="flex items-center gap-1 text-xs text-mute"><LabelIcon text="Meta says" />Meta says</div><div className="text-lg font-bold text-ink">{n(mt.claimed)} sales</div></div>
+                  <div><div className="flex items-center gap-1 text-xs text-mute"><LabelIcon text="App recorded" />App recorded</div><div className="text-lg font-bold text-emerald-700">{n(Math.round(t.app))} sales · {money(Math.round(t.rev))}</div></div>
+                  <div><div className="flex items-center gap-1 text-xs text-mute"><LabelIcon text="Real cost per sale" />Real cost per sale</div><div className="text-lg font-bold text-ink">{t.app >= 1 ? money(Math.round(t.spend / t.app)) : "—"}</div></div>
+                  <div className="col-span-2 md:col-span-1"><div className="flex items-center gap-1 text-xs text-mute"><LabelIcon text="Real return" />Real return</div><div className="text-lg font-bold text-ink">{t.spend ? `${(t.rev / t.spend).toFixed(1)}×` : "—"}</div></div>
                 </div>
-                {missed > 0 && <p className="mx-3 mt-3 flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-[12.5px] text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />Meta reported {n(mt.claimed)} sales, but your app recorded about {n(Math.round(mt.app))} while these ads ran. Judge campaigns by the App recorded column, not Meta&apos;s count.</p>}
+                {missed > 0 && <p className="mx-3 mt-3 flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-sm text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />Meta reported {n(mt.claimed)} sales, but your app recorded about {n(Math.round(mt.app))} while these ads ran. Judge campaigns by the App recorded column, not Meta&apos;s count.</p>}
                 <Table head={["Campaign", "Platform", "Course", "Spend", "Clicks", "Leads", "Meta says", "App recorded", "Tracked exactly", "Cost per sale", "Return"]}>
                   {results.map((r, i) => (
                     <tr key={i}>
@@ -131,10 +131,10 @@ export default async function Ads({ params, searchParams }: { params: Promise<{ 
       })()}
 
       <Card title="Track every sale exactly" icon={<TickIcon />} className="mt-3" info={<p>Three steps so sales match the right campaign: a course name in the campaign name, UTM tags on each ad link, and the Pixel sending purchases back to Meta. Tagged students fill the “Tracked exactly” column above.</p>}>
-        <ol className="space-y-2 text-[12.5px]">
+        <ol className="space-y-2 text-sm">
           <Step i={1}>Name each campaign with its course, for example <b>Foundation Batch - Nov</b>. Spend and sales then match to that course on their own.</Step>
           <Step i={2}>In Ads Manager, open each ad → <b>Tracking</b> → <b>URL parameters</b> and paste:
-            <div className="mt-1 flex items-center gap-2 rounded-lg bg-gray-50 px-2 py-1.5"><code className="min-w-0 flex-1 truncate text-[11.5px]">{"utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}"}</code><CopyButton text="utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}" label="Copy" /></div>
+            <div className="mt-1 flex items-center gap-2 rounded-lg bg-gray-50 px-2 py-1.5"><code className="min-w-0 flex-1 truncate text-xs">{"utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}"}</code><CopyButton text="utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}" label="Copy" /></div>
             Students who open the ad then carry the campaign name, and the &ldquo;Tracked exactly&rdquo; column counts who bought. This works when the ad opens one of your panel&apos;s landing pages.</Step>
           <Step i={3}>Turn on the Pixel above. Every purchase in your app goes to Meta through the Conversions API, so Meta counts more sales and finds more buyers like them.</Step>
         </ol>

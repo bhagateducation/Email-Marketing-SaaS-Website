@@ -80,7 +80,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
 
   const heatmap = (
     <div className="overflow-x-auto">
-      <table className="text-[10.5px]" aria-label="Purchases by weekday and hour">
+      <table className="text-xs" aria-label="Purchases by weekday and hour">
         <thead><tr><th />{Array.from({ length: 24 }, (_, h) => <th key={h} scope="col" className="w-[18px] font-normal text-mute">{h % 3 === 0 ? h : ""}</th>)}</tr></thead>
         <tbody>{s.heat.map((row, i) => <tr key={i}><th scope="row" className="pr-1.5 text-left font-normal text-mute">{WD[i]}</th>{row.map((v, h) => <td key={h} title={`${WD[i]} ${hour12(h)} · ${v} purchases`} className="p-[1px]"><span className="block h-[16px] w-[16px] rounded-[4px] transition hover:scale-125" style={{ background: v ? `rgba(47,86,214,${0.15 + 0.85 * (v / Math.max(1, ...s.heat.flat()))})` : "var(--chart-grid)" }} /></td>)}</tr>)}</tbody>
       </table>
@@ -90,8 +90,8 @@ export default async function Analytics({ params, searchParams }: { params: Prom
     <div className="space-y-3">
       {([["Reached you", s.funnel.reached, "Signup, demo or contact form", "#5a63ea", UserPlus], ["Took a demo", s.funnel.demo, "Of those reached", "#0ea5e9", MousePointerClick], ["Bought a course", s.funnel.bought, "Of those reached", "#10b981", ShoppingCart]] as const).map(([l, v, h, col, Ic], i) => (
         <div key={l}>
-          <div className="mb-1 flex items-baseline justify-between text-[12.5px]"><span className="flex items-center gap-1.5 font-semibold text-ink"><span className="flex h-5 w-5 items-center justify-center rounded-md text-white" style={{ background: col }}><Ic className="h-3 w-3" /></span>{l} <span className="font-normal text-mute">· {h}</span></span><span className="tabular-nums font-semibold text-ink">{n(v)} <span className="font-normal text-mute">({pct(v, s.funnel.reached)}%)</span></span></div>
-          <div className="h-7 overflow-hidden rounded-lg bg-gray-50"><div className="chart-bar flex h-full items-center rounded-lg px-2 text-[11px] font-semibold text-white" style={{ width: `${Math.max(4, pct(v, s.funnel.reached))}%`, background: col, animationDelay: `${i * 80}ms` }} /></div>
+          <div className="mb-1 flex items-baseline justify-between text-sm"><span className="flex items-center gap-1.5 font-semibold text-ink"><span className="flex h-5 w-5 items-center justify-center rounded-md text-white" style={{ background: col }}><Ic className="h-3 w-3" /></span>{l} <span className="font-normal text-mute">· {h}</span></span><span className="tabular-nums font-semibold text-ink">{n(v)} <span className="font-normal text-mute">({pct(v, s.funnel.reached)}%)</span></span></div>
+          <div className="h-7 overflow-hidden rounded-lg bg-gray-50"><div className="chart-bar flex h-full items-center rounded-lg px-2 text-xs font-semibold text-white" style={{ width: `${Math.max(4, pct(v, s.funnel.reached))}%`, background: col, animationDelay: `${i * 80}ms` }} /></div>
         </div>
       ))}
     </div>
@@ -156,7 +156,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Card title="Funnel" icon={<Users />} info={funnelInfo}>{funnel}</Card>
             <Card title="Top suggestions" icon={<Lightbulb />} info={<p>The 4 Growth plan suggestions most likely to bring in money, worked out from the same dates and filters. Press All to see every suggestion, each with a button that opens a ready campaign draft.</p>} actions={<Link href={`${base}/growth${qs({ tab: "" })}`} className="btn btn-sm">All</Link>}>
               {insights.length === 0 ? <Empty title="Nothing urgent" desc="Suggestions appear as data arrives." /> : (
-                <ul className="space-y-2">{insights.slice(0, 4).map((x) => <li key={x.title} className="rounded-xl border border-line/80 bg-gray-50/60 px-3 py-2"><div className="flex items-center gap-1.5 text-[11px] font-semibold text-mute"><Badge tone={x.tone}>{x.area}</Badge></div><div className="mt-0.5 text-[12.5px] font-semibold text-ink">{x.title}</div></li>)}</ul>
+                <ul className="space-y-2">{insights.slice(0, 4).map((x) => <li key={x.title} className="rounded-xl border border-line/80 bg-gray-50/60 px-3 py-2"><div className="flex items-center gap-1.5 text-xs font-semibold text-mute"><Badge tone={x.tone}>{x.area}</Badge></div><div className="mt-0.5 text-sm font-semibold text-ink">{x.title}</div></li>)}</ul>
               )}
             </Card>
           </div>
@@ -184,7 +184,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <Card title="This month's goal" icon={<Target />} info={<ul><li><b>So far</b>: purchases minus refunds from the 1st of this calendar month until now, whatever dates are picked above.</li><li><b>Projected</b>: so far ÷ days passed × days in the month.</li><li>Type a goal and press Save; it also shows on the Growth plan.</li></ul>}>
               <div className="flex flex-wrap items-center gap-4">
                 <Ring pct={A.goals.monthly ? pct(A.month.net, A.goals.monthly) : 0} label={A.goals.monthly ? undefined : "—"} />
-                <div className="min-w-[150px] flex-1 space-y-1 text-[12.5px]">
+                <div className="min-w-[150px] flex-1 space-y-1 text-sm">
                   <div><LabelIcon text="Sales" /><span className="text-mute">So far:</span> <b className="text-ink">{money(A.month.net)}</b></div>
                   {A.goals.monthly ? <><div><LabelIcon text="Goal" /><span className="text-mute">Goal:</span> <b className="text-ink">{money(A.goals.monthly)}</b></div><div><LabelIcon text="Trend" /><span className="text-mute">Projected:</span> <b className="text-ink">{money(A.month.dayOfMonth ? Math.round((A.month.net / A.month.dayOfMonth) * A.month.daysInMonth) : 0)}</b></div></> : <p className="text-mute">No goal set yet.</p>}
                 </div>

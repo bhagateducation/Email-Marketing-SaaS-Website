@@ -64,7 +64,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
       <div className="stagger mb-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
         <Card title="Growth health" icon={<Gauge />} info={<><p>The average of four scores from 0 to 100, from your app data for the selected period:</p><ul><li><b>Signup → purchase</b>: share of students who reached the app and bought, × 4 (25% or more scores 100).</li><li><b>Payment recovery</b>: share of cancelled payments where the student later bought the same course, × 2 (50% scores 100; 100 when nothing was cancelled).</li><li><b>Refunds kept low</b>: 100 minus refunds ÷ purchases × 5 (20% refunds scores 0).</li><li><b>Repeat buyers</b>: share of buyers with more than one purchase, × 4.</li></ul></>}>
           <div className="flex items-center gap-4"><Ring size={88} pct={health} color={health >= 70 ? "#10b981" : health >= 40 ? "#f59e0b" : "#ef4444"} />
-          <ul className="min-w-0 flex-1 space-y-1 text-[12px]">{parts.map(([l, v]) => <li key={l} className="flex justify-between"><span>{l}</span><b className="tabular-nums text-ink">{Math.round(Math.min(100, v))}</b></li>)}</ul></div>
+          <ul className="min-w-0 flex-1 space-y-1 text-xs">{parts.map(([l, v]) => <li key={l} className="flex justify-between"><span>{l}</span><b className="tabular-nums text-ink">{Math.round(Math.min(100, v))}</b></li>)}</ul></div>
         </Card>
         <div className="grid grid-cols-2 gap-3">
           <Stat href={`/${slug}/appx-analytics?tab=revenue`} icon={<Target />} tone="green" label="This month so far" value={money(A.month.net)} sub={A.goals.monthly ? `Goal ${money(A.goals.monthly)}` : "No goal set"} />
@@ -89,10 +89,10 @@ export default async function Growth({ params, searchParams }: { params: Promise
           <ul className="stagger divide-y divide-line/70">
             {insights.map((x, i) => (
               <li key={x.title} className="flex flex-wrap items-start gap-3 px-4 py-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink text-[12px] font-bold text-white">{i + 1}</span>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-bold text-white">{i + 1}</span>
                 <div className="min-w-0 flex-1 basis-[220px]">
-                  <div className="flex flex-wrap items-center gap-1.5"><Badge tone={x.tone}>{x.area}</Badge><span className="text-[13px] font-semibold text-ink">{x.title}</span></div>
-                  <p className="mt-0.5 text-[12.5px]">{x.detail}</p>
+                  <div className="flex flex-wrap items-center gap-1.5"><Badge tone={x.tone}>{x.area}</Badge><span className="text-sm font-semibold text-ink">{x.title}</span></div>
+                  <p className="mt-0.5 text-sm">{x.detail}</p>
                 </div>
                 {x.audience && canEmail && <ActionButton action={emailAudience.bind(null, slug)} fields={{ audience: x.audience }} className="btn-primary btn-sm">{x.cta}<ArrowRight className="h-3.5 w-3.5" /></ActionButton>}
               </li>
@@ -104,8 +104,8 @@ export default async function Growth({ params, searchParams }: { params: Promise
       <SectionTitle icon={<CalendarClock />}>90-day growth playbook</SectionTitle>
       <div className="stagger grid gap-3 lg:grid-cols-3">
         {PLAYBOOK.map(([title, sub, steps], i) => (
-          <Card key={title} title={title} sub={sub} icon={<span className="text-[11px] font-bold">{i + 1}</span>}>
-            <ul className="space-y-1.5">{steps.map(([l, href]) => <li key={l}><Link href={base + href} className="group flex items-start gap-2 rounded-lg px-1 py-1 text-[12.5px] text-ink hover:bg-indigo-50/60"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span className="flex-1">{l}</span><ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-mute opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" /></Link></li>)}</ul>
+          <Card key={title} title={title} sub={sub} icon={<span className="text-xs font-bold">{i + 1}</span>}>
+            <ul className="space-y-1.5">{steps.map(([l, href]) => <li key={l}><Link href={base + href} className="group flex items-start gap-2 rounded-lg px-1 py-1 text-sm text-ink hover:bg-indigo-50/60"><Tick className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span className="flex-1">{l}</span><ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-mute opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" /></Link></li>)}</ul>
           </Card>
         ))}
       </div>

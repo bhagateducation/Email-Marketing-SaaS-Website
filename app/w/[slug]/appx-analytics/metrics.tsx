@@ -141,7 +141,7 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
                   <td className="max-w-[190px] truncate font-semibold text-ink" title={m.label}>{m.href ? <Link href={m.href} className="hover:text-brand">{m.label}</Link> : m.label}</td>
                   <td className="whitespace-nowrap text-right tabular-nums font-semibold text-ink">{m.value}</td>
                   <td className="whitespace-nowrap text-right tabular-nums">{d == null ? <span className="text-mute">—</span> : <span className={good ? "text-emerald-700" : "text-red-700"}>{Number.isFinite(d) ? `${d > 0 ? "+" : ""}${d}%` : "New"}</span>}</td>
-                  <td className="min-w-[180px] text-[12px] text-mute">{m.hint}</td>
+                  <td className="min-w-[180px] text-xs text-mute">{m.hint}</td>
                 </tr>
               );
             })}

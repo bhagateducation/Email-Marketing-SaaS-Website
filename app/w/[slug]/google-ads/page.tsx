@@ -64,10 +64,10 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
       ) : rep && (
         <>
           {basic && (
-            <p role="status" className="mb-3 flex gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12.5px] text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            <p role="status" className="mb-3 flex gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
               <span>Showing cost, clicks and conversions only. For ad groups, ads, images and videos, networks, devices, places, calls and statuses, copy the <b>new script</b> from <Link href={`/${slug}/ads`} className="font-semibold underline">Ads setup</Link> and replace the old one in Google Ads.</span></p>
           )}
-          {!basic && rep.errors.length > 0 && <p className="mb-3 text-[11.5px] text-mute" title={rep.errors.join("\n")}>Google skipped {rep.errors.length} part{rep.errors.length > 1 ? "s" : ""} of the report (some campaign types do not support every breakdown).</p>}
+          {!basic && rep.errors.length > 0 && <p className="mb-3 text-xs text-mute" title={rep.errors.join("\n")}>Google skipped {rep.errors.length} part{rep.errors.length > 1 ? "s" : ""} of the report (some campaign types do not support every breakdown).</p>}
           <Tabs label="Google Ads sections" active={tab} items={TABS.map(([k, l, icon]) => ({ key: k, label: l, icon, href: qs({ tab: k, c: "", g: "", as: "" }) }))} />
 
           {tab === "overview" && (() => {
@@ -142,7 +142,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
                   <Table head={["Campaign", "Status", "Type", "Daily budget", "Cost", "Change", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value", "Return", "Calls", "Video views", ...(api ? [""] : [])]}>
                     {list.map((c) => (
                       <tr key={c.id}>
-                        <td className="max-w-[260px]"><Link href={qs({ tab: "campaigns", c: c.id, st: "" })} className="block truncate font-semibold text-brand hover:underline" title={c.name}>{c.name}</Link>{c.serving && c.serving !== "SERVING" && <div className="text-[11px] text-amber-700">{label(c.serving)}</div>}</td>
+                        <td className="max-w-[260px]"><Link href={qs({ tab: "campaigns", c: c.id, st: "" })} className="block truncate font-semibold text-brand hover:underline" title={c.name}>{c.name}</Link>{c.serving && c.serving !== "SERVING" && <div className="text-xs text-amber-700">{label(c.serving)}</div>}</td>
                         <td className="whitespace-nowrap">{c.status ? <StatusBadge s={c.status} /> : "—"}</td><td className="whitespace-nowrap">{c.type ? label(c.type) : "—"}</td>
                         <td className="tabular-nums">{c.budget ? m(c.budget) : "—"}</td><td className="tabular-nums font-semibold text-ink">{m(c.s.cost)}</td><td><Delta now={c.s.cost} before={c.p.cost} /></td>
                         <td className="tabular-nums">{n(c.s.imp)}</td><td className="tabular-nums">{n(c.s.clk)}</td><td className="tabular-nums">{pc(c.s.ctr)}</td><td className="tabular-nums">{m(c.s.cpc)}</td>
@@ -167,7 +167,7 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
                   <Table head={["Ad group", "Status", "Cost", "Impressions", "Clicks", "CTR", "Avg. CPC", "Conversions", "Cost / conv.", "Conv. value", ...(api ? [""] : [])]}>
                     {list.map((g) => (
                       <tr key={g.id}>
-                        <td className="max-w-[280px]"><Link href={qs({ tab: "ads", g: g.id, c: "" })} className="block truncate font-semibold text-brand hover:underline" title={g.name}>{g.name}</Link><div className="truncate text-[11.5px] text-mute">{cn.get(g.c) ?? ""}</div></td>
+                        <td className="max-w-[280px]"><Link href={qs({ tab: "ads", g: g.id, c: "" })} className="block truncate font-semibold text-brand hover:underline" title={g.name}>{g.name}</Link><div className="truncate text-xs text-mute">{cn.get(g.c) ?? ""}</div></td>
                         <td className="whitespace-nowrap"><StatusBadge s={g.status} /></td><td className="tabular-nums font-semibold text-ink">{m(g.s.cost)}</td><td className="tabular-nums">{n(g.s.imp)}</td><td className="tabular-nums">{n(g.s.clk)}</td>
                         <td className="tabular-nums">{pc(g.s.ctr)}</td><td className="tabular-nums">{m(g.s.cpc)}</td><td className="tabular-nums">{g.s.conv.toFixed(1)}</td><td className="tabular-nums">{g.s.conv ? m(g.s.cpa) : "—"}</td><td className="tabular-nums">{g.s.val ? m(g.s.val) : "—"}</td>
                       {api && <td className="text-right"><AdControls action={act} platform="google" kind="adGroup" id={g.id} name={g.name} on={g.status === "ENABLED"} off={g.status === "PAUSED"} /></td>}
@@ -192,8 +192,8 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
                       <tr key={a.id}>
                         <td className="max-w-[340px]"><div className="flex items-center gap-2.5">{a.image && <Thumb src={a.image} />}<div className="min-w-0">
                           <div className="flex items-center gap-1"><span className="truncate font-semibold text-ink" title={a.headline || a.name}>{a.headline || a.name || `Ad ${a.id}`}</span>{a.url && <a href={a.url} target="_blank" rel="noreferrer" aria-label="Open landing page" className="shrink-0 text-mute hover:text-brand"><ExternalLink className="h-3.5 w-3.5" /></a>}</div>
-                          {a.desc && <div className="truncate text-[11.5px] text-copy" title={a.desc}>{a.desc}</div>}
-                          <div className="truncate text-[11px] text-mute">{cn.get(a.c) ?? ""} › {gn.get(a.g) ?? ""}</div></div></div></td>
+                          {a.desc && <div className="truncate text-xs text-copy" title={a.desc}>{a.desc}</div>}
+                          <div className="truncate text-xs text-mute">{cn.get(a.c) ?? ""} › {gn.get(a.g) ?? ""}</div></div></div></td>
                         <td className="whitespace-nowrap"><StatusBadge s={a.status} /></td>
                         <td className="whitespace-nowrap">{a.approval ? <span className={/DISAPPROVED/.test(a.approval) ? "font-semibold text-red-700" : /LIMITED/.test(a.approval) ? "text-amber-700" : "text-emerald-700"}>{label(a.approval)}</span> : "—"}</td>
                         <td className="whitespace-nowrap">{label(a.type)}</td><td className="tabular-nums font-semibold text-ink">{m(a.s.cost)}</td><td className="tabular-nums">{n(a.s.imp)}</td><td className="tabular-nums">{n(a.s.clk)}</td>
@@ -220,10 +220,10 @@ export default async function GoogleAds({ params, searchParams }: { params: Prom
                         <article key={a.id} className="card overflow-hidden">
                           <div className="relative aspect-video bg-gray-100">
                             {a.yt ? <img src={`https://i.ytimg.com/vi/${a.yt}/mqdefault.jpg`} alt="" className="h-full w-full object-cover" loading="lazy" /> : <img src={a.image} alt="" className="h-full w-full object-cover" loading="lazy" />}
-                            <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">#{i + 1}</span>
-                            <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-ink">{a.yt ? <><Film className="h-3 w-3" />Video</> : <><ImageIcon className="h-3 w-3" />Image</>}</span>
+                            <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-bold text-white">#{i + 1}</span>
+                            <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-xs font-semibold text-ink">{a.yt ? <><Film className="h-3 w-3" />Video</> : <><ImageIcon className="h-3 w-3" />Image</>}</span>
                           </div>
-                          <div className="p-2.5 text-[11.5px]">
+                          <div className="p-2.5 text-xs">
                             <div className="flex items-center gap-1"><b className="truncate text-ink">{label(a.field || a.type)}</b>{a.yt && <a href={`https://www.youtube.com/watch?v=${a.yt}`} target="_blank" rel="noreferrer" aria-label="Watch on YouTube" className="ml-auto text-mute hover:text-brand"><ExternalLink className="h-3.5 w-3.5" /></a>}</div>
                             <dl className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 tabular-nums">
                               <dt className="text-mute">Cost</dt><dd className="text-right font-semibold text-ink">{m(a.cost)}</dd><dt className="text-mute">Conversions</dt><dd className="text-right font-semibold text-ink">{a.conv.toFixed(1)}</dd>
@@ -296,8 +296,8 @@ function Keywords({ rep, c, basic, m, qs }: { rep: GReport; c?: string; basic: b
             <Table head={["Keyword", "Match", "Quality", "Impressions", "Clicks", "CTR", "Cost", "Conv.", "Cost / conv."]}>
               {kw.slice(0, 200).map((k, i) => (
                 <tr key={i}>
-                  <td className="max-w-[240px]"><div className="truncate font-semibold text-ink" title={k.text}>{k.text}</div>{!c && <div className="truncate text-[11px] text-mute">{cn.get(k.c) ?? ""}</div>}</td>
-                  <td className="whitespace-nowrap">{MATCH[k.match] ?? label(k.match)}{k.status && k.status !== "ENABLED" && <div className="text-[11px] text-amber-700">{label(k.status)}</div>}</td>
+                  <td className="max-w-[240px]"><div className="truncate font-semibold text-ink" title={k.text}>{k.text}</div>{!c && <div className="truncate text-xs text-mute">{cn.get(k.c) ?? ""}</div>}</td>
+                  <td className="whitespace-nowrap">{MATCH[k.match] ?? label(k.match)}{k.status && k.status !== "ENABLED" && <div className="text-xs text-amber-700">{label(k.status)}</div>}</td>
                   <td className={`tabular-nums font-semibold ${!k.qs ? "text-mute" : k.qs >= 7 ? "text-emerald-700" : k.qs >= 5 ? "text-amber-700" : "text-red-700"}`}>{k.qs ? `${k.qs}/10` : "—"}</td>
                   <td className="tabular-nums">{n(k.imp)}</td><td className="tabular-nums">{n(k.clk)}</td><td className="tabular-nums">{pc(k.imp ? (k.clk / k.imp) * 100 : 0)}</td>
                   <td className="tabular-nums font-semibold text-ink">{m(k.cost)}</td><td className="tabular-nums">{k.conv.toFixed(1)}</td><td className="tabular-nums">{k.conv ? m(k.cost / k.conv) : "—"}</td>
@@ -309,14 +309,14 @@ function Keywords({ rep, c, basic, m, qs }: { rep: GReport; c?: string; basic: b
         <div className="space-y-3">
           <Card title="Searches that cost money but never converted" icon={<CircleAlert />} pad={false} sub="Add the useless ones as negative keywords">
             {waste.length === 0 ? <Empty title={terms.length ? "None: every paid search converted" : none} /> : (
-              <ul className="divide-y divide-line">{waste.map((t, i) => <li key={i} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><span className="min-w-0 truncate font-medium text-ink" title={t.text}>{t.text}</span><span className="whitespace-nowrap tabular-nums text-red-700">{m(t.cost)} · {n(t.clk)} clicks</span></li>)}</ul>
+              <ul className="divide-y divide-line">{waste.map((t, i) => <li key={i} className="flex items-center justify-between gap-2 px-3 py-2 text-sm"><span className="min-w-0 truncate font-medium text-ink" title={t.text}>{t.text}</span><span className="whitespace-nowrap tabular-nums text-red-700">{m(t.cost)} · {n(t.clk)} clicks</span></li>)}</ul>
             )}
           </Card>
           <Card title="What people searched" icon={<Search />} pad={false} sub="Real searches that showed your ad, by clicks">
             {terms.length === 0 ? <Empty title={none} /> : (
               <Table head={["Search", "Impressions", "Clicks", "Cost", "Conv."]}>
                 {terms.slice(0, 200).map((t, i) => (
-                  <tr key={i}><td className="max-w-[260px]"><div className="truncate text-ink" title={t.text}>{t.text}</div>{!c && <div className="truncate text-[11px] text-mute">{cn.get(t.c) ?? ""}</div>}</td>
+                  <tr key={i}><td className="max-w-[260px]"><div className="truncate text-ink" title={t.text}>{t.text}</div>{!c && <div className="truncate text-xs text-mute">{cn.get(t.c) ?? ""}</div>}</td>
                     <td className="tabular-nums">{n(t.imp)}</td><td className="tabular-nums">{n(t.clk)}</td><td className="tabular-nums">{m(t.cost)}</td><td className="tabular-nums">{t.conv.toFixed(1)}</td></tr>
                 ))}
               </Table>
@@ -347,8 +347,8 @@ function GCampaign({ rep, id, basic, pr, m, vs, range, before, qs }: { rep: GRep
     <>
       <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
         <Link href={qs({ c: "", st: "" })} className="btn btn-sm !flex-none">← All campaigns</Link>
-        <div className="min-w-0 flex-1"><h2 className="truncate text-[15px] font-bold text-ink" title={c.name}>{c.name}</h2>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-mute">{c.status && <StatusBadge s={c.status} />}{c.type && <span>{label(c.type)}</span>}{c.budget > 0 && <span>· Daily budget {m(c.budget)}</span>}
+        <div className="min-w-0 flex-1"><h2 className="truncate text-lg font-bold text-ink" title={c.name}>{c.name}</h2>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-mute">{c.status && <StatusBadge s={c.status} />}{c.type && <span>{label(c.type)}</span>}{c.budget > 0 && <span>· Daily budget {m(c.budget)}</span>}
             {c.serving && c.serving !== "SERVING" && <span className="text-amber-700">· {label(c.serving)}</span>}<span>· {groups.length} ad groups · {ads.length} ads</span></div></div>
       </div>
       <div className="stagger mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-4 xl:grid-cols-6">
@@ -411,7 +411,7 @@ function GCampaign({ rep, id, basic, pr, m, vs, range, before, qs }: { rep: GRep
               <tr key={x.id}>
                 <td className="max-w-[320px]"><div className="flex items-center gap-2.5">{x.image && <Thumb src={x.image} />}<div className="min-w-0">
                   <div className="flex items-center gap-1"><span className="truncate font-semibold text-ink" title={x.headline || x.name}>{x.headline || x.name || `Ad ${x.id}`}</span>{x.url && <a href={x.url} target="_blank" rel="noreferrer" aria-label="Open landing page" className="shrink-0 text-mute hover:text-brand"><ExternalLink className="h-3.5 w-3.5" /></a>}</div>
-                  <div className="truncate text-[11px] text-mute">{gn.get(x.g) ?? ""} · {label(x.type)}</div></div></div></td>
+                  <div className="truncate text-xs text-mute">{gn.get(x.g) ?? ""} · {label(x.type)}</div></div></div></td>
                 <td className="whitespace-nowrap"><StatusBadge s={x.status} /></td>
                 <td className="whitespace-nowrap">{x.approval ? <span className={/DISAPPROVED/.test(x.approval) ? "font-semibold text-red-700" : /LIMITED/.test(x.approval) ? "text-amber-700" : "text-emerald-700"}>{label(x.approval)}</span> : "—"}</td>
                 <td className="tabular-nums font-semibold text-ink">{m(x.s.cost)}</td><td className="tabular-nums">{n(x.s.imp)}</td><td className="tabular-nums">{n(x.s.clk)}</td><td className="tabular-nums">{pc(x.s.ctr)}</td>

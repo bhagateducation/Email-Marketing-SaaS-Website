@@ -67,7 +67,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
       <span className="ml-auto flex flex-wrap items-center gap-2">{children}{at < STEPS.length - 1 && <Link href={next} className="btn-primary">{done[key] ? "Continue" : "Continue"}<ArrowRight className="h-3.5 w-3.5" /></Link>}</span>
     </div>
   );
-  const Tip = ({ children }: { children: React.ReactNode }) => <p className="mb-3 rounded-xl bg-sky-50 px-3 py-2 text-[12.5px] text-sky-900">{children}</p>;
+  const Tip = ({ children }: { children: React.ReactNode }) => <p className="mb-3 rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900">{children}</p>;
   const finish = onboardingStep.bind(null, slug);
 
   return (
@@ -75,7 +75,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-ink text-white shadow-soft"><RocketIcon className="h-[22px] w-[22px]" /></span>
-          <div><h1 className="text-[18px] leading-tight tracking-tight">Set up {ws.name}</h1><p className="text-[12.5px] text-mute">Step {at + 1} of {STEPS.length}{left > 0 ? ` · about ${left} min left` : ""}. Everything can be changed later.</p></div>
+          <div><h1 className="text-xl leading-tight tracking-tight">Set up {ws.name}</h1><p className="text-sm text-mute">Step {at + 1} of {STEPS.length}{left > 0 ? ` · about ${left} min left` : ""}. Everything can be changed later.</p></div>
         </div>
         <ActionButton action={finish} fields={{ to: 6 }} confirm="Skip the setup for now? You can open the Setup guide again from Settings." className="btn">Skip setup, I will do it later</ActionButton>
       </div>
@@ -85,10 +85,10 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
         <ol className="card space-y-0.5 p-2" aria-label="Setup steps">
           {STEPS.map(([k, t, m, d], i) => (
             <li key={k}>
-              <Link href={go(i)} aria-current={i === at ? "step" : undefined} className={cx("flex items-center gap-2.5 rounded-xl px-2 py-2 text-[12.5px] transition", i === at ? "bg-ink text-white" : "hover:bg-gray-50")}>
-                <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold", done[k] ? "bg-emerald-600 text-white" : i === at ? "bg-white text-ink" : "bg-gray-100 text-copy")}>{done[k] ? <CheckIcon className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{t}</span><span className={cx("block truncate text-[11px]", i === at ? "text-white/70" : "text-mute")}>{d}</span></span>
-                {m > 0 && <span className={cx("shrink-0 text-[10.5px]", i === at ? "text-white/70" : "text-mute")}>{m} min</span>}
+              <Link href={go(i)} aria-current={i === at ? "step" : undefined} className={cx("flex items-center gap-2.5 rounded-xl px-2 py-2 text-sm transition", i === at ? "bg-ink text-white" : "hover:bg-gray-50")}>
+                <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold", done[k] ? "bg-emerald-600 text-white" : i === at ? "bg-white text-ink" : "bg-gray-100 text-copy")}>{done[k] ? <CheckIcon className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{t}</span><span className={cx("block truncate text-xs", i === at ? "text-white/70" : "text-mute")}>{d}</span></span>
+                {m > 0 && <span className={cx("shrink-0 text-xs", i === at ? "text-white/70" : "text-mute")}>{m} min</span>}
               </Link>
             </li>
           ))}
@@ -148,12 +148,12 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
                   return (
                     <Link key={k} href={href} className="card flex flex-col gap-2 p-3.5 transition hover:shadow-md">
                       <span className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-white"><I className="h-[18px] w-[18px]" /></span><span className="min-w-0 flex-1 font-semibold text-ink">{l}</span>{k !== "file" && <Badge tone={on ? "green" : "gray"}>{on ? "Connected" : "Not connected"}</Badge>}</span>
-                      <span className="text-[12.5px] text-copy">{d}</span><span className="mt-auto text-[12.5px] font-semibold text-brand">Open setup</span>
+                      <span className="text-sm text-copy">{d}</span><span className="mt-auto text-sm font-semibold text-brand">Open setup</span>
                     </Link>
                   );
                 })}
               </div>
-              <p className="mt-3 text-[12.5px] text-mute">{Number(leads?.n) > 0 ? `You already have ${Number(leads?.n).toLocaleString("en-IN")} students in the panel.` : "No students yet."} When you are done there, come back with Settings → Setup guide.</p>
+              <p className="mt-3 text-sm text-mute">{Number(leads?.n) > 0 ? `You already have ${Number(leads?.n).toLocaleString("en-IN")} students in the panel.` : "No students yet."} When you are done there, come back with Settings → Setup guide.</p>
               <Nav>{!done[key] && skip()}</Nav>
             </Card>
           )}
@@ -171,7 +171,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
                 <Field label="Mailbox password" name="smtp_pass" type="password" autoComplete="new-password" placeholder={sender.smtp_pass ? "Saved. Leave empty to keep" : ""} hint="Stored encrypted. Never shown again." />
                 <div className="sm:col-span-2"><Submit>Save and continue</Submit></div>
               </StepForm>
-              <p className="mt-2 text-[12px] text-mute">{ownMail ? "Emails go out through your mailbox." : sent ? "Emails go out through the platform mailbox for now." : "Until a mailbox is connected, emails cannot be sent. You can finish the rest of the setup first."}</p>
+              <p className="mt-2 text-xs text-mute">{ownMail ? "Emails go out through your mailbox." : sent ? "Emails go out through the platform mailbox for now." : "Until a mailbox is connected, emails cannot be sent. You can finish the rest of the setup first."}</p>
               <Nav>{skip()}</Nav>
             </Card>
           )}
@@ -191,7 +191,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
 
           {key === "team" && (
             <Card title={title} icon={<Users />} sub="Invite the people who will work with students: admissions, marketing or accounts.">
-              <ul className="mb-3 divide-y divide-line/70 rounded-xl border border-line text-[12.5px]">
+              <ul className="mb-3 divide-y divide-line/70 rounded-xl border border-line text-sm">
                 {members.map((m) => <li key={String(m.email)} className="flex items-center gap-2 px-3 py-2"><span className="min-w-0 flex-1 truncate"><b className="text-ink">{String(m.name || m.email)}</b><span className="ml-2 text-mute">{String(m.email)}</span></span><Badge tone={m.status === "active" ? "green" : "orange"}>{String(m.status)}</Badge><span className="text-mute">{ROLES[String(m.role)]?.label ?? String(m.role)}</span></li>)}
               </ul>
               <StepForm action={inviteMember.bind(null, slug)} next={go(at)} reset className="grid gap-3 sm:grid-cols-[1fr_180px_auto] sm:items-end">
@@ -207,10 +207,10 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
             <Card title={title} icon={<Megaphone />} sub="Optional. Connect your ad accounts to see spend, results and the real return of every campaign, and to pause or change budgets from here.">
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {([["meta", "Meta Ads", "Facebook and Instagram. Log in with Facebook once.", `/${slug}/integrations/meta`], ["google", "Google Ads", "Search, YouTube and Display. A short guided connection.", `/${slug}/integrations/google`]] as const).map(([k, l, d, href]) => (
-                  <Link key={k} href={href} className="card flex flex-col gap-2 p-3.5 transition hover:shadow-md"><span className="flex items-center gap-2"><span className="flex-1 font-semibold text-ink">{l}</span><Badge tone={connected(k) ? "green" : "gray"}>{connected(k) ? "Connected" : "Not connected"}</Badge></span><span className="text-[12.5px] text-copy">{d}</span><span className="text-[12.5px] font-semibold text-brand">Open setup guide</span></Link>
+                  <Link key={k} href={href} className="card flex flex-col gap-2 p-3.5 transition hover:shadow-md"><span className="flex items-center gap-2"><span className="flex-1 font-semibold text-ink">{l}</span><Badge tone={connected(k) ? "green" : "gray"}>{connected(k) ? "Connected" : "Not connected"}</Badge></span><span className="text-sm text-copy">{d}</span><span className="text-sm font-semibold text-brand">Open setup guide</span></Link>
                 ))}
               </div>
-              {ctx.access === "free" && <p className="mt-3 text-[12px] text-amber-800">Ads connections are part of the paid plans.</p>}
+              {ctx.access === "free" && <p className="mt-3 text-xs text-amber-800">Ads connections are part of the paid plans.</p>}
               <Nav>{!done[key] && skip("Not now")}</Nav>
             </Card>
           )}
@@ -219,20 +219,20 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
             <Card title={title} icon={<Workflow />} sub="Follow-ups that go out by themselves, so no enquiry is forgotten. Nothing is sent until you switch automatic emails on.">
               <div className="grid gap-2.5 sm:grid-cols-3">
                 {([["Ready-made email templates", `${Number(tpl?.n)} saved`, addStarterTemplates, {}, "Add templates", Mail], ["Sales automations", `${Number(wf?.n)} workflows`, addRevenuePack, {}, "Add as drafts", CalendarClock], ["Enquiry follow-up", Number(wf?.active) > 0 ? "On" : "Off", finish, { intent: "enquiry" }, "Turn it on", Workflow]] as const).map(([l, st, action, fields, btn, I]) => (
-                  <div key={l} className="card flex flex-col gap-2 p-3.5"><span className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-white"><I className="h-[18px] w-[18px]" /></span><span className="min-w-0 flex-1 font-semibold text-ink">{l}</span></span><span className="text-[12px] text-mute">{st}</span><ActionButton action={action as never} fields={fields as Record<string, string>} className="btn mt-auto">{btn}</ActionButton></div>
+                  <div key={l} className="card flex flex-col gap-2 p-3.5"><span className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-white"><I className="h-[18px] w-[18px]" /></span><span className="min-w-0 flex-1 font-semibold text-ink">{l}</span></span><span className="text-xs text-mute">{st}</span><ActionButton action={action as never} fields={fields as Record<string, string>} className="btn mt-auto">{btn}</ActionButton></div>
                 ))}
               </div>
-              <p className="mt-3 text-[12.5px] text-mute">Templates are in Hindi and English (Hinglish), in three designs each. Automations stay as drafts until you review and switch them on under Automations.</p>
+              <p className="mt-3 text-sm text-mute">Templates are in Hindi and English (Hinglish), in three designs each. Automations stay as drafts until you review and switch them on under Automations.</p>
               <Nav />
             </Card>
           )}
 
           {key === "done" && (
             <Card title="You are ready" icon={<PartyPopper />} sub="Here is where things stand. Anything not ticked can be done later from the menu.">
-              <ul className="divide-y divide-line/70 rounded-xl border border-line text-[13px]">
+              <ul className="divide-y divide-line/70 rounded-xl border border-line text-sm">
                 {STEPS.slice(0, -1).map(([k, t], i) => (
                   <li key={k} className="flex items-center gap-3 px-3 py-2.5">
-                    <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold", done[k] ? "bg-emerald-600 text-white" : "bg-gray-100 text-mute")}>{done[k] ? <CheckIcon className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}</span>
+                    <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold", done[k] ? "bg-emerald-600 text-white" : "bg-gray-100 text-mute")}>{done[k] ? <CheckIcon className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}</span>
                     <span className="min-w-0 flex-1 font-semibold text-ink">{t}</span>
                     {done[k] ? <Badge tone="green">Done</Badge> : <Link href={go(i)} className="btn btn-sm">Set up</Link>}
                   </li>

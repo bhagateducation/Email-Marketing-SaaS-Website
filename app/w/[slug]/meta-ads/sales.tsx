@@ -21,7 +21,7 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
   const labels = app.daily.map((d) => fmtDate(`${d.day}T12:00:00Z`, "UTC"));
   return (
     <div className="space-y-3">
-      {scopeLabel && <p className="rounded-xl bg-sky-50 px-3 py-2 text-[12.5px] font-medium text-sky-900">Showing {scopeLabel} only. Change it from the menu at the top, or pick “All products”.</p>}
+      {scopeLabel && <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm font-medium text-sky-900">Showing {scopeLabel} only. Change it from the menu at the top, or pick “All products”.</p>}
 
       <div className="stagger grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
         <Stat icon={<GraduationCap />} tone="green" label="Sales from ads" value={m(ads.amount)} sub={`${n(ads.n)} purchases · ${range}`} />
@@ -41,9 +41,9 @@ export function SalesFromAds({ app, spend, metaValue, range, m, n, tz, origin, h
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             {ORIGINS.map(([k, label, color, text]) => (
               <div key={k} className="rounded-xl bg-gray-50 p-3">
-                <div className="flex items-center gap-1.5 text-[11.5px] text-mute"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />{label}</div>
-                <div className={`whitespace-nowrap text-[18px] font-bold ${text}`}>{n(app.split[k].n)} <span className="text-[13px] font-semibold">· {m(app.split[k].amount)}</span></div>
-                <div className="text-[11.5px] text-mute">{pct(app.split[k].n, app.n)}% of purchases · average {app.split[k].n ? m(app.split[k].amount / app.split[k].n) : "—"}</div>
+                <div className="flex items-center gap-1.5 text-xs text-mute"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />{label}</div>
+                <div className={`whitespace-nowrap text-xl font-bold ${text}`}>{n(app.split[k].n)} <span className="text-sm font-semibold">· {m(app.split[k].amount)}</span></div>
+                <div className="text-xs text-mute">{pct(app.split[k].n, app.n)}% of purchases · average {app.split[k].n ? m(app.split[k].amount / app.split[k].n) : "—"}</div>
               </div>
             ))}
           </div>
