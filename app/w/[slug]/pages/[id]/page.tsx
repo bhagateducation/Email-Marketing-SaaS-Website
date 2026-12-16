@@ -23,7 +23,7 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
   const dirty = p.status === "published" && p.draft !== p.published;
   return (
     <>
-      <Link href={`/${slug}/pages`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All pages</Link>
+      <Link href={`/${slug}/pages`} className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All pages</Link>
       <PageHeader icon={<LayoutTemplateIcon />} tone="blue" title={p.title} desc={`${PAGE_TYPES[p.type]} page${p.course ? ` · ${p.course}` : ""}${p.offer ? ` · ${p.offer}` : ""}`}>
         <Badge>{p.status}</Badge>
         {dirty && <Badge tone="orange">unpublished changes</Badge>}
@@ -58,7 +58,7 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
         </Card>
         <div className="space-y-3 lg:sticky lg:top-[calc(var(--topbar-h)+12px)] lg:self-start">
           <Card title="Page details" icon={<Info />}>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12.5px]">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
               <dt className="text-mute">Type</dt><dd className="text-ink">{PAGE_TYPES[p.type]}</dd>
               <dt className="text-mute">Course</dt><dd className="min-w-0 truncate text-ink" title={p.course ?? ""}>{p.course ?? "None"}{p.course && ` · ${money(p.fee)}`}</dd>
               {p.course && <><dt className="text-mute">Purchase link</dt><dd className="min-w-0 truncate">{p.purchase_url ? <a href={p.purchase_url} target="_blank" rel="noreferrer" className="text-brand" title={p.purchase_url}>{p.purchase_url}</a> : <span className="text-amber-700">Not added</span>}</dd></>}
@@ -66,8 +66,8 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
             </dl>
           </Card>
           <Card title="Sharing" icon={<Share2 />}>
-            <p className="text-[12.5px]">{p.status === "published" ? "This page is live. Add UTM parameters to the link to track where leads come from." : "Publish to get a public link. The preview link works for drafts and is private to people you share it with."}</p>
-            {p.status === "published" && <><p className="mt-2 break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{live}?utm_source=instagram&amp;utm_campaign=jan</p><div className="mt-2"><CopyButton text={`${live}?utm_source=instagram&utm_campaign=jan`} label="Copy this link" /></div></>}
+            <p className="text-sm">{p.status === "published" ? "This page is live. Add UTM parameters to the link to track where leads come from." : "Publish to get a public link. The preview link works for drafts and is private to people you share it with."}</p>
+            {p.status === "published" && <><p className="mt-2 break-all rounded-lg bg-gray-50 p-2 text-xs text-ink">{live}?utm_source=instagram&amp;utm_campaign=jan</p><div className="mt-2"><CopyButton text={`${live}?utm_source=instagram&utm_campaign=jan`} label="Copy this link" /></div></>}
           </Card>
           <Card title="Page actions" icon={<SlidersHorizontal />}>
             <div className="flex flex-wrap gap-2">

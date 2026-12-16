@@ -34,7 +34,7 @@ export default async function MetaIntegration({ params, searchParams }: { params
         <IntegrationGuide k="meta" label="Meta Ads" href={`/${slug}/integrations/meta`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="meta" status={status} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{(cfg.meta || cfg.metaPending) && <ActionButton action={act} fields={{ intent: "meta_disconnect" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Meta? Imported spend is kept, and you can connect again any way you like."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{(cfg.meta || cfg.metaPending) && <ActionButton action={act} fields={{ intent: "meta_disconnect" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Meta? Imported spend is kept, and you can connect again any way you like."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
       <div className="grid items-start gap-3 lg:grid-cols-2">
         <MetaCard cfg={cfg} act={act} slug={slug} tz={tz} error={sp.meta_error} fbReady={fbReady} choices={choices} choiceError={choiceError} />
         <BoostCard cfg={cfg} act={act} tz={tz} />

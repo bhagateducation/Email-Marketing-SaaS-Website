@@ -26,18 +26,18 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
       </PageHeader>
       {/* Two columns on wide screens: the business form beside the domain card. Inside, each field gets the width its
           content needs (a colour picker or a phone number never spans the whole card). */}
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <Card title="Business and branding">
           <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-x-3 gap-y-3 sm:grid-cols-6">
             <Field label="Business name" name="name" required defaultValue={ws.name} maxLength={120} wrap="sm:col-span-4" />
             <label className="block sm:col-span-2"><span className="label"><LabelIcon text="Brand colour" />Brand colour</span>
-              <span className="flex h-8 items-center gap-2 rounded-lg border border-line bg-surface px-1.5"><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} aria-label="Brand colour" className="h-6 w-9 shrink-0 cursor-pointer rounded-md border-0 bg-transparent p-0" /><span className="truncate text-[12px] text-mute">Buttons, links and pages</span></span>
+              <span className="flex h-8 items-center gap-2 rounded-lg border border-line bg-surface px-1.5"><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} aria-label="Brand colour" className="h-6 w-9 shrink-0 cursor-pointer rounded-md border-0 bg-transparent p-0" /><span className="truncate text-xs text-mute">Buttons, links and pages</span></span>
             </label>
             <Field label="Tagline" name="tagline" defaultValue={brand.tagline ?? ""} maxLength={120} wrap="sm:col-span-4" hint="Shown under your name on landing pages." />
             <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES.includes(ws.timezone) ? TIMEZONES : [ws.timezone, ...TIMEZONES]} hint="Used for schedules, reminders and dates." wrap="sm:col-span-2" />
             <ImagePick label="Logo" name="logo" value={brand.logo} wrap="sm:col-span-3" hint="Square PNG, JPG or WebP, up to 500 KB. Shown in the sidebar and on landing pages." />
             <ImagePick label="Browser tab icon" name="icon" value={brand.icon} wrap="sm:col-span-3" hint="Small square image (64 × 64 works well). Shown in the browser tab." />
-            <div className="sm:col-span-6 mt-1 border-t border-line pt-3 text-[12.5px] font-semibold text-ink"><LabelIcon text="Institute" />Business details</div>
+            <div className="sm:col-span-6 mt-1 border-t border-line pt-3 text-sm font-semibold text-ink"><LabelIcon text="Institute" />Business details</div>
             <Field label="Phone" name="phone" defaultValue={brand.phone ?? ""} maxLength={30} wrap="sm:col-span-2" />
             <Field label="Support email" name="email" type="email" defaultValue={brand.email ?? ""} wrap="sm:col-span-2" />
             <Field label="Website" name="website" type="url" defaultValue={brand.website ?? ""} placeholder="https://" wrap="sm:col-span-2" />
@@ -56,7 +56,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
           </ActionForm>
           {own && (
             <>
-              <div className="mt-3 overflow-x-auto rounded-lg bg-gray-50 p-2.5 text-[12px]">
+              <div className="mt-3 overflow-x-auto rounded-lg bg-gray-50 p-2.5 text-xs">
                 <div className="mb-1 font-semibold text-ink">Add this DNS record for {own}</div>
                 <div className="grid grid-cols-[auto_70px_1fr] gap-x-3 gap-y-1">
                   <span className="text-mute">Subdomain{!apex && " (yours)"}</span><code>CNAME</code><code className="break-all">{apex ? "panel" : own.split(".")[0]} → {mainHost()}</code>
@@ -72,9 +72,9 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
           )}
         </Card>
         <Card title="More settings" icon={<SettingsIcon />} className="mt-3">
-          <ul className="grid gap-1.5 text-[12.5px] sm:grid-cols-2 xl:grid-cols-1">
+          <ul className="grid gap-1.5 text-sm sm:grid-cols-2 xl:grid-cols-1">
             {([["/team", "Team & roles", "Invite people and choose what each can do", UsersRound, "team.manage"], ["/billing", "Plan & billing", "Your plan, usage and invoices", CreditCard, "billing.manage"], ["/storage", "Storage & data", "Space used, year-wise download and clean-up", HardDrive, "settings.manage"], ["/emails?tab=design", "Email design & footer", "How every email looks", Palette, "settings.manage"], ["/integrations", "Integrations", "Appx, Razorpay, email sending, ads, AI agent", Plug, "settings.manage"]] as const).filter(([, , , , p]) => ctx.can(p)).map(([h, l, d, I]) => (
-              <li key={h}><Link href={`/${slug}${h}`} className="group flex items-center gap-2.5 rounded-xl border border-line px-2.5 py-2 transition hover:border-indigo-200 hover:bg-indigo-50/50"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ico ico-royal"><I className="h-4 w-4" /></span><span className="min-w-0 flex-1"><span className="block font-semibold text-ink">{l}</span><span className="block truncate text-[11.5px] text-mute">{d}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-mute transition group-hover:translate-x-0.5" /></Link></li>
+              <li key={h}><Link href={`/${slug}${h}`} className="group flex items-center gap-2.5 rounded-xl border border-line px-2.5 py-2 transition hover:border-indigo-200 hover:bg-indigo-50/50"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ico ico-royal"><I className="h-4 w-4" /></span><span className="min-w-0 flex-1"><span className="block font-semibold text-ink">{l}</span><span className="block truncate text-xs text-mute">{d}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-mute transition group-hover:translate-x-0.5" /></Link></li>
             ))}
           </ul>
         </Card></div>

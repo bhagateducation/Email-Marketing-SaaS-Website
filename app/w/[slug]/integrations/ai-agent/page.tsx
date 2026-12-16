@@ -38,9 +38,9 @@ export default async function AiAgent({ params }: { params: Promise<{ slug: stri
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Your private link" icon={<KeyRound />} actions={<Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge>}>
           {!agent ? (
-            <div className="space-y-3 text-[12.5px]"><p>Create a link, then add it once in your AI agent. You can remove it at any time.</p><ActionButton action={save} fields={{ intent: "create" }} className="btn-primary">Create link</ActionButton></div>
+            <div className="space-y-3 text-sm"><p>Create a link, then add it once in your AI agent. You can remove it at any time.</p><ActionButton action={save} fields={{ intent: "create" }} className="btn-primary">Create link</ActionButton></div>
           ) : (
-            <div className="space-y-3 text-[12.5px]">
+            <div className="space-y-3 text-sm">
               <SecretField reveal={revealSecret.bind(null, slug, "agent")} label="Copy link" hint="Link hidden for safety" />
               <p className="rounded-lg bg-amber-50 p-2 text-amber-900">Keep this link secret, like a password. Anyone who has it can read your business numbers.</p>
               <label className="flex items-center gap-2 font-semibold text-ink"><SwitchToggle action={save} fields={{ intent: agent.drafts ? "drafts_off" : "drafts_on" }} on={agent.drafts} label="Let the agent prepare drafts" />Let the agent prepare campaign drafts</label>
@@ -52,7 +52,7 @@ export default async function AiAgent({ params }: { params: Promise<{ slug: stri
           )}
         </Card>
         <Card title="What it can never do" icon={<ShieldCheck />}>
-          <ul className="list-disc space-y-1.5 pl-5 text-[12.5px]">
+          <ul className="list-disc space-y-1.5 pl-5 text-sm">
             <li><b className="text-ink">Send an email.</b> A draft goes out only when a person opens it here and presses Send.</li>
             <li><b className="text-ink">See a student&apos;s name, email or phone.</b> It gets totals only.</li>
             <li><b className="text-ink">Change or delete</b> students, payments, ads or settings.</li>
@@ -60,7 +60,7 @@ export default async function AiAgent({ params }: { params: Promise<{ slug: stri
           </ul>
         </Card>
         <Card title="How to connect" icon={<ListChecks />}>
-          <div className="space-y-3 text-[12.5px]">
+          <div className="space-y-3 text-sm">
             <div><b className="text-ink">Claude</b><ol className="mt-1 list-decimal space-y-0.5 pl-5"><li>On claude.ai open Customize, then Connectors.</li><li>Press Add custom connector and paste your link.</li><li>If it asks about sign-in, choose No sign-in, then press Add.</li></ol></div>
             <div><b className="text-ink">ChatGPT</b> (a paid plan, on the web)<ol className="mt-1 list-decimal space-y-0.5 pl-5"><li>Open Settings, then Apps, then Advanced settings, and switch on Developer mode.</li><li>Press Create app and paste your link as the server URL.</li><li>Set authentication to No authentication, then create it.</li></ol></div>
             <div><b className="text-ink">Any other agent</b><p className="mt-1">Add it as a remote MCP server (streamable HTTP) with no authentication.</p></div>
@@ -69,7 +69,7 @@ export default async function AiAgent({ params }: { params: Promise<{ slug: stri
         </Card>
         <Card title="What to ask it" icon={<MessageSquareText />} pad={false}>
           <ul>{agentTools(agent ?? { token: "", drafts: true }).map((t) => CAN[t.name] && (
-            <li key={t.name} className="flex items-center gap-3 border-t border-line/70 px-4 py-2.5 text-[12.5px]"><span className="min-w-0 flex-1"><b className="block text-ink">{CAN[t.name][0]}</b><span className="block text-copy">“{CAN[t.name][1]}”</span></span><CopyButton text={CAN[t.name][1]} label="Copy" /></li>
+            <li key={t.name} className="flex items-center gap-3 border-t border-line/70 px-4 py-2.5 text-sm"><span className="min-w-0 flex-1"><b className="block text-ink">{CAN[t.name][0]}</b><span className="block text-copy">“{CAN[t.name][1]}”</span></span><CopyButton text={CAN[t.name][1]} label="Copy" /></li>
           ))}</ul>
         </Card>
       </div>

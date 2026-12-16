@@ -54,7 +54,7 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
         <Card title="Storage used" icon={<HardDrive />} info={<p>Uploaded files plus saved data against your storage limit, split by what takes the space. At 80% you see a warning; at 100% new uploads and new records are blocked until you free space or upgrade.</p>}>
           <Meter mb label="Storage" used={used} limit={max} sub={unl ? "Unlimited on your plan" : pct >= 100 ? "Full: uploads and new records are blocked." : pct >= 80 ? "Almost full." : "Plenty of room."} />
           {!unl && pct >= 80 && <Link href={`/${slug}/billing`} className="btn-primary btn-sm mt-3">Upgrade for more storage</Link>}
-          <ul className="mt-4 space-y-2 text-[12.5px]">
+          <ul className="mt-4 space-y-2 text-sm">
             {parts.length === 0 ? <li className="text-mute">Nothing stored yet.</li> : parts.map(([k, b]) => (
               <li key={k}>
                 <div className="flex justify-between gap-2"><span className="font-medium text-ink">{k}</span><span className="tabular-nums text-mute">{fmtBytes(b)}</span></div>
@@ -70,7 +70,7 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
               {files.map((f) => (
                 <tr key={f.hash}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <td><a href={`/a/${f.hash}`} target="_blank" rel="noreferrer" className="flex items-center gap-2"><img src={`/a/${f.hash}`} alt="" loading="lazy" className="h-9 w-9 rounded-md bg-gray-100 object-cover ring-1 ring-line" /><span className="text-[11.5px] text-mute">{String(f.hash).slice(0, 10)}…</span></a></td>
+                  <td><a href={`/a/${f.hash}`} target="_blank" rel="noreferrer" className="flex items-center gap-2"><img src={`/a/${f.hash}`} alt="" loading="lazy" className="h-9 w-9 rounded-md bg-gray-100 object-cover ring-1 ring-line" /><span className="text-xs text-mute">{String(f.hash).slice(0, 10)}…</span></a></td>
                   <td><Badge>{String(f.mime).replace("image/", "").toUpperCase()}</Badge></td>
                   <td className="tabular-nums font-semibold text-ink">{fmtBytes(Number(f.size))}</td>
                   <td className="whitespace-nowrap">{fmtDate(f.created_at, ctx.ws.timezone)}</td>
@@ -86,7 +86,7 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
         <ul className="divide-y divide-line/70">
           {CLEAN.map(([kind, title, count, desc]) => (
             <li key={kind} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <div className="min-w-[220px] flex-1"><div className="text-[13px] font-semibold text-ink">{title}</div><div className="text-[12px] text-mute">{count}</div><p className="mt-0.5 text-[12px]">{desc}</p></div>
+              <div className="min-w-[220px] flex-1"><div className="text-sm font-semibold text-ink">{title}</div><div className="text-xs text-mute">{count}</div><p className="mt-0.5 text-xs">{desc}</p></div>
               <ActionForm action={clean} className="flex items-center gap-2">
                 <input type="hidden" name="kind" value={kind} />
                 <label className="inline-label whitespace-nowrap">Older than<select name="days" defaultValue="90" className="input" aria-label={`${title}: older than`}>{[30, 90, 180, 365].map((d) => <option key={d} value={d}>{d} days</option>)}</select></label>
@@ -105,8 +105,8 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
               {years.map((y) => (
                 <li key={y.year} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
                   <span className="flex min-w-[150px] flex-1 items-baseline gap-3">
-                    <b className="text-[14px] text-ink tabular-nums">{y.year}</b>
-                    <span className="text-[12px] text-mute">{n(y.emails)} emails · {n(y.events)} app events{y.year === thisYear && " · this year"}</span>
+                    <b className="text-base text-ink tabular-nums">{y.year}</b>
+                    <span className="text-xs text-mute">{n(y.emails)} emails · {n(y.events)} app events{y.year === thisYear && " · this year"}</span>
                   </span>
                   <span className="flex flex-wrap gap-1.5">
                     {y.emails > 0 && <a className="btn btn-sm" href={`${base}?kind=emails&year=${y.year}`} download aria-label={`Download ${y.year} emails as CSV`}><Download className="h-3.5 w-3.5" />Emails</a>}
@@ -121,7 +121,7 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
                               {y.events > 0 && <option value="events">App events: {n(y.events)} events (Analytics for {y.year} goes too)</option>}
                             </select>
                           </label>
-                          <p className="rounded-xl bg-amber-50 p-2.5 text-[12px] text-amber-900">Download the year first if you may need it. This cannot be undone.</p>
+                          <p className="rounded-xl bg-amber-50 p-2.5 text-xs text-amber-900">Download the year first if you may need it. This cannot be undone.</p>
                           <label className="block"><span className="label">Type {y.year} to confirm</span><input name="confirm" required inputMode="numeric" autoComplete="off" pattern={String(y.year)} className="input" /></label>
                           <Submit className="btn-danger w-full"><Trash2 className="h-3.5 w-3.5" />Delete permanently</Submit>
                         </ActionForm>

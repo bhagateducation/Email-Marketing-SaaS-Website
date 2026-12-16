@@ -34,24 +34,24 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
       <PageHeader info={HELP.integrations} icon={<PlugIcon />} tone="teal" title="Integrations" desc="Everything your panel connects to. Open one to set it up, test it or fix it." />
       <section className="card mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3" aria-label="Connection health">
         <div className="min-w-[180px] flex-1">
-          <div className="mb-1.5 flex items-baseline gap-2 text-[13px]"><b className="text-[18px] font-semibold tabular-nums text-ink">{count("connected")}</b><span className="text-copy">of {status.length} connected</span></div>
+          <div className="mb-1.5 flex items-baseline gap-2 text-sm"><b className="text-xl font-semibold tabular-nums text-ink">{count("connected")}</b><span className="text-copy">of {status.length} connected</span></div>
           <div className="int-meter" role="img" aria-label={`${count("connected")} connected, ${count("attention")} need attention, ${count("off")} not connected`}>
             {status.map((s) => <span key={s.key} data-state={s.state} />)}
           </div>
         </div>
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-copy">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-copy">
           <li className="flex items-center gap-1.5"><span className="int-dot" data-state="connected" />{count("connected")} live</li>
           <li className="flex items-center gap-1.5"><span className="int-dot" data-state="attention" />{count("attention")} need attention</li>
           <li className="flex items-center gap-1.5"><span className="int-dot" data-state="off" />{count("off")} not connected</li>
         </ul>
-        <p className="flex basis-full items-center gap-1.5 text-[12px] text-mute"><ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden />Secrets are stored encrypted and stay hidden on screen until you press Show. Every receiver checks its secret or signature.</p>
+        <p className="flex basis-full items-center gap-1.5 text-xs text-mute"><ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden />Secrets are stored encrypted and stay hidden on screen until you press Show. Every receiver checks its secret or signature.</p>
       </section>
       {GROUPS.map(([state, title]) => {
         const items = status.filter((s) => s.state === state);
         if (!items.length) return null;
         return (
           <section key={state} className="mb-4" aria-labelledby={`int-${state}`}>
-            <h2 id={`int-${state}`} className="mb-2 font-sans text-[11.5px] font-semibold uppercase tracking-wide text-mute">{title} <span className="tabular-nums">· {items.length}</span></h2>
+            <h2 id={`int-${state}`} className="mb-2 font-sans text-xs font-semibold uppercase tracking-wide text-mute">{title} <span className="tabular-nums">· {items.length}</span></h2>
             <div className="stagger grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
               {items.map((s) => <IntCard key={s.key} slug={slug} s={s} test={s.state === "off" ? undefined : test[s.key]} />)}
             </div>
@@ -72,10 +72,10 @@ function IntCard({ slug, s, test }: { slug: string; s: IntStatus; test?: { actio
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="truncate text-[14.5px] font-semibold text-ink"><Link href={href} className="hover:text-brand focus-visible:text-brand">{i.label}</Link></h3>
+            <h3 className="truncate text-base font-semibold text-ink"><Link href={href} className="hover:text-brand focus-visible:text-brand">{i.label}</Link></h3>
             <span className="int-pill" data-state={s.state}><span className="int-dot" data-state={s.state} aria-hidden />{PILL[s.state]}</span>
           </div>
-          <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-copy">{s.state === "off" ? i.desc : s.detail}</p>
+          <p className="mt-0.5 line-clamp-2 text-sm leading-snug text-copy">{s.state === "off" ? i.desc : s.detail}</p>
         </div>
       </div>
       <div className="mt-auto flex items-center justify-end gap-1.5 pt-2.5">

@@ -44,8 +44,8 @@ export default async function Billing({ params, searchParams }: { params: Promis
         <div className="space-y-3">
           <Card title="Subscription">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="text-[12.5px]">
-                <div className="flex items-center gap-2"><span className="text-[16px] font-bold text-ink">{current?.name ?? "No plan yet"}</span><Badge>{ws.status}</Badge></div>
+              <div className="text-sm">
+                <div className="flex items-center gap-2"><span className="text-lg font-bold text-ink">{current?.name ?? "No plan yet"}</span><Badge>{ws.status}</Badge></div>
                 <p className="mt-1">
                   {ws.status === "pending" && "Choose a plan below to activate this workspace."}
                   {ws.status === "trialing" && `Free trial ends ${fmtDate(ws.trial_ends_at, tz, true)}. Subscribe before then to keep full access.`}
@@ -69,7 +69,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
               )}
             </div>
             {open && (
-              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 <span>{open.status === "failed" ? "Your last checkout payment failed." : "You have a checkout that was not finished."}</span>
                 <a href={open.url} className="btn btn-sm">{open.status === "failed" ? "Try again" : "Resume checkout"}</a>
               </div>
@@ -78,7 +78,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
 
           <Card title={live ? "Change plan" : "Choose a plan"} info={<p>Upgrades apply immediately. Downgrades apply at the end of the current period and never delete data.</p>} actions={
             <div className="inline-flex rounded-full border border-line p-0.5" role="group" aria-label="Billing period">
-              {[["monthly", "Monthly"], ["annual", "Yearly"]].map(([k, l]) => <a key={k} href={`?interval=${k}${sp.plan ? `&plan=${sp.plan}` : ""}`} aria-current={(k === "annual") === annual ? "true" : undefined} className={cx("rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold", (k === "annual") === annual ? "bg-ink text-white" : "text-copy")}>{l}</a>)}
+              {[["monthly", "Monthly"], ["annual", "Yearly"]].map(([k, l]) => <a key={k} href={`?interval=${k}${sp.plan ? `&plan=${sp.plan}` : ""}`} aria-current={(k === "annual") === annual ? "true" : undefined} className={cx("rounded-full px-2.5 py-0.5 text-xs font-semibold", (k === "annual") === annual ? "bg-ink text-white" : "text-copy")}>{l}</a>)}
             </div>}>
             {plans.length === 0 ? <Empty title="No plans are available right now" desc="Please contact support." /> : (
               <div className="grid gap-2.5 md:grid-cols-3">
@@ -86,9 +86,9 @@ export default async function Billing({ params, searchParams }: { params: Promis
                   const isCurrent = live && p.id === ws.plan_id && annual === (ws.billing_interval === "annual");
                   return (
                     <div key={p.id} className={cx("rounded-xl border p-3", sp.plan === p.code || isCurrent ? "border-brand ring-1 ring-brand" : "border-line")}>
-                      <div className="flex items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-[13.5px]"><LabelIcon text="Plan" />{p.name}</h3>{isCurrent && <Badge tone="blue">current</Badge>}</div>
-                      <div className="mt-1 text-[18px] font-bold text-ink">{money(annual ? p.price_annual : p.price_monthly, p.currency)}<span className="text-[11.5px] font-normal text-mute"> / {annual ? "year" : "month"}</span></div>
-                      <ul className="mt-2 space-y-0.5 text-[11.5px]">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k}><b className="text-ink">{fmtLimit(p.limits[k], k)}</b> {LIMIT_LABELS[k].toLowerCase()}</li>)}</ul>
+                      <div className="flex items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-sm"><LabelIcon text="Plan" />{p.name}</h3>{isCurrent && <Badge tone="blue">current</Badge>}</div>
+                      <div className="mt-1 text-xl font-bold text-ink">{money(annual ? p.price_annual : p.price_monthly, p.currency)}<span className="text-xs font-normal text-mute"> / {annual ? "year" : "month"}</span></div>
+                      <ul className="mt-2 space-y-0.5 text-xs">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <li key={k}><b className="text-ink">{fmtLimit(p.limits[k], k)}</b> {LIMIT_LABELS[k].toLowerCase()}</li>)}</ul>
                       {!isCurrent && (
                         <ActionForm action={choosePlan.bind(null, slug)} className="mt-2.5 space-y-1.5">
                           <input type="hidden" name="plan_id" value={p.id} /><input type="hidden" name="interval" value={annual ? "annual" : "monthly"} />
@@ -113,7 +113,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
           <Card title="Invoices" pad={false}>
             {invoices.length === 0 ? <Empty title="No invoices yet" desc="Invoices appear after your first payment is confirmed." /> : (
               <Table head={["Date", "Description", "Amount", "Status", "Reference"]}>
-                {invoices.map((i) => <tr key={i.id}><td className="whitespace-nowrap">{fmtDate(i.paid_at ?? i.created_at, tz)}</td><td className="max-w-[280px] truncate" title={i.description}>{i.description}</td><td className="whitespace-nowrap">{money(i.amount, i.currency)}</td><td><Badge>{i.status}</Badge></td><td className="font-mono text-[11px]">{i.provider_invoice_id}</td></tr>)}
+                {invoices.map((i) => <tr key={i.id}><td className="whitespace-nowrap">{fmtDate(i.paid_at ?? i.created_at, tz)}</td><td className="max-w-[280px] truncate" title={i.description}>{i.description}</td><td className="whitespace-nowrap">{money(i.amount, i.currency)}</td><td><Badge>{i.status}</Badge></td><td className="font-mono text-xs">{i.provider_invoice_id}</td></tr>)}
               </Table>
             )}
           </Card>
@@ -123,8 +123,8 @@ export default async function Billing({ params, searchParams }: { params: Promis
             <div className="space-y-2.5">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <Meter key={k} mb={k === "storage"} label={LIMIT_LABELS[k]} used={use[k]} limit={lim[k]} sub={k === "sends" ? `Resets ${fmtDate(resetDate(), tz)}` : undefined} />)}</div>
           </Card>
           <Card title="Subscription history">
-            {history.length === 0 ? <p className="text-[12.5px] text-mute">Nothing yet.</p> : (
-              <ul className="space-y-1.5 text-[12px]">{history.map((h) => <li key={h.id} className="flex justify-between gap-2"><span className="font-semibold text-ink">{String(h.type).replace(/[._]/g, " ")}</span><span className="whitespace-nowrap text-mute">{fmtDate(h.created_at, tz)}</span></li>)}</ul>
+            {history.length === 0 ? <p className="text-sm text-mute">Nothing yet.</p> : (
+              <ul className="space-y-1.5 text-xs">{history.map((h) => <li key={h.id} className="flex justify-between gap-2"><span className="font-semibold text-ink">{String(h.type).replace(/[._]/g, " ")}</span><span className="whitespace-nowrap text-mute">{fmtDate(h.created_at, tz)}</span></li>)}</ul>
             )}
           </Card>
         </div>

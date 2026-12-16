@@ -31,14 +31,14 @@ export default async function RazorpayIntegration({ params }: { params: Promise<
         <IntegrationGuide k="razorpay" label="Razorpay" href={`/${slug}/integrations/razorpay`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="razorpay" status={status} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]">
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm">
         <b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>
         {connected && <ActionButton action={save} fields={{ intent: "disconnect" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Razorpay? The webhook URL stops working at once. Payments already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}
       </div>
 
       <RejectedEvents ws={ctx.ws} source="razorpay" />
       <Card title="How to connect" icon={<ListChecks />} sub="About 3 minutes. This is for payments from your own students, not your panel subscription." className="mb-3">
-        <ol className="list-decimal space-y-1.5 pl-5 text-[12.5px]">
+        <ol className="list-decimal space-y-1.5 pl-5 text-sm">
           <li>Open the <a className="text-brand underline" href="https://dashboard.razorpay.com/app/webhooks" target="_blank" rel="noreferrer">Razorpay Dashboard → Settings → Webhooks</a> and press <b className="text-ink">Add New Webhook</b>.</li>
           <li>Paste the <b className="text-ink">Webhook URL</b> and the <b className="text-ink">Secret</b> shown below.</li>
           <li>Under <b className="text-ink">Active events</b> tick <b className="text-ink">payment.captured</b>, <b className="text-ink">payment.failed</b>, <b className="text-ink">order.paid</b> and <b className="text-ink">refund.processed</b>. Save.</li>
@@ -49,14 +49,14 @@ export default async function RazorpayIntegration({ params }: { params: Promise<
 
       <div className="mb-3 grid items-start gap-3 lg:grid-cols-3">
         <Card title="Webhook URL">
-          <div className="space-y-2 text-[12.5px]">
+          <div className="space-y-2 text-sm">
             <div className="flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="Webhook URL" />Webhook URL</span><CopyButton text={url} label="Copy URL" /></div>
-            <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{url}</code>
+            <code className="block break-all rounded-lg bg-gray-50 p-2 text-xs text-ink">{url}</code>
             <ActionButton action={save} fields={{ intent: "rotate_url" }} confirm="Create a new URL? The current one stops working at once." className="btn-danger btn-sm">New URL</ActionButton>
           </div>
         </Card>
         <Card title="Webhook secret">
-          <div className="space-y-2 text-[12.5px]">
+          <div className="space-y-2 text-sm">
             <div className="flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="Secret" />Secret <Note title="Webhook secret">Razorpay signs every call with it. Calls with a wrong signature are refused.</Note></span></div>
             <SecretField reveal={revealSecret.bind(null, slug, "razorpay")} />
             <ActionButton action={save} fields={{ intent: "rotate_secret" }} confirm="Create a new secret? Update it in the Razorpay webhook too." className="btn btn-sm">New secret</ActionButton>

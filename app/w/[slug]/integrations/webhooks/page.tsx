@@ -32,11 +32,11 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
         <IntegrationGuide k="webhooks" label="Webhooks" href={`/${slug}/integrations/webhooks`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="webhooks" status={status} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{me.state !== "off" && <ActionButton action={save} fields={{ intent: "rotate_url" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect this webhook? New URLs are created and the current ones stop working at once. Events already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{me.state !== "off" && <ActionButton action={save} fields={{ intent: "rotate_url" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect this webhook? New URLs are created and the current ones stop working at once. Events already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
 
       <RejectedEvents ws={ctx.ws} source="webhook" />
       <Card title="How to connect" icon={<ListChecks />} className="mb-3">
-        <ol className="list-decimal space-y-1 pl-5 text-[12.5px]">
+        <ol className="list-decimal space-y-1 pl-5 text-sm">
           <li>In the tool that should send events, add a <b className="text-ink">Webhook</b> that sends a <b className="text-ink">POST</b> request (JSON or form data).</li>
           <li>Pick what happens in the list below (for example a purchase) and paste that event&apos;s <b className="text-ink">Webhook URL</b>.</li>
           <li>If the tool allows headers, add <code className="whitespace-nowrap rounded bg-gray-100 px-1">X-Webhook-Secret</code> with the secret shown under Security.</li>
@@ -47,7 +47,7 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
 
       <div className="mb-3 grid items-start gap-3 lg:grid-cols-3">
         <Card title="Security">
-          <div className="space-y-2.5 text-[12.5px]">
+          <div className="space-y-2.5 text-sm">
             {hook.secret ? (
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="X-Webhook-Secret value" />X-Webhook-Secret value <Note title="Secret header">Requests without this header are refused.</Note></span></div>
@@ -91,8 +91,8 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
           {events.map((ev) => (
             <tr key={ev}>
               <td className="whitespace-nowrap font-semibold text-ink">{APPX_EVENTS[ev].label}</td>
-              <td className="max-w-[300px] text-[12px] text-copy">{APPX_EVENTS[ev].hint}</td>
-              <td className="max-w-[360px]"><code className="block truncate rounded bg-gray-50 px-1.5 py-1 text-[11.5px] text-ink" title={`${base}/${ev}`}>{`${base}/${ev}`}</code></td>
+              <td className="max-w-[300px] text-xs text-copy">{APPX_EVENTS[ev].hint}</td>
+              <td className="max-w-[360px]"><code className="block truncate rounded bg-gray-50 px-1.5 py-1 text-xs text-ink" title={`${base}/${ev}`}>{`${base}/${ev}`}</code></td>
               <td className="text-right"><CopyButton text={`${base}/${ev}`} label="Copy URL" /></td>
             </tr>
           ))}

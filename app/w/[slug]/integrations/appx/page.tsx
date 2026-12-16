@@ -39,10 +39,10 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
         <IntegrationGuide k="appx" label="Appx app" href={`/${slug}/integrations/appx`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="appx" status={status} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{me.state !== "off" && <ActionButton action={save} fields={{ intent: "rotate_url" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Appx? New URLs are created and the current Appx webhooks stop working at once. Payments already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{me.state !== "off" && <ActionButton action={save} fields={{ intent: "rotate_url" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Appx? New URLs are created and the current Appx webhooks stop working at once. Payments already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
       <RejectedEvents ws={ctx.ws} source="appx" />
       <Card title="How to connect" icon={<ListChecks />} className="mb-3">
-        <ol className="list-decimal space-y-1 pl-5 text-[12.5px]">
+        <ol className="list-decimal space-y-1 pl-5 text-sm">
           <li>In your Appx admin, open <b className="text-ink">Webhooks → Add Webhook</b>.</li>
           <li>Pick an event below. Copy its <b className="text-ink">Webhook URL</b> into Appx and choose the same event in <b className="text-ink">Select Event</b>.</li>
           <li>Keep <b className="text-ink">Payload Type</b> on <b className="text-ink">Key-Value Based</b>. For each row shown for that event, type the <b className="text-ink">Key Name</b> and pick the matching Appx field (use <b className="text-ink">Add another field</b> for more rows).</li>
@@ -52,7 +52,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
       </Card>
       <div className="mb-3 grid items-start gap-3 lg:grid-cols-3">
         <Card title="Security">
-          <div className="space-y-2.5 text-[12.5px]">
+          <div className="space-y-2.5 text-sm">
             {integ.secret ? (
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="X-Webhook-Secret value" />X-Webhook-Secret value <Note title="Secret header">Requests without this header are refused.</Note></span></div>
@@ -83,17 +83,17 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
       <div className="grid gap-3 lg:grid-cols-2">
         {events.map((ev, i) => (
           <Card key={ev} title={APPX_EVENTS[ev].label} icon={ev === "signup" ? <UserPlus /> : ev === "test-submitted" ? <ClipboardCheck /> : undefined} className={i === events.length - 1 && events.length % 2 ? "lg:col-span-2" : undefined} actions={seen.has(ev) ? <Badge tone="green">receiving</Badge> : <Badge tone="gray">not connected yet</Badge>}>
-            <p className="mb-1 text-[12.5px]"><b className="text-ink">What it does:</b> {APPX_EVENTS[ev].hint}</p>
-            <p className="mb-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12.5px] text-emerald-900"><b>Why it helps:</b> {APPX_EVENTS[ev].benefit}</p>
+            <p className="mb-1 text-sm"><b className="text-ink">What it does:</b> {APPX_EVENTS[ev].hint}</p>
+            <p className="mb-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-sm text-emerald-900"><b>Why it helps:</b> {APPX_EVENTS[ev].benefit}</p>
             <div className="space-y-2">
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="Webhook URL" />Webhook URL</span><CopyButton text={`${base}/${ev}`} label="Copy URL" /></div>
-                <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{`${base}/${ev}`}</code>
+                <code className="block break-all rounded-lg bg-gray-50 p-2 text-xs text-ink">{`${base}/${ev}`}</code>
               </div>
               <div>
                 <span className="label"><ListChecks className="mr-1 inline h-3.5 w-3.5 -translate-y-px text-ink" strokeWidth={2.2} aria-hidden />Keys (Key Name → Appx field)</span>
                 <div className="flex flex-wrap gap-1">
-                  {APPX_KEYS[ev].map(([k, f]) => <code key={k} className="rounded bg-gray-50 px-1.5 py-0.5 text-[11px] text-ink">{k} → {f}</code>)}
+                  {APPX_KEYS[ev].map(([k, f]) => <code key={k} className="rounded bg-gray-50 px-1.5 py-0.5 text-xs text-ink">{k} → {f}</code>)}
                 </div>
               </div>
             </div>

@@ -16,9 +16,12 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
   const { slug } = await params;
   const ctx = await wsPage(slug, "team.manage");
   const id = ctx.ws.id;
-  const members = await q("SELECT m.*, u.name, COALESCE(u.email, m.invited_email) email, g.name grp FROM memberships m LEFT JOIN users u ON u.id=m.user_id LEFT JOIN permission_groups g ON g.id=m.group_id WHERE m.workspace_id=? AND m.status<>'revoked' ORDER BY m.status, m.id", [id]);
-  const groups = await q("SELECT * FROM permission_groups WHERE workspace_id=? ORDER BY name", [id]);
-  const [lim, use] = [await limitsFor(id), await usageFor(id)];
+  // Members, roles, plan limits and usage are independent reads: side by side.
+  const [members, groups, lim, use] = await Promise.all([
+    q("SELECT m.*, u.name, COALESCE(u.email, m.invited_email) email, g.name grp FROM memberships m LEFT JOIN users u ON u.id=m.user_id LEFT JOIN permission_groups g ON g.id=m.group_id WHERE m.workspace_id=? AND m.status<>'revoked' ORDER BY m.status, m.id", [id]),
+    q("SELECT * FROM permission_groups WHERE workspace_id=? ORDER BY name", [id]),
+    limitsFor(id), usageFor(id),
+  ]);
   const roleOpts = Object.entries(ROLES).filter(([k]) => (k !== "owner" || ctx.role === "owner") && (k !== "custom" || groups.length > 0)).map(([k, v]) => [k, v.label] as [string, string]);
   const groupOpts = groups.map((g) => [g.id, g.name] as [number, string]);
 
@@ -60,7 +63,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
           <Table head={["Member", "Role", "Status", "Since", ""]}>
             {members.map((m) => (
               <tr key={m.id}>
-                <td className="max-w-[240px]"><span className="block truncate font-semibold text-ink">{m.name || "Invited"}{m.user_id === ctx.user.id && " (you)"}</span><span className="block truncate text-[11px] text-mute">{m.email}</span></td>
+                <td className="max-w-[240px]"><span className="block truncate font-semibold text-ink">{m.name || "Invited"}{m.user_id === ctx.user.id && " (you)"}</span><span className="block truncate text-xs text-mute">{m.email}</span></td>
                 <td>{m.role === "custom" ? m.grp ?? "Custom" : ROLES[m.role]?.label}</td>
                 <td><Badge>{m.status}</Badge></td><td className="whitespace-nowrap">{fmtDate(m.created_at, ctx.ws.timezone)}</td>
                 <td><div className="flex justify-end gap-1.5">
@@ -76,7 +79,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
           </Table>
         </Card>
       <Card title="Built-in roles">
-        <dl className="grid gap-x-6 gap-y-2.5 text-[12px] sm:grid-cols-2">
+        <dl className="grid gap-x-6 gap-y-2.5 text-xs sm:grid-cols-2">
           {Object.entries(ROLES).filter(([k]) => k !== "custom").map(([k, r]) => <div key={k}><dt className="flex items-center gap-1.5 font-semibold text-ink"><ShieldCheck className="h-3.5 w-3.5 text-ink" strokeWidth={2.2} aria-hidden />{r.label}</dt><dd className="text-mute">{k === "owner" ? "Everything, including billing." : k === "admin" ? "Everything except billing." : r.perms.map((p) => PERMS[p].toLowerCase()).join("; ")}</dd></div>)}
         </dl>
       </Card>
@@ -85,7 +88,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
           <Card title="Custom permission groups" pad={false}>
             {groups.length === 0 ? <Empty title="No custom groups" desc="Create a group when the built-in roles do not fit, for example a counsellor who can also review scholarships." /> : (
               <ul className="divide-y divide-line">
-                {groups.map((g) => <li key={g.id} className="flex items-center justify-between gap-2 px-3.5 py-2 text-[12.5px]"><span className="min-w-0"><b className="block truncate text-ink">{g.name}</b><span className="text-[11px] text-mute">{pj<string[]>(g.permissions, []).length} permissions</span></span><Modal label="Edit" title="Edit group" wide><GroupForm g={g} /></Modal></li>)}
+                {groups.map((g) => <li key={g.id} className="flex items-center justify-between gap-2 px-3.5 py-2 text-sm"><span className="min-w-0"><b className="block truncate text-ink">{g.name}</b><span className="text-xs text-mute">{pj<string[]>(g.permissions, []).length} permissions</span></span><Modal label="Edit" title="Edit group" wide><GroupForm g={g} /></Modal></li>)}
               </ul>
             )}
           </Card>
