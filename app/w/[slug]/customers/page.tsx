@@ -102,7 +102,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
   return (
     <>
       <PageHeader title="Student database" icon={<Contact />} tone="green" desc="Every student in one place: paid or not, what they bought, and whether you can email them." info={<><p>Three views of the same students, kept up to date by your Appx webhooks.</p><ul><li><b>All students</b>: everyone, with courses bought and total paid. Tick rows to change status, tag or delete in bulk.</li><li><b>Paid customers</b>: lifetime value, repeat buyers, first and last purchase.</li><li><b>Email database</b>: who can be emailed, who unsubscribed or bounced, and opens and clicks.</li></ul><p>The four tiles count all time and skip refunded orders; the dates you pick filter only the table (students added, or for paid customers, purchases made). Click a tile to open its list.</p></>}>
-        <DateRange href={`${base}/customers`} span={span} all keep={{ tab, q: search, status: sp.status, bought: sp.bought, sort: sp.sort }} />
+        <DateRange href={`${base}/customers`} span={span} all keep={{ tab, q: search, status: sp.status, bought: sp.bought, sort: sp.sort, dir: sort && sp.dir ? sort.dir : undefined }} />
         {ctx.can("leads.export") && <a href={`${base}/leads/export?${new URLSearchParams(Object.entries({ q: search, ...spanParams(span), smart: tab === "customers" ? "buyers" : "" }).filter(([, v]) => v))}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>
 
@@ -128,6 +128,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
         <form className="filters min-w-[260px] flex-1" role="search" aria-label="Search and filter students">
           <input type="hidden" name="tab" value={tab} />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+          {sort && sp.dir && <input type="hidden" name="dir" value={sort.dir} />}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
           <FilterMenu count={[sp.bought, sp.sort, sp.status].filter(Boolean).length} clearHref={`${base}/customers${tab === "all" ? "" : `?tab=${tab}`}`}>
           {tab === "all" ? <><label className="block"><span className="label"><LabelIcon text="Paid" />Paid or not</span><select name="bought" defaultValue={sp.bought ?? ""} className="input" aria-label="Paid or not"><option value="">Paid and not paid</option><option value="hot">Hot leads, not paid</option><option value="yes">Paid students</option><option value="no">Not paid yet</option></select></label>

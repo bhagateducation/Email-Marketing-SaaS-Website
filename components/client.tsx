@@ -741,8 +741,13 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
 export function TabsNav({ className, label, children }: { className: string; label: string; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const path = usePathname(), sp = useSearchParams();
+  const last = useRef<string | null>(null);
   useEffect(() => {
     const nav = ref.current, a = nav?.querySelector<HTMLElement>("[aria-current]");
+    // Only when the open tab changes: paging or filtering must not undo a sideways scroll the user made.
+    const key = a?.getAttribute("href") ?? null;
+    if (key === last.current) return;
+    last.current = key;
     if (!nav || !a || nav.scrollWidth <= nav.clientWidth) return;
     const n = nav.getBoundingClientRect(), r = a.getBoundingClientRect();
     nav.scrollLeft += r.left - n.left - (nav.clientWidth - r.width) / 2;
