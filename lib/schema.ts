@@ -111,6 +111,14 @@ export const MIGRATIONS: Record<number, string[]> = {
   28: [
     "CREATE TABLE IF NOT EXISTS live_ver (workspace_id INT UNSIGNED NOT NULL PRIMARY KEY, v BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB",
   ],
+  // 29: buying intent (lib/intent.ts). One row per intent signal from Appx (video, demo, test, cancelled payment, website contact) with
+  // its weight as set when it arrived, so a later change of weights never rewrites the past. Scoring weights live in workspaces.scoring (JSON).
+  29: [
+    `CREATE TABLE IF NOT EXISTS intent_signals (${id}, ${ws}, lead_id BIGINT UNSIGNED NOT NULL, course_id BIGINT UNSIGNED NULL, kind VARCHAR(20) NOT NULL,
+      weight INT NOT NULL, ${ts}, KEY ws_lead (workspace_id, lead_id, created_at), KEY ws_course (workspace_id, course_id, created_at),
+      KEY ws_created (workspace_id, created_at, lead_id, weight)) ${T}`,
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS scoring LONGTEXT NULL",
+  ],
   // Student search at any size (lib/search.ts): phone_key holds a number's last 10 digits, and a full-text index finds words in names and emails.
   // Generated columns fill themselves for every old and new row; nothing in the app writes them.
   26: [
