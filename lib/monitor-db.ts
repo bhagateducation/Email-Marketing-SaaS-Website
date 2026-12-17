@@ -41,11 +41,13 @@ export async function loadMonitor(ws: { id: number; timezone: string }, tab: Mon
   const picked: { r: Raw; fields: Record<string, string> }[] = [];
   let more = false, cursor = after; // cursor: the highest id read, kept or filtered out (demo), so a poll never re-reads a row
   if (after > 0) {
-    // From a little before the cursor row's time (rows commit slightly out of order), ascending.
+    // Ordered by id everywhere, so the highest id read is a safe cursor: no lower id is left behind. The created_at bound (from
+    // 5 minutes before the cursor row's time) is only there so each per-event read is an index range on ws_src_event_at
+    // instead of the event's whole history; ids are assigned at insert together with created_at, never minutes apart.
     const cur = await q<{ created_at: Date }>("SELECT created_at FROM inbound_events WHERE id=? AND workspace_id=?", [after, ws.id]);
     const from = cur[0] ? new Date(+new Date(cur[0].created_at) - 5 * 60e3) : since;
     const rows = await q<Raw>(events.map(() => `(SELECT ${COLS} FROM inbound_events FORCE INDEX (ws_src_event_at)
-        WHERE workspace_id=? AND source=? AND event=? AND created_at >= ? AND id > ?${extra} ORDER BY created_at ASC, id ASC LIMIT ${MONITOR_LIMIT})`).join(" UNION ALL ") +
+        WHERE workspace_id=? AND source=? AND event=? AND created_at >= ? AND id > ?${extra} ORDER BY id ASC LIMIT ${MONITOR_LIMIT})`).join(" UNION ALL ") +
       ` ORDER BY id ASC LIMIT ${MONITOR_LIMIT}`, events.flatMap((e) => [ws.id, MONITOR_SOURCE, e, from, after]));
     more = rows.length >= MONITOR_LIMIT;
     for (const r of rows) cursor = Math.max(cursor, Number(r.id));

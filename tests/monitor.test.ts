@@ -139,3 +139,24 @@ test("flattenPayload: nested keys, lists of values joined, lists of objects as c
   assert.deepEqual(flattenPayload("name=Om&phone=98"), { name: "Om", phone: "98" });
   assert.deepEqual(flattenPayload(""), {});
 });
+
+test("round 3: an email next to a phone never hides the phone, Unicode digits and / _ separators, dates kept", () => {
+  const f = maskFields({
+    comma: "a@b.com,9876543210", pipe: "a@b.com|9876543210", json: '[{"e":"q@w.com","p":"9876543210"}]',
+    slash: "98765/43210", under: "98765_43210", arabic: "١٢٣٤٥٦٧٨٩٠", devanagari: "पता ९८७६५४३२१० है",
+    dated: "2026-12-17 9876543210", dmy: "17/12/2026 9876543210", fourParts: "98765 43210 98765 43211", fakeDate: "9876-54-3210",
+  });
+  assert.equal(f.comma, "a***@b.com,XXXXXXXX10");
+  assert.equal(f.pipe, "a***@b.com|XXXXXXXX10");
+  assert.equal(f.json, '[{"e":"q***@w.com","p":"XXXXXXXX10"}]');
+  assert.equal(f.slash, "XXXXXXXX10");
+  assert.equal(f.under, "XXXXXXXX10");
+  assert.equal(f.arabic, "XXXXXXXX٩٠");
+  assert.equal(f.devanagari, "पता XXXXXXXX१० है");
+  assert.equal(f.dated, "2026-12-17 XXXXXXXX10");
+  assert.equal(f.dmy, "17/12/2026 XXXXXXXX10");
+  assert.ok(!/\d{2}/.test(f.fourParts), f.fourParts);
+  assert.ok(!/\d{3}/.test(f.fakeDate), f.fakeDate); // not a real date: masked as a phone
+  assert.equal(maskEmail("a@b.com,9876543210"), "XXXX"); // only a real single email keeps its domain
+  assert.equal(maskEmail("a@b.com"), "a***@b.com");
+});

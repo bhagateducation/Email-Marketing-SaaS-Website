@@ -25,14 +25,16 @@ export function countsByTab(rows: { event: string; n: number }[]): Record<Monito
   return out;
 }
 
-const digits = (v: string) => v.replace(/\D/g, "");
+const digits = (v: string) => v.replace(/[^\p{Nd}]/gu, ""); // any script: 0-9, ٠-٩, ०-९ ...
 /** Shows only the last two digits, always as ten characters, so neither the number nor its length is given away. */
 export const maskPhone = (v: string) => {
   const d = digits(v);
   if (!d) return "";
   return d.length <= 4 ? "X".repeat(d.length) : `XXXXXXXX${d.slice(-2)}`;
 };
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// A real single email address (strict): only that keeps its domain when masked.
+const EMAIL_PART = "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}";
+const EMAIL = new RegExp(`^${EMAIL_PART}$`);
 export const maskEmail = (v: string) => (EMAIL.test(v.trim()) ? `${v.trim()[0]}***@${v.trim().split("@")[1]}` : "XXXX");
 
 const squash = (k: string) => (k.split(".").pop() ?? k).toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -45,17 +47,37 @@ const isTimestamp = (key: string, v: string) =>
   /^\d{1,2}[-/.]\d{1,2}[-/.]\d{4}([ ,T]+\d{1,2}:\d{2}(:\d{2})?\s*([ap]m)?)?$/i.test(v) ||
   new RegExp(`^\\d{1,2}\\s+(${MONTHS})[a-z]*\\s+\\d{4}(,?\\s+\\d{1,2}:\\d{2}(:\\d{2})?\\s*([ap]m)?)?$`, "i").test(v) ||
   (TIME_KEY.test(key) && /^1\d{9}(\d{3})?$/.test(v)); // epoch seconds or ms under a time key
-const EMAIL_TOKEN = /[^\s@,;:<>"'()[\]{}]+@[^\s@,;:<>"'()[\]{}]+\.[a-z]{2,}/gi;
-const DIGIT_RUN = /\+?\d[\d\s().-]*\d/g; // a run of digits with the usual phone separators
+const EMAIL_TOKEN = new RegExp(EMAIL_PART, "g");
+// A run of digits (any script) with the usual phone separators: space ( ) . - / _
+const DIGIT_RUN = /\+?\p{Nd}[\p{Nd}\s().\-/_]*\p{Nd}/gu;
+// Calendar dates inside a run (yyyy-mm-dd, dd/mm/yyyy ...) stay as they are; a "date" that is not a real one is not kept.
+const DATE_IN_RUN = /\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}/g;
+const realDate = (d: string) => {
+  const p = d.split(/[-/.]/).map(Number), [y, m, day] = p[0] > 31 ? p : [p[2], p[1], p[0]];
+  return y >= 1900 && y <= 2099 && m >= 1 && m <= 12 && day >= 1 && day <= 31;
+};
+/** One piece of a run without dates: 8-15 digits is a phone; longer is cut on spaces, and if that leaves short parts every digit goes. */
+const maskSegment = (seg: string) => {
+  const n = digits(seg).length;
+  if (n < 8) return seg;
+  const lead = seg.match(/^\s*/)![0], trail = seg.match(/\s*$/)![0], core = seg.trim();
+  if (n <= 15) return lead + maskPhone(core) + trail;
+  const parts = core.split(/\s+/);
+  return lead + (parts.every((x) => digits(x).length >= 8 && digits(x).length <= 15) ? parts.map(maskPhone).join(" ") : core.replace(/\p{Nd}/gu, "X")) + trail;
+};
 
 /** Masks every email and every run of 8+ digits inside a text (lists, free text, JSON). Runs over 15 digits are split on spaces. */
 function maskText(v: string) {
   const masked = v.replace(EMAIL_TOKEN, (m) => maskEmail(m));
   return masked.replace(DIGIT_RUN, (run) => {
-    const n = digits(run).length;
-    if (n < 8) return run;
-    if (n <= 15) return maskPhone(run);
-    return run.split(/\s+/).map((part) => (digits(part).length >= 8 ? maskPhone(part) : digits(part).length ? "X".repeat(part.length) : part)).join(" ");
+    if (digits(run).length < 8) return run;
+    let out = "", at = 0;
+    for (const m of run.matchAll(DATE_IN_RUN)) {
+      if (!realDate(m[0])) continue;
+      out += maskSegment(run.slice(at, m.index)) + m[0];
+      at = m.index! + m[0].length;
+    }
+    return out + maskSegment(run.slice(at));
   });
 }
 
@@ -70,7 +92,6 @@ export function maskFields(f: Record<string, string>): Record<string, string> {
   for (const [k, raw] of Object.entries(f)) {
     const v = String(raw ?? ""), key = squash(k), t = v.trim();
     if (!t || isTimestamp(key, t)) out[k] = v;
-    else if (EMAIL.test(t)) out[k] = maskEmail(t);
     else if (PHONE_KEY.test(key) && !TIME_KEY.test(key) && digits(v).length >= 4 && /^[+\d\s().-]+$/.test(t)) out[k] = maskPhone(v);
     else out[k] = maskText(v);
   }
