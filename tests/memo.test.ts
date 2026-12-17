@@ -38,3 +38,16 @@ test("gap says how long after in one unit", () => {
   const t = (m: number) => gap(new Date(0), new Date(m * 60_000));
   assert.deepEqual([t(0), t(10), t(60), t(185), t(2880)], ["0 min", "10 min", "1 hour", "3 hours", "2 days"]);
 });
+test("a change that arrives while the answer is still fresh is found by itself, once", async () => {
+  let data = 1, reads = 0, told = 0;
+  const read = () => memo("t|4", 40, async () => { reads++; return data; }, 10_000, () => { told++; });
+  assert.equal(await read(), 1);
+  data = 2; // the event: every open page asks again and still gets the old answer
+  assert.deepEqual([await read(), await read()], [1, 1]);
+  await wait(80);
+  assert.deepEqual([reads, told], [2, 1]);
+  assert.equal(await read(), 2);
+  await wait(80); // nothing new: one more look, then quiet
+  assert.deepEqual([reads, told], [3, 1]);
+  await wait(80); assert.equal(reads, 3);
+});
