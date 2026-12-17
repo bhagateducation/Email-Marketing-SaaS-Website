@@ -8,8 +8,7 @@ import { one, q } from "@/lib/db";
 import { memo } from "@/lib/memo";
 import { LIMIT_LABELS, limitsFor, resetDate, usageFor, type Limits } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, Meter, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
-import { SCORE_BASE, SCORE_SQL } from "@/lib/domain";
+import { Badge, Card, Empty, Meter, PageHeader, Stat, Table } from "@/components/ui";
 import { Phone } from "lucide-react";
 import { AreaChart, Donut, Funnel } from "@/components/charts";
 import { appActivity, type DayActivity } from "@/lib/app-activity";
@@ -18,8 +17,20 @@ import { ChartPie, ShoppingCart, BadgeIndianRupee, TriangleAlert, XCircle } from
 import { sentence } from "@/lib/fmt";
 import { daysOf, spanOf, spanQuery } from "@/lib/range";
 import { DateRange } from "@/components/date-range";
+import { Activity, CalendarDays, Eye, PlayCircle, Tags, Zap } from "lucide-react";
+import { hotCount, topHot } from "@/lib/intent-db";
+import { heatWord } from "@/lib/intent";
+import { guessCategory, timeAgo } from "@/lib/insights";
+import { normalize, parseBody, pick } from "@/lib/appx-map";
 
-export const metadata = { title: "Dashboard" };
+export const metadata = { title: "Overview" };
+
+// Recent activity: what each Appx event is called on the timeline, with its icon tone.
+const EVENT_WORDS: Record<string, [string, string]> = {
+  signup: ["Signed up", "tone-blue"], purchase: ["Purchased", "tone-green"], "demo-lead": ["Demo lead", "tone-amber"], "video-watched": ["Video watched", "tone-violet"],
+  "test-submitted": ["Test submitted", "tone-gray"], "payment-cancelled": ["Checkout cancelled", "tone-red"], contact: ["Website contact", "tone-blue"], refund: ["Refund", "tone-red"],
+};
+const courseCategory = (name: string, description: unknown) => String(description ?? "").match(/Category:\s*([^\n]+)/)?.[1]?.trim() || guessCategory(name);
 
 export default async function Dashboard({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
   const { slug } = await params;
@@ -52,10 +63,15 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   canLeads ? q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? ORDER BY l.id DESC LIMIT 10", [id, from, to]) : [],
   // App activity for the trend chart and the period's numbers.
   ctx.can("reports.view") ? appActivity(id, ws.timezone, chartFrom, to) : none,
-  // Who to call today: unpaid students most likely to buy, with a phone number.
-  canLeads ? memo(`dcall|${id}`, 300_000, () => q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
-      AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
-      AND ${SCORE_BASE} >= 30 HAVING score >= 50 ORDER BY score DESC, l.id DESC LIMIT 6`, [id])) : [], // "hot" everywhere = lead score 50+; emails add at most 20, so under 30 without them never gets there
+  // Who to call today: unpaid students with a phone, hottest intent score first. One "hot" line everywhere (HOT_MIN, lib/intent.ts).
+  canLeads ? memo(`dcall|${id}`, 120_000, async () => {
+    const hot = await topHot(id, 60);
+    if (!hot.length) return [];
+    const score = new Map(hot.map((h) => [h.leadId, h.score]));
+    const rows = await q<{ id: number; name: string; email: string; phone: string }>(`SELECT l.id, l.name, l.email, l.phone FROM leads l WHERE l.workspace_id=? AND l.id IN (?) AND l.phone IS NOT NULL AND l.phone <> ''
+      AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')`, [id, hot.map((h) => h.leadId)]);
+    return rows.map((r) => ({ ...r, score: score.get(Number(r.id)) ?? 0 })).sort((a, b) => b.score - a.score || b.id - a.id).slice(0, 6);
+  }) : [],
   memo(`dp|${id}|${m(pFrom)}|${m(from)}`, 60_000, () => one(`SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
@@ -72,19 +88,42 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   // Things that need a person today: failed emails in the last 24 h.
   ctx.can("campaigns.manage") ? memo(`df|${id}`, 60_000, () => one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)", [id])).then((r) => Number(r?.n ?? 0)) : 0,
   ]);
+  const today = spanOf({}, ws.timezone, "today")!, now = new Date();
+  const [tot, todayEv, recentEv, cats, hot] = await Promise.all([
+    canLeads || ctx.can("reports.view") ? memo(`ov-t|${id}`, 60_000, () => one(`SELECT COUNT(*) students, COALESCE(SUM(l.phone IS NOT NULL AND l.phone <> ''),0) phones,
+        COALESCE(SUM(EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.status='active')),0) paid,
+        (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND status='active') revenue FROM leads l WHERE l.workspace_id=?`, [id, id])) : null,
+    ctx.can("reports.view") ? memo(`ov-d|${id}|${m(today.from)}|${m(now)}`, 60_000, () => one(`SELECT COALESCE(SUM(event='signup'),0) signups, COALESCE(SUM(event='video-watched'),0) videos, COALESCE(SUM(event='demo-lead'),0) demos
+        FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND status IN ('processed','logged') AND created_at >= ? AND created_at < ?`, [id, today.from, now])) : null,
+    canLeads ? memo(`ov-r|${id}`, 30_000, () => q(`SELECT ev.id, ev.event, ev.created_at, ev.payload, ev.lead_id, l.name, l.email, l.phone FROM inbound_events ev JOIN leads l ON l.id=ev.lead_id AND l.workspace_id=ev.workspace_id
+        WHERE ev.workspace_id=? AND ev.status IN ('processed','logged') AND ev.lead_id IS NOT NULL ORDER BY ev.created_at DESC, ev.id DESC LIMIT 15`, [id])) : [],
+    // Top categories, last 30 days: student activity (intent signals) and sales per course, added up by the course's category.
+    ctx.can("reports.view") ? memo(`ov-c|${id}`, 300_000, () => q(`SELECT c.name, c.description, x.activity, x.sales FROM (
+        SELECT course_id, SUM(src='a') activity, SUM(src='s') sales FROM (
+          SELECT course_id, 'a' src FROM intent_signals WHERE workspace_id=? AND course_id IS NOT NULL AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+          UNION ALL SELECT course_id, 's' FROM enrollments WHERE workspace_id=? AND status='active' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) u GROUP BY course_id) x
+        JOIN courses c ON c.id=x.course_id AND c.workspace_id=?`, [id, id, id])) : [],
+    canLeads ? hotCount(id) : 0,
+  ]);
+  const students = Number(tot?.students ?? 0), paidN = Number(tot?.paid ?? 0);
+  const todayAct = byDay.get(today.fromDay);
+  const catMap = new Map<string, { activity: number; sales: number }>();
+  for (const c of cats) { const k = courseCategory(String(c.name), c.description); if (!k) continue; const v = catMap.get(k) ?? { activity: 0, sales: 0 }; v.activity += Number(c.activity); v.sales += Number(c.sales); catMap.set(k, v); }
+  const topCats = [...catMap].map(([label, v]) => ({ label, ...v })).sort((a, b) => b.activity + b.sales - (a.activity + a.sales)).slice(0, 6);
+  const catMax = Math.max(1, ...topCats.map((c) => c.activity + c.sales));
   const k = kRow!;
   const attention: [string, string, string][] = [];
   if (failed24 > 0) attention.push([`${failed24.toLocaleString("en-IN")} emails failed in 24 hours`, `${base}/reports?range=today`, "Why and retarget"]);
   if (k.pendingApps > 0 && ctx.can("scholarships.review")) attention.push([`${k.pendingApps} scholarship application${k.pendingApps > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);
-  if (callList.length > 0) attention.push([`${callList.length}+ hot students are waiting for a call`, `${base}/leads?smart=hot_score_not_bought`, "Open list"]);
+  if (callList.length > 0) attention.push([`${hot.toLocaleString("en-IN")} hot students right now`, `${base}/hot-leads`, "Open hot leads"]);
   const pk = pRow;
   const sum = (k: keyof DayActivity) => [...byDay].reduce((a, [day, d]) => a + (inPeriod.has(day) ? d[k] : 0), 0);
   const pSum = (k: keyof DayActivity) => [...pDays.values()].reduce((a, d) => a + d[k], 0);
 
   return (
     <>
-      <PageHeader info={HELP.dashboard} icon={<LayoutDashboardIcon />} tone="blue" title={`Welcome, ${ctx.user.name.split(" ")[0]}`} desc={`${ws.name} · ${ws.timezone} · ${span.label}${capped ? " (newest 92 days of your range)" : ""}`}>
-        <DateRange href={base} span={span} />
+      <PageHeader info={HELP.dashboard} icon={<LayoutDashboardIcon />} tone="blue" title="Overview" desc={`Welcome back, ${ctx.user.name.split(" ")[0]} · ${ws.name} · ${new Intl.DateTimeFormat("en-IN", { timeZone: ws.timezone, dateStyle: "medium" }).format(now)}`}>
+        <Link href={`${base}/getting-started`} className="btn"><Rocket className="h-3.5 w-3.5" />Getting started</Link>
         {ctx.can("leads.edit") && <Link href={`${base}/leads?new=1`} className="btn-primary"><UserPlus className="h-3.5 w-3.5" />Add lead</Link>}
       </PageHeader>
       {attention.length > 0 && (
@@ -99,6 +138,72 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
           <Link href={`${base}/onboarding`} className="btn-primary btn-sm">Continue setup</Link>
         </div>
       )}
+      {(canLeads || ctx.can("reports.view")) && (
+        <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat href={canLeads ? `${base}/customers` : undefined} label="Total students" value={students.toLocaleString("en-IN")} sub={`${Number(tot?.phones ?? 0).toLocaleString("en-IN")} with a phone number`} icon={<Users />} tone="blue" />
+          {ctx.can("reports.view") && <Stat href={`${base}/enrollments`} label="Total revenue" value={money(Number(tot?.revenue ?? 0))} sub={`${paidN.toLocaleString("en-IN")} paid students`} icon={<BadgeIndianRupee />} tone="green" />}
+          <Stat href={canLeads ? `${base}/audience?paid=unpaid&days=30` : undefined} label="Unpaid students" value={(students - paidN).toLocaleString("en-IN")} sub={canLeads ? `${hot.toLocaleString("en-IN")} hot right now` : "never bought anything"} icon={<Users />} tone="orange" />
+          {ctx.can("reports.view") && <Stat href={`${base}/smart-analytics`} label="Conversion rate" value={`${students ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((paidN / students) * 100) : 0}%`} sub="students who bought something" icon={<ChartPie />} tone="purple" />}
+        </div>
+      )}
+      {ctx.can("reports.view") && (
+        <Card className="mt-3" title="Today" icon={<Zap />} sub={`${today.label} · from your Appx events`}>
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+            {([["Signups", Number(todayEv?.signups ?? 0), null, UserPlus], ["Purchases", todayAct?.purchases ?? 0, money(todayAct?.revenue ?? 0), ShoppingCart], ["Videos watched", Number(todayEv?.videos ?? 0), null, PlayCircle], ["Demo leads", Number(todayEv?.demos ?? 0), null, Eye]] as const).map(([label, v, sub, Icon]) => (
+              <div key={label} className="rounded-xl border border-line px-3.5 py-3">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-mute"><Icon className="h-3.5 w-3.5" />{label}</div>
+                <div className="mt-0.5 text-xl font-extrabold tabular-nums text-ink">{v.toLocaleString("en-IN")}</div>
+                {sub && <div className="text-xs text-mute">{sub}</div>}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+      {(canLeads || ctx.can("reports.view")) && (
+        <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_340px]">
+          {canLeads && (
+            <Card title="Recent activity" icon={<Activity />} pad={false} actions={<Link href={`${base}/customers`} className="btn btn-sm">All students</Link>}>
+              {recentEv.length === 0 ? <Empty title="No student activity yet" desc="Signups, purchases, demos, videos and tests from your Appx webhooks show here as they happen." /> : (
+                <ol className="divide-y divide-line/70">
+                  {recentEv.map((e) => {
+                    const b = parseBody(String(e.payload ?? "")), d = normalize(b);
+                    const course = (pick(b, "coursename", "courseName", "itemName", "item") || d.course).replace(/[\s*]+$/, "");
+                    const extra = e.event === "video-watched" ? pick(b, "videoTitle", "videoName", "lectureName", "title") : e.event === "test-submitted" ? d.test : "";
+                    const [word, tone] = EVENT_WORDS[e.event] ?? [sentence(e.event), "tone-gray"];
+                    return (
+                      <li key={e.id} className="flex items-start gap-3 px-5 py-2.5 max-[479px]:px-3.5">
+                        <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${tone}`}><Activity className="h-3 w-3" /></span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-x-2 text-sm"><Link href={`${base}/leads/${e.lead_id}`} className="font-semibold text-ink hover:text-brand">{e.name || (String(e.email).endsWith("noemail.invalid") ? e.phone : e.email)}</Link><span className="text-copy">{word}</span><span className="text-xs text-mute">{timeAgo(new Date(e.created_at), now)}</span></div>
+                          {(course || extra) && <div className="truncate text-xs text-mute">{[course !== extra ? course : "", extra].filter(Boolean).join(" • ")}</div>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </Card>
+          )}
+          {ctx.can("reports.view") && (
+            <Card title="Top categories" icon={<Tags />} sub="Last 30 days · student activity and sales">
+              {topCats.length === 0 ? <Empty title="No categorized activity in the last 30 days" desc="Course categories come from Appx or from the course name (Army, Navy, SSC...)." /> : (
+                <ul className="space-y-2.5">
+                  {topCats.map((c) => (
+                    <li key={c.label}>
+                      <div className="flex items-baseline justify-between gap-2 text-sm"><span className="min-w-0 truncate font-semibold text-ink">{c.label}</span><span className="shrink-0 text-xs text-mute">{c.activity.toLocaleString("en-IN")} actions · {c.sales.toLocaleString("en-IN")} sales</span></div>
+                      <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-[var(--line)]"><span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(3, ((c.activity + c.sales) / catMax) * 100)}%` }} /></span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+        </div>
+      )}
+      <div className="mb-3 mt-6 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-base font-bold text-ink"><CalendarDays className="h-4 w-4 text-mute" />Leads, email and sales · {span.label}{capped ? " (newest 92 days of your range)" : ""}</h2>
+        <DateRange href={base} span={span} />
+      </div>
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat href={`${base}/leads?${per}`} label="New leads" change={pk ? chg(k.newLeads, pk.newLeads) : null} value={Number(k.newLeads).toLocaleString("en-IN")} sub={`${Number(k.leads).toLocaleString("en-IN")} leads in total`} icon={<Users />} tone="blue" />
         <Stat href={`${base}/enrollments?${per}`} label="Enrollments" change={pk ? chg(k.enr, pk.enr) : null} value={k.enr} sub={k.newLeads ? `${Math.round((k.enr / k.newLeads) * 100)} per 100 new leads` : "No new leads in this period"} icon={<GraduationCap />} tone="green" />
@@ -144,12 +249,12 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         </Card>
         <div className="min-w-0 space-y-3">
           {callList.length > 0 && (
-            <Card title="Call these students today" icon={<Phone />} info={<ul><li>The 6 leads added in the last 60 days with a phone number and no enrollment, highest lead score first.</li><li>The score adds points for a cancelled payment, a hot status from Appx, a demo, a good test score, email opens and clicks in the last 30 days, and joining this week.</li><li>Tap the phone or WA button to reach them; All hot lists every unpaid student scoring 50 or more.</li></ul>} pad={false}
-              actions={<Link href={`${base}/leads?smart=hot_score_not_bought`} className="btn btn-sm">All hot</Link>}>
+            <Card title="Call these students today" icon={<Phone />} info={<ul><li>Up to 6 unpaid students with a phone number whose intent score is hot (10 or more), hottest first.</li><li>The intent score adds points for videos, demos, tests, cancelled payments and website contacts, and halves every week (Settings, Intent scoring).</li><li>Tap the phone or WA button to reach them; All hot opens Hot leads.</li></ul>} pad={false}
+              actions={<Link href={`${base}/hot-leads`} className="btn btn-sm">All hot</Link>}>
               <ul className="divide-y divide-line/70">
                 {callList.map((l) => (
                   <li key={l.id} className="flex items-center gap-2 px-4 py-2.5">
-                    <div className="min-w-0 flex-1"><Link href={`${base}/leads/${l.id}`} className="block truncate text-sm font-semibold text-ink hover:text-brand">{l.name || l.email}</Link><ScoreBadge score={Number(l.score)} /></div>
+                    <div className="min-w-0 flex-1"><Link href={`${base}/leads/${l.id}`} className="block truncate text-sm font-semibold text-ink hover:text-brand">{l.name || l.email}</Link><span className="chip tone-red px-2 py-0.5 text-[11px]">{heatWord(Number(l.score))} · {Number(l.score)}</span></div>
                     <a href={`tel:${l.phone}`} aria-label={`Call ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ico ico-sky text-white hover:brightness-110"><Phone className="h-4 w-4" strokeWidth={2.3} /></a>
                     <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-600 text-xs font-bold text-white shadow-sm hover:bg-green-700">WA</a>
                   </li>

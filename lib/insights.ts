@@ -63,3 +63,53 @@ export function growthInsights(s: Stats, o: { spend?: number; goal?: number; mon
   for (const r of unsold.slice(0, 2)) out.push({ tone: "orange", area: "Category", title: `${r.label}: demos but no sales`, impact: r.demos * aov * 0.1, detail: `${r.demos} demo leads and no purchases in this period. Review price, batch dates and the purchase link for this category.` });
   return out.sort((a, b) => b.impact - a.impact);
 }
+
+// ---------------------------------------------------------------- Smart Analytics, Overview and Getting started (pure helpers)
+
+/** Courses where many students opened the demo and few bought: at least `minDemo` demo students, lowest buy rate first (ties: more demo students first). */
+export function manyLookFewBuy<T extends { name: string; demo: number; bought: number }>(rows: T[], minDemo: number): (T & { rate: number })[] {
+  return rows
+    .filter((r) => r.demo >= minDemo)
+    .map((r) => ({ ...r, rate: r.demo > 0 ? Math.min(100, Math.round((r.bought / r.demo) * 1000) / 10) : 0 }))
+    .sort((a, b) => a.rate - b.rate || b.demo - a.demo || a.name.localeCompare(b.name));
+}
+
+/** The top `n` rows by `key` (rows with 0 are left out), ties by name, each with `bar`: its share of the first row's value (0-100). */
+export function topCourses<T extends { name: string }, K extends keyof T>(rows: T[], key: K, n: number): (T & { bar: number })[] {
+  const v = (r: T) => Number(r[key]) || 0;
+  const top = rows.filter((r) => v(r) > 0).sort((a, b) => v(b) - v(a) || a.name.localeCompare(b.name)).slice(0, Math.max(0, n));
+  const max = top.length ? v(top[0]) : 0;
+  return top.map((r) => ({ ...r, bar: max ? Math.round((v(r) / max) * 100) : 0 }));
+}
+
+/** "just now", "5 min ago", "3 h ago", "2 d ago". */
+export function timeAgo(at: Date, now: Date): string {
+  const s = Math.max(0, (+now - +at) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+}
+
+export type SetupState = { courses: boolean; appxEvents: number; appxTotal: number; sender: boolean; whatsapp: boolean; team: boolean; page: boolean; automation: boolean };
+export type SetupStep = { key: string; title: string; desc: string; href: string; cta: string; state: "done" | "next" | "todo" };
+
+/** The Getting started checklist in a fixed order. The first step not done is "next"; later open steps are "todo". */
+export function setupSteps(s: SetupState): SetupStep[] {
+  const appxDone = s.appxTotal > 0 && s.appxEvents >= s.appxTotal;
+  const steps: (Omit<SetupStep, "state"> & { done: boolean })[] = [
+    { key: "courses", done: s.courses, title: "Add your courses", desc: "Courses with their price and purchase link. Appx adds them on its own when a course event arrives.", href: "/courses", cta: "Open courses" },
+    { key: "appx", done: appxDone, title: `Connect your Appx events (${Math.min(s.appxEvents, s.appxTotal)} of ${s.appxTotal} received)`, desc: "Paste the webhook URLs in Appx so signups, purchases, demos, videos and tests arrive here.", href: "/integrations", cta: "Open integrations" },
+    { key: "sender", done: s.sender, title: "Set up your email sender", desc: "Your sending name and address, so emails reach the inbox.", href: "/settings", cta: "Open settings" },
+    { key: "whatsapp", done: s.whatsapp, title: "Connect a WhatsApp provider", desc: "Until a provider is connected, WhatsApp messages are only simulated and recorded.", href: "/settings", cta: "Open settings" },
+    { key: "team", done: s.team, title: "Invite your team", desc: "Give your counsellors their own login and role.", href: "/team", cta: "Open team" },
+    { key: "page", done: s.page, title: "Publish a landing page", desc: "A page for an ad or a course, with an enquiry form that adds leads.", href: "/pages", cta: "Open landing pages" },
+    { key: "automation", done: s.automation, title: "Switch on a follow-up automation", desc: "For example, a reminder to students who cancelled a payment.", href: "/automations", cta: "Open automations" },
+  ];
+  let next = false;
+  return steps.map(({ done, ...st }) => {
+    if (done) return { ...st, state: "done" as const };
+    if (!next) { next = true; return { ...st, state: "next" as const }; }
+    return { ...st, state: "todo" as const };
+  });
+}
