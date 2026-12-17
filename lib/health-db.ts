@@ -4,7 +4,7 @@ import { canSend } from "./mail";
 import { readSendingPolicy } from "./sending-policy";
 import { hotCount } from "./intent-db";
 import { todayStart } from "./monitor-db";
-import { healthStatus, localHour, rateStatus, workerStatus, type Health } from "./health";
+import { healthStatus, localHour, localMinute, rateStatus, workerStatus, type Health } from "./health";
 
 export type HealthLine = { label: string; sub: string; value: string; status: Health };
 export type HealthCard = { key: string; title: string; lines: HealthLine[]; note?: string };
@@ -16,6 +16,8 @@ export const WATCHED: [string, string][] = [
 ];
 
 const H = 3600e3;
+// Accepted calls: data that arrived. 'rejected' and 'duplicate' are left out of arrivals and volumes.
+const OK_SQL = "'processed','logged','ignored'";
 const n = (v: number) => v.toLocaleString("en-IN");
 export function ago(at: Date | null, now: Date) {
   if (!at) return "never";
@@ -25,27 +27,30 @@ export function ago(at: Date | null, now: Date) {
 
 /** Everything the Health page shows for one workspace. Every query is scoped to it except the shared worker heartbeat and DB ping. */
 export async function loadHealth(ws: { id: number; slug: string; timezone: string; sender?: unknown; mailprefs?: unknown; scoring?: unknown }, now = new Date()): Promise<HealthCard[]> {
-  const tz = ws.timezone || "Asia/Kolkata", hour = localHour(now, tz);
+  const tz = ws.timezone || "Asia/Kolkata", hour = localHour(now, tz), minute = localMinute(now, tz);
   const d1 = new Date(+now - 24 * H), d8 = new Date(+now - 8 * 24 * H), dayStart = todayStart(tz, now);
 
-  // Appx webhooks: last arrival per event (all time, a covering-index read) and the volume of the last 8 days.
+  // Appx webhooks (source 'appx' only, ruling 5): last accepted arrival per event (all time) and the
+  // accepted volume of the last 8 days. Rejected and duplicate calls are not data arriving; they are counted on their own line.
   const t0 = Date.now();
-  const lastRows = await q("SELECT event, MAX(created_at) last FROM inbound_events WHERE workspace_id=? GROUP BY source, event", [ws.id]);
+  // One newest-first read per event on ws_src_event_at, stopping at the first accepted call: cheap however old the history is.
+  const lastRows = await q(WATCHED.map(() => `(SELECT event, created_at last FROM inbound_events FORCE INDEX (ws_src_event_at) WHERE workspace_id=? AND source='appx' AND event=? AND status IN (${OK_SQL}) ORDER BY created_at DESC LIMIT 1)`).join(" UNION ALL "),
+    WATCHED.flatMap(([e]) => [ws.id, e]));
   const dbMs = Date.now() - t0;
-  const last = new Map<string, Date>();
-  for (const r of lastRows) { const t = new Date(r.last); if (!last.has(r.event) || +t > +last.get(r.event)!) last.set(r.event, t); }
-  const vol = await q("SELECT event, SUM(created_at >= ?) c24, SUM(created_at < ?) c7, SUM(status='rejected' AND created_at >= ?) rej FROM inbound_events WHERE workspace_id=? AND created_at >= ? GROUP BY event", [d1, d1, d1, ws.id, d8]);
-  const v = new Map(vol.map((r) => [String(r.event), { c24: Number(r.c24) || 0, avg: (Number(r.c7) || 0) / 7, rej: Number(r.rej) || 0 }]));
+  const last = new Map<string, Date>(lastRows.map((r) => [String(r.event), new Date(r.last)]));
+  const vol = await q(`SELECT event, SUM(created_at >= ?) c24, SUM(created_at < ?) c7 FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN (${OK_SQL}) AND created_at >= ? GROUP BY event`, [d1, d1, ws.id, d8]);
+  const v = new Map(vol.map((r) => [String(r.event), { c24: Number(r.c24) || 0, avg: (Number(r.c7) || 0) / 7 }]));
   const appx: HealthLine[] = WATCHED.map(([event, label]) => {
-    const x = v.get(event) ?? { c24: 0, avg: 0, rej: 0 }, lastAt = last.get(event) ?? null;
-    const status = healthStatus({ event, lastAt, count24h: x.c24, avg7d: x.avg, now, tzHour: hour, everReceived: !!lastAt });
+    const x = v.get(event) ?? { c24: 0, avg: 0 }, lastAt = last.get(event) ?? null;
+    const status = healthStatus({ event, lastAt, count24h: x.c24, avg7d: x.avg, now, tzHour: hour, tzMinute: minute, everReceived: !!lastAt });
     return { label, sub: lastAt ? `last ${ago(lastAt, now)} · 7d avg ${n(Math.round(x.avg))}/day` : "nothing received yet", value: `${n(x.c24)} / 24h`, status };
   });
-  const all24 = [...v.values()].reduce((a, x) => a + x.c24, 0), rej24 = [...v.values()].reduce((a, x) => a + x.rej, 0);
-  appx.push({ label: "Rejected webhooks", sub: !last.size ? "nothing received yet" : rej24 ? "missing keys or a wrong secret: see Integrations › Appx" : "every webhook of the last 24h was accepted", value: `${n(rej24)} / 24h`, status: last.size ? rateStatus(rej24, all24) : "waiting" });
+  const rj = await one("SELECT SUM(status='rejected') rej, COUNT(*) total FROM inbound_events WHERE workspace_id=? AND source='appx' AND created_at >= ?", [ws.id, d1]);
+  const rej24 = Number(rj?.rej) || 0, all24 = Number(rj?.total) || 0;
+  appx.push({ label: "Rejected webhooks", sub: !last.size && !all24 ? "nothing received yet" : rej24 ? "missing keys or a wrong secret: see Integrations › Appx" : "every webhook of the last 24h was accepted", value: `${n(rej24)} / 24h`, status: last.size || all24 ? rateStatus(rej24, all24) : "waiting" });
 
-  // Purchases, by webhook received time.
-  const buys = await q("SELECT payload, created_at FROM inbound_events WHERE workspace_id=? AND event='purchase' AND status IN ('processed','logged') AND created_at >= ? ORDER BY id DESC LIMIT 5000", [ws.id, d1 < dayStart ? d1 : dayStart]);
+  // Purchases from Appx, by webhook received time (accepted only), and Razorpay payments on their own line.
+  const buys = await q(`SELECT payload, created_at FROM inbound_events WHERE workspace_id=? AND source='appx' AND event='purchase' AND status IN (${OK_SQL}) AND created_at >= ? ORDER BY created_at DESC LIMIT 5000`, [ws.id, d1 < dayStart ? d1 : dayStart]);
   let today = 0, todayRs = 0, day = 0;
   for (const b of buys) {
     const at = new Date(b.created_at);
@@ -53,9 +58,12 @@ export async function loadHealth(ws: { id: number; slug: string; timezone: strin
     if (+at >= +dayStart) { today++; todayRs += amountOf(pick(parseBody(String(b.payload ?? "")), "paymentAmount", "amount", "price")); }
   }
   const pv = v.get("purchase") ?? { c24: 0, avg: 0 };
+  const rz = await one(`SELECT MAX(created_at) last, SUM(created_at >= ?) c24 FROM inbound_events WHERE workspace_id=? AND source='razorpay' AND event='purchase' AND status IN (${OK_SQL})`, [d1, ws.id]);
+  const rzLast = rz?.last ? new Date(rz.last) : null;
   const purchases: HealthLine[] = [
-    { label: "Today", sub: "by webhook received time", value: `${n(today)} ${today === 1 ? "sale" : "sales"} · ₹${n(todayRs)}`, status: last.has("purchase") ? "ok" : "waiting" },
+    { label: "Today", sub: "Appx, by webhook received time", value: `${n(today)} ${today === 1 ? "sale" : "sales"} · ₹${n(todayRs)}`, status: last.has("purchase") ? "ok" : "waiting" },
     { label: "Purchases (24h)", sub: `last ${ago(last.get("purchase") ?? null, now)} · 7d avg ${n(Math.round(pv.avg))}/day`, value: n(day), status: appx[1].status },
+    { label: "Razorpay payments (24h)", sub: rzLast ? `last ${ago(rzLast, now)}` : "Razorpay not connected or no payment yet", value: n(Number(rz?.c24) || 0), status: rzLast ? "ok" : "waiting" },
   ];
 
   // Email sending: failed and bounced against everything that went out in the last 24 hours.
@@ -87,7 +95,8 @@ export async function loadHealth(ws: { id: number; slug: string; timezone: strin
   ];
 
   const students = Number((await one("SELECT COUNT(*) c FROM leads WHERE workspace_id=?", [ws.id]))?.c) || 0;
-  const lastAny = [...last.values()].reduce<Date | null>((a, t) => (!a || +t > +a ? t : a), null);
+  const anyRow = await one("SELECT MAX(created_at) last FROM inbound_events WHERE workspace_id=?", [ws.id]);
+  const lastAny = anyRow?.last ? new Date(anyRow.last) : null;
   const system: HealthLine[] = [
     { label: "Database", sub: "time to read this page's webhook summary", value: `${dbMs} ms`, status: dbMs > 2000 ? "warn" : "ok" },
     { label: "Students", sub: "in this workspace", value: n(students), status: "ok" },

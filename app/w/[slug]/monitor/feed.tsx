@@ -10,6 +10,7 @@ const EVERY = 15_000, MAX = 50;
 const ICONS = { signup: UserPlus, purchase: ShoppingCart, "video-watched": PlayCircle, "demo-lead": Target, other: Zap };
 type Data = { rows: MonitorRow[]; counts: Record<MonitorTab, number> };
 
+const maxId = (rows: MonitorRow[]) => rows.reduce((m, r) => Math.max(m, r.id), 0);
 const merge = (fresh: MonitorRow[], cur: MonitorRow[]) => {
   const seen = new Set<number>(), out: MonitorRow[] = [];
   for (const r of [...fresh, ...cur]) if (!seen.has(r.id)) { seen.add(r.id); out.push(r); }
@@ -17,14 +18,15 @@ const merge = (fresh: MonitorRow[], cur: MonitorRow[]) => {
 };
 
 /** The Live Monitor table: asks the feed for rows newer than the newest on screen every 15 s (while the tab is visible) and puts them on top. */
-export function MonitorFeed({ slug, base, tab, tz, initial, canSetup }: { slug: string; base: string; tab: MonitorTab; tz: string; initial: Data; canSetup: boolean }) {
+export function MonitorFeed({ slug, base, tab, demo, tz, initial, canSetup }: { slug: string; base: string; tab: MonitorTab; demo: boolean; tz: string; initial: Data; canSetup: boolean }) {
   const [rows, setRows] = useState(initial.rows);
   const [counts, setCounts] = useState(initial.counts);
   const [state, setState] = useState<"live" | "off" | "new">("live");
-  const top = useRef(initial.rows[0]?.id ?? 0);
+  const top = useRef(maxId(initial.rows)); // poll cursor: the highest id seen, whatever the order on screen
   // A server refresh of the page (the shell's live updates) brings a newer first page: keep what is on screen and add it.
   useEffect(() => {
-    setRows((cur) => { const m = merge(initial.rows, cur); top.current = m[0]?.id ?? 0; return m; });
+    top.current = Math.max(top.current, maxId(initial.rows));
+    setRows((cur) => merge(initial.rows, cur));
     setCounts(initial.counts);
   }, [initial]);
   useEffect(() => {
@@ -33,13 +35,14 @@ export function MonitorFeed({ slug, base, tab, tz, initial, canSetup }: { slug: 
       if (stop) return;
       if (!document.hidden) {
         try {
-          const r = await fetch(`/api/monitor/${encodeURIComponent(slug)}?event=${encodeURIComponent(tab)}&after=${top.current}`, { cache: "no-store", credentials: "same-origin" });
+          const r = await fetch(`/api/monitor/${encodeURIComponent(slug)}?event=${encodeURIComponent(tab)}&after=${top.current}${demo ? "&demo=1" : ""}`, { cache: "no-store", credentials: "same-origin" });
           if (!r.ok) throw new Error(String(r.status));
           const d = (await r.json()) as Data;
           fails = 0;
           setCounts(d.counts);
           if (d.rows.length) {
-            setRows((cur) => { const m = merge(d.rows, cur); top.current = m[0]?.id ?? 0; return m; });
+            top.current = Math.max(top.current, maxId(d.rows));
+            setRows((cur) => merge(d.rows, cur));
             setState("new"); setTimeout(() => setState("live"), 1600);
           } else setState((s) => (s === "off" ? "live" : s));
         } catch { fails++; if (fails >= 2) setState("off"); }
@@ -50,7 +53,7 @@ export function MonitorFeed({ slug, base, tab, tz, initial, canSetup }: { slug: 
     const wake = () => { if (document.visibilityState === "visible") { clearTimeout(timer); tick(); } };
     document.addEventListener("visibilitychange", wake);
     return () => { stop = true; clearTimeout(timer); document.removeEventListener("visibilitychange", wake); };
-  }, [slug, tab]);
+  }, [slug, tab, demo]);
 
   const fmt = new Intl.DateTimeFormat("en-IN", { timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
   const when = (iso: string) => fmt.format(new Date(iso)).replace(/\b(am|pm)\b/, (x) => x.toUpperCase());
@@ -66,10 +69,14 @@ export function MonitorFeed({ slug, base, tab, tz, initial, canSetup }: { slug: 
       </PageHeader>
       <Tabs label="Webhook events" active={tab} className="mb-3"
         items={MONITOR_TABS.map((t) => ({ key: t.key, href: `${base}/monitor?event=${t.key}`, label: t.label, icon: ICONS[t.key], extra: <span className="text-xs font-medium text-mute tabular-nums">+{counts[t.key].toLocaleString("en-IN")} today</span> }))} />
+      {tab === "video-watched" && (
+        <Tabs label="Videos" size="sm" active={demo ? "demo" : "all"} className="mb-3"
+          items={[{ key: "all", href: `${base}/monitor?event=video-watched`, label: "All videos" }, { key: "demo", href: `${base}/monitor?event=video-watched&demo=1`, label: "Only demo videos" }]} />
+      )}
       <div className="card overflow-hidden">
         <DataTable numbered={false} head={["#ID", ...def.head, tab === "other" ? "Time" : "Received at"]}
           empty={rows.length === 0 ? (
-            <Empty title={`No ${def.label.toLowerCase()} yet`}
+            <Empty title={demo ? "No demo videos watched yet" : `No ${def.label.toLowerCase()} yet`}
               desc={tab === "video-watched" ? "Video watches appear here once the Video Watched webhook is added in Appx." : `New ${def.label.toLowerCase()} appear here the moment Appx sends them.`}>
               {tab === "video-watched" && canSetup && <Link href={`${base}/integrations/appx`} className="btn btn-sm">Appx webhook setup</Link>}
             </Empty>

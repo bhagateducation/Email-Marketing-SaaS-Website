@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MONITOR_TABS, cellsFor, countsByTab, maskEmail, maskFields, maskPhone, tabOf, type MonitorRow } from "../lib/monitor.ts";
+import { MONITOR_TABS, cellsFor, countsByTab, isDemoRow, maskEmail, maskFields, maskPhone, tabOf, type MonitorRow } from "../lib/monitor.ts";
 
 const row = (event: string, fields: Record<string, string>, extra: Partial<MonitorRow> = {}): MonitorRow => ({ id: 7, event, status: "processed", note: "", created_at: "2026-12-16T16:35:00Z", fields, ...extra });
 
@@ -77,4 +77,30 @@ test("a refund with the phone in userName shows it as the number (R3), masked or
   assert.deepEqual(cellsFor("other", row("refund", { userName: "+91 98765-43210", transactionId: "T1", paymentAmount: "1299" })).slice(1, 3), ["", "+91 98765-43210"]);
   assert.deepEqual(cellsFor("other", row("refund", maskFields({ userName: "+91 98765-43210" }))).slice(1, 3), ["", "XXXXXXXX10"]);
   assert.deepEqual(cellsFor("other", row("refund", { userName: "Rahul" })).slice(1, 3), ["Rahul", ""]);
+});
+
+test("phones are masked by value and by any phone-like key: a raw Razorpay payment.captured body and a custom webhook", () => {
+  const rzp = maskFields({ "payload.payment.entity.contact": "+919876543210", "payload.payment.entity.email": "buyer@gmail.com", "payload.payment.entity.amount": "129900", "payload.payment.entity.id": "pay_N1abc", contact: "+919876543210" });
+  assert.equal(rzp["payload.payment.entity.contact"], "XXXXXXXX10");
+  assert.equal(rzp.contact, "XXXXXXXX10");
+  assert.equal(rzp["payload.payment.entity.email"], "b***@gmail.com");
+  assert.equal(rzp["payload.payment.entity.amount"], "129900");
+  assert.equal(rzp["payload.payment.entity.id"], "pay_N1abc");
+  const custom = maskFields({ studentMobileNo: "98765 43219", parent_whatsapp: "9123456780", guardianContactNumber: "8000000001", alt: "+91-98111-22233", replyTo: "x.y@school.in", fullName: "Rahul", contactName: "Rahul" });
+  assert.equal(custom.studentMobileNo, "XXXXXXXX19");
+  assert.equal(custom.parent_whatsapp, "XXXXXXXX80");
+  assert.equal(custom.guardianContactNumber, "XXXXXXXX01");
+  assert.equal(custom.alt, "XXXXXXXX33"); // no phone key, but the value is a phone
+  assert.equal(custom.replyTo, "x***@school.in"); // no email key, but the value is an email
+  assert.equal(custom.fullName, "Rahul");
+  assert.equal(custom.contactName, "Rahul"); // a phone-like key without digits is left alone
+});
+
+test("demo videos: the stored isDemo flag first, else demo or free in the video title", () => {
+  assert.equal(isDemoRow({ isDemo: "true", title: "Lecture 1" }), true);
+  assert.equal(isDemoRow({ isDemo: "0", title: "Free demo" }), false);
+  assert.equal(isDemoRow({ videoTitle: "Free class: Maths" }), true);
+  assert.equal(isDemoRow({ title: "Demo class 1" }), true);
+  assert.equal(isDemoRow({ title: "Algebra 4" }), false);
+  assert.equal(isDemoRow({}), false);
 });

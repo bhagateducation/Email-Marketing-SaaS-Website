@@ -13,7 +13,7 @@ export default async function Monitor({ params, searchParams }: { params: Promis
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "leads.view");
-  const base = `/${slug}`, tab = isTab(sp.event) ? sp.event : "signup";
+  const base = `/${slug}`, tab = isTab(sp.event) ? sp.event : "signup", demo = tab === "video-watched" && sp.demo === "1";
   // A new institute with no webhook yet: say where data comes from instead of five empty tabs.
   if (!(await one("SELECT 1 FROM inbound_events WHERE workspace_id=? LIMIT 1", [ctx.ws.id]))) {
     return (
@@ -27,6 +27,6 @@ export default async function Monitor({ params, searchParams }: { params: Promis
       </>
     );
   }
-  const data = await loadMonitor(ctx.ws, tab, { canExport: ctx.can("leads.export") });
-  return <MonitorFeed key={tab} slug={slug} base={base} tab={tab} tz={ctx.ws.timezone || "Asia/Kolkata"} initial={data} canSetup={ctx.can("settings.manage")} />;
+  const data = await loadMonitor(ctx.ws, tab, { canExport: ctx.can("leads.export"), demo });
+  return <MonitorFeed key={`${tab}:${demo}`} slug={slug} base={base} tab={tab} demo={demo} tz={ctx.ws.timezone || "Asia/Kolkata"} initial={data} canSetup={ctx.can("settings.manage")} />;
 }

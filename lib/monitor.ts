@@ -25,6 +25,7 @@ export function countsByTab(rows: { event: string; n: number }[]): Record<Monito
   return out;
 }
 
+const truthy = (v: string) => /^(1|true|yes|y)$/i.test(v.trim());
 const digits = (v: string) => v.replace(/\D/g, "");
 /** Shows only the last two digits, always as ten characters, so neither the number nor its length is given away. */
 export const maskPhone = (v: string) => {
@@ -36,23 +37,36 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export const maskEmail = (v: string) => (EMAIL.test(v.trim()) ? `${v.trim()[0]}***@${v.trim().split("@")[1]}` : "XXXX");
 
 const squash = (k: string) => (k.split(".").pop() ?? k).toLowerCase().replace(/[^a-z0-9]/g, "");
-const PHONE_KEYS = new Set(["phone", "number", "mobile", "mobileno", "mobilenumber", "userphone", "phonenumber", "contactnumber", "whatsapp", "whatsappnumber"]);
-const EMAIL_KEYS = new Set(["email", "useremail", "emailid", "mail", "emailaddress"]);
-const looksLikePhone = (v: string) => /^[+\d\s()-]+$/.test(v.trim()) && digits(v).length >= 8;
+const PHONE_KEY = /phone|mobile|contact|whatsapp|number/;
+const EMAIL_KEY = /e?mail/;
+const NOT_CONTACT = /(time|date|at|id|amount|price|marks|count|total)$/; // timestamps, ids and figures that merely look like numbers
+const looksLikePhone = (v: string) => /^[+\d\s().-]+$/.test(v.trim()) && digits(v).length >= 8 && digits(v).length <= 15;
+const isEmailValue = (v: string) => EMAIL.test(v.trim());
 
-/** Hides phone numbers and email addresses for a viewer without leads.export. Keys of both styles and nested copies (data.x.email). */
+/**
+ * Hides phone numbers and email addresses for a viewer without leads.export, by key and by value: any key that names a
+ * phone (phone, mobile, contact, whatsapp, number) or an email, nested copies (data.x.email), any value that looks like a
+ * phone or an email under any key (Razorpay's `contact`, custom webhooks, Appx's refund userName (R3)).
+ */
 export function maskFields(f: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, raw] of Object.entries(f)) {
     const v = String(raw ?? ""), key = squash(k);
     if (!v) out[k] = v;
-    else if (EMAIL_KEYS.has(key)) out[k] = maskEmail(v);
-    else if (PHONE_KEYS.has(key)) out[k] = maskPhone(v);
-    else if (key === "username" && looksLikePhone(v)) out[k] = maskPhone(v); // Appx's refund webhook sends the phone as userName (R3)
-    else if (/[^@\s]+@[^@\s]+\.[a-z]{2,}/i.test(v)) out[k] = "XXXX"; // an email inside any other field
+    else if (isEmailValue(v)) out[k] = maskEmail(v);
+    else if (EMAIL_KEY.test(key) && v.includes("@")) out[k] = maskEmail(v);
+    else if (PHONE_KEY.test(key) && digits(v).length >= 4 && !NOT_CONTACT.test(key)) out[k] = maskPhone(v);
+    else if (looksLikePhone(v) && !NOT_CONTACT.test(key)) out[k] = maskPhone(v);
+    else if (/[^@\s]+@[^@\s]+\.[a-z]{2,}/i.test(v)) out[k] = "XXXX"; // an email inside a longer text
     else out[k] = v;
   }
   return out;
+}
+
+/** A demo video: the stored isDemo / demo / isFree flag when the payload has one, else "demo" or "free" in the video title. */
+export function isDemoRow(b: Record<string, string>) {
+  const flag = pick(b, "isDemo", "demo", "isFree");
+  return flag ? truthy(flag) : /\b(demo|free)\b/i.test(pick(b, "videoTitle", "videoName", "lectureName", "title"));
 }
 
 const NAME = ["name", "userName", "studentName", "fullName"];
@@ -60,7 +74,6 @@ const PHONE = ["phone", "number", "userPhone", "mobile", "phoneNumber"];
 const EMAILS = ["email", "userEmail", "emailId"];
 const ITEM = ["itemName", "item", "courseName", "title"];
 const money = (raw: string) => (raw === "" ? "" : `₹${amountOf(raw).toLocaleString("en-IN")}`);
-const truthy = (v: string) => /^(1|true|yes|y)$/i.test(v.trim());
 
 /** The cells of one row for its tab, after the #ID column and before "Received at" (both drawn by the page). */
 export function cellsFor(tab: MonitorTab, r: MonitorRow): string[] {
@@ -75,8 +88,7 @@ export function cellsFor(tab: MonitorTab, r: MonitorRow): string[] {
       return [name, phone, p(...ITEM), money(p("paymentAmount", "amount", "price")), p("paymentMode", "mode"), p("couponCode", "coupon"), p("purchaseDate", "time", "datetime")];
     case "video-watched": {
       const video = p("videoTitle", "videoName", "lectureName", "title");
-      const flag = p("isDemo", "demo", "isFree");
-      const demo = flag ? truthy(flag) : /\b(demo|free)\b/i.test(video);
+      const demo = isDemoRow(b);
       return [name, phone, p("courseName", "itemName", "item").replace(/[\s*]+$/, ""), video, demo ? "Yes" : "No", p("watchedAt", "time", "datetime")];
     }
     case "demo-lead":
