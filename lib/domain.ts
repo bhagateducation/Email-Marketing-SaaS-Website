@@ -12,6 +12,7 @@ import { REVENUE_PACK } from "./revenue-automations.ts";
 import { timerHours } from "./pure";
 import { emailWorkReady } from "./sending-engine";
 export { timerHours };
+import { audienceSql, parseAudience } from "./audience";
 import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind, randomToken } from "./pure";
 import { searchSql } from "./search";
 import { PLACEHOLDER_DOMAIN } from "./appx-map";
@@ -19,7 +20,7 @@ import { PLACEHOLDER_DOMAIN } from "./appx-map";
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 // ---------------------------------------------------------------- leads
-export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string; msg_campaign?: string; msg_state?: string; msg_workflow?: string; kind?: string };
+export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string; msg_campaign?: string; msg_state?: string; msg_workflow?: string; kind?: string; audience?: unknown };
 
 const BOUGHT = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active')";
 const TAG = (t: string) => `FIND_IN_SET('${t}', l.tags)`; // constants only, never user input
@@ -175,6 +176,8 @@ export function leadWhere(wsId: number, f: LeadFilter = {}) {
   // Date filter: leads created in [created_from, created_to) (ISO times).
   if (f.created_from && !isNaN(Date.parse(f.created_from))) { w.push("l.created_at >= ?"); p.push(new Date(f.created_from)); }
   if (f.created_to && !isNaN(Date.parse(f.created_to))) { w.push("l.created_at < ?"); p.push(new Date(f.created_to)); }
+  // A segment saved from the Audience page ({ kind: "audience", audience: {...} }): its dates count back from now each time it is used.
+  if (f.audience) { const a = audienceSql(wsId, parseAudience(f.audience), new Date()); w.push(`l.id IN (SELECT aud.lead_id FROM (${a.sql}) aud)`); p.push(...a.params); }
   if (f.consent === "yes") w.push("l.consent = 1 AND l.unsubscribed_at IS NULL");
   if (f.consent === "no") w.push("(l.consent = 0 OR l.unsubscribed_at IS NOT NULL)");
   return { where: w.join(" AND "), params: p };
