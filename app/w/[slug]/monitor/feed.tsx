@@ -60,7 +60,7 @@ export function MonitorFeed({ slug, base, tab, tz, initial, canSetup }: { slug: 
   return (
     <>
       <PageHeader title="Live Monitor" desc="Raw webhook feed · auto-refresh 15s" icon={<Activity />}>
-        <span className="live-chip" data-state={state} title={label} role="status" aria-label={label}>
+        <span className="live-chip !flex-none" data-state={state} title={label} role="status" aria-label={label}>
           <span className="live-chip-dot" aria-hidden />{state === "off" ? "OFFLINE" : "LIVE"}
         </span>
       </PageHeader>
