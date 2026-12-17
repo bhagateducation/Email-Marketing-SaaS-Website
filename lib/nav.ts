@@ -17,12 +17,12 @@ export const GROUPS: NavGroup[] = ["Home", "Students", "Messaging", "Insights", 
 
 export const NAV_ENTRIES: NavEntry[] = [
   { href: "", label: "Overview", icon: "LayoutDashboard", perm: null, group: "Home" },
-  { href: "/getting-started", label: "Getting started", icon: "Rocket", perm: null, group: "Home", ready: false },
+  { href: "/getting-started", label: "Getting started", icon: "Rocket", perm: null, group: "Home" },
   { href: "/monitor", label: "Live monitor", icon: "Activity", perm: "leads.view", group: "Home", ready: false },
 
   { href: "/customers", label: "Students", icon: "Contact", perm: "leads.view", group: "Students" },
   { href: "/hot-leads", label: "Hot leads", icon: "Flame", perm: "leads.view", group: "Students", ready: false },
-  { href: "/audience", label: "Audience", icon: "Users", perm: "leads.view", group: "Students", ready: false },
+  { href: "/audience", label: "Audience", icon: "Users", perm: "leads.view", group: "Students" },
   { href: "/leads", label: "Leads & follow-up", icon: "PhoneCall", perm: "leads.view", group: "Students" },
   { href: "/enrollments", label: "Enrollments", icon: "GraduationCap", perm: "enrollments.manage", group: "Students" },
   { href: "/leads/import", label: "Import", icon: "Upload", perm: "leads.edit", group: "Students" },
@@ -35,7 +35,7 @@ export const NAV_ENTRIES: NavEntry[] = [
   { href: "/pages", label: "Landing pages", icon: "LayoutTemplate", perm: "pages.manage", group: "Messaging" },
 
   { href: "/appx-analytics", label: "Analytics", icon: "ChartPie", perm: "reports.view", group: "Insights" },
-  { href: "/smart-analytics", label: "Smart analytics", icon: "Sparkles", perm: "reports.view", group: "Insights", ready: false },
+  { href: "/smart-analytics", label: "Smart analytics", icon: "Sparkles", perm: "reports.view", group: "Insights" },
   { href: "/sales", label: "Sales", icon: "BadgeIndianRupee", perm: "reports.view", group: "Insights", ready: false },
   { href: "/growth", label: "Growth plan", icon: "TrendingUp", perm: "reports.view", group: "Insights" },
   { href: "/meta-ads", label: "Meta Ads", icon: "Megaphone", perm: "settings.manage", group: "Insights" },

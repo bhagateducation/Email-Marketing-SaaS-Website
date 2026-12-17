@@ -12,8 +12,9 @@ test("navFor with all perms returns groups in order", () => {
 
 test("navFor drops entries that are not ready", () => {
   const all = hrefs(navFor(() => true));
-  for (const h of ["/hot-leads", "/getting-started", "/monitor", "/audience", "/whatsapp", "/smart-analytics", "/sales", "/health"]) assert.ok(!all.includes(h), h);
+  for (const h of NAV_ENTRIES.filter((e) => e.ready === false).map((e) => e.href)) assert.ok(!all.includes(h), h);
   assert.ok(all.includes("/customers"));
+  for (const h of ["/getting-started", "/audience", "/smart-analytics"]) assert.ok(all.includes(h), h);
 });
 
 test("NAV_ENTRIES keeps not-ready entries with perm and group", () => {
@@ -64,7 +65,7 @@ test("viewer (leads.view + reports.view) sees no manage-only items", () => {
 
 test("role without reports.view or leads.view: insight and student items hidden", () => {
   const h = hrefs(navFor((p) => p === "billing.manage"));
-  assert.deepEqual(h, ["", "/billing"]);
+  assert.deepEqual(h, ["", "/getting-started", "/billing"]); // Getting started is open to every member
   // The Billing role also has reports.view: it sees insights but still no student pages.
   const b = hrefs(navFor(role("billing")));
   for (const x of ["/customers", "/leads", "/enrollments"]) assert.ok(!b.includes(x), x);
