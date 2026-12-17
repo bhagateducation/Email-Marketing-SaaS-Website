@@ -82,3 +82,14 @@ test("Appx events that add an intent signal", async () => {
   assert.equal(signalKindFor("contact"), "contact");
   for (const e of ["signup", "purchase", "refund", "course-published", "test-uploaded", "toString"]) assert.equal(signalKindFor(e), null);
 });
+
+test("parseWeights: a partial object keeps the other defaults; bad half-lives clamp", () => {
+  assert.deepEqual(parseWeights({ demo: 8 }), { ...DEFAULT_WEIGHTS, demo: 8 });
+  assert.equal(parseWeights({ halfLifeDays: -3 }).halfLifeDays, 1);
+  assert.equal(parseWeights({ halfLifeDays: "14" }).halfLifeDays, 14);
+});
+
+test("parseWeights: hex and exponent strings fall back to the default", () => {
+  assert.equal(parseWeights({ video: "0x10", demo: "1e2" }).video, DEFAULT_WEIGHTS.video);
+  assert.equal(parseWeights({ video: "0x10", demo: "1e2" }).demo, DEFAULT_WEIGHTS.demo);
+});

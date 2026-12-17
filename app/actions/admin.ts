@@ -199,7 +199,7 @@ export const clientAction = act(async (wsId: number, _p: Result, fd: FormData) =
     await tx(async (c) => {
       for (const t of ["lead_activities", "offer_claims", "scholarship_applications", "enrollments", "messages", "workflow_runs", "workflows", "campaigns", "templates", "pages", "offers",
         "segments", "imports", "suppressions", "leads", "batches", "courses", "inbound_events", "ad_spend", "assets", "jobs", "usage_counters", "support_sessions", "checkout_sessions",
-        "sandbox_subscriptions", "subscription_events", "memberships", "permission_groups", "email_send_days", "email_engine_state"]) await c.query(`DELETE FROM ${t} WHERE workspace_id=?`, [wsId]);
+        "sandbox_subscriptions", "subscription_events", "memberships", "permission_groups", "email_send_days", "email_engine_state", "intent_signals"]) await c.query(`DELETE FROM ${t} WHERE workspace_id=?`, [wsId]);
       await c.query("DELETE FROM settings WHERE k IN (?, ?)", [`gads:${wsId}`, `client_note:${wsId}`]);
       await c.query("DELETE FROM workspaces WHERE id=?", [wsId]);
     });

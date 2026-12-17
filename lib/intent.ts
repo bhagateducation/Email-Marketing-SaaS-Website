@@ -55,7 +55,7 @@ export function parseWeights(json: unknown): Weights {
   if (typeof json === "string") { try { o = JSON.parse(json); } catch { o = null; } }
   const src = o && typeof o === "object" && !Array.isArray(o) ? (o as Record<string, unknown>) : {};
   const num = (v: unknown, def: number, min: number, max: number) => {
-    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+    const n = typeof v === "number" ? v : typeof v === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN; // plain decimals only, not "0x10" or "1e2"
     return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
   };
   const out = { ...DEFAULT_WEIGHTS };

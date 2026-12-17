@@ -176,7 +176,7 @@ export const saveScoring = act(async (slug: string, _p: Result, fd: FormData) =>
     const raw: Record<string, number> = {};
     for (const k of SIGNAL_KINDS) {
       const v = n(fd, k);
-      if (v === null || v < 0 || v > WEIGHT_MAX) throw new Fail(`Each weight must be a whole number from 0 to ${WEIGHT_MAX}.`);
+      if (v === null || v < 0 || v > WEIGHT_MAX) throw new Fail(`Each weight must be from 0 to ${WEIGHT_MAX} (decimals are rounded).`);
       raw[k] = v;
     }
     const hl = n(fd, "halfLifeDays");

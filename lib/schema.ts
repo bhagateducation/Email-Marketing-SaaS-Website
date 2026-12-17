@@ -117,6 +117,9 @@ export const MIGRATIONS: Record<number, string[]> = {
     `CREATE TABLE IF NOT EXISTS intent_signals (${id}, ${ws}, lead_id BIGINT UNSIGNED NOT NULL, course_id BIGINT UNSIGNED NULL, kind VARCHAR(20) NOT NULL,
       weight INT NOT NULL, ${ts}, KEY ws_lead (workspace_id, lead_id, created_at), KEY ws_course (workspace_id, course_id, created_at),
       KEY ws_created (workspace_id, created_at, lead_id, weight)) ${T}`,
+    // ref: one signal per real-world event when two sources report it (an Appx cancelled payment and Razorpay's payment.failed).
+    "ALTER TABLE intent_signals ADD COLUMN IF NOT EXISTS ref VARCHAR(80) NULL",
+    "ALTER TABLE intent_signals ADD UNIQUE KEY IF NOT EXISTS ws_ref (workspace_id, lead_id, kind, ref)",
     "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS scoring LONGTEXT NULL",
   ],
   // Student search at any size (lib/search.ts): phone_key holds a number's last 10 digits, and a full-text index finds words in names and emails.

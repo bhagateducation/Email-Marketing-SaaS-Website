@@ -167,7 +167,10 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
   // Buying intent (lib/intent.ts): video, demo-lead, test-submitted, payment-cancelled and contact each add one weighted signal.
   // apply() only runs for a new event (an identical body within 24 hours is answered "duplicate" before this), so Appx retries add none.
   // addSignal never throws. A "video" event (task B2) only needs `case "video"` below with `await signal()`.
-  const signal = () => addSignal(ws, event, L, course?.id ?? null);
+  // A failed payment is often reported twice (Appx's cancelled payment and Razorpay's payment.failed, with different bodies and Appx sends no
+  // payment id), so it counts once per course per hour. Other events count once per transaction id when they carry one.
+  const signal = () => addSignal(ws, event, L, course?.id ?? null, null,
+    event === "payment-cancelled" ? `${course?.id ?? ""}-${new Date().toISOString().slice(0, 13)}` : d.txn ? `${course?.id ?? ""}-${d.txn}` : null);
   const extra: Record<string, string> = { test_title: d.test, marks: d.marks, total_marks: d.total, amount: d.amount ? String(d.amount) : "", purchase_link: d.link };
   const key = d.txn || d.when || "";
   // Tell Meta about real purchases and leads (Conversions API), when switched on. Never fails the webhook.

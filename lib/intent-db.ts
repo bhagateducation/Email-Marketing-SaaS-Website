@@ -14,18 +14,22 @@ export async function weightsFor(workspaceId: number): Promise<Weights> {
 /**
  * Stores one intent signal for an Appx event (video, demo-lead, test-submitted, payment-cancelled, contact), weighted with the
  * workspace's weights at this moment. Never throws: a webhook must not fail because of its score, so a failure is logged and skipped.
- * `at` is when it happened (defaults to now, the time it was received).
+ * `at` is when it happened (defaults to now, the time it was received). `ref` names the real-world event (such as a payment id): a second
+ * report of the same event from another source (Appx and Razorpay both report a failed payment) adds no second signal.
  */
-export async function addSignal(ws: Row, event: string, leadId: number, courseId: number | null, at?: Date | null): Promise<boolean> {
+export async function addSignal(ws: Row, event: string, leadId: number, courseId: number | null, at?: Date | null, ref?: string | null): Promise<boolean> {
   const kind = signalKindFor(event);
   if (!kind || !leadId) return false;
   try {
     const w = weightsOf(ws)[kind];
     const when = at && !isNaN(+at) && +at <= Date.now() ? at : null;
-    await run("INSERT INTO intent_signals (workspace_id, lead_id, course_id, kind, weight, created_at) VALUES (?,?,?,?,?,COALESCE(?, UTC_TIMESTAMP()))",
-      [ws.id, leadId, courseId ?? null, kind, w, when]);
-    return true;
+    const r = await run("INSERT IGNORE INTO intent_signals (workspace_id, lead_id, course_id, kind, weight, ref, created_at) VALUES (?,?,?,?,?,?,COALESCE(?, UTC_TIMESTAMP()))",
+      [ws.id, leadId, courseId ?? null, kind, w, ref ? String(ref).slice(0, 80) : null, when]);
+    return r.affectedRows > 0;
   } catch (e) {
+    // A deadlock or lock timeout has rolled back the whole webhook transaction: carrying on would write the rest outside it.
+    const errno = (e as { errno?: number })?.errno;
+    if (errno === 1213 || errno === 1205) throw e;
     console.error(`[intent] signal not stored (workspace ${ws.id}, lead ${leadId}, ${kind}):`, (e as Error)?.message ?? e);
     return false;
   }
@@ -56,17 +60,17 @@ export async function leadScores(workspaceId: number, leadIds?: number[], opts: 
 export async function topHot(workspaceId: number, limit = 50, opts: { now?: Date; weights?: Weights; minScore?: number } = {}): Promise<{ leadId: number; score: number }[]> {
   const now = opts.now ?? new Date(), w = opts.weights ?? (await weightsFor(workspaceId)), min = opts.minScore ?? HOT_MIN;
   const rows = await q<{ lead_id: number; s: number }>(
-    `SELECT lead_id, ${decayed} s FROM intent_signals WHERE workspace_id=? AND created_at > ? GROUP BY lead_id HAVING s >= ? ORDER BY s DESC, lead_id DESC LIMIT ?`,
-    [now, w.halfLifeDays * 86400, workspaceId, since(now, w), min - 0.05, Math.max(1, Math.min(1000, Math.floor(limit) || 1))]);
-  return rows.map((r) => ({ leadId: Number(r.lead_id), score: roundScore(Number(r.s)) })).filter((r) => r.score >= min);
+    `SELECT lead_id, ${decayed} s FROM intent_signals WHERE workspace_id=? AND created_at > ? GROUP BY lead_id HAVING ROUND(s, 1) >= ? ORDER BY s DESC, lead_id DESC LIMIT ?`,
+    [now, w.halfLifeDays * 86400, workspaceId, since(now, w), min, Math.max(1, Math.min(1000, Math.floor(limit) || 1))]);
+  return rows.map((r) => ({ leadId: Number(r.lead_id), score: Math.max(min, roundScore(Number(r.s))) }));
 }
 
 /** How many leads are hot (score >= HOT_MIN) right now. */
 export async function hotCount(workspaceId: number, opts: { now?: Date; weights?: Weights } = {}): Promise<number> {
   const now = opts.now ?? new Date(), w = opts.weights ?? (await weightsFor(workspaceId));
   const r = await one<{ n: number }>(
-    `SELECT COUNT(*) n FROM (SELECT ${decayed} s FROM intent_signals WHERE workspace_id=? AND created_at > ? GROUP BY lead_id HAVING s >= ?) t`,
-    [now, w.halfLifeDays * 86400, workspaceId, since(now, w), HOT_MIN - 0.05]);
+    `SELECT COUNT(*) n FROM (SELECT ${decayed} s FROM intent_signals WHERE workspace_id=? AND created_at > ? GROUP BY lead_id HAVING ROUND(s, 1) >= ?) t`,
+    [now, w.halfLifeDays * 86400, workspaceId, since(now, w), HOT_MIN]);
   return Number(r?.n ?? 0);
 }
 

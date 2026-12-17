@@ -472,7 +472,7 @@ async function kindOfCourse(wsId: number, courseId?: number | null) {
 export async function deleteLeads(wsId: number, ids: number[]) {
   if (!ids.length) return 0;
   return tx(async (c) => {
-    for (const t of ["enrollments", "offer_claims", "scholarship_applications", "workflow_runs", "messages", "inbound_events", "lead_activities"])
+    for (const t of ["enrollments", "offer_claims", "scholarship_applications", "workflow_runs", "messages", "inbound_events", "lead_activities", "intent_signals"])
       await run(`DELETE FROM ${t} WHERE workspace_id=? AND lead_id IN (?)`, [wsId, ids], c);
     return (await run("DELETE FROM leads WHERE workspace_id=? AND id IN (?)", [wsId, ids], c)).affectedRows;
   });
