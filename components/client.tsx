@@ -2,7 +2,8 @@
 import { Children, cloneElement, createContext, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import Link, { useLinkStatus } from "next/link";
+import Link from "@/components/panel-link";
+import { useLinkStatus } from "next/link";
 import { publicPathname } from "@/lib/paths";
 import { csvCell } from "@/lib/csv";
 import { headIcon, iconFor, toneOf } from "./icons";
@@ -329,7 +330,7 @@ export function PeriodPills({ items }: { items: { label: string; href: string; o
   return <>{items.map((i) => {
     const on = picked ? picked === i.href : i.on;
     return <Link key={i.href} href={i.href} aria-current={on ? "true" : undefined} onClick={() => setPicked(i.href)}
-      className={cx("rounded-full px-3 py-1 text-[12px] font-semibold transition", on ? "bg-brand text-white shadow-[0_6px_14px_-5px_rgb(31_63_180/.7)]" : "text-copy hover:text-brand")}>{i.label}</Link>;
+      className={cx("period-choice px-3 py-1 text-[12px] font-semibold transition-colors", on ? "bg-brand text-white" : "text-copy hover:text-brand")}>{i.label}</Link>;
   })}</>;
 }
 
@@ -356,17 +357,17 @@ export function Shell({ groups, base, name, brand, mark, footer, search, switche
   const picked = PHONE_TABS.map((h) => all.find((i) => own(i, h))).filter((i): i is ShellItem => !!i);
   const tabs = [...picked, ...all.filter((i) => !picked.includes(i))].slice(0, 4);
   return (
-    <div className="panel-shell flex min-h-dvh">
+    <div data-section={active ?? ""} className="panel-shell flex min-h-dvh">
       <TopProgress />
       <Toaster />
       <Sidebar groups={groups} base={base} brand={brand} mark={mark} footer={footer} initialRail={initialRail} />
       <div className="flex min-w-0 flex-1 flex-col pb-[var(--mobile-bar-h)]">
         <div className="sticky top-0 z-30">
           <Topbar mark={mark} crumb={current && group?.group !== current.label ? group?.group : undefined} title={current?.label ?? name} switcher={switcher}
-            actions={<><QuickJump groups={groups} base={base} search={search} />{liveSlug && active !== "/monitor" && active !== "/health" && <LiveSync slug={liveSlug} />}<ThemeToggle /><InstallApp /></>} />
+            actions={<><QuickJump groups={groups} base={base} search={search} />{liveSlug && active !== "/monitor" && active !== "/health" && <LiveSync key={liveSlug} slug={liveSlug} every={active === "/emails" || active === "" ? 5000 : 15000} />}<ThemeToggle /><InstallApp /></>} />
         </div>
         {notices}
-        <main className="mx-auto w-full min-w-0 max-w-[1400px] px-[14px] pb-12 pt-4 sm:px-7 sm:pb-[60px] sm:pt-5">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1600px] px-3 pb-12 pt-4 sm:px-5 sm:pb-[60px] sm:pt-5 xl:px-7">{children}</main>
       </div>
       <MobileBar items={tabs} all={all} base={base} more={
         <>
@@ -390,6 +391,9 @@ const PHONE_TABS = ["", "/customers", "/hot-leads", "/emails"];
 export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number }) {
   const router = useRouter();
   const [state, setState] = useState<"live" | "off" | "new">("live");
+  const [refreshing, refresh] = useTransition();
+  const inFlight = useRef(false);
+  useEffect(() => { inFlight.current = refreshing; }, [refreshing]);
   const [at, setAt] = useState<string>("");
   const ver = useRef<number | null>(null), pending = useRef(false);
   useEffect(() => {
@@ -400,19 +404,21 @@ export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number 
     };
     const apply = () => {
       if (stop || !pending.current) return;
-      if (busy()) return; // tried again on the next tick or when focus leaves the field
+      if (document.hidden || inFlight.current || busy()) return; // tried again on the next tick or when focus leaves the field
       pending.current = false;
-      startTransition(() => router.refresh());
+      inFlight.current = true;
+      refresh(() => router.refresh());
       setState("new"); setAt(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }));
       setTimeout(() => setState("live"), 1600);
     };
     let reading = false;
+    const controller = new AbortController();
     const tick = async () => {
       if (stop || reading) return;
       reading = true;
       if (document.visibilityState === "visible") {
         try {
-          const r = await fetch(`/api/live/${encodeURIComponent(slug)}`, { cache: "no-store", credentials: "same-origin" });
+          const r = await fetch(`/api/live/${encodeURIComponent(slug)}`, { signal: controller.signal, cache: "no-store", credentials: "same-origin" });
           if (!r.ok) throw new Error(String(r.status));
           const { v } = (await r.json()) as { v: number };
           fails = 0;
@@ -431,7 +437,7 @@ export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number 
     tick();
     document.addEventListener("visibilitychange", wake);
     document.addEventListener("focusout", leave);
-    return () => { stop = true; clearTimeout(timer); document.removeEventListener("visibilitychange", wake); document.removeEventListener("focusout", leave); };
+    return () => { stop = true; controller.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", wake); document.removeEventListener("focusout", leave); };
   }, [slug, every, router]);
   const label = state === "off" ? "Live updates paused: reconnecting" : at ? `Live: updated at ${at}` : "Live: updates by itself";
   return (
@@ -476,6 +482,7 @@ function textOf(n: ReactNode): string {
   if (n == null || typeof n === "boolean") return "";
   if (typeof n === "string" || typeof n === "number") return String(n);
   if (Array.isArray(n)) return n.map(textOf).join(" ");
+  if (isValidElement<{ "data-sort"?: string | number }>(n) && n.props["data-sort"] != null) return String(n.props["data-sort"]);
   if (isValidElement(n)) return textOf((n.props as { children?: ReactNode }).children);
   return "";
 }
@@ -536,7 +543,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const [hidden, setHidden] = useState<number[]>([]);
   const [widths, setWidths] = useState<Record<number, number>>({});
   const [dense, setDense] = useState(false);
-  const [grid, setGrid] = useState(true);
+  const [grid, setGrid] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
   const [picked, setPicked] = useState<string[]>([]);

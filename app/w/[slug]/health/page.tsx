@@ -1,7 +1,7 @@
-import Link from "next/link";
-import { Database, HeartPulse, Mail, Receipt, Webhook, Workflow } from "lucide-react";
+import Link from "@/components/panel-link";
+import { CircleCheck, CirclePause, CircleX, Database, HeartPulse, Mail, Receipt, TriangleAlert, Webhook, Workflow } from "lucide-react";
 import { AutoRefresh } from "@/components/client";
-import { Badge, Card, PageHeader } from "@/components/ui";
+import { Badge, Card, PageHeader, Stat } from "@/components/ui";
 import { wsPage } from "@/lib/auth";
 import { one } from "@/lib/db";
 import { APPX_EVENTS } from "@/lib/appx-map";
@@ -14,10 +14,11 @@ import { effectivePerMinute, readSendingPolicy, sendingDecision } from "@/lib/se
 
 export const metadata = { title: "Health" };
 const tone = { Down: "red", Warning: "amber", OK: "green", Waiting: "gray" } as const;
+const indicator = { Down: CircleX, Warning: TriangleAlert, OK: CircleCheck, Waiting: CirclePause };
 const number = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 1 });
 function Metric({ label, value, state }: { label: string; value: string; state?: Check }) {
-  return <div className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13px]">
-    <dt className="text-mute">{label}</dt>
+  return <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px] first:pt-0 last:pb-0">
+    <dt className="text-copy">{label}</dt>
     <dd className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 text-right font-semibold text-ink tabular-nums">{value}{state && <Badge tone={tone[state]}>{state}</Badge>}</dd>
   </div>;
 }
@@ -61,31 +62,37 @@ export default async function Health({ params }: { params: Promise<{ slug: strin
   const at = (date: Date | null) => date ? fmtDate(date, tz, true) : "No activity yet";
   return <>
     <AutoRefresh minutes={1} />
-    <PageHeader title="Health" icon={<HeartPulse />} desc="Webhook activity, email delivery and background jobs. Updates every minute.">
+    <PageHeader title="Health" icon={<HeartPulse />} desc={`Checked ${at(now)} · Updates every minute`}>
       <Link className="btn" href={`/${slug}/integrations`}>Integrations</Link>
     </PageHeader>
-    <section className="card mb-3 flex flex-wrap items-center gap-2 px-4 py-3" aria-label="Health summary">
-      {states.map((state) => <Badge key={state} tone={tone[state]}>{`${checks.filter((s) => s === state).length} ${state}`}</Badge>)}
-      <span className="ml-auto text-xs text-mute">Checked {at(now)}</span>
+    <section className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:gap-3" aria-label="Health summary">
+      {states.map((state) => {
+        const Icon = indicator[state];
+        return <Stat key={state} label={state === "OK" ? "Healthy" : state} value={checks.filter((s) => s === state).length} icon={<Icon />} tone={tone[state]} />;
+      })}
     </section>
     <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <Card title="Appx webhooks" icon={<Webhook />} pad={false} sub="Last 24 hours compared with the previous seven days."
+      <Card title="AppX webhooks" icon={<Webhook />} pad={false} sub="Last 24 hours and the prior seven-day average."
         actions={<Link className="btn btn-sm" href={`/${slug}/integrations/appx`}>Setup</Link>}>
+        <div aria-hidden className="hidden grid-cols-[minmax(0,1fr)_4rem_4rem_5rem] items-center gap-2 border-b border-line bg-page px-4 py-2 text-right text-xs font-semibold text-mute sm:grid">
+          <span className="text-left">Event</span><span>24h</span><span>Avg/day</span><span>Status</span>
+        </div>
         <ul className="divide-y divide-line">
           {ordered.map(({ event, last, lastBad, state, detail, received, priorWeek }) =>
-            <li key={event} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-[13px]">
+            <li key={event} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-4 py-2.5 text-[13px] hover:bg-page sm:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem]">
               <div className="min-w-0">
                 <Link prefetch={false} href={`/${slug}/integrations/appx?event=${event}#appx-log`} className="font-semibold text-ink hover:text-brand hover:underline">{APPX_EVENTS[event].label}</Link>
                 <p className="mt-0.5 text-xs text-mute">{lastBad && (!last || lastBad > last) ? `Rejected ${at(lastBad)}` : at(last)}</p>
-                {(state === "Down" || state === "Warning") && <p className="mt-0.5 text-xs text-ink">{detail}</p>}
+                {(state === "Down" || state === "Warning") && <p className="mt-0.5 text-xs text-copy">{detail}</p>}
               </div>
-              <div className="ml-auto flex items-center gap-3">
-                <div className="text-right tabular-nums"><strong>{number(received)}</strong> in 24h<p className="text-xs text-mute">{number(priorWeek / 7)} avg/day</p></div>
-                <span className="min-w-16 text-right"><Badge tone={tone[state]}>{state}</Badge></span>
+              <div className="col-span-2 flex gap-3 text-xs tabular-nums sm:contents sm:text-[13px]">
+                <span className="font-semibold text-ink sm:text-right">{number(received)}<span className="sm:sr-only"> in 24h</span></span>
+                <span className="text-mute sm:text-right">{number(priorWeek / 7)}<span className="sm:sr-only"> avg/day</span></span>
               </div>
+              <span className="col-start-2 row-start-1 text-right sm:col-start-auto sm:row-start-auto"><Badge tone={tone[state]}>{state}</Badge></span>
             </li>)}
         </ul>
-        <p className="border-t border-line px-4 py-3 text-xs text-mute">Video counts use the last view per student and video across receivers. Successful views appear on student profiles. Counts exclude duplicate deliveries.</p>
+        <p className="border-t border-line px-4 py-3 text-xs text-mute">Counts exclude duplicates. Videos use the last watch per student and video across receivers.</p>
       </Card>
       <div className="grid min-w-0 gap-3">
         <Card title="Email delivery" icon={<Mail />} sub="Messages created in the last 24 hours." actions={<Link className="btn btn-sm" href={`/${slug}/integrations/email`}>Mailbox</Link>}>

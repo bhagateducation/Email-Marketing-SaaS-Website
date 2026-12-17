@@ -59,7 +59,7 @@ export function useIntent(base: string) {
     return {
       prefetch: false as const,
       onMouseEnter: () => { cancel(); timer.current = setTimeout(warm, 75); },
-      onMouseLeave: cancel, onFocus: warm, onTouchStart: warm,
+      onMouseLeave: cancel, onFocus: (e: React.FocusEvent<HTMLAnchorElement>) => { if (e.target.matches(":focus-visible")) warm(); }, onTouchStart: warm,
     };
   };
 }

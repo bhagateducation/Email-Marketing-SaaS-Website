@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { Activity, ChartNoAxesCombined, FlaskConical, MailCheck, Plug, ShieldCheck, Unplug, Webhook } from "lucide-react";
 import { IntegrationGuide } from "@/components/integration-guide";
 import { AppxSetup } from "@/components/appx-setup";

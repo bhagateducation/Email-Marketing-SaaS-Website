@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { Activity, BadgeIndianRupee, CircleAlert, ExternalLink, Eye, Film, Image as ImageIcon, KeyRound, Layers, LayoutDashboard, ListChecks, MapPin, MousePointerClick, Phone, Play, Radio, Search, Smartphone, Target, Type, Unplug, Wallet } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";

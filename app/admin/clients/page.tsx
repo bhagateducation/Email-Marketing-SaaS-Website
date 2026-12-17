@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { Building2 as Building2Icon } from "lucide-react";
 import { Plus } from "lucide-react";
 import { adminCtx } from "@/lib/auth";

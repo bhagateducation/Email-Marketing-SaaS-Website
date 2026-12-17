@@ -1,14 +1,15 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
+import { StudentTable, CustomerTable, MailTable } from "@/components/customer-tables";
 import { StudentTabs } from "@/components/student-tabs";
 import { LabelIcon } from "@/components/icons";
-import { BadgeIndianRupee, Ban, Contact, Crown, Download, MailCheck, MailOpen, MailX, Repeat, Search, ShieldOff, Users } from "lucide-react";
+import { BadgeIndianRupee, Ban, Contact, Crown, Download, MailCheck, MailX, Repeat, Search, Users } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { memo } from "@/lib/memo";
 import { money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, NewBadge, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
-import { LinkSpinner, MoreMenu, FilterMenu } from "@/components/client";
+import { Card, Empty, PageHeader, Stat } from "@/components/ui";
+import { FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
 import { readScope } from "@/lib/scope";
 import { kindSql, leadKindSql } from "@/lib/pure";
@@ -59,7 +60,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
     const where = `l.workspace_id=?${find ? ` AND ${find.sql}` : ""}${bought}${hot}${scopeSql}${dateSql("l.created_at")}`;
     const p = [id, ...(find?.params ?? []), ...dateP];
     const [t, list] = await Promise.all([one(`SELECT COUNT(*) t FROM ${from} WHERE ${where}`, p), q(
-      `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.tags, l.created_at, ${STATUS_SQL} mail, ${hot ? JOINED_SCORE : SCORE_SQL} score,
+      `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.created_at, ${STATUS_SQL} mail, ${hot ? JOINED_SCORE : SCORE_SQL} score,
          (SELECT COALESCE(SUM(e.amount),0) FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') spent,
          (SELECT GROUP_CONCAT(c.name SEPARATOR ' · ') FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') courses
        FROM ${from} WHERE ${where} ORDER BY ${sp.sort === "score" || sp.bought === "hot" ? "score DESC, l.id DESC" : "l.id DESC"} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER])]);
@@ -91,11 +92,14 @@ export default async function Customers({ params, searchParams }: { params: Prom
   }
   const k = await tiles;
   const pages = Math.max(1, Math.ceil(total / PER));
+  const listProps = { base, start: (page - 1) * PER, canExport: ctx.can("leads.export") };
+  const identity = (r: Record<string, unknown>) => ({ id: String(r.id), name: String(r.name ?? ""), email: String(r.email) });
+  const mailStatus = (r: Record<string, unknown>): [string, string] => MAIL_STATUS[String(r.mail)] ?? ["—", "gray"];
   const fresh = (d: unknown) => !!d && Date.now() - +new Date(d as string) < 7 * 864e5;
 
   return (
     <>
-      <PageHeader title="Student database" icon={<Contact />} tone="green" desc="Every student in one place: paid or not, what they bought, and whether you can email them." info={<><p>Three views of the same students, kept up to date by your Appx webhooks.</p><ul><li><b>All students</b>: everyone, with courses bought and total paid. Tick rows to change status, tag or delete in bulk.</li><li><b>Paid customers</b>: lifetime value, repeat buyers, first and last purchase.</li><li><b>Email database</b>: who can be emailed, who unsubscribed or bounced, and opens and clicks.</li></ul><p>The four tiles count all time and skip refunded orders; the dates you pick filter only the table (students added, or for paid customers, purchases made). Click a tile to open its list.</p></>}>
+      <PageHeader title="Student database" icon={<Contact />} tone="green" desc="Purchases, lead scores and email activity." info={<><p>Three views of the same students, kept up to date by your Appx webhooks.</p><ul><li><b>All students</b>: everyone, with courses bought and total paid. Tick rows to change status, tag or delete in bulk.</li><li><b>Paid customers</b>: lifetime value, repeat buyers, first and last purchase.</li><li><b>Email database</b>: who can be emailed, who unsubscribed or bounced, and opens and clicks.</li></ul><p>The four tiles count all time and skip refunded orders; the dates you pick filter only the table (students added, or for paid customers, purchases made). Click a tile to open its list.</p></>}>
         <DateRange href={`${base}/customers`} span={span} all keep={{ tab, q: search, status: sp.status, bought: sp.bought, sort: sp.sort }} />
         {ctx.can("leads.export") && <a href={`${base}/leads/export?${new URLSearchParams(Object.entries({ q: search, ...spanParams(span), smart: tab === "customers" ? "buyers" : "" }).filter(([, v]) => v))}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>
@@ -119,7 +123,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
 
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
-        <form className="filters min-w-[260px] flex-1" role="search" aria-label="Search and filter students">
+        <form className="filters min-w-0 flex-1" role="search" aria-label="Search and filter students">
           <input type="hidden" name="tab" value={tab} />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
@@ -134,53 +138,24 @@ export default async function Customers({ params, searchParams }: { params: Prom
         </form>
         </div>
         {rows.length === 0 ? <Empty title={search || sp.status || sp.bought || span ? "Nothing matches these filters" : tab === "customers" ? "No paying customers yet" : tab === "all" ? "No students found" : "No email addresses yet"} desc={search || sp.status || sp.bought || span ? "Try another search, period or filter." : tab === "customers" ? "Purchases from your Appx app appear here automatically." : "Signups, demos and imports add students here."} /> : tab === "all" ? (
-          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined}
-            head={["Student", "Score", "Phone", "Courses bought", "Paid", "Status", "Mail", "Source", "Joined", ""]}>
-            {rows.map((r) => {
-              const [ml, mt] = MAIL_STATUS[String(r.mail)] ?? ["—", "gray"];
-              return (
-                <tr key={String(r.id)} data-id={String(r.id)}>
-                  <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="break-words font-semibold text-ink hover:text-brand">{String(r.name || r.email)}{fresh(r.created_at) && <> <NewBadge /></>}</Link><span className="block break-words text-[11px] text-mute">{String(r.email)}</span></td>
-                  <td><ScoreBadge score={Number(r.score)} /></td>
-                  <td className="whitespace-nowrap">{r.phone ? String(r.phone) : "—"}</td>
-                  <td className="max-w-[240px] break-words" title={String(r.courses ?? "")}>{r.courses ? String(r.courses) : <span className="text-mute">Not paid yet</span>}</td>
-                  <td className="tabular-nums font-semibold text-ink">{Number(r.spent) ? money(Number(r.spent)) : "—"}</td>
-                  <td><Badge>{String(r.status)}</Badge></td><td><Badge tone={mt}>{ml}</Badge></td>
-                  <td>{sentence(r.source)}</td><td className="whitespace-nowrap">{fmtDate(r.created_at as Date, tz)}</td>
-                  <td className="text-right"><MoreMenu><Link href={`${base}/leads/${r.id}`}>Open profile</Link>{r.phone ? <a href={`tel:${r.phone}`}>Call</a> : null}{r.phone ? <a href={`https://wa.me/${String(r.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer">WhatsApp</a> : null}<a href={`mailto:${r.email}`}>Write an email</a></MoreMenu></td>
-                </tr>
-              );
-            })}
-          </Table>
+          <StudentTable {...listProps}
+            bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined}
+            rows={rows.map((r) => ({
+              ...identity(r), phone: String(r.phone ?? ""), status: String(r.status), courses: String(r.courses ?? ""),
+              spent: Number(r.spent) ? money(Number(r.spent)) : "—", source: String(r.source), score: Number(r.score),
+              fresh: fresh(r.created_at), date: fmtDate(r.created_at as Date, tz), mail: mailStatus(r),
+            }))} />
         ) : tab === "customers" ? (
-          <Table start={(page - 1) * PER} head={["Customer", "Courses bought", "Orders", "Lifetime value", "First purchase", "Last purchase", ""]}>
-            {rows.map((r) => (
-              <tr key={String(r.id)}>
-                <td className="max-w-[230px]"><Link href={`${base}/leads/${r.id}`} className="flex items-center gap-1.5 break-words font-semibold text-ink hover:text-brand">{String(r.name || r.email)}</Link><span className="block break-words text-[11px] text-mute">{String(r.email)}</span></td>
-                <td className="max-w-[280px] break-words" title={String(r.courses ?? "")}>{String(r.courses ?? "—")}</td>
-                <td className="tabular-nums"><span className="inline-flex items-center gap-1.5">{n(r.orders)}{Number(r.orders) > 1 && <Badge tone="blue">repeat</Badge>}</span></td>
-                <td className="tabular-nums font-semibold text-ink">{money(Number(r.spent))}</td>
-                <td className="whitespace-nowrap">{fmtDate(r.first_at as Date, tz)}</td><td className="whitespace-nowrap">{fmtDate(r.last_at as Date, tz)}</td>
-                <td className="text-right"><MoreMenu><Link href={`${base}/leads/${r.id}`}>Open profile</Link>{r.phone ? <a href={`tel:${r.phone}`}>Call {String(r.phone)}</a> : null}<a href={`mailto:${r.email}`}>Write an email</a></MoreMenu></td>
-              </tr>
-            ))}
-          </Table>
+          <CustomerTable {...listProps} rows={rows.map((r) => ({
+            ...identity(r), phone: String(r.phone ?? ""), orders: Number(r.orders), courses: String(r.courses ?? "—"),
+            spent: money(Number(r.spent)), first: fmtDate(r.first_at as Date, tz), last: fmtDate(r.last_at as Date, tz),
+          }))} />
         ) : (
-          <Table start={(page - 1) * PER} head={["Email", "Mail status", "Source", "Emails sent", "Opened", "Clicked", "Last email", "Added"]}>
-            {rows.map((r) => {
-              const [label, tone] = MAIL_STATUS[String(r.mail)] ?? ["—", "gray"];
-              return (
-                <tr key={String(r.id)}>
-                  <td className="max-w-[240px]"><Link href={`${base}/leads/${r.id}`} className="block break-words font-semibold text-ink hover:text-brand">{String(r.email)}</Link><span className="block break-words text-[11px] text-mute">{String(r.name || "")}</span></td>
-                  <td><Badge tone={tone}>{r.mail === "suppressed" ? <><ShieldOff className="h-3 w-3" />{label}</> : label}</Badge></td>
-                  <td>{sentence(r.source)}</td><td className="tabular-nums">{n(r.sent)}</td>
-                  <td className="tabular-nums">{n(r.opened)}{Number(r.sent) > 0 && <span className="text-mute"> ({Math.round((Number(r.opened ?? 0) / Number(r.sent)) * 100)}%)</span>}</td>
-                  <td className="tabular-nums">{n(r.clicked)}</td><td className="whitespace-nowrap">{r.last_sent ? fmtDate(r.last_sent as Date, tz) : "—"}</td>
-                  <td className="whitespace-nowrap">{fmtDate(r.created_at as Date, tz)}</td>
-                </tr>
-              );
-            })}
-          </Table>
+          <MailTable {...listProps} rows={rows.map((r) => ({
+            ...identity(r), source: String(r.source), date: fmtDate(r.created_at as Date, tz), mail: mailStatus(r),
+            suppressed: r.mail === "suppressed", sent: Number(r.sent ?? 0), opened: Number(r.opened ?? 0),
+            clicked: Number(r.clicked ?? 0), last: fmtDate(r.last_sent as Date | undefined, tz),
+          }))} />
         )}
         {pages > 1 && (
           <div className="flex items-center justify-between border-t border-line/80 px-3 py-2 text-[12px]">

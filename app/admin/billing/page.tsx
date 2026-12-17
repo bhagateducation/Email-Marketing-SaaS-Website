@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { CreditCard as CreditCardIcon } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { q } from "@/lib/db";

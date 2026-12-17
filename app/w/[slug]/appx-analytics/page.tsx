@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import type { ReactNode } from "react";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
@@ -39,8 +39,12 @@ export default async function Analytics({ params, searchParams }: { params: Prom
   const { range, s, p } = A;
   const c = (e: string, x = s) => x.count[e] ?? 0;
   const canEdit = ctx.can("campaigns.manage");
-  const emails = [...new Set([...s.recovery.open, ...s.recentPurchases, ...s.recentTests, ...s.topSpenders, ...(tab === "tests" ? s.topScorers : [])].map((r) => r.email).filter(Boolean))];
-  const leadRows = emails.length ? await q(`SELECT l.email, l.id, l.tags, EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.status='active') bought FROM leads l WHERE l.workspace_id=? AND l.email IN (?)`, [ctx.ws.id, emails]) : [];
+  const people = tab === "tests" ? [...s.recentTests, ...s.topScorers]
+    : tab === "students" ? [...s.recovery.open, ...s.recentPurchases, ...s.topSpenders]
+    : tab === "revenue" && ctx.can("leads.view") ? A.renewals.slice(0, 100) : [];
+  const emails = [...new Set(people.map((r) => r.email).filter(Boolean))];
+  const bought = tab === "tests" ? "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.status='active')" : "0";
+  const leadRows = emails.length ? await q(`SELECT l.email, l.id, ${tab === "students" ? "l.tags" : "NULL"} tags, ${bought} bought FROM leads l WHERE l.workspace_id=? AND l.email IN (?)`, [ctx.ws.id, emails]) : [];
   const leadId = new Map<string, number>(leadRows.map((r) => [r.email, r.id]));
   const callOf = new Map<string, string>(leadRows.map((r) => [r.email, /(^|,)call:done(,|$)/.test(r.tags ?? "") ? "done" : /(^|,)call:later(,|$)/.test(r.tags ?? "") ? "later" : ""]));
   const ownsCourse = new Set(leadRows.filter((r) => Number(r.bought)).map((r) => r.email as string));
@@ -65,7 +69,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
   const who = (email: string, name = "") => !pii ? "Student" : leadId.has(email) ? <Link href={`${base}/leads/${leadId.get(email)}`} className="text-brand hover:underline">{name || email}</Link> : (name || email || "—");
   const keep = { days: range.custom ? "" : String(range.days), from: range.custom ? sp.from ?? "" : "", to: range.custom ? sp.to ?? "" : "", course: A.opt.course, category: A.opt.category, tab };
   const qs = (extra: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ ...keep, ...extra }).filter(([, v]) => v)).toString();
-  const toInput = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
+  const toInput = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format;
   // One list of periods for the pills (bigger screens) and the one-button picker (phones). Today = since midnight; Yesterday = that calendar day.
   const yDay = toInput(new Date(Date.now() - 864e5));
   const periods = ([["1", "Today"], ["y", "Yesterday"], ["7", "Weekly"], ["30", "Monthly"]] as const).map(([d, l]) => [d, l, qs(d === "y" ? { days: "", from: yDay, to: yDay } : { days: d, from: "", to: "" }), d === "y" ? range.custom && sp.from === yDay && sp.to === yDay : !range.custom && Number(d) === range.days] as const);
@@ -74,15 +78,16 @@ export default async function Analytics({ params, searchParams }: { params: Prom
   const aov = c("purchase") ? Math.round(s.gross / c("purchase")) : 0, aovP = c("purchase", p) ? Math.round(p.gross / c("purchase", p)) : 0;
   const isNew = (title: string) => s.published.some((x) => x.title === title && Date.now() - +x.at < NEW_DAYS * 864e5);
   const newCats = new Set(s.published.filter((x) => +new Date() - +x.at < NEW_DAYS * 864e5).map((x) => x.category));
-  const insights = growthInsights(s, { spend: A.spendTotal, goal: A.goals.monthly, monthNet: A.month.net, dayOfMonth: A.month.dayOfMonth, daysInMonth: A.month.daysInMonth });
+  const insights = tab === "overview" ? growthInsights(s, { spend: A.spendTotal, goal: A.goals.monthly, monthNet: A.month.net, dayOfMonth: A.month.dayOfMonth, daysInMonth: A.month.daysInMonth }) : [];
   const roas = A.spendTotal ? s.net / A.spendTotal : 0;
   const reachedLeads = A.spend.reduce((a, r) => a + Number(r.leads ?? 0), 0) || c("signup") + c("demo-lead") + c("contact");
 
-  const heatmap = (
+  const heatMax = tab === "students" ? Math.max(1, ...s.heat.flat()) : 1;
+  const heatmap = tab === "students" && c("purchase") > 0 && (
     <div className="overflow-x-auto">
       <table className="text-[10.5px]" aria-label="Purchases by weekday and hour">
         <thead><tr><th />{Array.from({ length: 24 }, (_, h) => <th key={h} scope="col" className="w-[18px] font-normal text-mute">{h % 3 === 0 ? h : ""}</th>)}</tr></thead>
-        <tbody>{s.heat.map((row, i) => <tr key={i}><th scope="row" className="pr-1.5 text-left font-normal text-mute">{WD[i]}</th>{row.map((v, h) => <td key={h} title={`${WD[i]} ${hour12(h)} · ${v} purchases`} className="p-[1px]"><span className="block h-[16px] w-[16px] rounded-[4px] transition hover:scale-125" style={{ background: v ? `rgba(47,86,214,${0.15 + 0.85 * (v / Math.max(1, ...s.heat.flat()))})` : "var(--chart-grid)" }} /></td>)}</tr>)}</tbody>
+        <tbody>{s.heat.map((row, i) => <tr key={i}><th scope="row" className="pr-1.5 text-left font-normal text-mute">{WD[i]}</th>{row.map((v, h) => <td key={h} title={`${WD[i]} ${hour12(h)} · ${v} purchases`} className="p-[1px]"><span className="block h-[16px] w-[16px] rounded-[4px] transition hover:scale-125" style={{ background: v ? `rgba(47,86,214,${0.15 + 0.85 * (v / heatMax)})` : "var(--chart-grid)" }} /></td>)}</tr>)}</tbody>
       </table>
     </div>
   );
@@ -131,7 +136,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
       </nav>
 
-      {A.cur.length === 0 && tab !== "ads" ? (
+      {A.eventCount === 0 && tab !== "ads" ? (
         <Card><Empty title="No Appx events in this period" desc="Once your app sends webhooks, sales, products, signups and test results appear here."><Link href={`${base}/integrations`} className="btn btn-sm">Open Appx integration</Link></Empty></Card>
       ) : tab === "overview" ? (
         <>

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { Building2 as Building2Icon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ArrowLeft, BadgeIndianRupee, CalendarClock, ExternalLink, KeyRound, Mail, Settings2, StickyNote, Trash2, Users } from "lucide-react";

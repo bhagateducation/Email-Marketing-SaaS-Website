@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { LayoutTemplate as LayoutTemplateIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Eye, Info, Share2, SlidersHorizontal } from "lucide-react";

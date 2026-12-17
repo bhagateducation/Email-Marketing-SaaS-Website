@@ -1,5 +1,5 @@
 import { MessageCircle } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { redirect } from "next/navigation";
 import { HELP } from "@/components/help";
 import { LayoutDashboard as LayoutDashboardIcon } from "lucide-react";

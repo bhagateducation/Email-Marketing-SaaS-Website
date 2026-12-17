@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { BadgeIndianRupee, CalendarClock, GraduationCap, Link2, ListChecks, Package, Percent, Receipt, Target, Timer, TrendingUp, Trophy, Users } from "lucide-react";
 import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
 import { PillNav } from "@/components/ads-report";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { LabelIcon } from "@/components/icons";
 import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Building2, CalendarClock, Check as CheckIcon, FileUp, Mail, Megaphone, PartyPopper, Phone, Plug, Rocket as RocketIcon, Sparkles, Users, Webhook, Workflow } from "lucide-react";
 import { redirect } from "next/navigation";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { BadgeIndianRupee, ChartNoAxesCombined, ChartPie, GraduationCap, MonitorPlay, ReceiptIndianRupee, ShoppingBag, TrendingDown, Trophy } from "lucide-react";
 import { Card, Empty, PageHeader, Stat, Table } from "@/components/ui";
 import { DateRange } from "@/components/date-range";

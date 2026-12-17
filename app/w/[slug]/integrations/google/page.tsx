@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { IntegrationGuide } from "@/components/integration-guide";
 import { Unplug } from "lucide-react";
 import { ActionButton } from "@/components/client";
@@ -9,8 +9,8 @@ import { readAds } from "@/lib/ads";
 import { decrypt } from "@/lib/mail";
 import { googleApp, listAccounts } from "@/lib/google-api";
 import { integrationStatus } from "@/lib/integration-status";
-import { Badge, PageHeader, Upgrade } from "@/components/ui";
-import { IntegrationsNav, STATE } from "@/components/integrations-nav";
+import { PageHeader, Upgrade } from "@/components/ui";
+import { ConnectionBar, IntegrationsNav } from "@/components/integrations-nav";
 import { GoogleCard, GoogleGuide } from "@/components/ads-connect";
 import { adsAction } from "@/app/actions/growth";
 
@@ -36,8 +36,8 @@ export default async function GoogleIntegration({ params, searchParams }: { para
         <IntegrationGuide k="google" label="Google Ads" href={`/${slug}/integrations/google`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="google" status={status} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]"><b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>{(cfg.google || cfg.googlePending) && <ActionButton action={act} fields={{ intent: "google_disconnect" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Google Ads? Imported spend is kept, and you can connect again any way you like."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</div>
-      <div className="max-w-3xl"><GoogleCard cfg={cfg} act={act} tz={ctx.ws.timezone} hook={hook} slug={slug} ready={!!app} accounts={accounts} error={sp.google_error} pickError={pickError} /></div>
+      <ConnectionBar item={me}>{(cfg.google || cfg.googlePending) && <ActionButton action={act} fields={{ intent: "google_disconnect" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Google Ads? Imported spend is kept, and you can connect again any way you like."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}</ConnectionBar>
+      <div className="min-w-0"><GoogleCard cfg={cfg} act={act} tz={ctx.ws.timezone} hook={hook} slug={slug} ready={!!app} accounts={accounts} error={sp.google_error} pickError={pickError} /></div>
       <GoogleGuide ready={!!app} />
     </>
   );

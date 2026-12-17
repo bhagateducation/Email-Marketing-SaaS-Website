@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { wsPage } from "@/lib/auth";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";

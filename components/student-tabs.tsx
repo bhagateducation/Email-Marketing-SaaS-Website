@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { Crown, MailOpen, UserRound, Users } from "lucide-react";
 import { LinkSpinner } from "@/components/client";
 

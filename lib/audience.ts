@@ -51,28 +51,42 @@ export function activityWindow(rule: AudienceRule, now: Date) {
  * AppX intent counts one signal per course, kind and UTC day. Videos count distinct
  * lessons by last view, never a lifetime view count attributed to the selected week.
  */
-export function audienceQuery(wsId: number, rule: AudienceRule, now = new Date()) {
+export function audienceQuery(wsId: number, rule: AudienceRule, now = new Date(), pageIds?: number[]) {
   const f = rule.filters, { from, to } = activityWindow(rule, now);
-  const events: string[] = [], params: unknown[] = [];
+  const events: string[] = [], compact: string[] = [], params: unknown[] = [];
   const wanted = (k: string) => !f.did || f.did === k || f.without === k;
-  const add = (sql: string) => { events.push(sql); params.push(wsId, from, to); };
+  // Ranking and totals need no labels. Keep course strings out of the UNION's
+  // temporary table unless there is a course filter. For the detail pass, push
+  // the 50 ids into every branch before GROUP_CONCAT sorts a student's history.
+  const add = (alias: string, at: string, action: string, courses: string, source: string, extra: unknown[] = [], compactSource = source) => {
+    const only = pageIds ? pageIds.length ? ` AND ${alias}.lead_id IN (?)` : " AND FALSE" : "";
+    const names = `, ${courses}, ${action} action_key`;
+    const select = (columns: string, table: string) => `SELECT ${alias}.lead_id${columns}, ${at} happened FROM ${table}${only}`;
+    events.push(select(names, source));
+    compact.push(f.course || rule.scope ? select(names, source) : select(f.without ? `, ${action} action_key` : "", compactSource));
+    params.push(wsId, from, to, ...extra);
+    if (pageIds?.length) params.push(pageIds);
+  };
   const kinds = ["test", "cancelled", "demo", "contact"].filter(wanted);
   if (kinds.length) {
     if (kinds.includes("test")) kinds.push("test-high");
-    add(`SELECT s.lead_id, NULL course_id, s.course, IF(s.kind='test-high','test',s.kind) action_key, s.at happened
-      FROM intent_signals s WHERE s.workspace_id=? AND s.at>=? AND s.at<? AND s.kind IN (?)`);
-    params.push(kinds);
+    add("s", "s.at", "IF(s.kind='test-high','test',s.kind)", "NULL course_id, s.course",
+      "intent_signals s WHERE s.workspace_id=? AND s.at>=? AND s.at<? AND s.kind IN (?)", [kinds]);
   }
-  if (wanted("video")) add(`SELECT v.lead_id, v.course_id, COALESCE(c.name,v.course) course, 'video' action_key, v.last_at happened
-    FROM video_views v LEFT JOIN courses c ON c.workspace_id=v.workspace_id AND c.id=v.course_id
-    WHERE v.workspace_id=? AND v.last_at>=? AND v.last_at<?`);
-  if (wanted("purchase")) add(`SELECT e.lead_id, e.course_id, c.name course, 'purchase' action_key, e.created_at happened
-    FROM enrollments e JOIN courses c ON c.workspace_id=e.workspace_id AND c.id=e.course_id
+  if (wanted("video")) {
+    const condition = "WHERE v.workspace_id=? AND v.last_at>=? AND v.last_at<?";
+    add("v", "v.last_at", "'video'", "v.course_id, COALESCE(c.name,v.course) course",
+      `video_views v LEFT JOIN courses c ON c.workspace_id=v.workspace_id AND c.id=v.course_id ${condition}`, [], `video_views v ${condition}`);
+  }
+  if (wanted("purchase")) add("e", "e.created_at", "'purchase'", "e.course_id, c.name course",
+    `enrollments e JOIN courses c ON c.workspace_id=e.workspace_id AND c.id=e.course_id
     WHERE e.workspace_id=? AND e.created_at>=? AND e.created_at<? AND e.status='active'`);
-  if (wanted("signup")) add(`SELECT i.lead_id, a.course_id, COALESCE(c.name,'') course, 'signup' action_key, i.created_at happened
-    FROM inbound_events i JOIN leads a ON a.workspace_id=i.workspace_id AND a.id=i.lead_id
-    LEFT JOIN courses c ON c.id=a.course_id AND c.workspace_id=i.workspace_id
-    WHERE i.workspace_id=? AND i.created_at>=? AND i.created_at<? AND i.source='appx' AND i.event='signup' AND i.status IN ('processed','logged')`);
+  if (wanted("signup")) {
+    const condition = "WHERE i.workspace_id=? AND i.created_at>=? AND i.created_at<? AND i.source='appx' AND i.event='signup' AND i.status IN ('processed','logged')";
+    add("i", "i.created_at", "'signup'", "a.course_id, COALESCE(c.name,'') course",
+      `inbound_events i JOIN leads a ON a.workspace_id=i.workspace_id AND a.id=i.lead_id
+       LEFT JOIN courses c ON c.id=a.course_id AND c.workspace_id=i.workspace_id ${condition}`, [], `inbound_events i ${condition}`);
+  }
 
   let course = "";
   if (f.course || rule.scope) {
@@ -89,7 +103,7 @@ export function audienceQuery(wsId: number, rule: AudienceRule, now = new Date()
     GROUP_CONCAT(DISTINCT ev.action_key ORDER BY ev.action_key) actions,
     SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(ev.course,'') ORDER BY ev.happened DESC,ev.course SEPARATOR '\\n'),'\\n',1) course`;
   const activity = (columns: string) => `SELECT ev.lead_id${columns}
-    FROM (${events.join(" UNION ALL ")}) ev ${course} GROUP BY ev.lead_id
+    FROM (${(columns === details ? events : compact).join(" UNION ALL ")}) ev ${course} GROUP BY ev.lead_id
     HAVING COUNT(*)>=?${f.without ? " AND SUM(ev.action_key=?)=0" : ""}`;
   params.push(Number(f.min));
   if (f.without) params.push(f.without);
@@ -114,6 +128,8 @@ export function audienceQuery(wsId: number, rule: AudienceRule, now = new Date()
   const paid = "EXISTS (SELECT 1 FROM enrollments p WHERE p.workspace_id=l.workspace_id AND p.lead_id=l.id AND p.status='active' AND p.amount>0)";
   return {
     params, ids: `SELECT l.id ${source()}`,
+    page: `SELECT l.id, COUNT(*) OVER() total, SUM(${paid}) OVER() paid, SUM(claims.lead_id IS NULL) OVER() unclaimed
+      ${source(", MAX(ev.happened) last_seen")} ORDER BY a.last_seen DESC,l.id DESC`,
     list: `SELECT l.id,l.name,l.phone,l.email,a.actions,a.course,a.hits,a.last_seen,claims.lead_id IS NOT NULL claimed,calls.lead_id IS NOT NULL answered,${paid} paid ${source(details)} ORDER BY a.last_seen DESC,l.id DESC`,
     stats: `SELECT COUNT(*) total,SUM(${paid}) paid,SUM(claims.lead_id IS NULL) unclaimed ${source()}`,
   };

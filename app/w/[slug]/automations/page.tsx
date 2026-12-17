@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { EmailNav } from "@/components/email-nav";
 import { HELP } from "@/components/help";
 import { Workflow as WorkflowIcon, BookOpen, ClipboardCheck, FileText, Layers, Package, Plus } from "lucide-react";

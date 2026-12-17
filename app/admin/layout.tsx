@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { KeyRound, LogOut } from "lucide-react";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";

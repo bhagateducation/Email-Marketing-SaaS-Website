@@ -1,7 +1,7 @@
 // Server-rendered SVG charts. No chart library: they ship zero JS and animate with CSS (see .chart-* in globals.css).
 import type { ReactNode } from "react";
 
-export const PALETTE = ["#2f56d6", "#c0265f", "#7c86f6", "#10b981", "#0b8ac4", "#f59e0b", "#ef4444", "#84cc16", "#f97316", "#64748b"];
+export const PALETTE = ["#596ccb", "#bb53bd", "#24aca9", "#89c958", "#839ce4", "#ce6584", "#c39443", "#8663b3", "#54accb", "#64748b"];
 const fmt = (v: number) => (Math.abs(v) >= 1e7 ? `${(v / 1e7).toFixed(1)}Cr` : Math.abs(v) >= 1e5 ? `${(v / 1e5).toFixed(1)}L` : Math.abs(v) >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : String(Math.round(v)));
 
 export { Chart, Chart as AreaChart, type Series } from "./chart";

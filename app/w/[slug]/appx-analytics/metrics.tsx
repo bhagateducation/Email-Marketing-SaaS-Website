@@ -5,7 +5,7 @@ import { money } from "@/lib/billing";
 import { hour12 } from "@/lib/pure";
 import { SCORE_SQL } from "@/lib/domain";
 import type { loadAnalytics } from "@/lib/analytics";
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { Card, Table, change } from "@/components/ui";
 
 type A = Awaited<ReturnType<typeof loadAnalytics>>;

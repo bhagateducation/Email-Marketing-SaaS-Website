@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import Form from "next/form";
 import { Banknote, BookmarkPlus, Download, Phone, Search, Ticket, UserRound, UsersRound, Wallet } from "lucide-react";
 import { CopyButton, Modal } from "@/components/client";
@@ -27,14 +27,17 @@ export default async function Audience({ params, searchParams }: {
   const base = `/${slug}/audience`, id = ctx.ws.id, tz = ctx.ws.timezone;
   const rule = audienceRule(sp, scope, tz);
   if (!rule) return <Card><Empty title="Check the filters" desc="Choose a valid date range and activity."><Link href={base} className="btn">Reset filters</Link></Empty></Card>;
-  const f = rule.filters, query = audienceQuery(id, rule);
+  const now = new Date(), f = rule.filters, query = audienceQuery(id, rule, now);
   const page = Math.max(1, Math.min(1_000_000, Math.floor(Number(sp.page) || 1)));
   const offset = (page - 1) * PER;
-  const [courses, [summary], rows] = await Promise.all([
+  const [courses, matching] = await Promise.all([
     q(`SELECT id,name FROM courses c WHERE workspace_id=?${scope ? ` AND ${kindSql("c")}=?` : ""} ORDER BY name`, scope ? [id, scope] : [id]),
-    q(query.stats, query.params),
-    q(query.list + " LIMIT ? OFFSET ?", [...query.params, PER, offset]),
+    q(query.page + " LIMIT ? OFFSET ?", [...query.params, PER, offset]),
   ]);
+  // An out-of-range page has no row from which to read the window totals.
+  const summary = matching[0] ?? (offset ? (await q(query.stats, query.params))[0] : { total: 0, paid: 0, unclaimed: 0 });
+  const details = audienceQuery(id, rule, now, matching.map((r) => r.id));
+  const rows = matching.length ? await q(details.list, details.params) : [];
   const total = Number(summary.total), paid = Number(summary.paid ?? 0), pages = Math.ceil(total / PER);
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
   const pageLink = (n: number) => `${base}?${qs}&page=${n}`;

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { redirect } from "next/navigation";
 import { BadgeIndianRupee, Download, Mail, ShoppingBag, Split } from "lucide-react";
 import { DateRange } from "@/components/date-range";

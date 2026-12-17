@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { MessageCircle, Workflow } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { wsPage } from "@/lib/auth";

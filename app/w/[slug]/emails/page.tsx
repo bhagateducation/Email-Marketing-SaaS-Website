@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { redirect } from "next/navigation";
 import { readScope } from "@/lib/scope";
 import { leadKindSql } from "@/lib/pure";

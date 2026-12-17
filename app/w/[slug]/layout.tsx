@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { cookies } from "next/headers";
 import { KeyRound, LifeBuoy, LogOut, TriangleAlert } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";

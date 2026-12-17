@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Mail, ShieldCheck, Smartphone } from "lucide-react";
 import { currentOwner } from "@/lib/auth";

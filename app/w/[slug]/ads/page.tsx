@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { LabelIcon } from "@/components/icons";
 import { BadgeIndianRupee, ChartPie, CircleAlert, Target } from "lucide-react";
 import { wsPage } from "@/lib/auth";

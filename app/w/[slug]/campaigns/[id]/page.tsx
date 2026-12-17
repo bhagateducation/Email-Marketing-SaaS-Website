@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { EmailEditor } from "@/components/email-editor";
 import { emailDocument, previewHtml } from "@/lib/mail";
 import { uploadEmailImage } from "@/app/actions/email";

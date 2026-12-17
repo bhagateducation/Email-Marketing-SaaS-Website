@@ -1,5 +1,5 @@
 // Pieces shared by the Meta Ads and Google Ads pages: section tabs, period tabs, status filter, comparison table.
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import type { ReactNode } from "react";
 import { ArrowLeftRight, CircleStop, ListChecks, Pause, Play, TrendingDown, TrendingUp } from "lucide-react";
 import { AD_PERIODS, type AdPeriod } from "@/lib/pure";

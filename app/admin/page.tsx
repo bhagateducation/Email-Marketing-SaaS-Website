@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { BadgeIndianRupee, Building2, CalendarClock, CircleAlert, Crown, Inbox, LayoutDashboard as LayoutDashboardIcon, Repeat, TriangleAlert, UserPlus, Wallet } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { one, q } from "@/lib/db";

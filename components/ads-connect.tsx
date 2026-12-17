@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { CircleAlert, ExternalLink, RefreshCw, Rocket, Target, Unplug, UsersRound } from "lucide-react";
 import { googleScript, META_AUDIENCES, type AdsConfig } from "@/lib/ads";
 import { SMART_SEGMENTS } from "@/lib/domain";

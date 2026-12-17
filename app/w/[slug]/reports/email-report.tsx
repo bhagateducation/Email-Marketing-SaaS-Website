@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { memo, memoTime } from "@/lib/memo";
 import type { ReactNode } from "react";
 import { ActionForm, Submit } from "@/components/client";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { CircleAlert, Database, HardDrive, Image as ImageIcon, RefreshCw } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { getSetting, q } from "@/lib/db";

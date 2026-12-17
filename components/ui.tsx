@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { ChevronRight, Inbox, Lock, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
 import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
@@ -61,7 +61,7 @@ const TILE_TONE: Record<string, string> = {
 /** One tile of a tile row (product types, filters): solid icon, label, big count and a small line. The same everywhere. */
 export function Tile({ href, label, icon: Icon, tone = "indigo", count, sub, on }: { href: string; label: string; icon: LucideIcon; tone?: string; count: ReactNode; sub?: ReactNode; on?: boolean }) {
   return (
-    <Link href={href} role="tab" aria-selected={on} className={cx("block rounded-2xl border bg-white px-2.5 py-2 transition hover:shadow-md", on ? "border-brand ring-2 ring-brand/25" : "border-line")}>
+    <Link href={href} role="tab" aria-selected={on} className={cx("filter-tile block rounded-2xl border bg-white px-2.5 py-2 transition hover:shadow-md", on ? "border-brand ring-2 ring-brand/25" : "border-line")}>
       <span className="flex items-center gap-2 text-[12.5px] font-semibold text-ink">
         <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-full ico text-white", grad(tone, TILE_TONE, TILE_TONE.indigo))}><Icon className="h-3.5 w-3.5" strokeWidth={2.3} /></span>
         <span className="min-w-0 break-words">{label}</span>
@@ -76,7 +76,7 @@ export function Card({ title, actions, children, className, pad = true, icon, su
   return (
     <section className={cx("card", className)}>
       {(title || actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-line px-5 py-3 max-[479px]:px-3.5">
+        <div className="card-heading flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-line px-5 py-3 max-[479px]:px-3.5">
           <div className="flex min-w-0 items-center gap-2">
             {icon && <span className="flex shrink-0 text-brand [&>svg]:h-[17px] [&>svg]:w-[17px]">{icon}</span>}
             <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-1.5 text-[15px] font-extrabold tracking-[-.01em]"><span className="break-words">{title}</span>{info && <InfoTip title={typeof title === "string" ? title : "About this"}>{info}</InfoTip>}</h2>{sub && <div className="break-words text-[12px] text-mute">{sub}</div>}</div>
@@ -84,7 +84,7 @@ export function Card({ title, actions, children, className, pad = true, icon, su
           {actions && <div className="card-actions ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">{actions}</div>}
         </div>
       )}
-      <div className={pad ? "px-5 py-[18px] max-[479px]:p-3.5" : ""}>{children}</div>
+      <div className={pad ? "card-body px-4 py-4 max-[479px]:p-3.5" : ""}>{children}</div>
     </section>
   );
 }
@@ -98,10 +98,10 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
   const body = (
     <div className={cx("stat-card card relative flex h-full items-start gap-3 overflow-hidden px-4 py-3.5", href && "transition-colors hover:border-brand hover:bg-[var(--primary-soft)]")}>
       {icon && <span className={cx("flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] [&>svg]:h-[18px] [&>svg]:w-[18px]", `tone-${toneKey(tone)}`)}>{icon}</span>}
-      <div className="@container min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1.5 pr-3 text-[12px] font-semibold text-mute"><span className="break-words leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
+      <div className="stat-body @container min-w-0 flex-1">
+        <div className="stat-label flex min-w-0 items-center gap-1.5 pr-3 text-[12px] font-semibold text-mute"><span className="break-words leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
         <div className="mt-0.5 flex items-end justify-between gap-2">
-          <div className="min-w-0 break-words text-[22px] font-extrabold leading-tight tracking-tight text-ink tabular-nums" style={fit}>{value}</div>
+          <div className="stat-value min-w-0 break-words text-[22px] font-extrabold leading-tight tracking-tight text-ink tabular-nums" style={fit}>{value}</div>
           {spark}
         </div>
         {(sub || change != null) && (

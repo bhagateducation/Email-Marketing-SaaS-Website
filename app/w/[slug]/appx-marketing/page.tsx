@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { HELP } from "@/components/help";
 import { BarChart3, Smartphone } from "lucide-react";
 import { wsPage } from "@/lib/auth";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { IntegrationGuide } from "@/components/integration-guide";
 import { LabelIcon } from "@/components/icons";
 import { CreditCard, ListChecks, Unplug } from "lucide-react";
@@ -11,7 +11,7 @@ import { integrationStatus } from "@/lib/integration-status";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, PageHeader, Table, Note } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, SecretField, Submit } from "@/components/client";
-import { IntegrationsNav, STATE } from "@/components/integrations-nav";
+import { ConnectionBar, IntegrationsNav } from "@/components/integrations-nav";
 import { RejectedEvents } from "@/components/rejected-events";
 import { revealSecret, saveRazorpay } from "@/app/actions/account";
 
@@ -26,37 +26,36 @@ export default async function RazorpayIntegration({ params }: { params: Promise<
   const connected = me.state !== "off" || log.length > 0;
   return (
     <>
-      <PageHeader icon={<CreditCard />} tone="razor" title="Razorpay" desc="Payments from your own Razorpay account become sales, failed payments and refunds in the panel, live.">
-
+      <PageHeader icon={<CreditCard />} tone="razor" title="Razorpay" desc="Track student payments, failed checkouts and refunds from Razorpay.">
         <IntegrationGuide k="razorpay" label="Razorpay" href={`/${slug}/integrations/razorpay`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="razorpay" status={status} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px]">
-        <b className="text-ink">Connection status</b><Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge><span className="text-mute">{me.detail}</span>
+      <ConnectionBar item={me}>
         {connected && <ActionButton action={save} fields={{ intent: "disconnect" }} className="btn btn-sm btn-danger ml-auto" confirm="Disconnect Razorpay? The webhook URL stops working at once. Payments already recorded stay."><Unplug className="h-3.5 w-3.5" />Disconnect</ActionButton>}
-      </div>
+      </ConnectionBar>
 
       <RejectedEvents ws={ctx.ws} source="razorpay" />
-      <Card title="How to connect" icon={<ListChecks />} sub="About 3 minutes. This is for payments from your own students, not your panel subscription." className="mb-3">
-        <ol className="list-decimal space-y-1.5 pl-5 text-[12.5px]">
+      <details className="card mb-3 px-4 py-3 text-[13px]" open={me.state === "off"}>
+        <summary className="cursor-pointer font-semibold text-ink"><ListChecks className="mx-1 inline size-4 text-brand" />Setup instructions</summary>
+        <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-copy [overflow-wrap:anywhere]">
           <li>Open the <a className="text-brand underline" href="https://dashboard.razorpay.com/app/webhooks" target="_blank" rel="noreferrer">Razorpay Dashboard → Settings → Webhooks</a> and press <b className="text-ink">Add New Webhook</b>.</li>
           <li>Paste the <b className="text-ink">Webhook URL</b> and the <b className="text-ink">Secret</b> shown below.</li>
           <li>Under <b className="text-ink">Active events</b> tick <b className="text-ink">payment.captured</b>, <b className="text-ink">payment.failed</b>, <b className="text-ink">order.paid</b> and <b className="text-ink">refund.processed</b>. Save.</li>
-          <li>So the panel knows <i>who bought what</i>, add <b className="text-ink">notes</b> to your payment link or checkout: <code className="rounded bg-gray-100 px-1">name</code>, <code className="rounded bg-gray-100 px-1">course</code> and, if you use one, <code className="rounded bg-gray-100 px-1">coupon</code>. The email and phone come from the payment itself.</li>
+          <li>So the panel knows <i>who bought what</i>, add <b className="text-ink">notes</b> to your payment link or checkout: <code className="rounded bg-bar px-1">name</code>, <code className="rounded bg-bar px-1">course</code> and, if you use one, <code className="rounded bg-bar px-1">coupon</code>. The email and phone come from the payment itself.</li>
           <li>Press <b className="text-ink">Send test payment</b> below. A sample student appears in Leads and the event in the log.</li>
         </ol>
-      </Card>
+      </details>
 
-      <div className="mb-3 grid items-start gap-3 lg:grid-cols-3">
+      <div className="mb-3 grid gap-3 xl:grid-cols-3 [&>*]:min-w-0">
         <Card title="Webhook URL">
-          <div className="space-y-2 text-[12.5px]">
+          <div className="space-y-2 text-[13px]">
             <div className="flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="Webhook URL" />Webhook URL</span><CopyButton text={url} label="Copy URL" /></div>
-            <code className="block break-all rounded-lg bg-gray-50 p-2 text-[11.5px] text-ink">{url}</code>
+            <code className="block break-all rounded-lg bg-page p-2 text-[11.5px] text-ink">{url}</code>
             <ActionButton action={save} fields={{ intent: "rotate_url" }} confirm="Create a new URL? The current one stops working at once." className="btn-danger btn-sm">New URL</ActionButton>
           </div>
         </Card>
         <Card title="Webhook secret">
-          <div className="space-y-2 text-[12.5px]">
+          <div className="space-y-2 text-[13px]">
             <div className="flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="Secret" />Secret <Note title="Webhook secret">Razorpay signs every call with it. Calls with a wrong signature are refused.</Note></span></div>
             <SecretField reveal={revealSecret.bind(null, slug, "razorpay")} />
             <ActionButton action={save} fields={{ intent: "rotate_secret" }} confirm="Create a new secret? Update it in the Razorpay webhook too." className="btn btn-sm">New secret</ActionButton>
@@ -64,7 +63,7 @@ export default async function RazorpayIntegration({ params }: { params: Promise<
         </Card>
         <Card title="Test and consent">
           <div className="space-y-3">
-            <ActionButton action={save} fields={{ intent: "test" }} className="btn-primary btn-sm">Send test payment</ActionButton>
+            <ActionButton action={save} fields={{ intent: "test" }} className="btn-primary btn-sm" confirm="Create a sample payment and student in this workspace?">Send test payment</ActionButton>
             <ActionForm action={save} className="space-y-2">
               <Check toggle name="consent" defaultChecked={rz.consent} label={<>Students who pay agreed to receive emails from us. <Note title="Email consent">When on, they can receive campaigns and automatic emails. Turn it off if you are not sure they agreed.</Note></>} />
               <Submit className="btn btn-sm">Save</Submit>
@@ -73,7 +72,7 @@ export default async function RazorpayIntegration({ params }: { params: Promise<
         </Card>
       </div>
 
-      <Card title="Event log (latest 50)" pad={false}>
+      <Card title="Event log" sub="Latest 50 deliveries" pad={false}>
         {log.length === 0 ? <Empty title="No payments received yet" desc="Once Razorpay sends a payment, every call shows here with what was done." /> : (
           <Table head={["Received", "Event", "Result", "Student", "Details"]}>
             {log.map((e) => (

@@ -17,6 +17,7 @@ const FRESH = 60_000, STALE = 30 * 60_000;
  *  while new ones are worked out in the background (used by the hourly ad sync); a person's own change uses the hard drop. */
 export const clearAnalyticsCache = (wsId: number, soft = false) => {
   for (const [k, v] of CACHE) if (k.startsWith(`${wsId}|`)) { if (soft) v.at = 0; else CACHE.delete(k); }
+  for (const k of RUNNING.keys()) if (k.startsWith(`${wsId}|`)) RUNNING.delete(k);
 };
 
 /**
@@ -25,17 +26,30 @@ export const clearAnalyticsCache = (wsId: number, soft = false) => {
  * for the heavy recount (it reads every app event in the range). Two requests for the same view share one recount.
  */
 export async function loadAnalytics(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>, wait = false) {
-  const key = `${ctx.ws.id}|${ctx.ws.timezone}|${ctx.ws.goals ?? ""}|${["days", "from", "to", "course", "category", "kind"].map((k) => sp[k] || (k === "days" ? "1" : "")).join("|")}`;
+  // Only these two tabs use renewal details. Never make opening Overview wait
+  // for an 800-day purchase scan. The scheduled prewarm also populates this cache.
+  const wsId = ctx.ws.id;
+  const [report, due] = await Promise.all([
+    readAnalytics(ctx, sp, wait),
+    wait || sp.tab === "metrics" || sp.tab === "revenue"
+      ? memo(`renew|${wsId}`, 600_000, () => renewalsDue(wsId), 1_800_000) : [],
+  ]);
+  return { ...report, renewals: due.filter((x) => +x.expires > Date.now()) };
+}
+
+async function readAnalytics(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>, wait: boolean) {
+  const key = `${ctx.ws.id}|${JSON.stringify([ctx.ws.timezone, ctx.ws.goals, sp.days || "1", sp.from || "", sp.to || "", sp.course || "", sp.category || "", sp.kind || ""])}`;
   const hit = CACHE.get(key), age = hit ? Date.now() - hit.at : Infinity;
   if (hit && age < FRESH) return hit.val;
   const run = () => {
     let p = RUNNING.get(key);
     if (!p) {
       p = compute(ctx, sp).then((val) => {
-        if (CACHE.size > 200) CACHE.delete(CACHE.keys().next().value!);
+        if (RUNNING.get(key) !== p) return val; // a change invalidated this recount before it finished
+        if (!CACHE.has(key) && CACHE.size >= 200) CACHE.delete(CACHE.keys().next().value!);
         CACHE.set(key, { at: Date.now(), val });
         return val;
-      }).finally(() => RUNNING.delete(key));
+      }).finally(() => { if (RUNNING.get(key) === p) RUNNING.delete(key); });
       RUNNING.set(key, p);
     }
     return p;
@@ -60,11 +74,10 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
   const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: tz });
   const first = fmt.format(range.from), last = fmt.format(+range.to - 1);
   // The heavy reads do not depend on each other, so they run side by side.
-  const [published, events, monthRows, due, courseRows, spend, [spendTotals]] = await Promise.all([
+  const [published, events, monthRows, courseRows, spend, [spendTotals]] = await Promise.all([
     q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event='course-published' ORDER BY id DESC LIMIT 2000", [wsId]),
     eventRows("SELECT id, event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ", [wsId, prevFrom, range.to]) as Promise<EventRow[]>,
     eventRows("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY)", [wsId]) as Promise<EventRow[]>,
-    memo(`renew|${wsId}`, 600_000, () => renewalsDue(wsId), 1_800_000),
     q("SELECT name, description, kind FROM courses WHERE workspace_id=? ORDER BY name", [wsId]),
     q("SELECT id, spent_on, channel, course, amount, leads, note FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on <= ? ORDER BY spent_on DESC, id DESC LIMIT 500", [wsId, first, last]),
     q(`SELECT COALESCE(SUM(IF(spent_on >= ?, amount, 0)),0) total, COALESCE(SUM(IF(spent_on < ?, amount, 0)),0) prev
@@ -86,8 +99,8 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
   for (const c of allCourses) { const g = guessCategory(c); if (g) categoryOf[c.toLowerCase()] ??= g; }
   const opt = { course: sp.course || "", category: sp.category || "", kind: sp.kind || "", kindOf, tz, categoryOf, guess: guessCategory };
   // Read the full selected periods in bounded database pages.
-  const all = events;
-  const cur = all.filter((r) => new Date(r.created_at) >= range.from), prev = all.filter((r) => new Date(r.created_at) < range.from);
+  const cur: EventRow[] = [], prev: EventRow[] = [];
+  for (const r of events) (r.created_at >= range.from ? cur : prev).push(r);
   // The trend uses every step of the period, empty ones included, so quiet days (or hours, for one day) show as zero
   // instead of being skipped; one day is shown hour by hour.
   const buckets = bucketsOf(range.from, range.to, tz, 60);
@@ -104,8 +117,8 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
   for (const [day, d] of salesDays(monthRows, tz)) if (day.startsWith(today.slice(0, 7))) net += d.revenue - d.refunded;
   const goals = pj<{ monthly?: number }>(ctx.ws.goals, {});
   const categories = [...new Set(Object.values(categoryOf))].sort();
-  const renewals = due.filter((x) => +x.expires > Date.now());
-  return { renewals, range, s, p, trend, per: buckets.per, cur, opt, spend, spendTotal, prevSpend, goals, courses: allCourses, categories, categoryOf, month: { net, start: monthStart, dayOfMonth, daysInMonth } };
+  // Retain the count for the empty state, not every raw webhook payload for every filter.
+  return { range, s, p, trend, per: buckets.per, eventCount: cur.length, opt, spend, spendTotal, prevSpend, goals, courses: allCourses, categories, categoryOf, month: { net, start: monthStart, dayOfMonth, daysInMonth } };
 }
 
 /** Renewals due: the latest access expiry per student and course (a renewal replaces the older one), ending in the next 30 days. The same for every filter. */

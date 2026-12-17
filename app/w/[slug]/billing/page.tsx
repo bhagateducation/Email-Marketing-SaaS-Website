@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { wsPage } from "@/lib/auth";
 import { HELP } from "@/components/help";
 import { CreditCard as CreditCardIcon } from "lucide-react";

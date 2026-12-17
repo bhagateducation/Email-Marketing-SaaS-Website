@@ -1,4 +1,5 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
+import { EnrollmentTable } from "@/components/enrollment-table";
 import { HELP } from "@/components/help";
 import { GraduationCap as GraduationCapIcon } from "lucide-react";
 import { BadgeIndianRupee, Plus, Receipt, XCircle } from "lucide-react";
@@ -8,7 +9,7 @@ import { money } from "@/lib/billing";
 import { fmtDate, zoneOffsetSql } from "@/lib/pure";
 import { Chart, RankBars } from "@/components/charts";
 import { TrendingUp, BookOpen } from "lucide-react";
-import { Badge, Card, Empty, Field, PageHeader, Select, Stat, Table } from "@/components/ui";
+import { Card, Empty, Field, PageHeader, Select, Stat } from "@/components/ui";
 import { ActionForm, Modal, Submit, FilterMenu } from "@/components/client";
 import { recordEnrollment } from "@/app/actions/leads";
 import { DateRange } from "@/components/date-range";
@@ -37,7 +38,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
     q(`SELECT COUNT(*) n, COALESCE(SUM(IF(e.status='refunded', 0, e.amount)), 0) collected, COALESCE(SUM(e.status='refunded'), 0) refunds,
     COALESCE(SUM(IF(e.status='refunded', e.amount, 0)), 0) refunded, COUNT(DISTINCT IF(e.status='refunded', NULL, e.lead_id)) students FROM enrollments e WHERE ${where}`, wp),
     q(
-    `SELECT e.*, l.name, l.email, c.name course, b.name batch, o.name offer, cp.name campaign FROM enrollments e JOIN leads l ON l.id=e.lead_id JOIN courses c ON c.id=e.course_id
+    `SELECT e.id, e.lead_id, e.status, e.amount, e.source, e.created_at, l.name, l.email, c.name course, b.name batch, o.name offer, cp.name campaign FROM enrollments e JOIN leads l ON l.id=e.lead_id JOIN courses c ON c.id=e.course_id
      LEFT JOIN batches b ON b.id=e.batch_id LEFT JOIN offers o ON o.id=e.offer_id LEFT JOIN campaigns cp ON cp.id=e.campaign_id WHERE ${where} ORDER BY e.id DESC LIMIT ? OFFSET ?`, [...wp, PER, (page - 1) * PER]),
     opt("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name"),
     opt("SELECT id, name FROM batches WHERE workspace_id=? ORDER BY start_date DESC"),
@@ -71,7 +72,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
             </ActionForm>
           )}
         </Modal>
-              <FilterMenu bare />
+        <FilterMenu bare />
       </PageHeader>
       <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat href={`/${slug}/customers${qs({ tab: "customers" })}`} icon={<GraduationCapIcon />} tone="teal" label="Enrollments" value={n(sum.n)} sub={`${n(sum.students)} paying students`} />
@@ -93,20 +94,14 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
           </Card>
         </div>
       )}
-      <Card pad={false}>
-        {rows.length === 0 ? <Empty title={span ? "No enrollments in this period" : "No enrollments yet"} desc="Purchases in your Appx app appear here automatically once the Successful Purchase webhook is connected. You can also record one by hand." /> : (
-          <Table start={(page - 1) * PER} head={["Student", "Course", "Amount", "Recorded by", "Offer", "Campaign", "Date"]}>
-            {rows.map((e) => (
-              <tr key={e.id}>
-                <td className="max-w-[220px]"><Link href={`/${slug}/leads/${e.lead_id}`} className="block break-words font-semibold text-ink hover:text-brand">{e.name || e.email}</Link><span className="block break-words text-[11px] text-mute">{e.email}</span></td>
-                <td className="max-w-[200px]"><span className="block break-words">{e.course}</span>{e.batch && <span className="block break-words text-[11px] text-mute">{e.batch}</span>}</td>
-                <td className="whitespace-nowrap tabular-nums font-semibold text-ink"><span className="inline-flex items-center gap-1.5">{e.status === "refunded" ? <s className="font-normal text-mute">{money(e.amount)}</s> : money(e.amount)}{e.status === "refunded" && <Badge tone="red">refunded</Badge>}</span></td>
-                <td><Badge tone={e.source === "manual" ? "blue" : "green"}>{e.source === "appx" ? "Appx purchase" : e.source === "checkout" ? "verified checkout" : "manual"}</Badge></td>
-                <td className="max-w-[140px] break-words">{e.offer ?? "—"}</td><td className="max-w-[160px] break-words">{e.campaign ?? "—"}</td>
-                <td className="whitespace-nowrap">{fmtDate(e.created_at, ctx.ws.timezone)}</td>
-              </tr>
-            ))}
-          </Table>
+      <Card title="Enrollment history" sub={span?.label ?? "All time"} pad={false}>
+        {rows.length === 0 ? <Empty title={span ? "No enrollments in this period" : "No enrollments yet"} desc="Purchases in your AppX app appear here automatically once the Successful Purchase webhook is connected. You can also record one by hand." /> : (
+          <EnrollmentTable start={(page - 1) * PER} slug={slug} canExport={ctx.can("leads.export")}
+            rows={rows.map((r) => ({
+              id: r.id, lead_id: r.lead_id, name: r.name, email: r.email, course: r.course, batch: r.batch,
+              status: r.status, amount: money(r.amount), source: r.source, offer: r.offer, campaign: r.campaign,
+              date: fmtDate(r.created_at, tz),
+            }))} />
         )}
         {pages > 1 && (
           <div className="flex items-center justify-between border-t border-line/80 px-3 py-2 text-[12px]">

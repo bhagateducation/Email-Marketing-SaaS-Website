@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { CircleHelp, Clock3, Sparkles } from "lucide-react";
 import { Modal } from "@/components/client";
 import type { IntKey } from "@/lib/integration-status";
