@@ -14,6 +14,7 @@ import { emailWorkReady } from "./sending-engine";
 export { timerHours };
 import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind, randomToken } from "./pure";
 import { searchSql } from "./search";
+import { PLACEHOLDER_DOMAIN } from "./appx-map";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
@@ -60,7 +61,9 @@ const CLICKED_30 = MSG("sm.clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DA
 const EVER_OPENED = MSG("sm.opened_at IS NOT NULL");
 const QUIET_90 = `NOT EXISTS (SELECT 1 FROM lead_activities a WHERE a.workspace_id = l.workspace_id AND a.lead_id = l.id AND a.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY))`;
 const FROM_ADS = `(l.source REGEXP 'meta|facebook|instagram|google|youtube|ads' OR l.utm REGEXP 'facebook|instagram|meta|google|youtube|"fb"|"ig"')`;
-const CAN_MAIL = "l.consent = 1 AND l.unsubscribed_at IS NULL AND l.bounced_at IS NULL";
+// A student who arrived with only a phone number has a placeholder address (lib/appx-map.ts PLACEHOLDER_DOMAIN): never mailable.
+const REAL_EMAIL = `l.email NOT LIKE '%@${PLACEHOLDER_DOMAIN}'`;
+const CAN_MAIL = `l.consent = 1 AND l.unsubscribed_at IS NULL AND l.bounced_at IS NULL AND ${REAL_EMAIL}`;
 
 /** Section a category is listed under in filters and audience pickers. */
 export const SEGMENT_GROUPS = ["Buyers", "Not bought yet", "Hot, warm and cold", "Email engagement", "App activity", "Contact and source"] as const;
@@ -176,7 +179,7 @@ export function leadWhere(wsId: number, f: LeadFilter = {}) {
   if (f.consent === "no") w.push("(l.consent = 0 OR l.unsubscribed_at IS NOT NULL)");
   return { where: w.join(" AND "), params: p };
 }
-export const MAILABLE = "l.consent = 1 AND l.unsubscribed_at IS NULL AND l.bounced_at IS NULL AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.workspace_id = l.workspace_id AND s.email = l.email)";
+export const MAILABLE = `${CAN_MAIL} AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.workspace_id = l.workspace_id AND s.email = l.email)`;
 
 export const activity = (wsId: number, leadId: number, type: string, detail = "", c?: PoolConnection) =>
   run("INSERT INTO lead_activities (workspace_id, lead_id, type, detail) VALUES (?,?,?,?)", [wsId, leadId, type, detail.slice(0, 480)], c);

@@ -11,6 +11,7 @@ import { missingRecipient, UNKNOWN_DELIVERY } from "./bounce-parse";
 import { assertSendingOpen, claimSendingSlot, emailWorkReady } from "./sending-engine";
 import { defaultPerMinute, effectivePerMinute, MAX_PER_MINUTE, readSendingPolicy } from "./sending-policy";
 import { createHash } from "node:crypto";
+import { isPlaceholderEmail } from "./appx-map";
 
 export { decrypt, encrypt, onCurrentKey } from "./secret-box";
 
@@ -187,6 +188,7 @@ export async function deliver(id: number, byHand = false) {
     if (lead.unsubscribed_at) return skip(id, "Unsubscribed");
     if (lead.bounced_at) return skip(id, "Address bounced");
   }
+  if (isPlaceholderEmail(m.to_email)) return skip(id, "No email address: this student has only a phone number");
   if (await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email=?", [ws.id, m.to_email])) return skip(id, "Suppressed address");
   if (m.run_id && (await one("SELECT 1 FROM workflow_runs WHERE id=? AND status='cancelled'", [m.run_id]))) return skip(id, "Automation run cancelled");
   if (m.run_id && (await one("SELECT 1 FROM workflow_runs r JOIN courses c ON c.id=r.course_id AND c.workspace_id=r.workspace_id WHERE r.id=? AND r.is_test=0 AND c.active=0", [m.run_id]))) return skip(id, "Course is switched off");
@@ -197,6 +199,7 @@ export async function deliver(id: number, byHand = false) {
   if (!(await (await import("./batch")).freshen([id])).length) return;
   const now = await one("SELECT subject, html, to_email, status FROM messages WHERE id=?", [id]);
   if (!now || now.status !== "queued") return;
+  if (isPlaceholderEmail(now.to_email)) return skip(id, "No email address: this student has only a phone number");
   if (now.to_email !== m.to_email && (await one("SELECT 1 FROM suppressions WHERE workspace_id=? AND email=?", [ws.id, now.to_email]))) return skip(id, "Suppressed address");
   Object.assign(m, now);
   if (!String(m.subject ?? "").trim() || !/<img|[^\s<>]/.test(String(m.html ?? "").replace(/<[^>]*>/g, (t) => (/^<img/i.test(t) ? "<img" : "")))) return skip(id, "Empty email: no subject or text");
