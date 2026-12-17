@@ -29,7 +29,7 @@ test("not interested or bought: that course only, for good", () => {
 });
 test("score: 'not interested' clears what was done before the call, new activity counts again; 'bought' clears the course", () => {
   const signals = [{ kind: "demo" as const, course: "NDA 2027", at: ago(2) }, { kind: "demo" as const, course: "CDS", at: ago(0) }];
-  const total = (calls: ReturnType<typeof call>[], more: typeof signals = []) => interest({ signals: [...signals, ...more], videos: [], bought: [], calls }, { ...SCORING, demo: 32 }, now).total;
+  const total = (calls: ReturnType<typeof call>[], more: typeof signals = []) => interest({ signals: [...signals, ...more], videos: [], bought: [], calls }, { ...SCORING, demo: 32, looking: 100 }, now).total;
   assert.equal(total([call("not_interested", 1)]), 32);
   assert.equal(total([call("not_interested", 1)], [{ kind: "demo", course: "NDA 2027", at: ago(0) }]), 64);
   assert.equal(total([call("bought", 1)], [{ kind: "demo", course: "NDA 2027", at: ago(0) }]), 32);

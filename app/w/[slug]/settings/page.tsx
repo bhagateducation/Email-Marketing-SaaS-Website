@@ -15,6 +15,7 @@ export const metadata = { title: "Settings" };
 
 const SCORE_FIELDS: [keyof Scoring, string, string?][] = [
   ["video", "Video watched"], ["demo", "Demo class"], ["test", "Test given", "70% or more adds 10 extra."], ["cancelled", "Payment cancelled"], ["contact", "Contact form"],
+  ["looking", "Demo, test and video together, at most", "Looking around adds no more than this, however many they open."],
   ["halfLife", "Points halve after (days)"], ["accessVideos", "Classes watched = has the course", "Different classes of one course, demos not counted. 0 turns this off."],
 ];
 
@@ -54,7 +55,7 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
             <div className="sm:col-span-6"><Submit>Save</Submit></div>
           </ActionForm>
         </Card>
-        <div id="score" className="scroll-mt-20"><Card title="Lead score" icon={<Flame />} info={<><p>How many points each thing a student does in your app adds to their lead score. <b>50 or more is hot</b>, 25 to 49 is warm.</p><ul><li>Points fade: after the number of days you choose, they are worth half.</li><li>The same video counts once, and the same demo, test or cancelled payment once a day.</li><li>A course the student already has adds nothing.</li><li>Joining this week adds 10, and opening or clicking your emails up to 20.</li></ul></>}>
+        <div id="score" className="scroll-mt-20"><Card title="Lead score" icon={<Flame />} info={<><p>How many points each thing a student does in your app adds to their lead score. <b>50 or more is hot</b>, 25 to 49 is warm.</p><ul><li>Points fade: after the number of days you choose, they are worth half.</li><li>A cancelled payment or contact form counts once per course, the newest one.</li><li>Demos, tests and videos count together up to the limit you set, so looking around alone does not make a student hot.</li><li>A course the student already has adds nothing.</li><li>Joining this week adds 10, and opening or clicking your emails up to 20.</li></ul></>}>
           <ActionForm action={saveScoring.bind(null, slug)} className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4">
             {SCORE_FIELDS.map(([k, label, hint]) => <Field key={k} label={label} name={k} type="number" required min={SCORING_LIMITS[k][0]} max={SCORING_LIMITS[k][1]} defaultValue={scoring[k]} hint={hint} />)}
             <div className="col-span-full"><Submit>Save points</Submit></div>

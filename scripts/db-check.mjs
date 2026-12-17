@@ -583,14 +583,14 @@ await check("lead score: built from app activity, fades, drops a course the stud
   await send("video-watched", { courseName: "NDA 2027*", videoTitle: "Maths 1" }); assert.equal(await score(), 45);
   assert.deepEqual(await hot(), []);
   await send("payment-cancelled", { itemName: "NDA 2027", transactionId: "c1", status: "failed" }); assert.equal(await score(), 100); assert.deepEqual(await hot(), ["ravi@x.test"]);
-  await run("UPDATE lead_scores SET at=DATE_SUB(at, INTERVAL 14 DAY) WHERE workspace_id=?", [w]); assert.equal(await score(), 38); // 110/4 + 10
+  await run("UPDATE lead_scores SET at=DATE_SUB(at, INTERVAL 14 DAY) WHERE workspace_id=?", [w]); assert.equal(await score(), 24); // (demo and video 35 + cancelled 60) after 14 days + 10
   assert.equal((await send("purchase", { itemName: "NDA 2027", transactionId: "t1", paymentAmount: "999", purchaseDate: "2026-12-01 10:00:00" })).status, "processed");
   assert.equal(await score(), 10); assert.deepEqual(await hot(), []);
   const id = (await one("SELECT id FROM leads WHERE workspace_id=? AND email='ravi@x.test'", [w])).id, row = await one("SELECT * FROM workspaces WHERE id=?", [w]);
   assert.equal((await S.interestOf(row, id)).courses[0].has, "bought");
   await send("refund", { itemName: "NDA 2027", transactionId: "t1" }); assert.equal(await score(), 100); // theirs to buy again
   // Watches eight classes of a course not bought here: has it already, so it stops counting.
-  for (let i = 1; i <= 8; i++) { await send("video-watched", { email: "meena@x.test", phone: "9000000012", courseName: "Old batch", videoTitle: `Class ${i}` }); if (i === 7) assert.equal(await score("meena@x.test"), 80); }
+  for (let i = 1; i <= 8; i++) { await send("video-watched", { email: "meena@x.test", phone: "9000000012", courseName: "Old batch", videoTitle: `Class ${i}` }); if (i === 7) assert.equal(await score("meena@x.test"), 45); }
   assert.equal(await score("meena@x.test"), 10);
   // The first start after the update: scores come from events already received, and new points reach every student.
   await run("DELETE FROM intent_signals WHERE workspace_id=?", [w]); await run("DELETE FROM lead_scores WHERE workspace_id=?", [w]); assert.equal(await score(), 10);
@@ -642,7 +642,7 @@ await check("sales calls: saved once, move the student off the list, pause sales
   await C.undoCall(w, (await one("SELECT MAX(id) id FROM call_logs WHERE lead_id=?", [id])).id);
   await trigger(w, "payment.cancelled", id, { courseId: cds, key: "b" }); assert.deepEqual(await runs(sale), ["cancelled", "running"]);
   // Not interested in one course: its points go and only its emails stop.
-  assert.equal(await score(), 85); await call("not_interested"); assert.equal(await score(), 10); assert.deepEqual(await runs(sale), ["cancelled", "running"]);
+  assert.equal(await score(), 70); await call("not_interested"); assert.equal(await score(), 10); assert.deepEqual(await runs(sale), ["cancelled", "running"]);
   await trigger(w, "payment.cancelled", id, { courseId: nda, key: "c" }); assert.equal((await runs(sale)).length, 2);
   await assert.rejects(C.undoCall(other, (await one("SELECT MAX(id) id FROM call_logs WHERE lead_id=?", [id])).id), /already removed/);
   await deleteLeads(w, [id]); for (const t of ["call_logs", "call_state"]) assert.equal(Number((await one(`SELECT COUNT(*) n FROM ${t} WHERE lead_id=?`, [id])).n), 0, t);

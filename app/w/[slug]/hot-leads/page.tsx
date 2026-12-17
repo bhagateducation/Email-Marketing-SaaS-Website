@@ -42,7 +42,7 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
   return (
     <>
       <PageHeader title="Hot leads" icon={<Flame />} tone="red" desc="Students most likely to buy soon, and who to call next."
-        info={<><p>The score comes from videos, demos, tests and cancelled payments in your app, and from email clicks. It fades every few days, and a course the student already has does not count.</p>
+        info={<><p>A cancelled payment counts most. Demos, tests and videos add a little, up to a limit, and so do email clicks. Points fade in a few days, and a course the student already has does not count.</p>
           <ul><li><b>Hot</b> is 50 or more, <b>warm</b> is 25 or more. Change the points in Settings.</li><li><b>Call now</b>: hot students with a phone number who are due a call.</li>
           {Object.values(OUTCOMES).map((o) => <li key={o.label}><b>{o.label}</b>: {o.effect}</li>)}</ul></>}>
         {ctx.can("leads.export") && <a href={`${base}/export${exportQs ? `?${exportQs}` : ""}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
