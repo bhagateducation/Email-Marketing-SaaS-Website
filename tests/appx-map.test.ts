@@ -153,3 +153,46 @@ test("Appx page: last received wording and connected count", async () => {
   assert.equal(s.by["video-watched"].last, null);
   assert.equal(connectionSummary([]).connected, 0); // a new institute: nothing yet, no crash
 });
+
+test("resolveStudent: payload email, phone match with the name rule, placeholder (Review Focus 2)", async () => {
+  const { resolveStudent } = await import("../lib/appx-map.ts");
+  const asha = { id: 1, email: "asha@x.in", name: "Asha" };
+  const ph = { id: 2, email: "9876543210@noemail.invalid", name: "Ravi" };
+  // phone-only video event, nobody known: accepted under the placeholder, no consent, fill-only
+  assert.deepEqual(resolveStudent({ email: "", phone: "+91 98765-43210", name: "Ravi" }, [], false),
+    { email: "9876543210@noemail.invalid", consent: false, fillOnly: true, upgradeFrom: null });
+  // phone match to a real-email lead with the same name: that lead, but never consent for an address the payload did not carry
+  assert.deepEqual(resolveStudent({ email: "", phone: "9876543210", name: " asha " }, [asha], false),
+    { email: "asha@x.in", consent: false, fillOnly: true, upgradeFrom: null });
+  // stored name empty, or no name in the payload: same person
+  assert.equal(resolveStudent({ email: "", phone: "9876543210", name: "Ravi" }, [{ ...asha, name: "" }], false)?.email, "asha@x.in");
+  assert.equal(resolveStudent({ email: "", phone: "9876543210", name: "" }, [asha], false)?.email, "asha@x.in");
+  // sibling sharing the phone: not merged into Asha
+  assert.equal(resolveStudent({ email: "", phone: "9876543210", name: "Ravi" }, [asha], false)?.email, "9876543210@noemail.invalid");
+  // real email preferred over a placeholder when both match
+  assert.equal(resolveStudent({ email: "", phone: "9876543210", name: "" }, [ph, asha], false)?.email, "asha@x.in");
+  // payload email: consent allowed, full update; upgrades the matching placeholder only when the name fits and the address is free
+  assert.deepEqual(resolveStudent({ email: "ravi@x.in", phone: "9876543210", name: "Ravi" }, [ph], false),
+    { email: "ravi@x.in", consent: true, fillOnly: false, upgradeFrom: 2 });
+  assert.equal(resolveStudent({ email: "ravi@x.in", phone: "9876543210", name: "Meena" }, [ph], false)?.upgradeFrom, null);
+  assert.equal(resolveStudent({ email: "ravi@x.in", phone: "9876543210", name: "Ravi" }, [ph], true)?.upgradeFrom, null); // address taken: no duplicate key
+  // neither email nor phone
+  assert.equal(resolveStudent({ email: "nope", phone: "12", name: "X" }, [], false), null);
+});
+
+test("parseWhen: dashes, no space after the comma, impossible days", () => {
+  assert.equal(parseWhen("16-Dec-2026 10:11 PM")?.toISOString(), "2026-12-16T16:41:00.000Z");
+  assert.equal(parseWhen("16 dec 2026,10:11 PM")?.toISOString(), "2026-12-16T16:41:00.000Z");
+  assert.equal(parseWhen("31 Feb 2026, 10:11 PM"), null);
+  assert.equal(parseWhen("29 Feb 2028, 10:11 AM")?.toISOString(), "2028-02-29T04:41:00.000Z");
+  assert.equal(parseWhen("16 Dec 2026, 25:11"), null);
+});
+
+test("appx stats: one student's phone-only and email events count once", () => {
+  const at = new Date(Date.UTC(2026, 11, 16, 10));
+  const s = appxStats([
+    { event: "signup", created_at: at, payload: '{"number":"+91 98765 43210","name":"Ravi"}' },
+    { event: "purchase", created_at: at, payload: '{"number":"9876543210","email":"ravi@x.in","item":"Batch","amount":"100"}' },
+  ]);
+  assert.deepEqual(s.funnel, { reached: 1, demo: 0, bought: 1, buyers: 1 });
+});

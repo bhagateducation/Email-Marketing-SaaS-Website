@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { one, pj, q, run, setSetting, updateWsJson, type Row } from "./db";
 import { decrypt, encrypt } from "./mail";
 import { attributeSales, randomToken, zoneOffsetSql } from "./pure";
+import { isPlaceholderEmail } from "./appx-map";
 
 export type AdsConfig = {
   meta?: { account: string; token: string; name?: string; currency?: string; lastSync?: string; lastError?: string; rows?: number;
@@ -224,7 +225,8 @@ export { googleScriptV2 as googleScript } from "./google-report";
 
 // ---------------------------------------------------------------- Meta Conversions API and audiences
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
-const hashEmail = (e: string) => (e ? sha(e.trim().toLowerCase()) : "");
+// A phone-only student's placeholder address is no email: never sent to Meta (Conversions API or audiences).
+const hashEmail = (e: string) => (e && !isPlaceholderEmail(e) ? sha(e.trim().toLowerCase()) : "");
 const hashPhone = (p: string) => { const d = (p || "").replace(/\D/g, "").replace(/^0+/, ""); return d.length >= 10 ? sha(d.length === 10 ? `91${d}` : d) : ""; };
 async function graphPost(path: string, token: string, body: unknown) {
   const res = await fetch(`${GRAPH()}${path}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) });

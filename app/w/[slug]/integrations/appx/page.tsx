@@ -53,7 +53,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
           <li>Under <b className="text-ink">Custom Headers</b>, add Header Key <code className="whitespace-nowrap rounded bg-gray-100 px-1">X-Webhook-Secret</code> with the value shown under Security.</li>
           <li>Save. Repeat for each event you want. Received events appear in the log below within seconds.</li>
         </ol>
-        <p className="mt-2 text-sm text-mute">Keys marked <Badge tone="amber">Required</Badge> must be there; every student event needs an email or a phone (students with only a phone are accepted and never emailed). A spelling mistake in a key silently drops that value. Lowercase keys such as <code className="rounded bg-gray-100 px-1">number</code>, <code className="rounded bg-gray-100 px-1">item</code> and <code className="rounded bg-gray-100 px-1">coursename</code> work too. Connected so far: <b className="text-ink">{conn.connected} / {conn.total}</b> events have arrived at least once.</p>
+        <p className="mt-2 text-sm text-mute">Keys marked <Badge tone="amber">Required</Badge> must be there; every student event needs an email or a phone (students with only a phone are accepted and never emailed). A spelling mistake in a key silently drops that value. Lowercase keys such as <code className="rounded bg-gray-100 px-1">number</code>, <code className="rounded bg-gray-100 px-1">item</code> and <code className="rounded bg-gray-100 px-1">coursename</code> work too.</p>
       </Card>
       <div className="mb-3 grid items-start gap-3 lg:grid-cols-3">
         <Card title="Security">
@@ -84,6 +84,11 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
             <Submit className="btn btn-sm">Send test</Submit>
           </ActionForm>
         </Card>
+      </div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm">
+        <b className="text-ink">Connected so far</b>
+        <Badge tone={conn.connected === conn.total ? "green" : conn.connected ? "amber" : "gray"}>{`${conn.connected} / ${conn.total} events`}</Badge>
+        <span className="text-mute">{conn.connected ? "have arrived at least once." : "No event has arrived yet. Add the webhooks below in Appx."}</span>
       </div>
       <div className="space-y-3">
         {events.map((ev, i) => {

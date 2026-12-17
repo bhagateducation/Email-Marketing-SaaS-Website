@@ -2,7 +2,7 @@ import { one, q, run, tx, pj, isDup, updateWsJson, type Row } from "./db";
 import { bump } from "./live";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
-import { APPX_EVENTS, applyMap, isDemoVideo, normalize, parseBody, phoneKey, placeholderEmail, razorpayEvent, parseWhen, scoreBand, PLACEHOLDER_DOMAIN, type AppxEvent } from "./appx-map";
+import { APPX_EVENTS, applyMap, isDemoVideo, normalize, parseBody, phoneKey, razorpayEvent, parseWhen, resolveStudent, scoreBand, type AppxEvent } from "./appx-map";
 import { escapeHtml, hmac, isEmail, randomToken, safeEqual, sha256 } from "./pure";
 import { cleanHtml } from "./mail";
 import { addSignal } from "./intent-db";
@@ -153,26 +153,28 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
     return { code: 200, status: "logged", note: `Test uploaded: ${d.test || "untitled"}${drafted ? " · announcement draft created in Campaigns" : ""}` };
   }
 
-  // A student may arrive with only a phone number (Appx often sends no email, above all on video events). They are found by phone
-  // (leads.phone_key, the last 10 digits); a new one is stored under a placeholder address that is never emailed (lib/mail.ts, MAILABLE).
+  // A student may arrive with only a phone number (Appx often sends no email, above all on video events). resolveStudent (lib/appx-map.ts)
+  // picks the lead: by phone (leads.phone_key) when the name fits, else a placeholder address that is never emailed (lib/mail.ts, MAILABLE).
   const pk = phoneKey(d.phone);
-  let email = isEmail(d.email) ? d.email : "";
-  if (!email && pk) {
-    const byPhone = await one("SELECT email FROM leads WHERE workspace_id=? AND phone_key=? ORDER BY email LIKE ?, id DESC LIMIT 1", [wsId, pk, `%@${PLACEHOLDER_DOMAIN}`]);
-    email = byPhone?.email ?? placeholderEmail(d.phone);
-  } else if (email && pk && !(await one("SELECT id FROM leads WHERE workspace_id=? AND email=?", [wsId, email]))) {
+  const samePhone = pk ? await q<{ id: number; email: string; name: string }>("SELECT id, email, name FROM leads WHERE workspace_id=? AND phone_key=? ORDER BY id DESC LIMIT 20", [wsId, pk]) : [];
+  const emailTaken = isEmail(d.email) && !!(await one("SELECT id FROM leads WHERE workspace_id=? AND email=?", [wsId, d.email]));
+  const who = resolveStudent(d, samePhone, emailTaken);
+  if (!who) throw new Fail("No valid email or phone in payload (map email or phone).");
+  if (who.upgradeFrom) {
     // First seen with only a phone, now with a real email: the same student keeps their history under the real address.
-    await run("UPDATE leads SET email=? WHERE workspace_id=? AND phone_key=? AND email=?", [email, wsId, pk, placeholderEmail(d.phone)]);
+    try { await run("UPDATE leads SET email=? WHERE id=? AND workspace_id=?", [who.email, who.upgradeFrom, wsId]); }
+    catch (e) { if (!isDup(e)) throw e; } // the address was taken meanwhile: the event goes to that lead
   }
-  if (!email) throw new Fail("No valid email or phone in payload (map email or phone).");
+  const email = who.email;
   // Every event that names a course adds it to the catalogue, with the app's purchase link when Appx sends one.
   const course = await courseFor(wsId, d, ["purchase", "refund", "payment-cancelled", "demo-lead"].includes(event));
   const source = { signup: "appx_signup", "demo-lead": "appx_demo", contact: "website_contact", "video-watched": "appx_video" }[event as string] ?? "appx";
   const eventTag: Record<string, string> = { signup: "app-user", "demo-lead": "demo", "payment-cancelled": "cancelled-payment", purchase: "buyer", "test-submitted": "test-taker", refund: "refunded", contact: "website-contact", "video-watched": "video-watcher" };
   const tags = [eventTag[event], d.district && `district:${slugTag(d.district)}`, d.state && `state:${slugTag(d.state)}`, d.status && `appx:${slugTag(d.status)}`].filter(Boolean).join(",");
   const lead = await upsertLead(wsId, {
-    email, name: d.name, phone: d.phone, source, courseId: course?.id ?? null, tags,
-    consent: integ.consent, consentText: "Collected in your business's Appx app (institute confirms students agreed to email)",
+    email, name: d.name, phone: d.phone, source, courseId: course?.id ?? null, tags, fillOnly: who.fillOnly,
+    // Consent only for an address the payload itself carried, never for one found by phone.
+    consent: who.consent && integ.consent, consentText: "Collected in your business's Appx app (institute confirms students agreed to email)",
   });
   const L = lead.id;
   // Buying intent (lib/intent.ts): video, demo-lead, test-submitted, payment-cancelled and contact each add one weighted signal.
