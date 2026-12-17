@@ -4,7 +4,7 @@ import { wsPage } from "@/lib/auth";
 import { one, pj, q } from "@/lib/db";
 import { canSend } from "@/lib/mail";
 import { APPX_EVENTS } from "@/lib/appx-map";
-import { setupSteps, timeAgo } from "@/lib/insights";
+import { CORE_APPX_EVENTS, setupSteps, timeAgo } from "@/lib/insights";
 import { Card, cx, PageHeader } from "@/components/ui";
 
 export const metadata = { title: "Getting started" };
@@ -29,7 +29,7 @@ export default async function GettingStarted({ params }: { params: Promise<{ slu
   // The WhatsApp channel (Part C) stores its provider in the workspace's integration settings; until then this stays "to do".
   const wa = pj<{ whatsapp?: { provider?: string } }>(ws.integration, {}).whatsapp;
   const steps = setupSteps({
-    courses: Number(courses?.n) > 0, appxEvents: received, appxTotal: appx.length, sender: canSend(ws as never), whatsapp: !!wa?.provider,
+    courses: Number(courses?.n) > 0, appxCore: CORE_APPX_EVENTS.every((k) => got.has(k)), appxEvents: received, appxTotal: appx.length, sender: canSend(ws as never), whatsapp: !!wa?.provider,
     team: Number(members?.n) > 1, page: Number(pages?.n) > 0, automation: Number(flows?.n) > 0,
   });
   const done = steps.filter((s) => s.state === "done").length;
@@ -55,19 +55,21 @@ export default async function GettingStarted({ params }: { params: Promise<{ slu
                   <div className="flex flex-wrap items-center gap-2"><span className={cx("text-sm font-semibold", s.state === "done" ? "text-mute" : "text-ink")}>{s.title}</span><span className={cx("chip px-2 py-0.5 text-[11px]", BADGE[s.state][1])}>{BADGE[s.state][0]}</span></div>
                   <p className="mt-0.5 text-sm text-mute">{s.desc}</p>
                 </div>
-                {s.state !== "done" && <Link href={`${base}${s.href}`} className={cx("btn-sm shrink-0", s.state === "next" ? "btn-primary" : "btn")}>{s.cta}<ArrowRight className="h-3.5 w-3.5" /></Link>}
+                {s.state !== "done" && (ctx.can(s.perm)
+                  ? <Link href={`${base}${s.href}`} className={cx("btn-sm shrink-0", s.state === "next" ? "btn-primary" : "btn")}>{s.cta}<ArrowRight className="h-3.5 w-3.5" /></Link>
+                  : <span className="shrink-0 self-center text-xs text-mute">Ask an admin</span>)}
               </li>
             ))}
           </ol>
         </Card>
-        <Card title="Appx events" icon={<Webhook />} sub={`${received} of ${appx.length} received at least once`}>
+        <Card title="Appx events" icon={<Webhook />} sub={`${received} of ${appx.length} received at least once · those not marked optional are needed`}>
           <ul className="space-y-2 text-sm">
             {appx.map(([k, e]) => {
               const at = got.get(k);
               return (
                 <li key={k} className="flex items-center gap-2">
                   {at ? <Check className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={3} /> : <Circle className="h-4 w-4 shrink-0 text-mute" />}
-                  <span className={cx("min-w-0 flex-1 truncate", at ? "text-ink" : "text-mute")}>{e.label}</span>
+                  <span className={cx("min-w-0 flex-1 truncate", at ? "text-ink" : "text-mute")}>{e.label}{!CORE_APPX_EVENTS.includes(k) && <span className="ml-1.5 text-xs text-mute">optional</span>}</span>
                   <span className="shrink-0 text-xs text-mute">{at ? timeAgo(at, now) : "not yet"}</span>
                 </li>
               );

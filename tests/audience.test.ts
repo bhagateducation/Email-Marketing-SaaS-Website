@@ -73,6 +73,10 @@ test("audienceSql: purchased only reads enrollments; owners are kept when purcha
   assert.match(sql, /FROM enrollments e WHERE/);
   assert.doesNotMatch(sql, /oe\.course_id/);
   assert.match(sql, /AND EXISTS \(SELECT 1 FROM enrollments pe/);
+  // "Purchased" counts only enrollments that still stand, as the paid flag does (a refunded one is not a purchase here)
+  assert.match(sql, /FROM enrollments e WHERE e\.workspace_id = \? AND e\.status = 'active'/);
+  const not = audienceSql(1, { ...base, didNot: ["purchased"] }, now).sql;
+  assert.match(not, /FROM enrollments e2 WHERE e2\.workspace_id = l\.workspace_id AND e2\.lead_id = l\.id AND e2\.status = 'active'/);
 });
 
 test("audienceSql: include owners drops the owner exclusion; no course means no owner clause", () => {

@@ -1,6 +1,7 @@
 // Audience builder: "who did what on which course" as one SQL query. Pure: no database here, so node --test runs it directly.
 // Every value from the person goes in `params`; the SQL text is made only of the fixed fragments below. Activity comes from
-// intent_signals (demo, video, cancelled payment, test, website contact, each with its course) and enrollments (purchases).
+// intent_signals (demo, video, cancelled payment, test, website contact, each with its course) and enrollments (purchases that still stand:
+// status 'active', the same rule as the paid flag, so a refunded purchase is not counted).
 
 export type AudEvent = "demo" | "video" | "cancelled" | "test" | "contact" | "purchased";
 export const AUD_EVENTS: { key: AudEvent; label: string; past: string }[] = [
@@ -101,7 +102,7 @@ export function audienceSql(wsId: number, input: AudienceFilter, now: Date): { s
     params.push(wsId, from, to, ...kinds, ...(course ? [course] : []));
   }
   if (did.includes("purchased")) {
-    parts.push(`SELECT e.lead_id, e.course_id, 'purchased' ev, e.created_at at FROM enrollments e WHERE e.workspace_id = ? AND e.created_at >= ? AND e.created_at < ?${course ? " AND e.course_id = ?" : ""}`);
+    parts.push(`SELECT e.lead_id, e.course_id, 'purchased' ev, e.created_at at FROM enrollments e WHERE e.workspace_id = ? AND e.status = 'active' AND e.created_at >= ? AND e.created_at < ?${course ? " AND e.course_id = ?" : ""}`);
     params.push(wsId, from, to, ...(course ? [course] : []));
   }
 
@@ -118,7 +119,7 @@ export function audienceSql(wsId: number, input: AudienceFilter, now: Date): { s
     params.push(...notKinds, from, to, ...(course ? [course] : []));
   }
   if (f.didNot.includes("purchased")) {
-    where.push(`NOT EXISTS (SELECT 1 FROM enrollments e2 WHERE e2.workspace_id = l.workspace_id AND e2.lead_id = l.id AND e2.created_at >= ? AND e2.created_at < ?${course ? " AND e2.course_id = ?" : ""})`);
+    where.push(`NOT EXISTS (SELECT 1 FROM enrollments e2 WHERE e2.workspace_id = l.workspace_id AND e2.lead_id = l.id AND e2.status = 'active' AND e2.created_at >= ? AND e2.created_at < ?${course ? " AND e2.course_id = ?" : ""})`);
     params.push(from, to, ...(course ? [course] : []));
   }
   // Students who already own the picked course are left out unless asked for (not when "Purchased" is ticked: that asks for owners).

@@ -69,7 +69,7 @@ export default async function SmartAnalytics({ params, searchParams }: { params:
                 AND e.status = 'active' AND e.created_at >= ? AND e.created_at < ?) THEN s.lead_id END) bought
        FROM intent_signals s JOIN courses c ON c.id = s.course_id AND c.workspace_id = s.workspace_id
        WHERE s.workspace_id = ? AND s.kind = 'demo' AND s.created_at >= ? AND s.created_at < ? GROUP BY c.id, c.name`, [from, to, id, from, to])),
-    memo(`sa-a|${id}|${m(to)}`, 60_000, () => one(`SELECT COUNT(*) students, COALESCE(SUM(EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active')),0) paid FROM leads l WHERE l.workspace_id = ?`, [id])),
+    memo(`sa-a|${id}|${m(to)}`, 60_000, () => one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id = ?) students, (SELECT COUNT(DISTINCT lead_id) FROM enrollments WHERE workspace_id = ? AND status = 'active') paid", [id, id])),
     // New signups = signup EVENTS in the period (R11), not students first seen in it.
     memo(`sa-s|${key}`, 60_000, () => one("SELECT COUNT(*) n FROM inbound_events WHERE workspace_id = ? AND event = 'signup' AND status IN ('processed','logged') AND created_at >= ? AND created_at < ?", [id, from, to])),
   ]);
@@ -88,10 +88,10 @@ export default async function SmartAnalytics({ params, searchParams }: { params:
         <div className="flex flex-wrap rounded-full border border-line bg-[var(--card)] p-1"><PeriodPills items={PERIODS.map(([k, l]) => ({ label: l, href: href({ range: k }), on: k === range }))} /></div>
       </PageHeader>
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Revenue" value={money(revenue)} sub={`${n(sales)} sale${sales === 1 ? "" : "s"}`} icon={<BadgeIndianRupee />} tone="green" />
-        <Stat label="Average price" value={money(sales ? revenue / sales : 0)} sub="revenue ÷ sales" icon={<Tag />} tone="blue" />
+        <div className="col-span-2 sm:col-span-1"><Stat label="Revenue" value={money(revenue)} sub={`${n(sales)} sale${sales === 1 ? "" : "s"}`} icon={<BadgeIndianRupee />} tone="green" /></div>
+        <div className="col-span-2 sm:col-span-1"><Stat label="Average price" value={money(sales ? revenue / sales : 0)} sub="revenue ÷ sales" icon={<Tag />} tone="blue" /></div>
         <Stat label="Students who bought" value={n(Number(buyers?.n ?? 0))} sub={`in this period · ${n(Number(signups?.n ?? 0))} new signups`} icon={<Users />} tone="orange" />
-        <Stat label="Paid students" value={`${pct(paid, students)}%`} sub={`${n(paid)} paid · ${n(unpaid)} unpaid (all students)`} icon={<Users />} spark={<Ring pct={pct(paid, students)} size={40} label="" />} tone="purple" />
+        <Stat label="Paid students" value={`${pct(paid, students)}%`} sub={`${n(paid)} paid · ${n(unpaid)} unpaid (all students)`} icon={<Users />} spark={<span className="max-sm:hidden"><Ring pct={pct(paid, students)} size={40} label="" /></span>} tone="purple" />
       </div>
       <div className="mt-3 flex items-center gap-2 text-sm">
         <span className="text-mute">Show</span>

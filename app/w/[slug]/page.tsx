@@ -51,7 +51,8 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const none = new Map<string, DayActivity>();
   const m = (d: Date) => Math.floor(+d / 60_000);
   const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : a > 0 ? Infinity : null);
-  const [kRow, limits, usage, recent, byDay, callList, pRow, pDays, cohort, bySource, failed24] = await Promise.all([memo(`dk|${id}|${m(from)}|${m(to)}`, 60_000, () => one(
+  const today = spanOf({}, ws.timezone, "today")!, now = new Date();
+  const [kRow, limits, usage, recent, byDay, callList, pRow, pDays, cohort, bySource, failed24, tot, todayEv, todayAct, recentEv, cats, hot] = await Promise.all([memo(`dk|${id}|${m(from)}|${m(to)}`, 60_000, () => one(
     `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) leads,
             (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
@@ -65,7 +66,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   ctx.can("reports.view") ? appActivity(id, ws.timezone, chartFrom, to) : none,
   // Who to call today: unpaid students with a phone, hottest intent score first. One "hot" line everywhere (HOT_MIN, lib/intent.ts).
   canLeads ? memo(`dcall|${id}`, 120_000, async () => {
-    const hot = await topHot(id, 60);
+    const hot = await topHot(id, 300); // enough to find 6 unpaid students with a phone among the hottest
     if (!hot.length) return [];
     const score = new Map(hot.map((h) => [h.leadId, h.score]));
     const rows = await q<{ id: number; name: string; email: string; phone: string }>(`SELECT l.id, l.name, l.email, l.phone FROM leads l WHERE l.workspace_id=? AND l.id IN (?) AND l.phone IS NOT NULL AND l.phone <> ''
@@ -87,14 +88,14 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   canLeads ? memo(`ds|${id}|${m(from)}|${m(to)}`, 60_000, () => q("SELECT source, COUNT(*) n FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ? GROUP BY source ORDER BY n DESC LIMIT 12", [id, from, to]).catch(() => [])) : [],
   // Things that need a person today: failed emails in the last 24 h.
   ctx.can("campaigns.manage") ? memo(`df|${id}`, 60_000, () => one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)", [id])).then((r) => Number(r?.n ?? 0)) : 0,
-  ]);
-  const today = spanOf({}, ws.timezone, "today")!, now = new Date();
-  const [tot, todayEv, recentEv, cats, hot] = await Promise.all([
+
     canLeads || ctx.can("reports.view") ? memo(`ov-t|${id}`, 60_000, () => one(`SELECT COUNT(*) students, COALESCE(SUM(l.phone IS NOT NULL AND l.phone <> ''),0) phones,
-        COALESCE(SUM(EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.status='active')),0) paid,
-        (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND status='active') revenue FROM leads l WHERE l.workspace_id=?`, [id, id])) : null,
+        (SELECT COUNT(DISTINCT lead_id) FROM enrollments WHERE workspace_id=? AND status='active') paid,
+        (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND status='active') revenue FROM leads l WHERE l.workspace_id=?`, [id, id, id])) : null,
     ctx.can("reports.view") ? memo(`ov-d|${id}|${m(today.from)}|${m(now)}`, 60_000, () => one(`SELECT COALESCE(SUM(event='signup'),0) signups, COALESCE(SUM(event='video-watched'),0) videos, COALESCE(SUM(event='demo-lead'),0) demos
         FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND status IN ('processed','logged') AND created_at >= ? AND created_at < ?`, [id, today.from, now])) : null,
+    // Today's purchases and revenue, always today whatever period is picked below (same source as the Sales tile: Appx purchase events).
+    ctx.can("reports.view") ? appActivity(id, ws.timezone, today.from, now).then((d) => [...d.values()].reduce((a, v) => ({ purchases: a.purchases + v.purchases, revenue: a.revenue + v.revenue }), { purchases: 0, revenue: 0 })) : null,
     canLeads ? memo(`ov-r|${id}`, 30_000, () => q(`SELECT ev.id, ev.event, ev.created_at, ev.payload, ev.lead_id, l.name, l.email, l.phone FROM inbound_events ev JOIN leads l ON l.id=ev.lead_id AND l.workspace_id=ev.workspace_id
         WHERE ev.workspace_id=? AND ev.status IN ('processed','logged') AND ev.lead_id IS NOT NULL ORDER BY ev.created_at DESC, ev.id DESC LIMIT 15`, [id])) : [],
     // Top categories, last 30 days: student activity (intent signals) and sales per course, added up by the course's category.
@@ -106,7 +107,6 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
     canLeads ? hotCount(id) : 0,
   ]);
   const students = Number(tot?.students ?? 0), paidN = Number(tot?.paid ?? 0);
-  const todayAct = byDay.get(today.fromDay);
   const catMap = new Map<string, { activity: number; sales: number }>();
   for (const c of cats) { const k = courseCategory(String(c.name), c.description); if (!k) continue; const v = catMap.get(k) ?? { activity: 0, sales: 0 }; v.activity += Number(c.activity); v.sales += Number(c.sales); catMap.set(k, v); }
   const topCats = [...catMap].map(([label, v]) => ({ label, ...v })).sort((a, b) => b.activity + b.sales - (a.activity + a.sales)).slice(0, 6);
@@ -115,7 +115,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const attention: [string, string, string][] = [];
   if (failed24 > 0) attention.push([`${failed24.toLocaleString("en-IN")} emails failed in 24 hours`, `${base}/reports?range=today`, "Why and retarget"]);
   if (k.pendingApps > 0 && ctx.can("scholarships.review")) attention.push([`${k.pendingApps} scholarship application${k.pendingApps > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);
-  if (callList.length > 0) attention.push([`${hot.toLocaleString("en-IN")} hot students right now`, `${base}/hot-leads`, "Open hot leads"]);
+  if (hot > 0) attention.push([`${hot.toLocaleString("en-IN")} hot student${hot > 1 ? "s" : ""} right now`, `${base}/hot-leads`, "Open hot leads"]);
   const pk = pRow;
   const sum = (k: keyof DayActivity) => [...byDay].reduce((a, [day, d]) => a + (inPeriod.has(day) ? d[k] : 0), 0);
   const pSum = (k: keyof DayActivity) => [...pDays.values()].reduce((a, d) => a + d[k], 0);
@@ -139,11 +139,11 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         </div>
       )}
       {(canLeads || ctx.can("reports.view")) && (
-        <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="stagger grid grid-flow-row-dense grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat href={canLeads ? `${base}/customers` : undefined} label="Total students" value={students.toLocaleString("en-IN")} sub={`${Number(tot?.phones ?? 0).toLocaleString("en-IN")} with a phone number`} icon={<Users />} tone="blue" />
-          {ctx.can("reports.view") && <Stat href={`${base}/enrollments`} label="Total revenue" value={money(Number(tot?.revenue ?? 0))} sub={`${paidN.toLocaleString("en-IN")} paid students`} icon={<BadgeIndianRupee />} tone="green" />}
-          <Stat href={canLeads ? `${base}/audience?paid=unpaid&days=30` : undefined} label="Unpaid students" value={(students - paidN).toLocaleString("en-IN")} sub={canLeads ? `${hot.toLocaleString("en-IN")} hot right now` : "never bought anything"} icon={<Users />} tone="orange" />
-          {ctx.can("reports.view") && <Stat href={`${base}/smart-analytics`} label="Conversion rate" value={`${students ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((paidN / students) * 100) : 0}%`} sub="students who bought something" icon={<ChartPie />} tone="purple" />}
+          {ctx.can("reports.view") && <div className="col-span-2 sm:col-span-1"><Stat href={`${base}/enrollments`} label="Total revenue" value={money(Number(tot?.revenue ?? 0))} sub={`${paidN.toLocaleString("en-IN")} paid students`} icon={<BadgeIndianRupee />} tone="green" /></div>}
+          <Stat href={canLeads ? `${base}/leads?bought=no` : undefined} label="Unpaid students" value={(students - paidN).toLocaleString("en-IN")} sub={canLeads ? `${hot.toLocaleString("en-IN")} hot right now` : "never bought anything"} icon={<Users />} tone="orange" />
+          {ctx.can("reports.view") && <div className="col-span-2 sm:col-span-1"><Stat href={`${base}/smart-analytics`} label="Conversion rate" value={`${students ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((paidN / students) * 100) : 0}%`} sub="students who bought something" icon={<ChartPie />} tone="purple" /></div>}
         </div>
       )}
       {ctx.can("reports.view") && (

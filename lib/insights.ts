@@ -1,6 +1,7 @@
 // Growth suggestions computed from Appx analytics. Pure: no database or framework imports, so tests run it directly.
 import type { appxStats } from "./appx-map.ts";
 import { hour12 } from "./pure.ts";
+import type { Perm } from "./perm.ts";
 
 // Exam groups recognised in course names, for institutes whose app does not send a category. First match wins.
 const GROUPS: [RegExp, string][] = [
@@ -91,20 +92,22 @@ export function timeAgo(at: Date, now: Date): string {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-export type SetupState = { courses: boolean; appxEvents: number; appxTotal: number; sender: boolean; whatsapp: boolean; team: boolean; page: boolean; automation: boolean };
-export type SetupStep = { key: string; title: string; desc: string; href: string; cta: string; state: "done" | "next" | "todo" };
+/** The Appx events a panel needs to work; the others (tests, refunds, course and test publishing, videos, contact) are optional. */
+export const CORE_APPX_EVENTS = ["signup", "purchase", "payment-cancelled", "demo-lead"];
+
+export type SetupState = { courses: boolean; appxCore: boolean; appxEvents: number; appxTotal: number; sender: boolean; whatsapp: boolean; team: boolean; page: boolean; automation: boolean };
+export type SetupStep = { key: string; title: string; desc: string; href: string; cta: string; perm: Perm; state: "done" | "next" | "todo" };
 
 /** The Getting started checklist in a fixed order. The first step not done is "next"; later open steps are "todo". */
 export function setupSteps(s: SetupState): SetupStep[] {
-  const appxDone = s.appxTotal > 0 && s.appxEvents >= s.appxTotal;
   const steps: (Omit<SetupStep, "state"> & { done: boolean })[] = [
-    { key: "courses", done: s.courses, title: "Add your courses", desc: "Courses with their price and purchase link. Appx adds them on its own when a course event arrives.", href: "/courses", cta: "Open courses" },
-    { key: "appx", done: appxDone, title: `Connect your Appx events (${Math.min(s.appxEvents, s.appxTotal)} of ${s.appxTotal} received)`, desc: "Paste the webhook URLs in Appx so signups, purchases, demos, videos and tests arrive here.", href: "/integrations", cta: "Open integrations" },
-    { key: "sender", done: s.sender, title: "Set up your email sender", desc: "Your sending name and address, so emails reach the inbox.", href: "/settings", cta: "Open settings" },
-    { key: "whatsapp", done: s.whatsapp, title: "Connect a WhatsApp provider", desc: "Until a provider is connected, WhatsApp messages are only simulated and recorded.", href: "/settings", cta: "Open settings" },
-    { key: "team", done: s.team, title: "Invite your team", desc: "Give your counsellors their own login and role.", href: "/team", cta: "Open team" },
-    { key: "page", done: s.page, title: "Publish a landing page", desc: "A page for an ad or a course, with an enquiry form that adds leads.", href: "/pages", cta: "Open landing pages" },
-    { key: "automation", done: s.automation, title: "Switch on a follow-up automation", desc: "For example, a reminder to students who cancelled a payment.", href: "/automations", cta: "Open automations" },
+    { key: "courses", done: s.courses, title: "Add your courses", desc: "Courses with their price and purchase link. Appx adds them on its own when a course event arrives.", href: "/courses", cta: "Open courses", perm: "courses.manage" },
+    { key: "appx", done: s.appxCore, title: `Connect your Appx events (${Math.min(s.appxEvents, s.appxTotal)} of ${s.appxTotal} received)`, desc: "Signup, purchase, cancelled payment and demo leads are needed; the other events are optional.", href: "/integrations", cta: "Open integrations", perm: "settings.manage" },
+    { key: "sender", done: s.sender, title: "Set up your email sender", desc: "Your sending name and address, so emails reach the inbox.", href: "/settings", cta: "Open settings", perm: "settings.manage" },
+    { key: "whatsapp", done: s.whatsapp, title: "Connect a WhatsApp provider", desc: "Until a provider is connected, WhatsApp messages are only simulated and recorded.", href: "/settings", cta: "Open settings", perm: "settings.manage" },
+    { key: "team", done: s.team, title: "Invite your team", desc: "Give your counsellors their own login and role.", href: "/team", cta: "Open team", perm: "team.manage" },
+    { key: "page", done: s.page, title: "Publish a landing page", desc: "A page for an ad or a course, with an enquiry form that adds leads.", href: "/pages", cta: "Open landing pages", perm: "pages.manage" },
+    { key: "automation", done: s.automation, title: "Switch on a follow-up automation", desc: "For example, a reminder to students who cancelled a payment.", href: "/automations", cta: "Open automations", perm: "automations.manage" },
   ];
   let next = false;
   return steps.map(({ done, ...st }) => {

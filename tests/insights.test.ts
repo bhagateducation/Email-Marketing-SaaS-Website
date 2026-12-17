@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appxStats } from "../lib/appx-map.ts";
-import { growthInsights, manyLookFewBuy, setupSteps, timeAgo, topCourses } from "../lib/insights.ts";
+import { CORE_APPX_EVENTS, growthInsights, manyLookFewBuy, setupSteps, timeAgo, topCourses } from "../lib/insights.ts";
 
 const at = (d: string) => new Date(d + "T10:00:00Z");
 const ev = (event: string, day: string, kv: Record<string, string>) => ({ event, created_at: at(day), payload: JSON.stringify(kv) });
@@ -97,12 +97,26 @@ test("timeAgo: short words for recent times", () => {
 });
 
 test("setupSteps: done steps first in order, the first open step is next, the rest to do", () => {
-  const steps = setupSteps({ courses: true, appxEvents: 3, appxTotal: 10, team: false, sender: true, whatsapp: false, page: false, automation: true });
+  const steps = setupSteps({ courses: true, appxCore: false, appxEvents: 3, appxTotal: 10, team: false, sender: true, whatsapp: false, page: false, automation: true });
   assert.deepEqual(steps.map((s) => [s.key, s.state]), [
     ["courses", "done"], ["appx", "next"], ["sender", "done"], ["whatsapp", "todo"], ["team", "todo"], ["page", "todo"], ["automation", "done"],
   ]);
   assert.match(steps[1].title, /3 of 10/);
-  const all = setupSteps({ courses: true, appxEvents: 10, appxTotal: 10, team: true, sender: true, whatsapp: true, page: true, automation: true });
+  const all = setupSteps({ courses: true, appxCore: true, appxEvents: 10, appxTotal: 10, team: true, sender: true, whatsapp: true, page: true, automation: true });
   assert.ok(all.every((s) => s.state === "done"));
-  assert.equal(setupSteps({ courses: false, appxEvents: 0, appxTotal: 10, team: false, sender: false, whatsapp: false, page: false, automation: false }).filter((s) => s.state === "next").length, 1);
+  assert.equal(setupSteps({ courses: false, appxCore: false, appxEvents: 0, appxTotal: 10, team: false, sender: false, whatsapp: false, page: false, automation: false }).filter((s) => s.state === "next").length, 1);
+});
+
+test("setupSteps: Appx is done once the core events arrived, the others are optional", () => {
+  const s = setupSteps({ courses: true, appxCore: true, appxEvents: 4, appxTotal: 10, team: true, sender: true, whatsapp: true, page: true, automation: true });
+  assert.equal(s.find((x) => x.key === "appx")?.state, "done");
+  assert.match(s.find((x) => x.key === "appx")!.title, /4 of 10/);
+  assert.deepEqual(CORE_APPX_EVENTS, ["signup", "purchase", "payment-cancelled", "demo-lead"]);
+});
+
+test("setupSteps: every step names the permission its link needs", () => {
+  const s = setupSteps({ courses: false, appxCore: false, appxEvents: 0, appxTotal: 10, team: false, sender: false, whatsapp: false, page: false, automation: false });
+  assert.deepEqual(Object.fromEntries(s.map((x) => [x.key, x.perm])), {
+    courses: "courses.manage", appx: "settings.manage", sender: "settings.manage", whatsapp: "settings.manage", team: "team.manage", page: "pages.manage", automation: "automations.manage",
+  });
 });
