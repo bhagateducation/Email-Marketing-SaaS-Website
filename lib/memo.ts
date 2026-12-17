@@ -24,6 +24,8 @@ export async function memo<T>(key: string, ttlMs: number, fn: () => Promise<T>, 
   if (store.size > 200) for (const [k, x] of store) if (Date.now() - x.at > x.keep) store.delete(k);
   return v;
 }
+/** Resolves when no background refresh is running, so work that fills the cache can go one step at a time. */
+export const settled = () => Promise.all([...store.values()].map((e) => e.next)).then(() => {});
 /** Forget matching entries, so a change shows at once; a refresh still running for them is thrown away. */
 export const forget = (prefix: string) => { for (const k of store.keys()) if (k.startsWith(prefix)) store.delete(k); };
 /** A time inside a cache key, to the minute. A period that ends now is "now" whatever the minute, so its numbers are found again instead of being counted from nothing every minute. */

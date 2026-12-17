@@ -4,18 +4,13 @@ import { redirect } from "next/navigation";
 import { LayoutDashboard, MessageCircle, Phone, ShoppingBag, UserPlus } from "lucide-react";
 import { HELP } from "@/components/help";
 import { wsPage } from "@/lib/auth";
-import { one, q } from "@/lib/db";
-import { fast } from "@/lib/fast";
-import { memoTime } from "@/lib/memo";
-import { limitsFor, money, usageFor } from "@/lib/billing";
+import { q } from "@/lib/db";
+import { money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { fmtMb, sentence } from "@/lib/fmt";
-import { HOT_BASE, JOINED_BASE, JOINED_SCORE } from "@/lib/domain";
-import { CALL_DUE_SQL } from "@/lib/call-log";
-import { SCORED_FROM, waNumber } from "@/lib/hot-leads";
-import { appActivity, type DayActivity } from "@/lib/app-activity";
-import { clickSales } from "@/lib/email-sales";
-import { latestSales } from "@/lib/sales-report";
+import { waNumber } from "@/lib/hot-leads";
+import type { DayActivity } from "@/lib/app-activity";
+import { overview } from "@/lib/overview";
 import { daysOf, spanOf, spanQuery } from "@/lib/range";
 import { Card, Empty, PageHeader, ScoreBadge, Badge, Table } from "@/components/ui";
 import { OverviewSkeleton } from "@/components/overview-skeleton";
@@ -39,20 +34,12 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   // Everything follows the period picked in the date bar (default: today). Longer than 92 days: the newest 92.
   const span = spanOf(sp, tz, "today") ?? spanOf({}, tz, "today")!, capped = +span.to - +span.from > 92 * 864e5;
   const from = capped ? new Date(+span.to - 92 * 864e5) : span.from, to = span.to, per = spanQuery(span), when = span.label.toLowerCase();
-  const before = new Date(+from - (+to - +from)); // the period just before, the same length: every number shows its change against it
-  const key = (part: string) => `ov|${id}|${tz}|${part}|${memoTime(from)}|${memoTime(to)}`;
   const canLeads = ctx.can("leads.view"), canReports = ctx.can("reports.view"), canMail = ctx.can("campaigns.manage");
 
-  const counts = (a: Date, b: Date) => one(
-    `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) leads,
-            (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
-            (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
-            (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND clicked_at >= ? AND clicked_at < ?) clicks`, [id, a, b, id, a, b, id, a, b, id, a, b]);
+  const read = overview(id, tz, { from, to });
 
   const attention = async () => {
-    const [r, use, lim] = await fast(`ov|${id}|todo`, id, () => Promise.all([
-      one(`SELECT (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)) failed,
-                  (SELECT COUNT(*) FROM scholarship_applications WHERE workspace_id=? AND status='pending') apps`, [id, id]), usageFor(id), limitsFor(id)]));
+    const [r, use, lim] = await read.todo();
     const items: [string, string, string][] = [];
     if (canMail && Number(r?.failed)) items.push([`${num(r!.failed)} emails failed in 24 hours`, `${base}/reports?range=today`, "See why"]);
     if (ctx.can("scholarships.review") && Number(r?.apps)) items.push([`${num(r!.apps)} scholarship application${Number(r!.apps) > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);
@@ -62,9 +49,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
 
   // Unpaid students most likely to buy, with a phone number and due a call. Emails add at most 20 points, so under HOT_BASE nobody reaches 50.
   const Calls = async () => {
-    const list = await fast(`dcall|${id}`, id, () => q(`SELECT l.id, l.name, l.email, l.phone, ${JOINED_SCORE} score, h.top_course FROM ${SCORED_FROM} WHERE l.workspace_id=?
-      AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
-      AND ${CALL_DUE_SQL} AND ${JOINED_BASE} >= ${HOT_BASE} HAVING score >= 50 ORDER BY score DESC, h.seen_at DESC, l.id DESC LIMIT 6`, [id]));
+    const list = await read.calls();
     return (
       <Card title="Call these students" icon={<Phone />} pad={false} actions={<Link href={`${base}/hot-leads`} className="btn btn-sm">All hot leads</Link>} info={<p>The 6 students added in the last 60 days who have not bought yet and have the highest score, with a phone number. Someone called recently is left out until their next call is due.</p>}>
         {list.length === 0 ? <Empty title="Nobody is due a call" desc="Students who cancel a payment, book demos or watch videos show here." /> : (
@@ -83,18 +68,14 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   };
 
   const Numbers = async () => {
-    const chartFrom = new Date(Math.min(+from, +to - 7 * 864e5)), days = daysOf(chartFrom, to, tz), inPeriod = new Set(daysOf(from, to, tz)), none = new Map<string, DayActivity>();
+    const days = daysOf(read.chartFrom, to, tz), inPeriod = new Set(daysOf(from, to, tz)), none = new Map<string, DayActivity>();
     const [now, was, act, actWas, mail, cohort, sources, alerts] = await Promise.all([
-      fast(key("now"), id, () => counts(from, to)), fast(key("was"), id, () => counts(before, from)),
-      canReports ? fast(key("act"), id, () => appActivity(id, tz, chartFrom, to)) : none,
-      canReports ? fast(key("actwas"), id, () => appActivity(id, tz, before, from)) : none,
-      canReports && canMail ? fast(key("mail"), id, () => clickSales(id, { from, to })) : null,
-      canLeads ? fast(key("cohort"), id, () => one(
-        `SELECT COUNT(*) leads, COALESCE(SUM(EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id AND m.status='sent')),0) emailed,
-            COALESCE(SUM(EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id AND m.clicked_at IS NOT NULL)),0) clicked,
-            COALESCE(SUM(EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id AND e.status='active')),0) enrolled
-         FROM leads l WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ?`, [id, from, to])) : null,
-      canLeads ? fast(key("sources"), id, () => q("SELECT source, COUNT(*) n FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ? GROUP BY source ORDER BY n DESC LIMIT 12", [id, from, to])) : [],
+      read.now(), read.was(),
+      canReports ? read.act() : none,
+      canReports ? read.actWas() : none,
+      canReports && canMail ? read.mail() : null,
+      canLeads ? read.cohort() : null,
+      canLeads ? read.sources() : [],
       attention(),
     ]);
     const sum = (k: keyof DayActivity) => [...act].reduce((a, [day, d]) => a + (inPeriod.has(day) ? d[k] : 0), 0);
@@ -113,7 +94,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   };
 
   const Latest = async () => {
-    const sales = await fast(key("sales"), id, () => latestSales(id, from, to));
+    const sales = await read.sales();
     return (
       <Card title="Latest sales" icon={<ShoppingBag />} pad={false} sub={`The newest paid enrollments, ${when}, and the email clicked before each one`} actions={<Link href={`${base}/sales?${per}`} className="btn btn-sm">All email sales</Link>}>
         {sales.length === 0 ? <Empty title="No sales in this period" desc="Pick a longer period above." /> : (
