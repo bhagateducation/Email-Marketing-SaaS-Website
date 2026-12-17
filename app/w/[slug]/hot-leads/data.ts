@@ -5,15 +5,16 @@ import { HALF_LIVES_KEPT, SIGNAL_KINDS, roundScore, type SignalKind, type Weight
 import { topHot } from "@/lib/intent-db";
 import { callLogsFor, forCourse, type CallRow } from "@/lib/calls-db";
 import { callStatus } from "@/lib/calls";
-import type { HotRow } from "@/lib/hot-leads";
+import { topCourse, type HotRow } from "@/lib/hot-leads";
 
 /** Students scoring at least this many (most 1000, hottest first). */
-const MAX = 1000;
+export const HOT_MAX = 1000;
 
 export type HotLead = HotRow & { name: string; email: string; phone: string | null; status: string; counts: Partial<Record<SignalKind, number>>; calls: CallRow[]; callLabel: string };
 
-export async function loadHot(wsId: number, tz: string, w: Weights, now: Date, minScore: number): Promise<HotLead[]> {
-  const hot = await topHot(wsId, MAX, { now, weights: w, minScore });
+/** `course`: the course in the filter; the call status is read for it (else for each student's top course), as in the detail panel. */
+export async function loadHot(wsId: number, tz: string, w: Weights, now: Date, minScore: number, course: number | null = null): Promise<HotLead[]> {
+  const hot = await topHot(wsId, HOT_MAX, { now, weights: w, minScore });
   if (!hot.length) return [];
   const ids = hot.map((h) => h.leadId), since = new Date(+now - HALF_LIVES_KEPT * w.halfLifeDays * 864e5);
   const [agg, paid, leads, calls] = await Promise.all([
@@ -34,7 +35,7 @@ export async function loadHot(wsId: number, tz: string, w: Weights, now: Date, m
     const lead = leadBy.get(h.leadId);
     if (!lead) continue; // removed meanwhile
     const rows = byLead.get(h.leadId) ?? [], paidIds = paidBy.get(h.leadId) ?? [];
-    const courseScore = new Map<number, number>(), counts: Partial<Record<SignalKind, number>> = {};
+    const courseScore = new Map<number | null, number>(), counts: Partial<Record<SignalKind, number>> = {};
     let lastAt: Date | null = null, activity = 0;
     for (const r of rows) {
       const k = String(r.kind) as SignalKind;
@@ -44,12 +45,11 @@ export async function loadHot(wsId: number, tz: string, w: Weights, now: Date, m
       if (!lastAt || +at > +lastAt) lastAt = at;
       if (r.course_id != null) courseScore.set(Number(r.course_id), (courseScore.get(Number(r.course_id)) ?? 0) + Number(r.s));
     }
-    const ranked = [...courseScore].filter(([c]) => !paidIds.includes(c)).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-    const topCourseId = ranked[0]?.[0] ?? null;
+    const topCourseId = topCourse(courseScore, paidIds);
     const logs = calls.get(h.leadId) ?? [];
-    const st = callStatus(forCourse(logs, topCourseId), now, tz);
+    const st = callStatus(forCourse(logs, course ?? topCourseId), now, tz);
     out.push({
-      leadId: h.leadId, score: roundScore(h.score), topCourseId, courseIds: [...courseScore.keys()], lastAt, activity, paidCourseIds: paidIds,
+      leadId: h.leadId, score: roundScore(h.score), topCourseId, courseIds: [...courseScore.keys()].filter((c): c is number => c != null), lastAt, activity, paidCourseIds: paidIds,
       call: st.key, calledToday: st.calledToday, callLabel: st.label,
       name: String(lead.name || ""), email: String(lead.email || ""), phone: lead.phone ?? null, status: String(lead.status), counts, calls: logs,
     });

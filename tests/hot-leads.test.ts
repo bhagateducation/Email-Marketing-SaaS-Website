@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { byCourse, didChips, filterHot, hotParams, type HotRow } from "../lib/hot-leads.ts";
+import { byCourse, didChips, filterHot, hotParams, topCourse, type HotRow } from "../lib/hot-leads.ts";
 import { HOT_MIN } from "../lib/intent.ts";
 
 const now = new Date("2026-12-16T12:00:00Z"); // 17:30 in India
@@ -71,4 +71,13 @@ test("didChips: what they did, biggest weight first, plural words", () => {
   assert.deepEqual(didChips({ video: 3, test: 2, contact: 1 }), ["1 contact form", "2 tests", "3 videos"]);
   assert.deepEqual(didChips({}), []);
   assert.deepEqual(didChips({ video: 0 }), []);
+});
+
+test("topCourse: highest course score among courses not bought; ties go to the lower id; no-course signals never win", () => {
+  assert.equal(topCourse(new Map<number | null, number>([[1, 5], [2, 12], [null, 30]]), []), 2);
+  assert.equal(topCourse(new Map<number | null, number>([[1, 5], [2, 12]]), [2]), 1);
+  assert.equal(topCourse(new Map<number | null, number>([[3, 7], [1, 7]]), []), 1);
+  assert.equal(topCourse(new Map<number | null, number>([[1, 5]]), [1]), null);
+  assert.equal(topCourse(new Map<number | null, number>([[1, 0]]), []), null);
+  assert.equal(topCourse(new Map(), []), null);
 });

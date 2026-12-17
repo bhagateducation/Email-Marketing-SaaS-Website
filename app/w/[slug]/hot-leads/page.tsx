@@ -2,16 +2,16 @@ import Link from "next/link";
 import { ArrowLeft, Download, Flame, MessageCircle, Phone, PhoneCall, PhoneForwarded, Search, Sparkles } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
-import { HOT_MIN, VERY_HOT_MIN, heatWord, roundScore, type SignalKind } from "@/lib/intent";
+import { HOT_MIN, VERY_HOT_MIN, heatWord, type SignalKind } from "@/lib/intent";
 import { courseScores, hotCount, leadScores, weightsOf } from "@/lib/intent-db";
 import { agoText, callStatus, waLink } from "@/lib/calls";
 import { callLogsFor, forCourse } from "@/lib/calls-db";
-import { ACTIVE_OPTS, CALL_OPTS, SIGNAL_LABEL, SORT_OPTS, STUDENT_OPTS, byCourse, didChips, filterHot, hotParams, type HotFilter } from "@/lib/hot-leads";
+import { ACTIVE_OPTS, CALL_OPTS, SIGNAL_LABEL, SORT_OPTS, STUDENT_OPTS, byCourse, didChips, filterHot, hotParams, topCourse, type HotFilter } from "@/lib/hot-leads";
 import { todayIn, zonedToUtc } from "@/lib/pure";
 import { Badge, Card, Empty, PageHeader, Stat, Table, cx } from "@/components/ui";
 import { HeatLegend, ScoreRing, heatTone } from "@/components/score-ring";
 import { CallCard } from "./call-card";
-import { loadHot } from "./data";
+import { HOT_MAX, loadHot } from "./data";
 
 export const metadata = { title: "Hot leads" };
 const PER = 25;
@@ -27,7 +27,7 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
   const dayStart = zonedToUtc(`${todayIn(tz)}T00:00`, tz) ?? new Date(+now - 864e5);
   const [all, hot, today, courses, anySignal, detail] = await Promise.all([
     // Everyone at the hot line or the chosen minimum, whichever is lower, so the KPIs and the list come from one read.
-    loadHot(ws.id, tz, w, now, Math.min(f.min, HOT_MIN)),
+    loadHot(ws.id, tz, w, now, Math.min(f.min, HOT_MIN), f.course),
     hotCount(ws.id, { now, weights: w }),
     one("SELECT COUNT(*) n FROM call_logs WHERE workspace_id=? AND created_at >= ?", [ws.id, dayStart]),
     q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [ws.id]),
@@ -92,6 +92,7 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
                 <Flame className="h-3 w-3 shrink-0" /><span className="truncate">{c.n} · {courseName.get(c.courseId) ?? "Course"}</span>
               </Link>
             ))}
+            {all.length >= HOT_MAX && <span className="chip tone-amber">Showing the hottest {HOT_MAX.toLocaleString("en-IN")} students</span>}
             {pages > 1 && <span className="ml-auto text-mute">page {page}/{pages}</span>}
           </div>
           {shown.length === 0 ? (
@@ -113,7 +114,7 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
                       </span>
                     </td>
                     <td className="max-w-[200px]"><span className="line-clamp-2 text-sm text-ink" title={top ? courseName.get(top) : ""}>{top ? courseName.get(top) ?? "Course" : <span className="text-mute">No course</span>}</span>{r.courseIds.length > 1 && !f.course && <span className="block text-xs text-mute">+{r.courseIds.length - 1} more</span>}</td>
-                    <td><ScoreRing score={r.score} /></td>
+                    <td><span className="inline-flex flex-col items-center gap-0.5 max-sm:flex-row max-sm:gap-1.5"><ScoreRing score={r.score} /><span className={cx("whitespace-nowrap text-xs font-semibold", HEAT_TEXT[heatTone(r.score)])}>{heatWord(r.score)}</span></span></td>
                     <td className="max-w-[260px]"><span className="flex flex-wrap justify-end gap-1 lg:justify-start">{didChips(r.counts).map((c) => <span key={c} className="chip tone-gray">{c}</span>)}</span></td>
                     <td className="whitespace-nowrap">
                       <span className="flex flex-wrap items-center justify-end gap-1.5 lg:justify-start">
@@ -142,7 +143,7 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
           {!detail ? (
             <div className="card"><Empty title={selId ? "Student not found" : "Choose a student"} desc={selId ? "This student may have been removed." : "Press a name (or its Detail button) to see why the student is hot, the messages and calls so far, and to save the result of your call."} /></div>
           ) : (
-            <DetailPanel slug={slug} d={detail} tz={tz} now={now} courseName={courseName} canEdit={canEdit} />
+            <DetailPanel slug={slug} d={detail} course={f.course ?? detail.topCourseId} tz={tz} now={now} courseName={courseName} canEdit={canEdit} />
           )}
         </aside>
       </div>
@@ -178,16 +179,16 @@ async function loadDetail(wsId: number, leadId: number, now: Date, w: ReturnType
     callLogsFor(wsId, [leadId]),
   ]);
   const paidIds = paid.map((p) => Number(p.course_id));
-  const top = [...perCourse].filter(([c]) => c != null && !paidIds.includes(c)).sort((a, b) => b[1] - a[1])[0];
-  return { lead, score: scores.get(leadId) ?? 0, topCourseId: (top?.[0] as number | undefined) ?? null, topScore: top ? roundScore(top[1]) : 0, signals, paidIds, calls: calls.get(leadId) ?? [] };
+  return { lead, score: scores.get(leadId) ?? 0, topCourseId: topCourse(perCourse, paidIds), signals, paidIds, calls: calls.get(leadId) ?? [] };
 }
 
-function DetailPanel({ slug, d, tz, now, courseName, canEdit }: { slug: string; d: Detail; tz: string; now: Date; courseName: Map<number, string>; canEdit: boolean }) {
-  const { lead } = d, wa = waLink(lead.phone), top = d.topCourseId ? courseName.get(d.topCourseId) : null;
+/** `course` is the course in the filter, else the student's top course: the call is saved about it. */
+function DetailPanel({ slug, d, course, tz, now, courseName, canEdit }: { slug: string; d: Detail; course: number | null; tz: string; now: Date; courseName: Map<number, string>; canEdit: boolean }) {
+  const { lead } = d, wa = waLink(lead.phone), top = course ? courseName.get(course) : null;
   const counts: Partial<Record<SignalKind, number>> = {};
   for (const s of d.signals) counts[s.kind as SignalKind] = (counts[s.kind as SignalKind] ?? 0) + 1;
   const last = d.signals[0] ? new Date(d.signals[0].created_at) : null;
-  const st = callStatus(forCourse(d.calls, d.topCourseId), now, tz);
+  const st = callStatus(forCourse(d.calls, course), now, tz);
   const short = new Intl.DateTimeFormat("en-IN", { timeZone: tz, day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
   return (
     <div className="card space-y-3 p-4">
@@ -223,7 +224,7 @@ function DetailPanel({ slug, d, tz, now, courseName, canEdit }: { slug: string; 
         <p className="mt-1 text-xs text-mute">No message sent yet</p>
         <p className="text-xs text-mute">Never replied</p>
       </section>
-      <CallCard slug={slug} leadId={Number(lead.id)} courseId={d.topCourseId} calls={d.calls} tz={tz} canEdit={canEdit} />
+      <CallCard slug={slug} leadId={Number(lead.id)} courseId={course} calls={d.calls} tz={tz} canEdit={canEdit} />
     </div>
   );
 }

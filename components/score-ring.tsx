@@ -16,7 +16,7 @@ export function ScoreRing({ score, size = 40, label = false }: { score: number; 
       </svg>
       <span className="absolute inset-0 flex flex-col items-center justify-center leading-none">
         <span className={size >= 64 ? "text-xl font-extrabold text-ink tabular-nums" : "text-xs font-bold text-ink tabular-nums"}>{text}</span>
-        {label && <span className="mt-0.5 text-[10px] font-semibold text-mute">score</span>}
+        {label && <span className="mt-0.5 text-xs font-semibold text-mute">score</span>}
       </span>
     </span>
   );

@@ -12,7 +12,7 @@ import { heatWord, type SignalKind } from "@/lib/intent";
 import { courseScores, leadScores, weightsOf } from "@/lib/intent-db";
 import { agoText, OUTCOME_LABEL, waLink } from "@/lib/calls";
 import { callLogsFor } from "@/lib/calls-db";
-import { didChips, SIGNAL_LABEL } from "@/lib/hot-leads";
+import { didChips, SIGNAL_LABEL, topCourse } from "@/lib/hot-leads";
 import { activityKind, byDay, KIND_LABEL, kindParam, kindsPresent, type TimelineEvent, type TimelineKind } from "@/lib/timeline";
 import { Area, Badge, Card, Empty, Field, PageHeader, Select, Tabs, cx } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
@@ -95,7 +95,7 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
   const interest = [...new Set([...[...perCourse.keys()].filter((k): k is number => k != null), ...paidIds, ...sigBy.keys()])]
     .map((cid) => ({ cid, name: courseName.get(cid) ?? "Course", score: perCourse.get(cid) ?? 0, bought: paidIds.has(cid), sig: sigBy.get(cid) }))
     .sort((a, b) => Number(a.bought) - Number(b.bought) || b.score - a.score);
-  const top = interest.find((c) => !c.bought && c.score > 0);
+  const topId = topCourse(perCourse, [...paidIds]), top = interest.find((c) => c.cid === topId);
   const maxScore = Math.max(30, ...interest.map((c) => c.score));
   const lastActive = [signals[0]?.created_at, acts.find((a) => String(a.type).startsWith("appx."))?.created_at, enrollments[0]?.created_at].filter(Boolean).map((d) => new Date(d)).sort((a, b) => +b - +a)[0] ?? null;
   const nVideos = videos.length, nDemos = events.filter((e) => e.kind === "demo").length;
@@ -133,7 +133,7 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
 
       <div className="grid gap-3 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-3 max-lg:order-3 lg:row-span-2 xl:row-span-1">
-          <Card title="Course interest" sub="Intent score per course, halves every week" icon={<Flame />}>
+          <Card title="Course interest" sub={`Intent score per course, halves every ${w.halfLifeDays} day${w.halfLifeDays === 1 ? "" : "s"}`} icon={<Flame />}>
             {interest.length === 0 ? <p className="text-sm text-mute">No course interest yet. It shows when the student watches videos, books a demo or reaches checkout.</p> : (
               <ul className="space-y-3">
                 {interest.map((c) => (

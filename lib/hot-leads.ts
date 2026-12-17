@@ -84,3 +84,13 @@ export const KINDS_BY_WEIGHT: SignalKind[] = [...SIGNAL_KINDS].sort((a, b) => DE
 export function didChips(counts: Partial<Record<SignalKind, number>>): string[] {
   return KINDS_BY_WEIGHT.filter((k) => (counts[k] ?? 0) > 0).map((k) => `${counts[k]} ${CHIP[k][counts[k] === 1 ? 0 : 1]}`);
 }
+
+/** The course a student is most interested in now: the highest score among courses with a score that they have not bought (ties: lower id). */
+export function topCourse(scores: Map<number | null, number>, paidCourseIds: number[]): number | null {
+  let best: [number, number] | null = null;
+  for (const [c, v] of scores) {
+    if (c == null || v <= 0 || paidCourseIds.includes(c)) continue;
+    if (!best || v > best[1] || (v === best[1] && c < best[0])) best = [c, v];
+  }
+  return best?.[0] ?? null;
+}
