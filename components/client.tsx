@@ -32,11 +32,11 @@ export function Notice({ r }: { r: Result }) {
 
 const Pending = createContext(false);
 
-export function Submit({ children, className = "btn-primary", confirm }: { children: ReactNode; className?: string; confirm?: string }) {
+export function Submit({ children, className = "btn-primary", confirm, name, value }: { children: ReactNode; className?: string; confirm?: string; name?: string; value?: string }) {
   const ctxPending = useContext(Pending);
   const pending = useFormStatus().pending || ctxPending;
   return (
-    <button type="submit" disabled={pending} className={className} onClick={(e) => { if (confirm && !window.confirm(confirm)) e.preventDefault(); }}>
+    <button type="submit" name={name} value={value} disabled={pending} className={className} onClick={(e) => { if (confirm && !window.confirm(confirm)) e.preventDefault(); }}>
       {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
       {children}
     </button>

@@ -122,6 +122,13 @@ export const MIGRATIONS: Record<number, string[]> = {
     "ALTER TABLE intent_signals ADD UNIQUE KEY IF NOT EXISTS ws_ref (workspace_id, lead_id, kind, ref)",
     "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS scoring LONGTEXT NULL",
   ],
+  // 30: calls to hot students (lib/calls.ts). One row per call result; idem is the key each outcome form carries, so a double click
+  // or a resent form stores one row only. course_id is the course the call was about (null: the student in general).
+  30: [
+    `CREATE TABLE IF NOT EXISTS call_logs (${id}, ${ws}, lead_id BIGINT UNSIGNED NOT NULL, course_id BIGINT UNSIGNED NULL, outcome VARCHAR(16) NOT NULL,
+      note VARCHAR(500) NULL, user_id BIGINT UNSIGNED NULL, idem CHAR(32) CHARACTER SET ascii NOT NULL, ${ts},
+      UNIQUE KEY ws_idem (workspace_id, idem), KEY ws_lead (workspace_id, lead_id, created_at), KEY ws_created (workspace_id, created_at)) ${T}`,
+  ],
   // Student search at any size (lib/search.ts): phone_key holds a number's last 10 digits, and a full-text index finds words in names and emails.
   // Generated columns fill themselves for every old and new row; nothing in the app writes them.
   26: [

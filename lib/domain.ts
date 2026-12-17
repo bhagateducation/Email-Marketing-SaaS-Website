@@ -15,6 +15,7 @@ export { timerHours };
 import { audienceSql, parseAudience } from "./audience";
 import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind, randomToken } from "./pure";
 import { searchSql } from "./search";
+import { callDecision } from "./calls-db";
 import { PLACEHOLDER_DOMAIN } from "./appx-map";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
@@ -478,7 +479,7 @@ async function kindOfCourse(wsId: number, courseId?: number | null) {
 export async function deleteLeads(wsId: number, ids: number[]) {
   if (!ids.length) return 0;
   return tx(async (c) => {
-    for (const t of ["enrollments", "offer_claims", "scholarship_applications", "workflow_runs", "messages", "inbound_events", "lead_activities", "intent_signals"])
+    for (const t of ["enrollments", "offer_claims", "scholarship_applications", "workflow_runs", "messages", "inbound_events", "lead_activities", "intent_signals", "call_logs"])
       await run(`DELETE FROM ${t} WHERE workspace_id=? AND lead_id IN (?)`, [wsId, ids], c);
     return (await run("DELETE FROM leads WHERE workspace_id=? AND id IN (?)", [wsId, ids], c)).affectedRows;
   });
@@ -492,6 +493,9 @@ export async function trigger(wsId: number, type: string, leadId: number, ctx: T
   // A course switched off (Courses page) gets no automatic emails.
   if (ctx.courseId && (await courseOff(wsId, ctx.courseId))) return;
   const flows = await q("SELECT id, trigger_config FROM workflows WHERE workspace_id=? AND trigger_type=? AND status='active'", [wsId, type]);
+  // A counsellor's call: "not interested" or "bought" for this course stops its sales automations here. An "interested" pause does
+  // not drop the event: the run starts and advanceRun holds its emails until the pause ends (lib/calls.ts autoDecision).
+  if (flows.length && !WELCOME_TRIGGERS.includes(type) && (await callDecision(wsId, leadId, ctx.courseId)).action === "stop") return;
   const kind = flows.length ? await kindOfCourse(wsId, ctx.courseId) : null;
   // A product type with its own automation (say "Test series: payment recovery") gets only that one, not the "All products" one as well.
   const ownFlow = new Set(flows.map((f) => pj<Row>(f.trigger_config, {})).filter((c) => c.kind && (c.manual || auto)).map((c) => String(c.kind)));
@@ -623,6 +627,16 @@ async function advanceRun(runId: number) {
       });
     }
     if (s.type === "email") {
+      // Sales emails follow the counsellor's calls: held while the student said "interested" (7 days), stopped for a course they
+      // turned down or bought. Welcome, expiry and refund emails always go.
+      if (!r.is_test && lead && !WELCOME_TRIGGERS.includes(wf.trigger_type)) {
+        const d = await callDecision(ws.id, lead.id, r.course_id);
+        if (d.action === "stop") return finish(runId, "cancelled", "Stopped by a call result");
+        if (d.action === "hold") return tx(async () => {
+          await run("UPDATE workflow_runs SET step_index=?, next_run_at=? WHERE id=?", [i, d.until, runId]);
+          await later(r, d.until, i, `:call${+d.until}`);
+        });
+      }
       const vars = await mergeVars(ws, lead, { ...ctx, timerHours: pj<Row>(wf.trigger_config, {}).timer_hours });
       await queueMessage({
         wsId: ws.id, leadId: r.is_test ? null : lead!.id, runId, to: r.is_test ? ctx.testTo! : lead!.email,
