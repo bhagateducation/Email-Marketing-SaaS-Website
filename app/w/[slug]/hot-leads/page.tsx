@@ -2,14 +2,14 @@ import Link from "next/link";
 import { Download, Flame, MessageCircle, Phone, PhoneCall, PhoneIncoming, Search, ThumbsUp, Undo2, X } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q, type Row } from "@/lib/db";
-import { HOT_BASE, SCORE_BASE, SCORE_SQL } from "@/lib/domain";
+import { HOT_BASE, JOINED_BASE, JOINED_SCORE, SCORE_SQL } from "@/lib/domain";
 import { fmtDate, leadKindSql, randomToken } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
 import { spanOf } from "@/lib/range";
 import { interest as interestIn, readScoring } from "@/lib/intent";
 import { OUTCOMES, type Outcome } from "@/lib/calls";
 import { CALL_DUE_SQL } from "@/lib/call-log";
-import { ACTIVE, actionText, activityOf, didText, HOT_FROM, hotWhere, minScore, waNumber, type HotFilter } from "@/lib/hot-leads";
+import { ACTIVE, actionText, activityOf, didText, SCORED_FROM, hotWhere, minScore, waNumber, type HotFilter } from "@/lib/hot-leads";
 import { removeCall, saveCall } from "@/app/actions/leads";
 import { Badge, Card, Empty, Field, PageHeader, ScoreBadge, Select, Stat } from "@/components/ui";
 import { ActionButton, ActionForm, FilterMenu, LinkSpinner, Submit } from "@/components/client";
@@ -28,18 +28,19 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
   const link = (x: Record<string, string>) => { const s = new URLSearchParams(Object.entries({ ...f, page: page > 1 ? String(page) : "", ...x }).filter((e): e is [string, string] => !!e[1])).toString(); return s ? `${base}?${s}` : base; };
 
   const scope = (await readScope()) || "", today = spanOf({ range: "today" }, tz)!.from;
-  const { where, params: p, order } = hotWhere(id, f, scope, today), scopeSql = scope ? ` AND ${leadKindSql(scope as never)}` : "";
+  const { from, where, params: p, order } = hotWhere(id, f, scope, today), scopeSql = scope ? ` AND ${leadKindSql(scope as never)}` : "";
+  const filtered = !!(f.q || f.course || f.paid || f.active || f.min);
+  const useTileCount = !filtered && f.view !== "called";
   const [k, calls, total, rows, courses] = await Promise.all([
-    one(`SELECT COUNT(*) hot, COALESCE(SUM(${CALL_DUE_SQL}),0) due FROM leads l WHERE l.workspace_id=? AND ${SCORE_BASE} >= ${HOT_BASE} AND ${SCORE_SQL} >= 50${scopeSql}`, [id]),
+    one(`SELECT COUNT(*) hot, COALESCE(SUM(${CALL_DUE_SQL}),0) due FROM ${SCORED_FROM} WHERE l.workspace_id=? AND ${JOINED_BASE} >= ${HOT_BASE} AND ${JOINED_SCORE} >= 50${scopeSql}`, [id]),
     one("SELECT COUNT(*) today, COALESCE(SUM(outcome <> 'no_answer'),0) answered, COALESCE(SUM(outcome='interested'),0) interested FROM call_logs WHERE workspace_id=? AND created_at >= ?", [id, today]),
-    one(`SELECT COUNT(*) t FROM ${HOT_FROM} WHERE ${where}`, p),
-    q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score, h.top_course, h.seen_at, cs.outcome, cs.last_at, cs.misses FROM ${HOT_FROM}
+    useTileCount ? null : one(`SELECT COUNT(*) t FROM ${from} WHERE ${where}`, p),
+    q(`SELECT l.id, l.name, l.email, l.phone, ${JOINED_SCORE} score, h.top_course, h.seen_at, cs.outcome, cs.last_at, cs.misses FROM ${from}
        LEFT JOIN call_state cs ON cs.workspace_id=l.workspace_id AND cs.lead_id=l.id WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
     q("SELECT top_course c, COUNT(*) n FROM lead_scores WHERE workspace_id=? AND top_course <> '' GROUP BY top_course ORDER BY n DESC LIMIT 100", [id]),
   ]);
   const acts = rows.length ? await activityOf(id, rows.map((r) => Number(r.id))) : new Map();
-  const t = Number(total?.t ?? 0), pages = Math.max(1, Math.ceil(t / PER));
-  const filtered = !!(f.q || f.course || f.paid || f.active || f.min);
+  const t = Number(useTileCount ? k?.[f.view === "all" ? "hot" : "due"] : total?.t ?? 0), pages = Math.max(1, Math.ceil(t / PER));
   const exportQs = new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => !!e[1])).toString();
 
   return (

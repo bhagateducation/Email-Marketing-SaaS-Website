@@ -8,7 +8,7 @@ import { Activity, BarChart3, Crosshair, Radio, Palette } from "lucide-react";
 import { SendProgress } from "@/components/send-progress";
 import { EmailNav } from "@/components/email-nav";
 import { EmailDesignCards } from "@/components/email-design";
-import { audienceCounts } from "@/lib/audience-counts";
+import { audienceCounts, nextAudience } from "@/lib/audience-counts";
 import { emailAudience } from "@/app/actions/email";
 import { ActionButton, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
@@ -17,9 +17,9 @@ import { Archive, ArchiveRestore, MailX, Trash2, BadgeIndianRupee, Bot, Calendar
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { memo, memoTime } from "@/lib/memo";
-import { money, usageFor } from "@/lib/billing";
+import { money, period } from "@/lib/billing";
 import { mailNumbers, mailTimeline } from "@/lib/reports";
-import { bestAudience, emailAdvice } from "@/lib/email-advice";
+import { emailAdvice } from "@/lib/email-advice";
 import { EmailCharts, NextSteps } from "@/components/email-insights";
 import { fmtDate, readMailPrefs, zoneOffsetSql, hour12 } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from "@/components/ui";
@@ -64,9 +64,11 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const span = spanOf(sp, tz, tab === "live" ? "today" : listDefault(sp)); // date filter of the Live dashboard and the Email logs; none = all time
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", kind, ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
   const prefs = readMailPrefs(ctx.ws.mailprefs);
-  const sending = tab === "settings" || tab === "overview" ? await sendingStatus(id) : null;
-  const use = await usageFor(id);
-  const scope = await readScope();
+  const [sending, use, scope] = await Promise.all([
+    tab === "settings" || tab === "overview" ? sendingStatus(id) : null,
+    tab === "overview" ? one("SELECT sends FROM usage_counters WHERE workspace_id=? AND period=?", [id, period()]) : null,
+    readScope(),
+  ]);
   const mScope = scope && leadKindSql(scope) ? `EXISTS (SELECT 1 FROM leads kl WHERE kl.id=m.lead_id AND kl.workspace_id=m.workspace_id AND ${leadKindSql(scope, "kl")})` : "";
   // The tiles above the Live dashboard and the Email logs: all six follow the same period, email type and product type.
   const mailSql = `${mScope ? ` AND ${mScope}` : ""}${kind === "campaign" ? " AND m.campaign_id IS NOT NULL" : kind === "auto" ? " AND m.run_id IS NOT NULL" : ""}`;
@@ -92,7 +94,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
     ]));
     // Every one of the last 14 days, including days with no email.
     const byDay = new Map(days.map((d) => [new Date(d.d).toISOString().slice(0, 10), d]));
-    const keys = Array.from({ length: 14 }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(Date.now() - (13 - i) * 864e5)));
+    const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: tz });
+    const keys = Array.from({ length: 14 }, (_, i) => dayFormat.format(Date.now() - (13 - i) * 864e5));
     const series = keys.map((k) => byDay.get(k) ?? { sent: 0, opened: 0, clicked: 0, failed: 0 });
     const labels = keys.map((k) => `${k.slice(8)}/${k.slice(5, 7)}`);
     body = (
@@ -113,7 +116,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <Card title="Daily sending" icon={<Gauge />}>
             <Stat label="Attempts today" value={n(sending!.used)} sub={sending!.policy.dailyLimit ? `Daily quota: ${n(sending!.policy.dailyLimit)}` : "Unlimited daily sending"} />
             <p className="mt-3 text-[12.5px]">{sending!.allowed ? "Engine ready during your selected sending hours." : `Engine sleeping. Resumes ${fmtDate(sending!.resumeAt, tz, true)}.`}</p>
-            <p className="hint mt-2">No monthly or fixed hourly sending cap. {n(use.sends)} sends recorded this month.</p>
+            <p className="hint mt-2">No monthly or fixed hourly sending cap. {n(use?.sends)} sends recorded this month.</p>
             <Link href={`${base}?tab=settings`} className="btn btn-sm mt-3">Change quota and sending hours</Link>
           </Card>
         </div>
@@ -122,13 +125,13 @@ export default async function Emails({ params, searchParams }: { params: Promise
   } else if (tab === "live") {
     // The board shows at once. Counting audiences and emails over time can take seconds after a restart, so those cards fill in when ready.
     const Next = async () => {
-      const next = bestAudience(await audienceCounts(id)), u = live?.undelivered;
+      const next = await nextAudience(id), u = live?.undelivered;
       const steps = live && u ? emailAdvice({ ...t!, waiting: live.batches.reduce((a, b) => a + b.pending, 0), retry: u.retry, used: live.policy.used, limit: live.policy.limit, halted: !!live.halt, audience: next }) : [];
       return <NextSteps slug={slug} items={steps} audience={next?.key} retry={u?.retry ?? 0} />;
     };
     const Charts = async () => {
       const [time, led] = await Promise.all([
-        memo(`etl|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => mailTimeline(id, tz, span, mailSql)),
+        memo(`etl|${id}|${tz}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => mailTimeline(id, tz, span, mailSql)),
         memo(`eled|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => one(`SELECT COUNT(*) n FROM messages m WHERE m.workspace_id=? AND m.status='sent'${span ? " AND m.created_at >= ? AND m.created_at < ?" : ""}${mailSql} AND ${BOUGHT_AFTER_CLICK}`, [id, ...(span ? [span.from, span.to] : [])])),
       ]);
       return <EmailCharts period={span?.label ?? "All time"} {...time} total={t!} bought={Number(led?.n ?? 0)} />;
@@ -222,18 +225,19 @@ export default async function Emails({ params, searchParams }: { params: Promise
     if (sp.status === "bought") where.push(`m.status='sent' AND ${BOUGHT_AFTER_CLICK}`);
     if (search) { where.push("(m.to_email LIKE ? OR m.subject LIKE ?)"); p.push(`%${search}%`, `%${search}%`); }
     if (span) { where.push("m.created_at >= ? AND m.created_at < ?"); p.push(span.from, span.to); }
-    const total = Number((await one(`SELECT COUNT(*) t FROM messages m WHERE ${where.join(" AND ")}`, p))?.t ?? 0);
-    const rows = await q(
+    const inArchive = sp.status === "archived", filing = inArchive || ["undelivered", "failed", "bounced"].includes(sp.status ?? "");
+    const [count, rows, failed] = await Promise.all([
+      one(`SELECT COUNT(*) t FROM messages m WHERE ${where.join(" AND ")}`, p),
+      q(
       `SELECT m.id, m.to_email, m.subject, m.status, m.error, m.reviewed_at, (${RETRYABLE}) retryable,
               EXISTS (SELECT 1 FROM leads l WHERE l.id=m.lead_id AND l.workspace_id=m.workspace_id AND l.email=m.to_email) correctable,
               m.created_at, m.sent_at, m.opened_at, m.clicked_at, m.lead_id, m.campaign_id, c.name campaign, w.name workflow,
               (m.status='sent' AND ${BOUGHT_AFTER_CLICK}) bought
        FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
-       WHERE ${where.join(" AND ")} ORDER BY m.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
-    const pages = Math.max(1, Math.ceil(total / PER));
-    // Every failed email in this filter, for the buttons that act on all of them at once. Resend leaves out bounced addresses (they do not exist) and archived emails.
-    const inArchive = sp.status === "archived", filing = inArchive || ["undelivered", "failed", "bounced"].includes(sp.status ?? "");
-    const failed = filing || !sp.status ? await q(`SELECT m.id, m.status, m.reviewed_at FROM messages m WHERE ${where.join(" AND ")} AND m.status IN ('failed','bounced') ORDER BY m.id DESC LIMIT 5000`, p) : [];
+       WHERE ${where.join(" AND ")} ORDER BY m.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
+      filing || !sp.status ? q(`SELECT m.id, m.status, m.reviewed_at FROM messages m WHERE ${where.join(" AND ")} AND m.status IN ('failed','bounced') ORDER BY m.id DESC LIMIT 5000`, p) : [],
+    ]);
+    const total = Number(count?.t ?? 0), pages = Math.max(1, Math.ceil(total / PER));
     const open = failed.filter((r) => !r.reviewed_at), failedIds = open.filter((r) => r.status === "failed").map((r) => Number(r.id));
     const fileIds = (inArchive ? failed : open).map((r) => Number(r.id)).join(","), fileN = inArchive ? failed.length : open.length;
     const views = [["", "All emails", Inbox], ["undelivered", "Not delivered", MailX], ["archived", "Archive", Archive]] as const;

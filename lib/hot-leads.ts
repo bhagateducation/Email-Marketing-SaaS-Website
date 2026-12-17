@@ -1,5 +1,5 @@
 // The Hot leads list: one filter for the page, its numbers and the CSV download.
-import { SCORE_BASE, SCORE_SQL } from "./domain";
+import { JOINED_BASE, JOINED_SCORE } from "./domain";
 import { CALL_DUE_SQL } from "./call-log";
 import { activityOf } from "./scores";
 import { courseKey, type Activity } from "./intent";
@@ -16,7 +16,7 @@ export function hotWhere(wsId: number, f: HotFilter, kind: string, today: Date) 
   const min = minScore(f), w = ["l.workspace_id=?"], p: unknown[] = [wsId], find = searchSql((f.q ?? "").trim().slice(0, 100));
   // A student called today stays in "Called today" whatever the call did to the score.
   if (f.view === "called") { w.push("EXISTS (SELECT 1 FROM call_logs k WHERE k.workspace_id=l.workspace_id AND k.lead_id=l.id AND k.created_at >= ?)"); p.push(today); }
-  else w.push(`${SCORE_BASE} >= ${min - 20.5} AND ${SCORE_SQL} >= ${min}`); // emails add at most 20 points: the first part is a cheap filter
+  else w.push(`${JOINED_BASE} >= ${min - 20.5} AND ${JOINED_SCORE} >= ${min}`); // emails add at most 20 points
   if (f.view !== "called" && f.view !== "all") w.push(CALL_DUE_SQL);
   if (f.course) { w.push("h.top_course=?"); p.push(f.course.slice(0, 160)); }
   if (f.paid === "no") w.push(`NOT ${PAID}`);
@@ -24,9 +24,13 @@ export function hotWhere(wsId: number, f: HotFilter, kind: string, today: Date) 
   if (ACTIVE.some(([d]) => d === f.active)) w.push(`h.seen_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL ${Number(f.active)} DAY)`);
   if (kind) w.push(leadKindSql(kind as never));
   if (find) { w.push(find.sql); p.push(...find.params); }
-  return { where: w.join(" AND "), params: p, order: f.sort === "recent" ? "h.seen_at DESC, l.id DESC" : "score DESC, h.seen_at DESC, l.id DESC" };
+  // Without any app points a student can score at most 30. For 50+ lists
+  // the database can start with the (usually much smaller) set of scored students.
+  const from = min === 50 && f.view !== "called" ? SCORED_FROM : HOT_FROM;
+  return { from, where: w.join(" AND "), params: p, order: f.sort === "recent" ? "h.seen_at DESC, l.id DESC" : "score DESC, h.seen_at DESC, l.id DESC" };
 }
 export const HOT_FROM = "leads l LEFT JOIN lead_scores h ON h.workspace_id=l.workspace_id AND h.lead_id=l.id";
+export const SCORED_FROM = "lead_scores h JOIN leads l ON h.workspace_id=l.workspace_id AND h.lead_id=l.id";
 
 const WORDS: Record<string, string> = { demo: "Booked or took a demo", test: "Took a test", "test-high": "Scored 70% or more in a test", cancelled: "Left the payment unfinished", contact: "Filled the contact form", hot: "Marked hot by the app" };
 export const actionText = (kind: string) => WORDS[kind] ?? kind;

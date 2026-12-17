@@ -70,7 +70,7 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
         <Card title="Send a test event">
           <ActionForm action={sendSampleEvent.bind(null, slug)} className="space-y-2">
             <input type="hidden" name="source" value="webhook" />
-            <Select label="Event" name="event" options={events.map((e) => [e, APPX_EVENTS[e].label] as [string, string])} hint="Runs a fictional sample through the real receiver. It creates a sample lead you can delete afterwards." />
+            <Select label="Event" name="event" options={events.map((e) => [e, APPX_EVENTS[e].label] as [string, string])} hint="Tests the receiver with a fictional sample. The panel saves no sample data and sends no emails." />
             <Submit className="btn btn-sm">Send test</Submit>
           </ActionForm>
         </Card>

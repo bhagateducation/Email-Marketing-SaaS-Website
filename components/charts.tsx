@@ -19,7 +19,7 @@ export function Donut({ data, center, sub, money }: { data: { label: string; val
   const share = (n: number) => { const x = total ? (n / total) * 100 : 0; return x < 10 ? x.toFixed(1) : String(Math.round(x)); };
   let off = 0;
   return (
-    <div className="flex flex-wrap items-center gap-4">
+    <div className="share-chart flex flex-wrap items-center gap-4">
       <svg viewBox="0 0 100 100" className="h-[140px] w-[140px] shrink-0" role="img" aria-label={`Share chart: ${rows.map((d) => `${d.label} ${share(d.value)}%`).join(", ")}`}>
         <g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r={R} fill="none" stroke="var(--chart-grid)" strokeWidth="13" />
         {total > 0 && rows.map((d, i) => {

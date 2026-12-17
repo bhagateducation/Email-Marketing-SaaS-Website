@@ -41,7 +41,7 @@ const grad = (tone: string, first: Record<string, string>, fallback: string) => 
 
 export function PageHeader({ title, desc, children, icon, tone = "blue", info }: { title: string; desc?: string; children?: ReactNode; icon?: ReactNode; tone?: string; info?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="panel-heading mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto">
         {icon && <span className={cx("flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] [&>svg]:h-5 [&>svg]:w-5", `tone-${toneKey(tone)}`)}>{icon}</span>}
         <div className="min-w-0">
@@ -96,7 +96,7 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
   // A long amount (₹12,34,567) shrinks to the tile on a phone, so every digit stays on one line and inside the card.
   const fit = typeof value === "string" && value.length > 6 && !value.includes(" ") ? { fontSize: `clamp(12px, ${(100 / (value.length * 0.6)).toFixed(1)}cqw, 22px)` } : undefined;
   const body = (
-    <div className={cx("card relative flex h-full items-start gap-3 overflow-hidden px-4 py-3.5", href && "transition-colors hover:border-brand hover:bg-[var(--primary-soft)]")}>
+    <div className={cx("stat-card card relative flex h-full items-start gap-3 overflow-hidden px-4 py-3.5", href && "transition-colors hover:border-brand hover:bg-[var(--primary-soft)]")}>
       {icon && <span className={cx("flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] [&>svg]:h-[18px] [&>svg]:w-[18px]", `tone-${toneKey(tone)}`)}>{icon}</span>}
       <div className="@container min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5 pr-3 text-[12px] font-semibold text-mute"><span className="break-words leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
@@ -165,8 +165,8 @@ export function Restricted({ what = "this area" }: { what?: string }) {
 }
 
 /** Tables scroll inside their own box so wide data never breaks the page on mobile. Columns can be resized, hidden and made compact. */
-export function Table({ head, children, empty, start, bulk, numbered }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean }) {
-  return <DataTable head={head} empty={empty} start={start} bulk={bulk} numbered={numbered}>{children}</DataTable>;
+export function Table({ head, children, empty, start, bulk, numbered, canExport }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean; canExport?: boolean }) {
+  return <DataTable head={head} empty={empty} start={start} bulk={bulk} numbered={numbered} canExport={canExport}>{children}</DataTable>;
 }
 
 type FieldBase = { label: string; hint?: string; wrap?: string };

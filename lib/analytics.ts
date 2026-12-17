@@ -7,6 +7,7 @@ import { courseKind } from "./pure.ts";
 import type { WsCtx } from "./auth";
 import { eventPages as eventRows } from "./event-pages";
 import { memo } from "./memo";
+import { salesDays } from "./sales-days";
 
 type Loaded = Awaited<ReturnType<typeof compute>>;
 const CACHE = new Map<string, { at: number; val: Loaded }>();
@@ -56,16 +57,22 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
   const wsId = ctx.ws.id, tz = ctx.ws.timezone;
   const range = appxRange(sp, tz);
   const span = +range.to - +range.from, prevFrom = new Date(+range.from - span);
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: tz });
+  const first = fmt.format(range.from), last = fmt.format(+range.to - 1);
   // The heavy reads do not depend on each other, so they run side by side.
-  const [published, events, monthRows, due] = await Promise.all([
+  const [published, events, monthRows, due, courseRows, spend, [spendTotals]] = await Promise.all([
     q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event='course-published' ORDER BY id DESC LIMIT 2000", [wsId]),
     eventRows("SELECT id, event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ", [wsId, prevFrom, range.to]) as Promise<EventRow[]>,
     eventRows("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY)", [wsId]) as Promise<EventRow[]>,
     memo(`renew|${wsId}`, 600_000, () => renewalsDue(wsId), 1_800_000),
+    q("SELECT name, description, kind FROM courses WHERE workspace_id=? ORDER BY name", [wsId]),
+    q("SELECT id, spent_on, channel, course, amount, leads, note FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on <= ? ORDER BY spent_on DESC, id DESC LIMIT 500", [wsId, first, last]),
+    q(`SELECT COALESCE(SUM(IF(spent_on >= ?, amount, 0)),0) total, COALESCE(SUM(IF(spent_on < ?, amount, 0)),0) prev
+       FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on <= ?`, [first, first, wsId, fmt.format(prevFrom), last]),
   ]);
   // Category per course: Appx sends it with "course published"; courses created from it keep it in the description.
   const categoryOf: Record<string, string> = {};
-  for (const r of await q("SELECT name, description FROM courses WHERE workspace_id=?", [wsId])) {
+  for (const r of courseRows) {
     const m = String(r.description ?? "").match(/^Category:\s*(.+)$/m);
     if (m) categoryOf[String(r.name).toLowerCase()] = m[1].trim();
   }
@@ -73,7 +80,6 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
     const d = normalize(parseBody(r.payload || ""));
     if (d.course && d.category) categoryOf[d.course.toLowerCase()] ??= d.category;
   }
-  const courseRows = await q("SELECT name, kind FROM courses WHERE workspace_id=?", [wsId]);
   const allCourses = courseRows.map((r) => String(r.name));
   const kindByName = new Map(courseRows.map((r) => [String(r.name).toLowerCase(), courseKind(String(r.name), r.kind)]));
   const kindOf = (name: string) => kindByName.get(name.toLowerCase()) ?? courseKind(name);
@@ -89,20 +95,17 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
   const bySeries = new Map(s.series.map((x) => [x.label, x]));
   const trend = buckets.keys.map((k, i) => ({ ...(bySeries.get(k) ?? { signups: 0, purchases: 0, revenue: 0, cancelled: 0 }), label: buckets.labels[i] }));
 
-  const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
-  const spend = await q("SELECT id, spent_on, channel, course, amount, leads, note FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on <= ? ORDER BY spent_on DESC, id DESC LIMIT 500", [wsId, day(range.from), day(new Date(+range.to - 1))]);
-  const spendTotal = Number((await q("SELECT COALESCE(SUM(amount),0) total FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on <= ?", [wsId, day(range.from), day(new Date(+range.to - 1))]))[0]?.total ?? 0);
-  const prevSpend = Number((await q("SELECT COALESCE(SUM(amount),0) t FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on < ?", [wsId, day(prevFrom), day(range.from)]))[0]?.t ?? 0);
+  const spendTotal = Number(spendTotals.total), prevSpend = Number(spendTotals.prev);
 
   // This calendar month in your business's zone, for the revenue goal.
-  const now = new Date(), today = day(now), monthStart = `${today.slice(0, 7)}-01`;
+  const today = fmt.format(new Date()), monthStart = `${today.slice(0, 7)}-01`;
   const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate(), dayOfMonth = Number(today.slice(8, 10));
-    const month = appxStats(monthRows, { tz, categoryOf, guess: guessCategory }).months.find((x) => x.label === today.slice(0, 7));
+  let net = 0;
+  for (const [day, d] of salesDays(monthRows, tz)) if (day.startsWith(today.slice(0, 7))) net += d.revenue - d.refunded;
   const goals = pj<{ monthly?: number }>(ctx.ws.goals, {});
-  const courses = (await q("SELECT name FROM courses WHERE workspace_id=? ORDER BY name", [wsId])).map((r) => r.name as string);
   const categories = [...new Set(Object.values(categoryOf))].sort();
   const renewals = due.filter((x) => +x.expires > Date.now());
-  return { renewals, range, s, p, trend, per: buckets.per, cur, opt, spend, spendTotal, prevSpend, goals, courses, categories, categoryOf, month: { net: month?.net ?? 0, start: monthStart, dayOfMonth, daysInMonth } };
+  return { renewals, range, s, p, trend, per: buckets.per, cur, opt, spend, spendTotal, prevSpend, goals, courses: allCourses, categories, categoryOf, month: { net, start: monthStart, dayOfMonth, daysInMonth } };
 }
 
 /** Renewals due: the latest access expiry per student and course (a renewal replaces the older one), ending in the next 30 days. The same for every filter. */

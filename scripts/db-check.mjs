@@ -22,7 +22,7 @@ const { q, one, run } = db;
 const results = [];
 const check = async (name, fn) => { try { await fn(); results.push(["PASS", name]); } catch (e) { results.push(["FAIL", name, e.message]); } };
 
-// Fresh schema, as production builds it (all migrations through 25).
+// Fresh schema, as production builds it.
 for (const t of (await q("SELECT table_name t FROM information_schema.tables WHERE table_schema=DATABASE()")).map((r) => r.t ?? r.TABLE_NAME)) await run(`DROP TABLE IF EXISTS \`${t}\``);
 await boot();
 const ver = await db.getSetting("schema_version", 0);
@@ -31,8 +31,8 @@ const ws = (await run("INSERT INTO workspaces (name, slug, timezone, status, aut
 const course = (await run("INSERT INTO courses (workspace_id, name, fee, purchase_url) VALUES (?, 'NDA 2027', 999, 'https://x.test/buy-old')", [ws])).insertId;
 const lead = async (email, status = "new") => (await run("INSERT INTO leads (workspace_id, email, name, status, course_id, consent) VALUES (?,?,?,?,?,1)", [ws, email, email.split("@")[0], status, course])).insertId;
 
-await check("schema built up to version 25 (recovery and sending engine present)", async () => {
-  assert.equal(Number(ver), 25);
+await check("schema built through the latest migration (recovery and sending engine present)", async () => {
+  assert.equal(Number(ver), Math.max(...Object.keys((await L("schema")).MIGRATIONS).map(Number)));
   for (const [table, column] of [["messages", "step_id"], ["messages", "reviewed_at"], ["campaigns", "schedule_version"], ["workflow_runs", "next_run_at"]]) {
     assert.ok(await one("SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?", [table, column]));
   }
@@ -241,6 +241,54 @@ await check("refund from Appx: enrollment refunded and the label goes back to 'q
   assert.equal((await one("SELECT status FROM leads WHERE id=?", [s])).status, "qualified");
 });
 
+await check("Appx setup keeps other providers, rolls back previews, and receives each event type", async () => {
+  const { integrationFor, previewWebhook, handleAppx } = await L("appx");
+  const { APPX_EVENTS, CLASS_EVENTS } = await L("appx-map");
+  const plan = (await run("INSERT INTO plans (code, name, limits) VALUES ('appx-plan', 'Appx', ?)", [JSON.stringify({ contacts: 100, sends: 100, seats: 5, pages: 5, workflows: 5, storage: 1e9 })])).insertId;
+  const other = { hook: { token: "44".repeat(16), consent: false } };
+  const w = (await run("INSERT INTO workspaces (name, slug, timezone, status, plan_id, integration) VALUES ('Appx', 'appx-check', 'Asia/Kolkata', 'active', ?, ?)", [plan, JSON.stringify(other)])).insertId;
+  const row = await one("SELECT * FROM workspaces WHERE id=?", [w]);
+  const [a, b] = await Promise.all([integrationFor(row), integrationFor(row)]);
+  assert.ok(a.secret && a.token && !a.consent);
+  assert.deepEqual(a, b);
+  const stored = JSON.parse((await one("SELECT integration FROM workspaces WHERE id=?", [w])).integration);
+  assert.deepEqual(stored.hook, other.hook);
+  assert.ok(stored.secret.startsWith("v2."));
+  const sample = { name: "Preview", email: "preview@example.test", title: "Preview", courseName: "Example", videoTitle: "Sample", testTitle: "Test", transactionId: "example-1", purchaseLink: "https://example.test/buy", price: "123" };
+  await run("INSERT INTO courses (workspace_id, name, fee) VALUES (?, 'Example', 321)", [w]);
+  for (const event of Object.keys(APPX_EVENTS)) {
+    const result = await previewWebhook(a, event, sample, "appx");
+    assert.ok(["logged", "processed"].includes(result.status), event + " · " + result.note);
+  }
+  for (const table of ["leads", "campaigns", "inbound_events", "enrollments", "video_views", "jobs", "workflow_runs"]) {
+    assert.equal(Number((await one(`SELECT COUNT(*) n FROM ${table} WHERE workspace_id=?`, [w])).n), 0, table);
+  }
+  assert.equal((await one("SELECT fee FROM courses WHERE workspace_id=? AND name='Example'", [w])).fee, 321);
+  const send = (event, body) => handleAppx(a.token, event, JSON.stringify(body), "application/json", a.secret);
+  for (const event of Object.keys(CLASS_EVENTS)) {
+    assert.equal((await send(event, { title: "Geometry", courseName: "Example" })).status, "logged");
+    assert.equal((await send(event, { courseName: "Example", title: "Geometry" })).status, "duplicate");
+    assert.equal((await send(event, { courseName: "Example" })).status, "rejected");
+  }
+  assert.equal((await send("purchase", sample)).status, "processed");
+  assert.equal((await send("purchase", { ...sample, email: "incorrect@example.test", courseName: "Wrong" })).status, "duplicate");
+  assert.equal((await send("refund", { transactionId: sample.transactionId, email: "incorrect@example.test" })).status, "rejected");
+  assert.equal((await one("SELECT status FROM enrollments WHERE workspace_id=?", [w])).status, "active");
+  assert.equal(Number((await one("SELECT COUNT(*) n FROM leads WHERE workspace_id=?", [w])).n), 1);
+  assert.equal(Number((await one("SELECT COUNT(*) n FROM courses WHERE workspace_id=?", [w])).n), 1);
+  assert.equal((await send("video-watched", { email: sample.email, title: "Demo", coursename: "Example", time: "2026-01-01 11:57:02" })).status, "processed");
+  assert.equal((await send("video-watched", { email: sample.email, title: "Demo", coursename: "Example", time: "2026-01-01 11:57:37" })).status, "processed");
+  assert.equal((await one("SELECT views FROM video_views WHERE workspace_id=?", [w])).views, 2);
+  const { integrationOverview, integrationStatus } = await L("integration-status");
+  const summary = await integrationOverview(row);
+  assert.equal(summary.events.length, Object.keys(APPX_EVENTS).length);
+  assert.equal(summary.events.find((r) => r.event === "purchase").received, 1);
+  assert.equal(summary.events.find((r) => r.event === "refund").rejected, 1);
+  assert.equal(summary.events.find((r) => r.event === "live-class-created").received, 1);
+  assert.equal(summary.events.find((r) => r.event === "signup").state, "Waiting");
+  assert.deepEqual(await integrationStatus(row), summary.status);
+});
+
 await check("settings: 6 saves at the same moment each change their own key; none is lost", async () => {
   await run("UPDATE workspaces SET mailprefs=? WHERE id=?", [JSON.stringify({ reserve: 10 }), ws]);
   await Promise.all(Array.from({ length: 6 }, (_, i) => db.updateWsJson(ws, "mailprefs", (cur) => ({ ...cur, [`k${i}`]: i }))));
@@ -380,10 +428,48 @@ await check("email revenue counts only clicks, once per purchase, by which email
   await mail(g, 20); await buy(g, 1, 1000, 15); await mail(g, 5, 4); await buy(g, 2, 800, 3); // the count starts again after a purchase
   const s = await clickSales(w);
   assert.deepEqual([s.purchases, s.people, s.revenue], [4, 4, 1500]);
+  const { salesFilters, salesRows } = await L("sales-report");
+  const filters = (f = {}) => salesFilters({ range: "all", ...f }, "Asia/Kolkata");
+  const rows = await salesRows(w, "", filters(), false);
+  assert.equal(rows.length, 4);
+  assert.equal(Number(rows[0].revenue), s.revenue);
+  assert.ok(rows.every((r) => !("email" in r) && !("student" in r) && !("lead_id" in r)));
+  assert.equal((await salesRows(w, "", filters({ source: "campaign" }), false)).length, 0);
+  const exported = await salesRows(w, "", filters(), true, true);
+  assert.deepEqual(exported.map((r) => r.id), rows.map((r) => r.id));
+  assert.ok(exported.every((r) => r.email.endsWith("@x.test")));
+  assert.equal((await salesRows(w, "", filters({ type: "same" }), false)).length, 0);
+  assert.equal((await salesRows(w, "", filters({ type: "unknown" }), false)).length, 4);
   assert.deepEqual(s.steps.map((x) => [x.purchases, x.revenue]), [[2, 900], [1, 200], [1, 400], [0, 0]]);
   assert.equal((await clickSales(w, { from: new Date(Date.now() - 2 * 864e5), to: new Date() })).purchases, 0);
   assert.equal((await clickSales(ws)).steps.length, 4);
   assert.equal(Number((await one(`SELECT COUNT(DISTINCT m.lead_id) n FROM messages m WHERE m.workspace_id=? AND ${BOUGHT_AFTER_CLICK}`, [w])).n), 4);
+});
+
+await check("course rankings and sales follow scope, last click, date, workflow and refund rules", async () => {
+  const { coursePerformance } = await L("course-performance"), { salesFilters, salesRows } = await L("sales-report");
+  const w = (await run("INSERT INTO workspaces (name,slug,status) VALUES ('Rankings','rankings-test','active')")).insertId;
+  const product = async (name, kind) => (await run("INSERT INTO courses (workspace_id,name,kind) VALUES (?,?,?)", [w, name, kind])).insertId;
+  const a = await product("A", "course"), b = await product("B", "test");
+  const student = (await run("INSERT INTO leads (workspace_id,email,course_id,created_at) VALUES (?, 'buyer@x.test', ?, UTC_TIMESTAMP() - INTERVAL 8 DAY)", [w,a])).insertId;
+  const workflow = (await run("INSERT INTO workflows (workspace_id,name,trigger_type,draft_steps) VALUES (?, 'Demo', 'demo.booked', '[]')", [w])).insertId;
+  const wr = (await run("INSERT INTO workflow_runs (workspace_id,workflow_id,lead_id,course_id) VALUES (?,?,?,?)", [w,workflow,student,a])).insertId;
+  await run("INSERT INTO intent_signals (workspace_id,lead_id,day,kind,course,at) VALUES (?, ?, CURDATE(), 'demo','B',UTC_TIMESTAMP()-INTERVAL 2 DAY), (?, ?, CURDATE()-INTERVAL 1 DAY, 'demo','B',UTC_TIMESTAMP()-INTERVAL 6 DAY)", [w,student,w,student]);
+  await run("INSERT INTO messages (workspace_id,lead_id,run_id,to_email,subject,status,track,clicked_at) VALUES (?,?,?,'a@x.test','mail','sent',MD5(UUID()),UTC_TIMESTAMP()-INTERVAL 5 DAY)", [w,student,wr]);
+  await run("INSERT INTO enrollments (workspace_id,lead_id,course_id,amount,status,created_at) VALUES (?,?,?,120,'active',UTC_TIMESTAMP()-INTERVAL 1 DAY),(?,?,?,900,'refunded',UTC_TIMESTAMP()-INTERVAL 1 DAY)", [w,student,b,w,student,a]);
+  const filters = (f = {}) => salesFilters({ range: "7", ...f }, "UTC");
+  const sales = await salesRows(w, "test", filters({ workflow: String(workflow), type: "other" }), true);
+  assert.deepEqual(sales.map((r) => [r.product, r.context_name, r.rule_name, r.amount]), [["B", "A", "Demo", 120]]);
+  assert.equal((await salesRows(w, "test", filters({ window: "72" }), true)).length, 0);
+  assert.equal((await salesRows(w, "course", filters(), true)).length, 0);
+  assert.equal((await salesRows(w, "", filters({ range: "today" }), true)).length, 0);
+  const stats = await coursePerformance(w, "test", filters().span);
+  assert.deepEqual([stats.revenue, stats.sales, stats.buyers, stats.students], [120, 1, 1, 1]);
+  assert.deepEqual(stats.demos.map((r) => [r.name,r.demos,r.buyers]), [["B",1,1]]);
+  const other = await coursePerformance(w, "course", null);
+  assert.deepEqual([other.revenue, other.demos.length, other.buyers], [0,0,0]);
+  const global = await coursePerformance(w, "", null);
+  assert.deepEqual([global.revenue, global.demos.length, global.buyers], [120,1,1]);
 });
 
 await check("dashboard activity counted by the database matches the full event statistics", async () => {
@@ -404,20 +490,20 @@ await check("dashboard activity counted by the database matches the full event s
 await check("email timeline and the AI agent read one business only, hide addresses and never send", async () => {
   const { mailTimeline } = await L("reports"), { spanOf } = await L("range"), A = await L("agent-tools");
   const w = (await run("INSERT INTO workspaces (name, slug, timezone, status, integration) VALUES ('Agent', 'agent-inst', 'Asia/Kolkata', 'active', ?)", [JSON.stringify({ agent: { token: "AbcdefghijKLMNOPqrst-1234", drafts: true } })])).insertId;
-  const msg = (wsId, status, error = null) => run("INSERT INTO messages (workspace_id, to_email, subject, html, status, error, sent_at) VALUES (?,?, 'S', 'H', ?, ?, UTC_TIMESTAMP())", [wsId, "secret.student@x.test", status, error]);
+  const msg = (wsId, status, error = null) => run("INSERT INTO messages (workspace_id, to_email, subject, html, status, error, sent_at, track) VALUES (?,?, 'S', 'H', ?, ?, UTC_TIMESTAMP(), MD5(UUID()))", [wsId, "secret.student@x.test", status, error]);
   await msg(w, "sent"); await msg(w, "sent"); await msg(w, "failed", "550 <secret.student@x.test> refused"); await msg(ws, "sent");
   const day = await mailTimeline(w, "Asia/Kolkata", spanOf({ range: "today" }, "Asia/Kolkata", null, new Date(Date.now() + 60_000)), "", new Date(Date.now() + 60_000)), week = await mailTimeline(w, "Asia/Kolkata", spanOf({ range: "7" }, "Asia/Kolkata", null, new Date(Date.now() + 60_000)));
   assert.equal(day.hourly, true); assert.equal(week.rows.length, 7);
   for (const t of [week]) assert.deepEqual([t.rows.reduce((a, r) => a + r.sent, 0), t.rows.reduce((a, r) => a + r.failed, 0)], [2, 1]);
   // A period far in the past keeps its own days.
-  await run("INSERT INTO messages (workspace_id, to_email, subject, status, created_at) VALUES (?, 'old@x.test', 'S', 'sent', '2026-01-10 06:00:00')", [w]);
+  await run("INSERT INTO messages (workspace_id, to_email, subject, status, created_at, track) VALUES (?, 'old@x.test', 'S', 'sent', '2026-01-10 06:00:00', MD5(UUID()))", [w]);
   const old = await mailTimeline(w, "Asia/Kolkata", spanOf({ from: "2026-01-09", to: "2026-01-11" }, "Asia/Kolkata"));
   assert.deepEqual(old.rows.map((r) => r.sent), [0, 1, 0]);
   // One unsubscribed student who got an email does not hide the one who can still be emailed.
   const { audienceCounts } = await L("audience-counts");
   const gone = (await run("INSERT INTO leads (workspace_id, email, name, consent, tags, unsubscribed_at) VALUES (?, 'gone@x.test', 'G', 1, 'app-user', UTC_TIMESTAMP())", [w])).insertId;
   await run("INSERT INTO leads (workspace_id, email, name, consent, tags) VALUES (?, 'free@x.test', 'F', 1, 'app-user')", [w]);
-  await run("INSERT INTO messages (workspace_id, lead_id, to_email, subject, status) VALUES (?, ?, 'gone@x.test', 'S', 'skipped')", [w, gone]);
+  await run("INSERT INTO messages (workspace_id, lead_id, to_email, subject, status, track) VALUES (?, ?, 'gone@x.test', 'S', 'skipped', MD5(UUID()))", [w, gone]);
   const aud = (await audienceCounts(w)).find((x) => x.key === "signup_not_bought");
   assert.deepEqual([aud.total, aud.mailable, aud.recent, aud.rested], [2, 1, 1, 1]);
   assert.equal(await A.agentWs("abcdefghijklmnopqrst-1234"), null); // same letters, other capitals
@@ -511,7 +597,13 @@ await check("sales calls: saved once, move the student off the list, pause sales
   const send = (event, o) => handleAppx(token, event, JSON.stringify({ name: "Ravi", email: "ravi@calls.test", phone: "9000000021", ...o }), "application/json", null);
   await send("payment-cancelled", { itemName: "NDA 2027", transactionId: "k1", status: "failed" });
   const id = (await one("SELECT id FROM leads WHERE workspace_id=?", [w])).id, u = (await one("SELECT id FROM users ORDER BY id LIMIT 1"))?.id ?? 1;
-  const list = async (f = {}, ws = w) => { const x = H.hotWhere(ws, f, "", new Date(Date.now() - 36e5)); return (await q(`SELECT l.id, ${SCORE_SQL} score FROM ${H.HOT_FROM} WHERE ${x.where} ORDER BY ${x.order}`, x.params)).map((r) => r.id); };
+  const { JOINED_SCORE } = await L("domain");
+  const list = async (f = {}, ws = w) => {
+    const x = H.hotWhere(ws, f, "", new Date(Date.now() - 36e5));
+    const rows = await q(`SELECT l.id, ${JOINED_SCORE} score, ${SCORE_SQL} original FROM ${x.from} WHERE ${x.where} ORDER BY ${x.order}`, x.params);
+    for (const row of rows) assert.equal(row.score, row.original);
+    return rows.map((r) => r.id);
+  };
   const score = async () => Number((await one(`SELECT ${SCORE_SQL} s FROM leads l WHERE l.id=?`, [id])).s);
   let i = 0; const call = (outcome, o = {}) => C.logCall(o.ws ?? w, { leadId: id, outcome, course: "NDA 2027", note: "", userId: u, userName: "Owner", idem: (++i).toString(16).padStart(32, "0"), ...o });
   const wf = (type) => run("INSERT INTO workflows (workspace_id, name, trigger_type, trigger_config, steps, draft_steps, status) VALUES (?,?,?,'{}','[]','[]','active')", [w, type, type]).then((r) => r.insertId);

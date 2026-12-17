@@ -30,10 +30,18 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const ctx = await wsCtx(slug);
   const { ws, user } = ctx;
   const base = `/${slug}`;
-  const others = await myWorkspaces(user.id);
-  // One-time alert after the platform owner reset this person's password: shown once, then cleared.
-  const pwNotice = ctx.support ? null : (await one("SELECT password_notice FROM users WHERE id=? AND password_notice IS NOT NULL", [user.id]).catch((e) => { console.error("[layout] password notice", e); return null; }))?.password_notice as string | undefined; // a one-time notice; its check failing must not close the panel
-  if (pwNotice) await run("UPDATE users SET password_notice=NULL WHERE id=?", [user.id]);
+  // Only membership and grants must be known before starting these independent reads.
+  const [others, pwRow, failedNow, jar, scope] = await Promise.all([
+    myWorkspaces(user.id),
+    ctx.support ? null : one("SELECT password_notice FROM users WHERE id=? AND password_notice IS NOT NULL", [user.id])
+      .catch((e) => { console.error("[layout] password notice", e); return null; }),
+    // Failure to check is shown as a warning, never as zero rejected messages.
+    ctx.can("campaigns.manage") ? one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)", [ws.id])
+      .then((r) => Number(r?.n ?? 0), (e) => { console.error("[layout] failed-email check", e); return -1; }) : 0,
+    cookies(), readScope(),
+  ]);
+  const pwNotice = pwRow?.password_notice as string | undefined;
+  if (pwNotice) await run("UPDATE users SET password_notice=NULL WHERE id=? AND password_notice=?", [user.id, pwNotice]);
   const tz = ws.timezone;
   // Menu from lib/nav.ts. A section the person can open only part of links to that part (landingHref); the section's own
   // path stays in `match` so it is still highlighted there.
@@ -41,16 +49,10 @@ export default async function WorkspaceLayout({ children, params }: { children: 
     group,
     items: items.map((e) => {
       const href = landingHref(e, ctx.can);
-      return { href, label: e.label, icon: e.icon, match: href === e.href ? e.match : [e.href, ...(e.match ?? [])], locked: ctx.access === "free" && e.href in PREMIUM_PAGES };
+      return { href, label: e.label, icon: e.icon, match: href === e.href ? e.match : [e.href, ...(e.match ?? []), ...(href === "/automations" ? ["/email-automation"] : [])], locked: ctx.access === "free" && e.href in PREMIUM_PAGES };
     }),
   }));
-  const jar = await cookies();
-
-  // Alert when the mail account starts rejecting emails, so a stopped sender is noticed within the hour, not days later.
-  const scope = await readScope(), scopeLabel = KINDS.find(([k]) => k === scope)?.[1];
-  // The banner must never take the whole panel down, but a failed check is shown (and logged), not read as "no failures": -1 = could not check.
-  const failedNow = ctx.can("campaigns.manage") ? await one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)", [ws.id])
-    .then((r) => Number(r?.n ?? 0), (e) => { console.error("[layout] failed-email check", e); return -1; }) : 0;
+  const scopeLabel = KINDS.find(([k]) => k === scope)?.[1];
   const billingNote =
     ws.status === "pending" ? "Choose a plan to activate this workspace."
     : ws.status === "trialing" && ctx.access === "full" ? `Free trial ends ${fmtDate(ws.trial_ends_at, tz)}.`
@@ -73,8 +75,8 @@ export default async function WorkspaceLayout({ children, params }: { children: 
             <div className="side-label min-w-0"><div className="break-words text-[13px] font-bold text-ink">{user.name}</div><div className="break-words text-[12px] text-mute">{ctx.support ? "Platform support" : ROLES[ctx.role]?.label ?? ctx.role}</div></div>
           </div>
           {/* In a support view the person is an owner: no client account page, and Sign out ends the owner session. */}
-          {!ctx.support && <Link href="/account" title="My account" className="side-item"><KeyRound aria-hidden /><span className="side-label">My account</span></Link>}
-          <form action={ctx.support ? ownerLogout : logout}><button title="Sign out" className="side-item w-full"><LogOut aria-hidden /><span className="side-label">Sign out</span></button></form>
+          {!ctx.support && <Link href="/account" aria-label="My account" title="My account" className="side-item"><KeyRound aria-hidden /><span className="side-label">My account</span></Link>}
+          <form action={ctx.support ? ownerLogout : logout}><button aria-label="Sign out" title="Sign out" className="side-item w-full"><LogOut aria-hidden /><span className="side-label">Sign out</span></button></form>
         </>
       }
       notices={

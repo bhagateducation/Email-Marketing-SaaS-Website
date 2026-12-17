@@ -3,23 +3,25 @@ import { StudentTabs } from "@/components/student-tabs";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
 import { Users as UsersIcon } from "lucide-react";
-import { Download, Layers, Search, Upload, UserPlus } from "lucide-react";
+import { Download, Layers, Search, Upload } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj } from "@/lib/db";
 import { LEAD_STATUSES, leadWhere, SMART_SEGMENTS, type LeadFilter } from "@/lib/domain";
 import { fmtDate, zoneOffsetSql } from "@/lib/pure";
 import { AreaChart, Donut, RankBars } from "@/components/charts";
 import { TrendingUp } from "lucide-react";
-import { Badge, Card, Check, Empty, Field, NewBadge, PageHeader, Select, Table } from "@/components/ui";
+import { Badge, Card, Empty, Field, PageHeader, Table } from "@/components/ui";
+import { LeadForm } from "@/components/lead-form";
+import { RecordEditor } from "@/components/record-editor";
 import { ActionButton, ActionForm, Modal, MoreMenu, Submit, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
 import { readScope } from "@/lib/scope";
 import { bucketsOf, daysOf, listDefault, spanOf, spanParams } from "@/lib/range";
-import { deleteSegment, saveLead, saveSegment, bulkLeads } from "@/app/actions/leads";
+import { deleteSegment, saveSegment, bulkLeads } from "@/app/actions/leads";
 import { SegmentChips, SegmentOptions } from "@/components/segments";
 import { sentence } from "@/lib/fmt";
 import { money } from "@/lib/billing";
-import { memo } from "@/lib/memo";
+import { memo, chartKey } from "@/lib/memo";
 
 export const metadata = { title: "Leads" };
 const PER = 50;
@@ -36,7 +38,14 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const span = spanOf(sp, ctx.ws.timezone, listDefault(sp)); // Today / Yesterday / 7 days / 1 month / Custom; none = all time
   const { where, params: p } = leadWhere(id, { ...f, created_from: span?.from.toISOString(), created_to: span?.to.toISOString() });
   const page = Math.max(1, Number(sp.page) || 1);
-  const [totalRow, rows, courses, sourceRows] = await Promise.all([
+  // Charts follow the same filters as the table. Period: the one picked, or the last 30 days when showing all time.
+  const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), len = +cTo - +cFrom, pFrom = new Date(+cFrom - len);
+  const bk = bucketsOf(cFrom, cTo, tz);
+  // The comparison line: one day is compared with the same hours yesterday; longer periods with the period just before.
+  const [pA, pB] = bk.hourly ? [new Date(+cFrom - 864e5), new Date(+cTo - 864e5)] : [pFrom, cFrom];
+  const win = (a: Date, b: Date) => leadWhere(id, { ...f, created_from: a.toISOString(), created_to: b.toISOString() });
+  const perDay = async (w: ReturnType<typeof win>, a: Date, b: Date) => new Map((await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ${zoneOffsetSql(tz, "l.created_at", a, b)}), '${bk.fmt}') d, COUNT(*) n FROM leads l WHERE ${w.where} GROUP BY d`, w.params)).map((r) => [String(r.d), Number(r.n)] as const));
+  const [totalRow, rows, courses, sourceRows, [now, before, bySource, byStatus]] = await Promise.all([
     one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p),
     // Each lead's emails (latest status, how many delivered / opened / clicked) and purchases (bought, spent, refunded).
     q(`SELECT l.*, c.name course,
@@ -46,24 +55,18 @@ export default async function Leads({ params, searchParams }: { params: Promise<
       FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
     q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [id]),
     q("SELECT DISTINCT source FROM leads WHERE workspace_id=? ORDER BY source", [id]),
+    memo(chartKey("lc", id, tz, where, p, cFrom, cTo), 60_000, () => Promise.all([
+      perDay(win(cFrom, cTo), cFrom, cTo), perDay(win(pA, pB), pA, pB),
+      q(`SELECT l.source label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.source ORDER BY n DESC LIMIT 12`, p),
+      q(`SELECT l.status label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.status ORDER BY n DESC`, p),
+    ])),
   ]);
   const total = Number(totalRow!.n), sources = sourceRows.map((r) => r.source as string);
   // The product-type scope comes from the top bar, not this page's filters, so it does not count as one.
   const active = Object.entries(f).filter(([k, v]) => v && k !== "kind") as [string, string][];
   const qs = (extra: Record<string, string | number>) => "?" + new URLSearchParams({ ...(seg ? { segment: String(seg.id) } : Object.fromEntries(active)), ...spanParams(span), ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
   const canEdit = ctx.can("leads.edit");
-  // Charts follow the same filters as the table. Period: the one picked, or the last 30 days when showing all time.
-  const tz = ctx.ws.timezone, cTo = span?.to ?? new Date(), cFrom = span?.from ?? new Date(+cTo - 30 * 864e5), len = +cTo - +cFrom, pFrom = new Date(+cFrom - len);
-  const bk = bucketsOf(cFrom, cTo, tz);
-  // The comparison line: one day is compared with the same hours yesterday; longer periods with the period just before.
-  const [pA, pB] = bk.hourly ? [new Date(+cFrom - 864e5), new Date(+cTo - 864e5)] : [pFrom, cFrom];
-  const win = (a: Date, b: Date) => leadWhere(id, { ...f, created_from: a.toISOString(), created_to: b.toISOString() });
-  const perDay = async (w: ReturnType<typeof win>, a: Date, b: Date) => new Map((await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ${zoneOffsetSql(tz, "l.created_at", a, b)}), '${bk.fmt}') d, COUNT(*) n FROM leads l WHERE ${w.where} GROUP BY d`, w.params)).map((r) => [String(r.d), Number(r.n)] as const));
-  const [now, before, bySource, byStatus] = await memo(`lc|${id}|${where}|${JSON.stringify(p)}|${+cFrom}|${+cTo}`, 60_000, () => Promise.all([
-    perDay(win(cFrom, cTo), cFrom, cTo), perDay(win(pA, pB), pA, pB),
-    q(`SELECT l.source label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.source ORDER BY n DESC LIMIT 12`, p),
-    q(`SELECT l.status label, COUNT(*) n FROM leads l WHERE ${where} GROUP BY l.status ORDER BY n DESC`, p),
-  ]));
+  const courseOptions = courses.map((c) => [c.id, c.name] as [number, string]);
   // One day: hour by hour, against the same hours the day before. Longer: day by day, against the period before.
   const cDays = bk.keys, pKeys = bk.hourly ? bucketsOf(pA, pB, tz).keys : daysOf(pA, pB, tz);
   const trend = cDays.map((d) => now.get(d) ?? 0), trendPrev = bk.hourly ? cDays.map((d) => before.get(`${pKeys[0]?.slice(0, 10)} ${d.slice(11)}`) ?? 0) : cDays.map((_, i) => before.get(pKeys[i]) ?? 0);
@@ -90,18 +93,9 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         {ctx.can("leads.export") && <a href={`${base}/export${qs({})}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
         {canEdit && <Link href={`${base}/import`} className="btn"><Upload className="h-3.5 w-3.5" />Import</Link>}
         {canEdit && (
-          <Modal label={<><UserPlus className="h-3.5 w-3.5" />Add lead</>} title="Add lead" className="btn-primary" autoOpen={sp.new === "1"}>
-            <ActionForm action={saveLead.bind(null, slug)} reset className="grid gap-3 sm:grid-cols-2">
-              <Field label="Email" name="email" type="email" required wrap="sm:col-span-2" />
-              <Field label="Name" name="name" maxLength={120} />
-              <Field label="Phone" name="phone" maxLength={30} />
-              <Select label="Course interest" name="course_id" blank="None" options={courses.map((c) => [c.id, c.name] as [number, string])} />
-              <Select label="Status" name="status" options={LEAD_STATUSES} />
-              <Field label="Tags" name="tags" hint="Comma separated" wrap="sm:col-span-2" />
-              <div className="sm:col-span-2"><Check toggle name="consent" label="This person agreed to receive marketing email from us." /></div>
-              <div className="sm:col-span-2"><Submit>Add lead</Submit></div>
-            </ActionForm>
-          </Modal>
+          <RecordEditor title="Add lead" autoOpen={sp.new === "1"}>
+            <LeadForm slug={slug} statuses={LEAD_STATUSES} courses={courseOptions} />
+          </RecordEditor>
         )}
       </PageHeader>
       <StudentTabs slug={slug} current="leads" />
@@ -157,7 +151,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         {rows.length === 0 ? (
           <Empty title={active.length || seg ? "No leads match these filters" : "No leads yet"} desc={active.length || seg ? "Try removing a filter." : "Add a lead, import a CSV or publish a landing page to capture enquiries."} />
         ) : (
-          <Table start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined} head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Emails sent", "Purchase", "Status", "Added", ""]}>
+          <Table canExport={ctx.can("leads.export")} start={(page - 1) * PER} bulk={ctx.can("leads.edit") ? { action: bulkLeads.bind(null, slug), noun: "students", withText: "Tag name", options: [...LEAD_STATUSES.map((x) => [`status:${x}`, `Set status: ${sentence(x)}`] as [string, string]), ["tag", "Add a tag"], ["untag", "Remove a tag"], ["delete", "Delete"]] } : undefined} head={["Lead", "Phone", "Course", "Source", "Tags", "Email", "Emails sent", "Purchase", "Status", "Added", ""]}>
             {rows.map((l) => (
               <tr key={l.id} data-id={l.id}>
                 <td className="max-w-[230px]"><Link href={`${base}/${l.id}`} className="block break-words font-semibold text-ink hover:text-brand" title={l.name}>{l.name || "(no name)"}</Link><span className="block break-words text-[11px] text-mute">{l.email}</span></td>
@@ -170,7 +164,17 @@ export default async function Leads({ params, searchParams }: { params: Promise<
                 <td className="whitespace-nowrap">{buyCell(l)}</td>
                 <td><Badge>{l.status}</Badge></td>
                 <td className="whitespace-nowrap">{fmtDate(l.created_at, ctx.ws.timezone)}</td>
-                <td className="text-right"><MoreMenu><Link href={`${base}/${l.id}`}>Open profile</Link>{l.phone && <a href={`tel:${l.phone}`}>Call</a>}{l.phone && <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer">WhatsApp</a>}<a href={`mailto:${l.email}`}>Write an email</a>{l.course_id && <Link href={`${base}?course_id=${l.course_id}`}>Same course leads</Link>}</MoreMenu></td>
+                <td className="text-right"><div className="flex items-center justify-end gap-1">
+                  {canEdit && (
+                    <RecordEditor title="Edit lead" record={l.name || l.email}>
+                      <LeadForm slug={slug} statuses={LEAD_STATUSES} courses={courseOptions} lead={{
+                        id: l.id, name: l.name, email: l.email, phone: l.phone, course_id: l.course_id,
+                        course: l.course, status: l.status, tags: l.tags,
+                      }} />
+                    </RecordEditor>
+                  )}
+                  <MoreMenu><Link href={`${base}/${l.id}`}>Open profile</Link>{l.phone && <a href={`tel:${l.phone}`}>Call</a>}{l.phone && <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer">WhatsApp</a>}<a href={`mailto:${l.email}`}>Write an email</a>{l.course_id && <Link href={`${base}?course_id=${l.course_id}`}>Same course leads</Link>}</MoreMenu>
+                </div></td>
               </tr>
             ))}
           </Table>

@@ -13,7 +13,7 @@ const MAP: [RegExp, LucideIcon][] = [
   [/offer|scholarship/i, Gift], [/added|joined|\bsince\b|created|last seen|last day/i, CalendarDays], [/\bruns?\b|in progress|activity/i, Activity], [/\baction\b|\bactor\b|\bevents?\b/i, Zap],
   [/owner|client|institute/i, Building2], [/sign ?in|login/i, LogIn], [/health|speed|usage|\bused\b/i, Gauge], [/\btop\b|\bbest\b|\bvip\b/i, Crown],
   [/password|secret|token|mfa|two-step/i, KeyRound], [/e-?mail|inbox|sender|reply-to|from (name|email)|smtp|mailbox/i, Mail], [/phone|mobile|whats ?app|call/i, Phone],
-  [/contact/i, Contact], [/tests?|scores?|exams?/i, GraduationCap], [/upload|files?/i, Upload], [/storage|free up|clean/i, HardDrive], [/profile|your panel|account/i, UserRound], [/signature|footer/i, FileText], [/team|staff|member|seat/i, UsersRound], [/student|lead|audience|customer|people|buyer/i, Users], [/name\b|first name|full name/i, UserRound],
+  [/contact/i, Contact], [/\btests?\b|\bscores?\b|\bexams?\b/i, GraduationCap], [/upload|\bfiles?\b/i, Upload], [/storage|free up|clean/i, HardDrive], [/profile|your panel|account/i, UserRound], [/signature|footer/i, FileText], [/team|staff|member|seat/i, UsersRound], [/student|lead|audience|customer|people|buyer/i, Users], [/name\b|first name|full name/i, UserRound],
   [/price|fee|amount|revenue|sales|spend|paid|value|mrp|₹/i, BadgeIndianRupee], [/plan|billing|invoice|subscription|payment/i, CreditCard], [/coupon|code/i, Ticket],
   [/discount|percent|%|rate/i, Percent], [/course|batch|catalogue|catalog/i, BookOpen], [/test|score|exam/i, GraduationCap], [/category|product|type/i, Layers],
   [/date|day|month|year|schedule|starts|ends|expir|valid/i, CalendarDays], [/time|hour|when/i, Clock], [/trial|duration|wait/i, Timer], [/tag/i, Tag],
@@ -30,17 +30,14 @@ const MAP: [RegExp, LucideIcon][] = [
   [/landing|\bpages?\b/i, LayoutTemplate], [/conversion|convert/i, Percent], [/complete|setup|ready/i, BadgeCheck], [/\bjobs?\b|runner|worker/i, Cpu],
 ];
 
-// Solid, full-colour icon tiles (white icon on one colour), the same look as the Overview stat icons. Never pale tints.
-const TONES = [
-  "ico-royal", "ico-sky", "ico-peri", "ico-rose", "ico-royal",
-  "ico-violet", "ico-peri", "ico-rose", "ico-violet", "ico-royal",
-];
-/** Classes for an icon tile, stable for the same text. */
+// Use the same colour for the same task, even when a count or a name changes.
 export function toneOf(text: unknown) {
-  const t = typeof text === "string" ? text : "";
-  let h = 0;
-  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
-  return `ico ${TONES[h % TONES.length]}`;
+  const label = typeof text === "string" ? text : "";
+  if (/fail|cancel|refund|error|reject|bounce/i.test(label)) return "tone-red";
+  if (/sale|paid|revenue|enroll|correct|received|delivered/i.test(label)) return "tone-green";
+  if (/automation|workflow|campaign|email|sent/i.test(label)) return "tone-violet";
+  if (/warn|pending|attention|waiting/i.test(label)) return "tone-amber";
+  return "tone-blue";
 }
 
 /** The icon for a piece of text, or a small arrow when nothing fits. */

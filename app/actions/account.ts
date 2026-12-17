@@ -348,6 +348,7 @@ export const saveIntegration = act(async (slug: string, _p: Result, fd: FormData
   });
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.${intent || "settings"}` });
   revalidatePath(`/w/${slug}/integrations`);
+  revalidatePath(`/w/${slug}/integrations/appx`);
   return { ok: intent === "rotate_url" ? "New URLs created. Update every webhook in Appx: the old URLs stop working now." : intent === "rotate_secret" ? "New secret created. Update the header in every Appx webhook." : "Saved" };
 });
 
@@ -431,13 +432,13 @@ export const checkMailConnection = act(async (slug: string) => {
   return { ok: "Connection works: the mail server answered and accepted the login. Emails can go out." };
 });
 
-/** Sends a realistic sample through the real receiver, so institutes can see the whole path work before going live. */
+/** Exercise the receiver without adding a fake sale or changing the catalogue. */
 export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "integration.test");
-  const { integrationFor, handleAppx } = await import("@/lib/appx");
-  const { APPX_EVENTS } = await import("@/lib/appx-map");
+  const { integrationFor, previewWebhook } = await import("@/lib/appx");
+  const { APPX_EVENTS, isAppxEvent } = await import("@/lib/appx-map");
   const event = s(fd, "event");
-  if (!(event in APPX_EVENTS)) throw new Fail("Choose an event.");
+  if (!isAppxEvent(event)) throw new Fail("Choose an event.");
   const hookMode = s(fd, "source") === "webhook";
   const integ = hookMode ? await (await import("@/lib/appx")).hookFor(ctx.ws) : await integrationFor(ctx.ws);
   const course = await one("SELECT name FROM courses WHERE workspace_id=? ORDER BY id LIMIT 1", [ctx.ws.id]);
@@ -447,10 +448,9 @@ export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData
     transactionId: `TEST-${randomToken(4)}`, paymentAmount: "4999", price: "4999", purchaseLink: "https://example.test/course",
     testTitle: "Weekly Mock Test 1", videoTitle: "Demo Class 1", marksObtained: "62", totalMarks: "100", status: "test",
   };
-  const r = await handleAppx(integ.token, event, JSON.stringify(sample), "application/json", integ.secret || null, hookMode ? "webhook" : "appx");
-  revalidatePath(`/w/${slug}`, "layout");
+  const r = await previewWebhook(integ, event, sample, hookMode ? "webhook" : "appx");
   if (r.status === "rejected") throw new Fail(`Sample rejected: ${r.note}`);
-  return { ok: `Sample ${APPX_EVENTS[event as keyof typeof APPX_EVENTS].label}: ${r.note}` };
+  return { ok: `${APPX_EVENTS[event].label} preview · ${r.note}. No sample data saved.` };
 });
 
 /**

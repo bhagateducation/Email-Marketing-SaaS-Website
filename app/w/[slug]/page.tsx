@@ -1,3 +1,4 @@
+import { MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { HELP } from "@/components/help";
@@ -10,7 +11,8 @@ import { LIMIT_LABELS, limitsFor, resetDate, usageFor, type Limits } from "@/lib
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Meter, PageHeader, ScoreBadge, Stat, Table } from "@/components/ui";
 import { CALL_DUE_SQL } from "@/lib/call-log";
-import { HOT_BASE, SCORE_BASE, SCORE_SQL } from "@/lib/domain";
+import { HOT_BASE, JOINED_BASE, JOINED_SCORE } from "@/lib/domain";
+import { SCORED_FROM } from "@/lib/hot-leads";
 import { Phone } from "lucide-react";
 import { AreaChart, Donut, Funnel } from "@/components/charts";
 import { appActivity, type DayActivity } from "@/lib/app-activity";
@@ -27,8 +29,10 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const sp = await searchParams;
   const ctx = await wsPage(slug);
   const { ws } = ctx, id = ws.id, base = `/${slug}`;
+  const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full" && !ctx.support;
+  if (setupLeft) redirect(`${base}/onboarding`);
   // Everything below follows the period picked in the date bar (default: today). Longer than 92 days: the newest 92.
-  const span = spanOf(sp, ws.timezone, "today")!, capped = +span.to - +span.from > 92 * 864e5;
+  const span = spanOf(sp, ws.timezone, "today") ?? spanOf({}, ws.timezone, "today")!, capped = +span.to - +span.from > 92 * 864e5;
   const from = capped ? new Date(+span.to - 92 * 864e5) : span.from, to = span.to, per = spanQuery(span);
   const chartFrom = new Date(Math.min(+from, +to - 7 * 864e5)), chartDays = daysOf(chartFrom, to, ws.timezone), inPeriod = new Set(daysOf(from, to, ws.timezone));
   const canLeads = ctx.can("leads.view");
@@ -38,21 +42,20 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const m = (d: Date) => Math.floor(+d / 60_000);
   const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : a > 0 ? Infinity : null);
   const [kRow, limits, usage, recent, byDay, callList, pRow, pDays, cohort, bySource, failed24] = await Promise.all([memo(`dk|${id}|${m(from)}|${m(to)}`, 60_000, () => one(
-    `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=?) leads,
-            (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
+    `SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND clicked_at >= ? AND clicked_at < ?) clicks,
             (SELECT COUNT(*) FROM scholarship_applications WHERE workspace_id=? AND status='pending') pendingApps`,
-    [id, id, from, to, id, from, to, id, from, to, id, from, to, id],
+    [id, from, to, id, from, to, id, from, to, id, from, to, id],
   )), limitsFor(id), usageFor(id),
   canLeads ? q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? ORDER BY l.id DESC LIMIT 10", [id, from, to]) : [],
   // App activity for the trend chart and the period's numbers.
   ctx.can("reports.view") ? appActivity(id, ws.timezone, chartFrom, to) : none,
   // Who to call today: unpaid students most likely to buy, with a phone number.
-  canLeads ? memo(`dcall|${id}`, 300_000, () => q(`SELECT l.id, l.name, l.email, l.phone, ${SCORE_SQL} score FROM leads l WHERE l.workspace_id=? AND l.phone IS NOT NULL AND l.phone <> ''
+  canLeads ? memo(`dcall|${id}`, 300_000, () => q(`SELECT l.id, l.name, l.email, l.phone, ${JOINED_SCORE} score FROM ${SCORED_FROM} WHERE l.workspace_id=?
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
-      AND ${CALL_DUE_SQL} AND ${SCORE_BASE} >= ${HOT_BASE} HAVING score >= 50 ORDER BY score DESC, l.id DESC LIMIT 6`, [id])) : [], // "hot" everywhere = lead score 50+; emails add at most 20, so under HOT_BASE without them never gets there
+      AND ${CALL_DUE_SQL} AND ${JOINED_BASE} >= ${HOT_BASE} HAVING score >= 50 ORDER BY score DESC, l.id DESC LIMIT 6`, [id])) : [], // "hot" everywhere = lead score 50+; emails add at most 20, so under HOT_BASE without them never gets there
   memo(`dp|${id}|${m(pFrom)}|${m(from)}`, 60_000, () => one(`SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) newLeads,
             (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ?) enr,
             (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ?) sent,
@@ -69,7 +72,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   // Things that need a person today: failed emails in the last 24 h.
   ctx.can("campaigns.manage") ? memo(`df|${id}`, 60_000, () => one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)", [id])).then((r) => Number(r?.n ?? 0)) : 0,
   ]);
-  const k = kRow!;
+  const k: NonNullable<typeof kRow> = { ...kRow!, leads: usage.contacts };
   const attention: [string, string, string][] = [];
   if (failed24 > 0) attention.push([`${failed24.toLocaleString("en-IN")} emails failed in 24 hours`, `${base}/reports?range=today`, "Why and retarget"]);
   if (k.pendingApps > 0 && ctx.can("scholarships.review")) attention.push([`${k.pendingApps} scholarship application${k.pendingApps > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);
@@ -77,13 +80,10 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const pk = pRow;
   const sum = (k: keyof DayActivity) => [...byDay].reduce((a, [day, d]) => a + (inPeriod.has(day) ? d[k] : 0), 0);
   const pSum = (k: keyof DayActivity) => [...pDays.values()].reduce((a, d) => a + d[k], 0);
-  const setupLeft = ws.onboarding_step < 6 && ctx.can("settings.manage") && ctx.access === "full" && !ctx.support;
-  // First visit after choosing a plan: the guided setup comes first. "Skip setup" ends it for good; Settings keeps a link to it.
-  if (setupLeft) redirect(`${base}/onboarding`);
 
   return (
     <>
-      <PageHeader info={HELP.dashboard} icon={<LayoutDashboardIcon />} tone="blue" title={`Welcome, ${ctx.user.name.split(" ")[0]}`} desc={`${ws.name} · ${ws.timezone} · ${span.label}${capped ? " (newest 92 days of your range)" : ""}`}>
+      <PageHeader info={HELP.dashboard} icon={<LayoutDashboardIcon />} tone="blue" title="Overview" desc={`Welcome back, ${ctx.user.name.split(" ")[0]} · ${ws.name} · ${span.label}${capped ? " (newest 92 days of your range)" : ""}`}>
         <DateRange href={base} span={span} />
         {ctx.can("leads.edit") && <Link href={`${base}/leads?new=1`} className="btn-primary"><UserPlus className="h-3.5 w-3.5" />Add lead</Link>}
       </PageHeader>
@@ -106,11 +106,11 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         <Stat href={`${base}/emails?tab=log&status=clicked&${per}`} label="Email clicks" change={pk ? chg(k.clicks, pk.clicks) : null} value={k.clicks} sub={k.sent ? `${((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((k.clicks / k.sent) * 100)}% click rate` : undefined} icon={<MousePointerClick />} tone="orange" />
       </div>
       {ctx.can("reports.view") && (
-        <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_300px]">
+        <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,1fr)_280px]">
           <Card title="Your app activity" info={<ul><li>Per day in your timezone, from your Appx webhooks: sales (purchase amounts before refunds) and new app signups.</li><li>Covers the period picked above, and at least the last 7 days.</li><li>The tiles beside it add up the same events for the period only, with the change against the period before.</li></ul>} sub={`${chartDays[0].slice(8)}/${chartDays[0].slice(5, 7)} – ${chartDays[chartDays.length - 1].slice(8)}/${chartDays[chartDays.length - 1].slice(5, 7)}`} icon={<ChartPie />} actions={<Link href={`${base}/appx-analytics`} className="btn btn-sm">Analytics</Link>}>
             {byDay.size === 0 ? <Empty title="No app activity yet" desc="Sales and signups from your Appx webhooks show here." /> : <AreaChart height={220} per="day" labels={chartDays.map((d) => d.slice(8) + "/" + d.slice(5, 7))} series={[{ name: "Sales (₹)", color: "#10b981", values: chartDays.map((d) => byDay.get(d)?.revenue ?? 0), money: true }, { name: "Signups", color: "#5a63ea", values: chartDays.map((d) => byDay.get(d)?.signups ?? 0), axis: "right" }]} />}
           </Card>
-          <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-1">
+          <div className="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-1">
             <Stat href={`${base}/enrollments?${per}`} label="Sales" change={chg(sum("revenue"), pSum("revenue"))} value={money(sum("revenue"))} sub={`${sum("purchases")} orders · ${span.label}`} icon={<BadgeIndianRupee />} tone="green" />
             <Stat href={`${base}/leads?source=appx_signup&${per}`} label="App signups" change={chg(sum("signups"), pSum("signups"))} value={String(sum("signups"))} sub={span.label} icon={<ShoppingCart />} tone="blue" />
             <Stat href={`${base}/leads?smart=cancelled_not_bought&${per}`} label="Cancelled payments" invert change={chg(sum("cancelled"), pSum("cancelled"))} value={String(sum("cancelled"))} sub={`Payment recovery follows up · ${span.label}`} icon={<XCircle />} tone="orange" />
@@ -151,7 +151,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
                   <li key={l.id} className="flex items-center gap-2 px-4 py-2.5">
                     <div className="min-w-0 flex-1"><Link href={`${base}/leads/${l.id}`} className="block break-words text-[12.5px] font-semibold text-ink hover:text-brand">{l.name || l.email}</Link><ScoreBadge score={Number(l.score)} /></div>
                     <a href={`tel:${l.phone}`} aria-label={`Call ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ico ico-sky text-white hover:brightness-110"><Phone className="h-4 w-4" strokeWidth={2.3} /></a>
-                    <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-600 text-[11px] font-bold text-white shadow-sm hover:bg-green-700">WA</a>
+                    <a href={`https://wa.me/${String(l.phone).replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${l.name || l.email}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-600 text-[11px] font-bold text-white shadow-sm hover:bg-green-700"><MessageCircle className="h-4 w-4" aria-hidden /></a>
                   </li>
                 ))}
               </ul>

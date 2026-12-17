@@ -186,8 +186,18 @@ export function zoneOffsetSql(tz: string, column: string, from: Date, to: Date) 
   const initial = offset(start);
   return `(CASE ${changes.map((c) => `WHEN ${column} >= '${new Date(c.at).toISOString().slice(0, 19).replace("T", " ")}' THEN '${c.value}'`).reverse().join(" ")} ELSE '${initial}' END)`;
 }
-export const fmtDate = (d: Date | string | null | undefined, timeZone = "Asia/Kolkata", time = false) =>
-  d ? new Intl.DateTimeFormat("en-IN", { timeZone, dateStyle: "medium", ...(time ? { timeStyle: "short", hour12: true } : {}) }).format(new Date(d)).replace(/\b(am|pm)\b/, (x) => x.toUpperCase()) : "—";
+// Tables often format two timestamps per student. Cache the formatter, never the student's dates.
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+export function fmtDate(d: Date | string | null | undefined, timeZone = "Asia/Kolkata", time = false) {
+  if (!d) return "—";
+  const key = `${timeZone}|${time}`;
+  let fmt = dateFormats.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-IN", { timeZone, dateStyle: "medium", ...(time ? { timeStyle: "short", hour12: true } : {}) });
+    if (dateFormats.size < 64) dateFormats.set(key, fmt);
+  }
+  return fmt.format(d instanceof Date ? d : new Date(d)).replace(/\b(am|pm)\b/, (x) => x.toUpperCase());
+}
 /** Hour of the day (0-23) as "9 AM" / "12 PM" / "11 PM". */
 export const hour12 = (h: number) => `${((h % 24) + 24) % 24 % 12 || 12} ${((h % 24) + 24) % 24 < 12 ? "AM" : "PM"}`;
 

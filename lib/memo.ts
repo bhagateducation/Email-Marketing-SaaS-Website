@@ -20,3 +20,16 @@ export async function memo<T>(key: string, ttlMs: number, fn: () => Promise<T>, 
 export const forget = (prefix: string) => { for (const k of store.keys()) if (k.startsWith(prefix)) store.delete(k); };
 /** A time inside a cache key, to the minute: periods that end "now" would otherwise get a new key on every request. */
 export const memoTime = (v: unknown) => (v instanceof Date ? Math.floor(+v / 60_000) : v);
+
+/** Moving date filters include "now" in both the query bindings and the chart window.
+ * Round only Date objects in the key, never the values passed to the database. */
+export function chartKey(kind: "lc" | "ec", wsId: number, zone: string, where: string, params: unknown[], from: Date, to: Date) {
+  return `${kind}|${wsId}|${JSON.stringify([zone, where, params.map(memoTime), memoTime(from), memoTime(to)])}`;
+}
+
+/** A user just edited or deleted a student. Drop affected tiles and call suggestions immediately. */
+export function forgetStudents(wsId: number) {
+  const prefixes = ["lc", "ec", "ck", "dk", "dp", "dc", "ds", "course-performance"].map((name) => `${name}|${wsId}|`);
+  store.delete(`dcall|${wsId}`);
+  for (const key of store.keys()) if (prefixes.some((prefix) => key.startsWith(prefix))) store.delete(key);
+}

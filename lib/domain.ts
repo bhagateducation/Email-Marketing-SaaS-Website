@@ -14,11 +14,12 @@ import { emailWorkReady } from "./sending-engine";
 export { timerHours };
 import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind, randomToken } from "./pure";
 import { searchSql } from "./search";
+import { audienceQuery, readAudience } from "./audience";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 // ---------------------------------------------------------------- leads
-export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string; msg_campaign?: string; msg_state?: string; msg_workflow?: string; kind?: string };
+export type LeadFilter = { audience?: string; q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string; msg_campaign?: string; msg_state?: string; msg_workflow?: string; kind?: string };
 
 const BOUGHT = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active')";
 const TAG = (t: string) => `FIND_IN_SET('${t}', l.tags)`; // constants only, never user input
@@ -31,9 +32,10 @@ export const RETARGET: Record<string, { label: string; sql: string; n: number }>
   failed: { label: "failed to deliver", sql: RMSG("rm.status IN ('failed','bounced')"), n: 1 },
 };
 /** Points from what the student does in the app (lib/scores.ts), faded to this moment. */
-const INTENT_SQL = `COALESCE((SELECT si.points * POW(0.5, GREATEST(0, TIMESTAMPDIFF(SECOND, si.at, UTC_TIMESTAMP())) / (si.half_life * 86400)) FROM lead_scores si WHERE si.workspace_id = l.workspace_id AND si.lead_id = l.id), 0)`;
+const intent = (alias: "si" | "h") => `${alias}.points * POW(0.5, GREATEST(0, TIMESTAMPDIFF(SECOND, ${alias}.at, UTC_TIMESTAMP())) / (${alias}.half_life * 86400))`;
+const scoreBase = (points: string) => `(COALESCE(${points}, 0) + (l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) * 10)`;
 /** The part of the lead score that needs no look at the emails. */
-export const SCORE_BASE = `(${INTENT_SQL} + (l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) * 10)`;
+export const SCORE_BASE = scoreBase(`(SELECT ${intent("si")} FROM lead_scores si WHERE si.workspace_id = l.workspace_id AND si.lead_id = l.id)`);
 /** Emails add at most 20 points, so under this a student cannot be hot (50+): a cheap first filter. */
 export const HOT_BASE = 29.5;
 /**
@@ -41,9 +43,13 @@ export const HOT_BASE = 29.5;
  * and only for courses they do not have), being new this week, and opening or clicking our emails.
  * Hot >= 50, warm >= 25. Constants only, never user input.
  */
-export const SCORE_SQL = `LEAST(100, ROUND(${SCORE_BASE}
+const fullScore = (base: string) => `LEAST(100, ROUND(${base}
   + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 15
   + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.opened_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 5))`;
+export const SCORE_SQL = fullScore(SCORE_BASE);
+/** When the query already joins lead_scores h, use that row for both checks and for sorting. */
+export const JOINED_BASE = scoreBase(intent("h"));
+export const JOINED_SCORE = fullScore(JOINED_BASE);
 const LAPSED = "NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY))";
 // Building blocks for student categories. Constants only, never user input.
 const ACTIVE_BUY = "e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active'";
@@ -155,6 +161,16 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
 // One WHERE builder for the list, saved segments, exports and campaign audiences. Always workspace-scoped.
 export function leadWhere(wsId: number, f: LeadFilter = {}) {
   const w = ["l.workspace_id = ?"], p: unknown[] = [wsId];
+  if (f.audience !== undefined) {
+    // Corrupt or unsupported rules must never broaden a campaign to everyone.
+    const rule = readAudience(f.audience);
+    if (!rule) w.push("1=0");
+    else {
+      const query = audienceQuery(wsId, rule);
+      w.push(`l.id IN (${query.ids})`);
+      p.push(...query.params);
+    }
+  }
   if (f.smart && SMART_SEGMENTS[f.smart]) w.push(`(${SMART_SEGMENTS[f.smart].sql})`);
   if (f.q) { const sq = searchSql(f.q); if (sq) { w.push(`(${sq.sql})`); p.push(...sq.params); } } // indexed: email prefix, phone digits or full-text words (lib/search.ts)
   if (f.status) { w.push("l.status = ?"); p.push(f.status); }

@@ -2,6 +2,8 @@ import { one, q, pj, type Row } from "./db";
 import { readAds } from "./ads";
 import { canSend } from "./mail";
 import { fmtDate } from "./pure";
+import { APPX_EVENTS, type AppxEvent } from "./appx-map";
+import { deliveryCheck, type Delivery } from "./appx-health";
 
 export type IntKey = "appx" | "webhooks" | "razorpay" | "email" | "meta" | "google" | "agent";
 export type IntState = "connected" | "attention" | "off";
@@ -9,20 +11,33 @@ export type IntStatus = { key: IntKey; state: IntState; detail: string };
 
 /** Connected / needs attention / not connected for every integration, with one line of detail. Read-only. */
 export async function integrationStatus(ws: Row): Promise<IntStatus[]> {
+  return (await integrationOverview(ws, false)).status;
+}
+
+/** Setup and Health reuse the navigation's event scan. The other integrations
+ * only need the source totals, so skip event grouping and history there. */
+export async function integrationOverview(ws: Row, byEvent = true) {
   const tz = String(ws.timezone ?? "Asia/Kolkata");
-  const ev = await q(
-    `SELECT source, SUM(status IN ('processed','logged','duplicate')) ok, SUM(status='rejected' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)) rejected,
+  const [ev, video] = await Promise.all([q(
+    `SELECT source, ${byEvent ? `event,
+            SUM(status IN ('processed','logged') AND created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY) received,
+            SUM(status IN ('processed','logged') AND created_at > UTC_TIMESTAMP() - INTERVAL 8 DAY AND created_at <= UTC_TIMESTAMP() - INTERVAL 1 DAY) prior_week,` : ""}
+            SUM(status IN ('processed','logged','duplicate')) ok, SUM(status='rejected' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)) rejected,
             MAX(CASE WHEN status IN ('processed','logged','duplicate') THEN created_at END) last,
-            MAX(CASE WHEN status='rejected' THEN created_at END) last_bad FROM inbound_events WHERE workspace_id=? AND event<>'video-watched' GROUP BY source`, [ws.id]);
-  // Videos are counted apart: one arrives every few seconds, which would hide that purchases or signups are being refused.
-  const video = await one("SELECT last_at FROM video_views WHERE workspace_id=? ORDER BY last_at DESC LIMIT 1", [ws.id]);
+            MAX(CASE WHEN status='rejected' THEN created_at END) last_bad FROM inbound_events WHERE workspace_id=?
+            ${byEvent ? "GROUP BY source, event" : "AND event<>'video-watched' GROUP BY source"}`, [ws.id]),
+    one("SELECT last_at FROM video_views WHERE workspace_id=? ORDER BY last_at DESC LIMIT 1", [ws.id]),
+  ]);
   const hook = (src: string, noun: string): { state: IntState; detail: string } => {
-    const r = ev.find((x) => x.source === src), ok = Number(r?.ok ?? 0), rej = Number(r?.rejected ?? 0);
+    // Videos are counted apart so high traffic cannot hide a refused signup.
+    const rows = ev.filter((x) => x.source === src && x.event !== "video-watched");
+    const ok = rows.reduce((s, x) => s + Number(x.ok), 0), rej = rows.reduce((s, x) => s + Number(x.rejected), 0);
+    const last = Math.max(0, ...rows.map((x) => +x.last)), bad = Math.max(0, ...rows.map((x) => +x.last_bad));
     // Broken = the newest event was refused. Refusals followed by a good event mean it was fixed: still connected, with a note.
-    const brokenNow = rej > 0 && (!r?.last || +new Date(r.last_bad as Date) > +new Date(r.last as Date));
+    const brokenNow = rej > 0 && bad > last;
     const refused = `${rej.toLocaleString("en-IN")} ${rej === 1 ? noun.replace(/s$/, "") : noun} rejected in the last 24 hours`;
     if (brokenNow) return { state: "attention", detail: `${refused}. The latest one was refused: open it to see why.` };
-    if (ok > 0) return { state: "connected", detail: `Last event ${fmtDate(r!.last as Date, tz, true)} · ${ok.toLocaleString("en-IN")} received${rej ? ` · ${refused}` : ""}` };
+    if (ok > 0) return { state: "connected", detail: `Last event ${fmtDate(new Date(last), tz, true)} · ${ok.toLocaleString("en-IN")} received${rej ? ` · ${refused}` : ""}` };
     return { state: "off", detail: "No event received yet. Add the webhook link in the sending tool." };
   };
   const appx = hook("appx", "events");
@@ -38,5 +53,18 @@ export async function integrationStatus(ws: Row): Promise<IntStatus[]> {
   const google: { state: IntState; detail: string } = g?.lastError ? { state: "attention", detail: g.lastError.slice(0, 120) } : g?.lastSync ? { state: "connected", detail: `${g.via === "api" ? `${g.name ?? g.customer} · synced` : "Script, last received"} ${fmtDate(g.lastSync, tz, true)}` } : { state: "off", detail: g ? (g.via === "api" ? "Connected. Waiting for the first sync." : "Script created. Waiting for its first run in Google Ads.") : ads.googlePending ? "Google login done. Choose your ad account to finish." : "Not connected. Cost is not synced." };
   const ai = pj<{ agent?: { drafts?: boolean } }>(ws.integration, {}).agent;
   const agent: { state: IntState; detail: string } = ai ? { state: "connected", detail: ai.drafts ? "Link is on. It can read numbers and prepare drafts." : "Link is on. It can only read numbers." } : { state: "off", detail: "No link yet. Nothing outside the panel can read your numbers." };
-  return [{ key: "appx", ...appx }, { key: "webhooks", ...hook("webhook", "events") }, { key: "razorpay", ...razorpay }, { key: "email", ...email }, { key: "meta", ...meta }, { key: "google", ...google }, { key: "agent", ...agent }];
+  const status: IntStatus[] = [{ key: "appx", ...appx }, { key: "webhooks", ...hook("webhook", "events") }, { key: "razorpay", ...razorpay }, { key: "email", ...email }, { key: "meta", ...meta }, { key: "google", ...google }, { key: "agent", ...agent }];
+  const videos = byEvent && video ? await one(`SELECT COUNT(*) n, SUM(demo) demo, COUNT(DISTINCT lead_id) students,
+    (SELECT COUNT(*) FROM video_views WHERE workspace_id=? AND last_at > UTC_TIMESTAMP() - INTERVAL 8 DAY AND last_at <= UTC_TIMESTAMP() - INTERVAL 1 DAY) prior_week
+    FROM video_views WHERE workspace_id=? AND last_at > UTC_TIMESTAMP() - INTERVAL 1 DAY`, [ws.id, ws.id]) : null;
+  const events = (byEvent ? Object.keys(APPX_EVENTS) as AppxEvent[] : []).map((event) => {
+    const r = ev.find((x) => x.source === "appx" && x.event === event), views = event === "video-watched";
+    const delivery: Delivery = {
+      last: (views ? video?.last_at : r?.last) ?? null, lastBad: r?.last_bad ?? null,
+      received: Number((views ? videos?.n : r?.received) ?? 0), rejected: Number(r?.rejected ?? 0),
+      priorWeek: Number((views ? videos?.prior_week : r?.prior_week) ?? 0),
+    };
+    return { event, ...delivery, ...deliveryCheck(event, delivery) };
+  });
+  return { status, events, videos };
 }

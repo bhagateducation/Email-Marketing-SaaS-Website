@@ -24,8 +24,8 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
   const count = (s: IntState) => status.filter((x) => x.state === s).length;
   // A quick test for each integration that has one: it runs the real receiver or login, never a fake check.
   const test: Partial<Record<IntKey, { action: Parameters<typeof ActionButton>[0]["action"]; fields?: Record<string, string>; confirm?: string }>> = {
-    appx: { action: sendSampleEvent.bind(null, slug), fields: { event: "signup" }, confirm: "Send a sample signup through the real Appx receiver? It creates a sample lead you can delete." },
-    webhooks: { action: sendSampleEvent.bind(null, slug), fields: { event: "signup", source: "webhook" }, confirm: "Send a sample signup through the real webhook receiver? It creates a sample lead you can delete." },
+    appx: { action: sendSampleEvent.bind(null, slug), fields: { event: "signup" }, confirm: "Test the Appx receiver with a sample signup? No sample data will be saved." },
+    webhooks: { action: sendSampleEvent.bind(null, slug), fields: { event: "signup", source: "webhook" }, confirm: "Test the webhook receiver with a sample signup? No sample data will be saved." },
     razorpay: { action: saveRazorpay.bind(null, slug), fields: { intent: "test" }, confirm: "Send a signed sample payment through the real Razorpay receiver? It creates a sample student you can delete." },
     email: { action: checkMailConnection.bind(null, slug) },
   };

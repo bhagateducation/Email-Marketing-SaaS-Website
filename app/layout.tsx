@@ -4,7 +4,7 @@ import { getSetting, platformBrand } from "@/lib/db";
 import "./globals.css";
 
 // One font for text and headings; globals.css points --font-head at --font-app.
-const font = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-app", display: "swap" });
+const font = Plus_Jakarta_Sans({ subsets: ["latin"], weight: "variable", variable: "--font-app", display: "swap" });
 // Every page reads live data (plans, sessions, tenant records), so nothing is prerendered at build time.
 export const dynamic = "force-dynamic";
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f4f6fb" };

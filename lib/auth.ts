@@ -113,21 +113,24 @@ export const wsCtx = cache(async (slug: string): Promise<WsCtx> => {
   // The client cookie comes first. Owner/staff are never members: they get in only through an open, audited support session.
   // A client cookie that is not a member here falls through to the owner cookie, so support still opens in a browser
   // that is also signed in to some other client account.
-  const client = await currentUser(), owner = await currentOwner();
+  const [client, owner] = await Promise.all([currentUser(), currentOwner()]);
   if (!client && !owner) redirect("/login");
-  const ws = (await one("SELECT * FROM workspaces WHERE slug=?", [slug])) as Ws | null;
-  if (!ws) notFound();
-  const m = client ? await one("SELECT role, group_id FROM memberships WHERE workspace_id=? AND user_id=? AND status='active'", [ws.id, client.id]) : null;
-  if (m) await requireUser(); // two-step sign-in check
-  const user = (m ? client : owner ?? client)!;
+  // Resolve membership and custom grants in the same snapshot as the workspace.
+  // LEFT JOIN keeps the workspace available to the audited support path below.
+  const row = await one<Ws & { memberRole: string | null; grantsJson: string | null }>(
+    `SELECT w.*, m.role memberRole, pg.permissions grantsJson FROM workspaces w
+     LEFT JOIN memberships m ON m.workspace_id=w.id AND m.user_id=? AND m.status='active'
+     LEFT JOIN permission_groups pg ON pg.workspace_id=w.id AND pg.id=m.group_id AND m.role='custom'
+     WHERE w.slug=?`,
+    [client?.id ?? null, slug],
+  );
+  if (!row) notFound();
+  const { memberRole, grantsJson, ...ws } = row;
+  const user = memberRole !== null ? await requireUser() : (owner ?? client)!;
   let perms: Perm[] = [], role = "", support: Row | null = null;
-  if (m) {
-    role = m.role;
-    perms = ROLES[m.role]?.perms ?? [];
-    if (m.role === "custom" && m.group_id) {
-      const g = await one("SELECT permissions FROM permission_groups WHERE id=? AND workspace_id=?", [m.group_id, ws.id]);
-      perms = pj<Perm[]>(g?.permissions, []);
-    }
+  if (memberRole !== null) {
+    role = memberRole;
+    perms = role === "custom" ? pj<Perm[]>(grantsJson, []) : ROLES[role]?.perms ?? [];
   } else if (owner?.mfa_ok) {
     support = await one("SELECT * FROM support_sessions WHERE staff_id=? AND workspace_id=? AND ended_at IS NULL AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1", [user.id, ws.id]);
     if (!support) notFound();

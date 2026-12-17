@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { one, q, run, pj } from "@/lib/db";
 import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
+import { forgetStudents } from "@/lib/memo";
 import { withLimit } from "@/lib/billing";
 import { activity, deleteLeads, enroll, LEAD_STATUSES, trigger, upsertLead, validateManualEnrollment, type LeadFilter } from "@/lib/domain";
 import { isEmail } from "@/lib/pure";
@@ -23,10 +24,18 @@ export const saveLead = act(async (slug: string, _p: Result, fd: FormData) => {
   } else {
     const consent = fd.get("consent") === "on";
     const lead = await upsertLead(ctx.ws.id, { email: s(fd, "email"), name: s(fd, "name").slice(0, 120), phone: s(fd, "phone").slice(0, 30), source: "manual", status, courseId, tags: s(fd, "tags"), consent, consentText: `Recorded by ${ctx.user.email}` });
-    if (!lead.created) throw new Fail("A lead with this email already exists. It has been updated with the details you entered.");
+    if (!lead.created) {
+      forgetStudents(ctx.ws.id);
+      revalidatePath(`/w/${slug}/leads`);
+      revalidatePath(`/w/${slug}/leads/${lead.id}`);
+      throw new Fail("A lead with this email already exists. It has been updated with the details you entered.");
+    }
     await trigger(ctx.ws.id, "lead.created", lead.id, { courseId });
   }
+  forgetStudents(ctx.ws.id);
   revalidatePath(`/w/${slug}/leads`);
+  if (id) revalidatePath(`/w/${slug}/leads/${id}`);
+  revalidatePath(`/w/${slug}/customers`);
   return { ok: id ? "Lead updated" : "Lead added" };
 });
 
@@ -44,13 +53,15 @@ export const addNote = act(async (slug: string, _p: Result, fd: FormData) => {
 export const saveCall = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "leads.edit", "lead.call");
   const fresh = await (await import("@/lib/call-log")).logCall(ctx.ws.id, { leadId: n(fd, "id") ?? 0, outcome: s(fd, "outcome"), course: s(fd, "course"), note: s(fd, "note"), userId: ctx.user.id, userName: ctx.user.name, idem: s(fd, "idem") });
-  revalidatePath(`/${slug}`, "layout");
+  forgetStudents(ctx.ws.id);
+  revalidatePath(`/w/${slug}`, "layout");
   return { ok: fresh ? "Call saved" : "This call was already saved" };
 });
 export const removeCall = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "leads.edit", "lead.call");
   await (await import("@/lib/call-log")).undoCall(ctx.ws.id, n(fd, "call") ?? 0);
-  revalidatePath(`/${slug}`, "layout");
+  forgetStudents(ctx.ws.id);
+  revalidatePath(`/w/${slug}`, "layout");
   return { ok: "Call removed" };
 });
 
@@ -62,6 +73,7 @@ export const setCallStatus = act(async (slug: string, _p: Result, fd: FormData) 
   const r = await run("UPDATE leads SET tags = TRIM(BOTH ',' FROM CONCAT_WS(',', NULLIF(TRIM(BOTH ',' FROM REPLACE(REPLACE(CONCAT(',', COALESCE(tags,''), ','), ',call:done,', ','), ',call:later,', ',')), ''), ?)) WHERE id=? AND workspace_id=?", [v ? `call:${v}` : null, id, ctx.ws.id]);
   if (!r.affectedRows) throw new Fail("Student not found.");
   await activity(ctx.ws.id, id!, "lead.updated", `${ctx.user.name}: call ${v === "done" ? "done" : v === "later" ? "to try later" : "status cleared"}`);
+  forgetStudents(ctx.ws.id);
   revalidatePath(`/w/${slug}/appx-analytics`);
   return { ok: v === "done" ? "Marked as called" : v === "later" ? "Marked to call later" : "Call status cleared" };
 });
@@ -72,6 +84,7 @@ export const deleteLead = act(async (slug: string, _p: Result, fd: FormData) => 
   const lead = await one("SELECT email FROM leads WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
   if (!lead) throw new Fail("Lead not found.");
   await deleteLeads(ctx.ws.id, [id!]); // with enrollments, emails and history; opt-outs stay in suppressions
+  forgetStudents(ctx.ws.id);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "lead.deleted", target: `lead:${id}` });
   redirect(`/${slug}/leads`);
 });
@@ -141,6 +154,7 @@ export const importLeads = act(async (slug: string, _p: Result, fd: FormData) =>
   const r = await run("INSERT INTO imports (workspace_id, user_id, filename, total, created_n, updated_n, invalid_n, invalid_rows) VALUES (?,?,?,?,?,?,?,?)", [
     ctx.ws.id, ctx.user.id, s(fd, "filename").slice(0, 180), rows.length - 1, created, emails.length - created, invalid.length, JSON.stringify(invalid.slice(0, 5000)),
   ]);
+  forgetStudents(ctx.ws.id);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "lead.imported", target: `import:${r.insertId}`, meta: { created, updated: emails.length - created, invalid: invalid.length } });
   redirect(`/${slug}/leads/import?done=${r.insertId}`);
 });
@@ -158,6 +172,7 @@ export const recordEnrollment = act(async (slug: string, _p: Result, fd: FormDat
     lead = await upsertLead(ctx.ws.id, { email, name: s(fd, "name"), source: "manual", courseId });
   }
   await enroll(ctx.ws.id, { leadId: lead.id, courseId, batchId, offerId, amount, source: "manual" });
+  forgetStudents(ctx.ws.id);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "enrollment.recorded", target: `lead:${lead.id}` });
   revalidatePath(`/w/${slug}`, "layout");
   return { ok: "Enrollment recorded. Pending admission reminders for this course were stopped." };
@@ -184,6 +199,7 @@ export const bulkLeads = act(async (slug: string, _p: Result, fd: FormData) => {
     await deleteLeads(ctx.ws.id, mine.map(Number)); // with enrollments, emails and history; opt-outs stay in suppressions
     msg = `Deleted ${mine.length}`;
   } else throw new Fail("Choose an action.");
+  forgetStudents(ctx.ws.id);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `lead.bulk_${op.split(":")[0]}`, target: `${mine.length} leads` });
   revalidatePath(`/w/${slug}/leads`); revalidatePath(`/w/${slug}/customers`);
   return { ok: `${msg} student${mine.length === 1 ? "" : "s"}.` };

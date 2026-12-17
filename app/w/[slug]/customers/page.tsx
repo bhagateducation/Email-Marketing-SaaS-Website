@@ -14,7 +14,8 @@ import { readScope } from "@/lib/scope";
 import { kindSql, leadKindSql } from "@/lib/pure";
 import { listDefault, spanOf, spanParams } from "@/lib/range";
 import { bulkLeads } from "@/app/actions/leads";
-import { LEAD_STATUSES, SCORE_SQL } from "@/lib/domain";
+import { LEAD_STATUSES, SCORE_SQL, JOINED_BASE, JOINED_SCORE, HOT_BASE } from "@/lib/domain";
+import { SCORED_FROM } from "@/lib/hot-leads";
 import { SegmentChips } from "@/components/segments";
 import { sentence } from "@/lib/fmt";
 import { searchSql } from "@/lib/search";
@@ -52,32 +53,36 @@ export default async function Customers({ params, searchParams }: { params: Prom
 
   let rows: Record<string, unknown>[] = [], total = 0;
   if (tab === "all") {
-    const hot = sp.bought === "hot" ? ` AND ${SCORE_SQL} >= 50 AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')` : "";
+    const hot = sp.bought === "hot" ? ` AND ${JOINED_BASE} >= ${HOT_BASE} AND ${JOINED_SCORE} >= 50 AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')` : "";
+    const from = hot ? SCORED_FROM : "leads l";
     const bought = sp.bought === "yes" ? " AND EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : sp.bought === "no" ? " AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : "";
     const where = `l.workspace_id=?${find ? ` AND ${find.sql}` : ""}${bought}${hot}${scopeSql}${dateSql("l.created_at")}`;
     const p = [id, ...(find?.params ?? []), ...dateP];
-    const [t, list] = await Promise.all([one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p), q(
-      `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.tags, l.created_at, ${STATUS_SQL} mail, ${SCORE_SQL} score,
+    const [t, list] = await Promise.all([one(`SELECT COUNT(*) t FROM ${from} WHERE ${where}`, p), q(
+      `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.tags, l.created_at, ${STATUS_SQL} mail, ${hot ? JOINED_SCORE : SCORE_SQL} score,
          (SELECT COALESCE(SUM(e.amount),0) FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') spent,
          (SELECT GROUP_CONCAT(c.name SEPARATOR ' · ') FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') courses
-       FROM leads l WHERE ${where} ORDER BY ${sp.sort === "score" || sp.bought === "hot" ? "score DESC, l.id DESC" : "l.id DESC"} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER])]);
+       FROM ${from} WHERE ${where} ORDER BY ${sp.sort === "score" || sp.bought === "hot" ? "score DESC, l.id DESC" : "l.id DESC"} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER])]);
     total = Number(t?.t ?? 0); rows = list;
   } else if (tab === "customers") {
     const sort = sp.sort === "recent" ? "last_at DESC" : sp.sort === "orders" ? "orders DESC, spent DESC" : "spent DESC";
     const where = `l.workspace_id=? AND e.status='active'${find ? ` AND ${find.sql}` : ""}${scopeKind ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = l.workspace_id AND ${kindSql("kc")} = '${scopeKind}')` : ""}${dateSql("e.created_at")}`;
     const p = [id, ...(find?.params ?? []), ...dateP];
-    total = Number((await one(`SELECT COUNT(DISTINCT l.id) t FROM leads l JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id WHERE ${where}`, p))?.t ?? 0);
-    rows = await q(
+    const [t, list] = await Promise.all([one(`SELECT COUNT(DISTINCT l.id) t FROM leads l JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id WHERE ${where}`, p), q(
       `SELECT l.id, MAX(l.name) name, MAX(l.email) email, MAX(l.phone) phone, COUNT(e.id) orders, COALESCE(SUM(e.amount),0) spent, MIN(e.created_at) first_at, MAX(e.created_at) last_at,
          GROUP_CONCAT(DISTINCT c.name ORDER BY c.name SEPARATOR ' · ') courses
        FROM leads l JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id LEFT JOIN courses c ON c.id=e.course_id
-       WHERE ${where} GROUP BY l.id ORDER BY ${sort} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
+       WHERE ${where} GROUP BY l.id ORDER BY ${sort}, l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER])]);
+    total = Number(t?.t ?? 0); rows = list;
   } else {
     const st = MAIL_STATUS[sp.status ?? ""] ? sp.status : "";
     const where = `l.workspace_id=?${find ? ` AND ${find.sql}` : ""}${st ? ` AND (${STATUS_SQL})=?` : ""}${scopeSql}${dateSql("l.created_at")}`;
     const p = [id, ...(find?.params ?? []), ...(st ? [st] : []), ...dateP];
-    total = Number((await one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p))?.t ?? 0);
-    rows = await q(`SELECT l.id, l.name, l.email, l.source, l.created_at, ${STATUS_SQL} mail FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]);
+    const [t, list] = await Promise.all([
+      one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p),
+      q(`SELECT l.id, l.name, l.email, l.source, l.created_at, ${STATUS_SQL} mail FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
+    ]);
+    total = Number(t?.t ?? 0); rows = list;
     const ids = rows.map((r) => r.id);
     const eng = new Map(ids.length ? (await q(
       `SELECT lead_id, COUNT(*) sent, SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked, MAX(sent_at) last_sent

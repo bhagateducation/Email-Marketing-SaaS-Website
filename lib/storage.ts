@@ -24,14 +24,15 @@ export async function storageAll(fresh = false): Promise<Map<number, StorageUse>
   const tables = await q(`SELECT c.TABLE_NAME t, GREATEST(COALESCE(t.AVG_ROW_LENGTH,0), 200) avg FROM information_schema.COLUMNS c
     JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=c.TABLE_SCHEMA AND t.TABLE_NAME=c.TABLE_NAME
     WHERE c.TABLE_SCHEMA=DATABASE() AND c.COLUMN_NAME='workspace_id' AND t.TABLE_TYPE='BASE TABLE'`);
-  for (const t of tables) {
-    const name = String(t.t);
-    if (SKIP.has(name) || !/^[a-z0-9_]+$/.test(name)) continue;
-    const rows = await q(`SELECT workspace_id w, COUNT(*) n FROM \`${name}\` WHERE workspace_id IS NOT NULL GROUP BY workspace_id`).catch(() => []);
-    for (const r of rows) {
-      const u = get(Number(r.w)), b = Number(r.n) * Number(t.avg), g = GROUP[name] ?? "Other data";
-      u.data += b; u.parts[g] = (u.parts[g] ?? 0) + b;
-    }
+  // One network round trip for all table counts on a cold dashboard. Table
+  // identifiers only come from the current schema and must pass the allowlist.
+  const counted = tables.filter((t) => !SKIP.has(t.t) && /^[a-z0-9_]+$/.test(t.t));
+  const counts = counted.map(({ t }, i) => `SELECT ${i} idx, workspace_id w, COUNT(*) n FROM \`${t}\` WHERE workspace_id IS NOT NULL GROUP BY workspace_id`);
+  const rows = counts.length ? await q(counts.join(" UNION ALL ")) : [];
+  for (const r of rows) {
+    const t = counted[Number(r.idx)];
+    const u = get(Number(r.w)), b = Number(r.n) * Number(t.avg), g = GROUP[t.t] ?? "Other data";
+    u.data += b; u.parts[g] = (u.parts[g] ?? 0) + b;
   }
   memo = { at: Date.now(), data: out };
   return out;

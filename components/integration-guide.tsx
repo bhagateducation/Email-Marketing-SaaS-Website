@@ -7,8 +7,8 @@ import type { IntKey } from "@/lib/integration-status";
 const GUIDES: Record<IntKey, { time: string; get: string[]; steps: string[]; tip?: string }> = {
   appx: {
     time: "About 5 minutes",
-    get: ["Every signup, demo lead and purchase from your app arrives here within seconds", "Cancelled payments start recovery emails; buyers stop getting reminders"],
-    steps: ["Open Integrations → Appx app and copy the Webhook URL of one event.", "In your Appx admin open Webhooks → Add Webhook, paste the URL and pick the same event.", "Keep Payload Type on Key-Value Based and add the keys shown for that event.", "Under Custom Headers add X-Webhook-Secret with the value from Security (press Show or Copy).", "Save, repeat for each event, then press Test on the Integrations page to see it arrive."],
+    get: ["Track signups, demo leads, class changes and purchases from Appx.", "Use enabled workflows to follow up on cancelled payments."],
+    steps: ["Open Integrations → Appx app and copy the URL of one event.", "In Appx open Webhooks → Add Webhook, paste the URL and pick the same event.", "Choose Key-Value Based and add the keys shown under Setup for that event.", "Under Custom Headers add X-Webhook-Secret with the value from Security when enabled.", "Save and repeat for each event. Check the latest activity here after a real event in the app."],
     tip: "Rejected events are listed with the reason and how to fix it.",
   },
   webhooks: {

@@ -1,4 +1,4 @@
-import { BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Package, Plus, RefreshCw } from "lucide-react";
+import { BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Package, RefreshCw } from "lucide-react";
 import { HELP } from "@/components/help";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
@@ -7,7 +7,8 @@ import { courseKind } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
 import { RankBars, Donut } from "@/components/charts";
 import { Badge, Card, Empty, PageHeader, Table, Tile } from "@/components/ui";
-import { ActionButton, Modal, FilterMenu, SwitchToggle } from "@/components/client";
+import { ActionButton, FilterMenu, SwitchToggle } from "@/components/client";
+import { RecordEditor } from "@/components/record-editor";
 import { CourseForm } from "@/components/course-form";
 import { bulkCourses, refreshCourses, setCourseActive } from "@/app/actions/content";
 import { DateRange } from "@/components/date-range";
@@ -41,8 +42,8 @@ export default async function Courses({ params, searchParams }: { params: Promis
       <PageHeader info={HELP.courses} icon={<BookOpen />} tone="orange" title="Courses" desc="The courses, test series and digital products you sell, with the leads and students of each.">
         <ActionButton action={refreshCourses.bind(null, slug)} className="btn" title="Take the newest purchase links and prices from the app and webhook events already received"><RefreshCw className="h-3.5 w-3.5" />Refresh from app</ActionButton>
         <DateRange href={`/${slug}/courses`} span={span} keep={{ type: sp.type }} all />
-        <Modal label={<><Plus className="h-3.5 w-3.5" />Add course</>} title="Add course" className="btn-primary"><CourseForm slug={slug} /></Modal>
-              <FilterMenu bare />
+        <RecordEditor title="Add course"><CourseForm slug={slug} /></RecordEditor>
+        <FilterMenu bare />
       </PageHeader>
       <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6" role="tablist" aria-label="Product type">
         {TYPES.map(([k, label, Icon, tone]) => {
@@ -71,7 +72,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
                   <td className="max-w-[220px]"><span className="block break-words font-semibold text-ink" title={c.name}>{c.name}</span>{!c.active && <Badge tone="gray">inactive</Badge>}{c.purchase_url ? <a href={c.purchase_url} target="_blank" rel="noreferrer" className="block break-words text-[11px] text-brand">{c.purchase_url}</a> : <span className="block text-[11px] text-amber-700">No purchase link</span>}</td>
                   <td className="whitespace-nowrap">{money(c.fee)}</td><td>{c.leads}</td><td>{c.enrolled}{Number(c.refunds) > 0 && <span className="ml-1 text-[11px] text-red-700" title="Refunded in this period">({c.refunds} refunded)</span>}</td><td className="whitespace-nowrap">{money(c.sales)}</td>
                   <td><SwitchToggle action={setCourseActive.bind(null, slug)} fields={{ id: c.id }} on={!!c.active} label={`${c.name}: ${c.active ? "active" : "inactive"}`} confirmOff={`"${c.name}" बंद करें? इस course की कोई automatic email नहीं जाएगी (जो line में हैं वो भी रुक जाएँगी)।`} /></td>
-                  <td className="text-right"><Modal label="Edit" title="Edit course"><CourseForm slug={slug} c={{ id: c.id, name: c.name, fee: c.fee, purchase_url: c.purchase_url, kind: c.kind, description: c.description, active: !!c.active }} /></Modal></td>
+                  <td className="text-right"><RecordEditor title="Edit course" record={c.name}><CourseForm slug={slug} c={{ id: c.id, name: c.name, fee: c.fee, purchase_url: c.purchase_url, kind: c.kind, description: c.description, active: !!c.active }} /></RecordEditor></td>
                 </tr>
               ))}
             </Table>

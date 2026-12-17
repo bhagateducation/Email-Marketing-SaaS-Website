@@ -4,12 +4,14 @@ import { createPortal, useFormStatus } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { publicPathname } from "@/lib/paths";
+import { csvCell } from "@/lib/csv";
 import { headIcon, iconFor, toneOf } from "./icons";
 import { ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, ChevronDown, CircleAlert, Copy, Download, Loader2, MoreVertical, SlidersHorizontal, X, Sun, Moon, Monitor, Eye, EyeOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { ScopeField, useScope } from "@/components/scope-picker";
 import { Tick } from "@/components/tick";
 import { Sidebar } from "@/components/shell/sidebar";
+import { QuickJump } from "./shell/quick-jump";
 import { Topbar } from "@/components/shell/topbar";
 import { TopProgress, NAV_START } from "@/components/shell/progress";
 import { MobileBar } from "@/components/shell/mobile";
@@ -131,27 +133,46 @@ function useBackClose(open: boolean, close: () => void) {
   }, [open]);
 }
 
-export function Modal({ label, title, children, className = "btn btn-sm", wide, autoOpen }: { label: ReactNode; title: string; children: ReactNode; className?: string; wide?: boolean | "xl"; autoOpen?: boolean }) {
+export function Modal({ label, title, children, className = "btn btn-sm", wide, autoOpen, triggerLabel, resetOnClose }: {
+  label: ReactNode; title: string; children: ReactNode; className?: string; wide?: boolean | "xl"; autoOpen?: boolean;
+  triggerLabel?: string; resetOnClose?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
-  // The form inside is built on first open, so a table with 50 Edit buttons does not put 50 forms (and editors) on the page.
+  // A table with 50 Edit buttons should not render 50 hidden dialogs, headers and icons.
+  // Preserve longer drafts by default. Quick editors opt in to a fresh copy on each open.
   const [built, setBuilt] = useState(false), [shown, setShown] = useState(false);
   useBackClose(shown, () => ref.current?.close());
-  const open = () => { setBuilt(true); setShown(true); requestAnimationFrame(() => ref.current?.showModal()); };
+  const open = () => { setBuilt(true); setShown(true); };
   useEffect(() => { if (autoOpen) open(); }, [autoOpen]); // eslint-disable-line react-hooks/exhaustive-deps -- a link like ?new=1 opens the form
-  // A row that moves after a save (lists are sorted) takes its open dialog out of the page and back in, which drops it out of
-  // modal mode: it then sits inside the table and another Edit can open over it. Put it back on top as a modal.
-  useLayoutEffect(() => { const d = ref.current; if (d?.open && !d.matches(":modal")) { d.close(); d.showModal(); } });
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!shown || !dialog || dialog.open) return;
+    dialog.showModal();
+    // On touch devices leave the keyboard closed until the user picks a field.
+    if (resetOnClose && matchMedia("(pointer: fine)").matches) {
+      dialog.querySelector<HTMLInputElement>("input:not([type=hidden]):not(:disabled):not([readonly])")?.focus();
+    }
+  }, [shown, resetOnClose]);
+  // Keep the dialog outside the table. Reordering rows after a save can otherwise detach
+  // the dialog from the top layer, and resizing columns would also affect the form.
   return (
     <>
-      <button type="button" className={className} aria-haspopup="dialog" onClick={open}>{label}</button>
-      <dialog ref={ref} onClose={() => { if (!ref.current?.open) setShown(false); }} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
-        className={cx("m-auto w-[calc(100vw-24px)] rounded-[18px] border border-line bg-white p-0 text-left text-[13px] font-normal text-copy shadow-2xl", wide === "xl" ? "max-w-6xl" : wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-ink"><ModalIcon title={title} />{title}</h2>
-          <button type="button" className="rounded-full p-1 text-ink hover:bg-gray-100" aria-label="Close" onClick={() => ref.current?.close()}><X className="h-4 w-4" /></button>
+      <button type="button" className={className} title={triggerLabel} aria-label={triggerLabel} aria-haspopup="dialog" aria-expanded={shown} onClick={open}>{label}</button>
+      {built && createPortal(<dialog ref={ref} onClose={() => {
+        if (ref.current?.open) return;
+        setShown(false);
+        if (resetOnClose) setBuilt(false);
+      }} onClick={(e) => {
+        e.stopPropagation(); // A tap in the editor must not select the underlying table row.
+        if (e.target === ref.current) ref.current.close();
+      }}
+        className={cx("m-auto w-[calc(100vw-24px)] min-w-0 rounded-[18px] border border-line bg-surface p-0 text-left text-[13px] font-normal whitespace-normal text-copy shadow-pop", wide === "xl" ? "max-w-6xl" : wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
+        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+          <h2 className="flex min-w-0 items-center gap-2 break-words text-[15px] font-semibold text-ink"><ModalIcon title={title} /><span className="min-w-0">{title}</span></h2>
+          <button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg text-mute hover:bg-page hover:text-ink" aria-label="Close" onClick={() => ref.current?.close()}><X className="size-[18px]" aria-hidden /></button>
         </div>
-        <div className="max-h-[min(80vh,720px)] overflow-y-auto p-4">{built && children}</div>
-      </dialog>
+        <div className="max-h-[min(80dvh,calc(100dvh-96px),720px)] overflow-y-auto overscroll-contain p-4">{children}</div>
+      </dialog>, document.body)}
     </>
   );
 }
@@ -335,17 +356,17 @@ export function Shell({ groups, base, name, brand, mark, footer, search, switche
   const picked = PHONE_TABS.map((h) => all.find((i) => own(i, h))).filter((i): i is ShellItem => !!i);
   const tabs = [...picked, ...all.filter((i) => !picked.includes(i))].slice(0, 4);
   return (
-    <div className="flex min-h-dvh">
+    <div className="panel-shell flex min-h-dvh">
       <TopProgress />
       <Toaster />
       <Sidebar groups={groups} base={base} brand={brand} mark={mark} footer={footer} initialRail={initialRail} />
       <div className="flex min-w-0 flex-1 flex-col pb-[var(--mobile-bar-h)]">
         <div className="sticky top-0 z-30">
-          <Topbar mark={mark} crumb={current && group?.group !== current.label ? group?.group : undefined} title={current?.label ?? name} search={search} switcher={switcher}
-            actions={<>{liveSlug && <LiveSync slug={liveSlug} />}<ThemeToggle /><InstallApp /></>} />
-          {notices}
+          <Topbar mark={mark} crumb={current && group?.group !== current.label ? group?.group : undefined} title={current?.label ?? name} switcher={switcher}
+            actions={<><QuickJump groups={groups} base={base} search={search} />{liveSlug && active !== "/monitor" && active !== "/health" && <LiveSync slug={liveSlug} />}<ThemeToggle /><InstallApp /></>} />
         </div>
-        <main className="page-fade mx-auto w-full min-w-0 max-w-[1400px] px-[14px] pb-12 pt-4 sm:px-7 sm:pb-[60px] sm:pt-5">{children}</main>
+        {notices}
+        <main className="mx-auto w-full min-w-0 max-w-[1400px] px-[14px] pb-12 pt-4 sm:px-7 sm:pb-[60px] sm:pt-5">{children}</main>
       </div>
       <MobileBar items={tabs} all={all} base={base} more={
         <>
@@ -378,15 +399,17 @@ export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number 
       return !!(document.querySelector("dialog[open]") || (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))));
     };
     const apply = () => {
-      if (!pending.current) return;
+      if (stop || !pending.current) return;
       if (busy()) return; // tried again on the next tick or when focus leaves the field
       pending.current = false;
       startTransition(() => router.refresh());
       setState("new"); setAt(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }));
       setTimeout(() => setState("live"), 1600);
     };
+    let reading = false;
     const tick = async () => {
-      if (stop) return;
+      if (stop || reading) return;
+      reading = true;
       if (document.visibilityState === "visible") {
         try {
           const r = await fetch(`/api/live/${encodeURIComponent(slug)}`, { cache: "no-store", credentials: "same-origin" });
@@ -399,9 +422,11 @@ export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number 
           apply();
         } catch { fails++; if (fails >= 2) setState("off"); }
       }
+      reading = false;
+      if (stop) return;
       timer = setTimeout(tick, fails ? Math.min(60_000, every * 2 ** fails) : every); // back off while the server is unreachable
     };
-    const wake = () => { if (document.visibilityState === "visible") { clearTimeout(timer); tick(); } };
+    const wake = () => { if (document.visibilityState === "visible" && !reading) { clearTimeout(timer); tick(); } };
     const leave = () => setTimeout(apply, 0);
     tick();
     document.addEventListener("visibilitychange", wake);
@@ -441,27 +466,9 @@ export function MoreMenu({ children, label = "More actions", icon }: { children:
   );
 }
 
-/** Animates the first number inside a formatted value ("₹1,23,456", "42%") from zero. */
+// Display the final value immediately, including during live updates.
 export function CountUp({ value }: { value: string | number }) {
-  const text = String(value);
-  const m = text.match(/-?\d[\d,]*(\.\d+)?/);
-  const [shown, setShown] = useState(text);
-  const from = useRef(0); // the number on screen: a live update counts on from it (12, 13, 14…), the first paint counts up from 0
-  useEffect(() => {
-    if (!m || matchMedia("(prefers-reduced-motion: reduce)").matches) return setShown(text);
-    const target = Number(m[0].replace(/,/g, "")), dec = m[1] ? m[1].length - 1 : 0, start = performance.now(), a = from.current;
-    if (!Number.isFinite(target) || target === a) { from.current = target; return setShown(text); }
-    let raf = 0;
-    const step = (t: number) => {
-      const k = Math.min(1, (t - start) / 900), v = a + (target - a) * (1 - Math.pow(1 - k, 3));
-      from.current = v;
-      setShown(text.replace(m[0], v.toLocaleString("en-IN", { minimumFractionDigits: dec, maximumFractionDigits: dec })));
-      if (k < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <>{shown}</>;
+  return <>{value}</>;
 }
 
 /** Plain text of a server-rendered cell, for sorting. */
@@ -522,7 +529,7 @@ function withCellIcon(td: React.ReactElement<Record<string, unknown>>, kind: (ty
   ));
 }
 
-export function DataTable({ head, children, empty, start = 0, bulk, numbered = true }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean }) {
+export function DataTable({ head, children, empty, start = 0, bulk, numbered = true, canExport = true }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode; start?: number; bulk?: Bulk; numbered?: boolean; canExport?: boolean }) {
   // Each table remembers its own layout in this browser: hidden columns, widths, compact rows and grid lines.
   const path = publicPathname(usePathname());
   const key = "tbl:" + path.replace(/^\/w\/[^/]+/, "") + ":" + head.map((h, i) => (typeof h === "string" ? h : i)).join("|");
@@ -539,12 +546,13 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   useEffect(() => { try { const v = JSON.parse(localStorage.getItem(key) || "{}"); setHidden(v.h ?? []); setWidths(v.w ?? {}); setDense(!!v.d); setGrid(v.g ?? true); } catch { /* private mode */ } }, [key]);
   useEffect(() => { toast(state); if (state?.ok) { setPicked([]); setSelecting(false); } }, [state]);
   const save = (h = hidden, w = widths, d = dense, g = grid) => { try { localStorage.setItem(key, JSON.stringify({ h, w, d, g })); } catch { /* ignore */ } };
-  // Every table can select rows: tables with a bulk action apply it, every table can download or copy the picked rows.
-  const canSelect = true;
+  // Selection is useful only when bulk actions or local downloads are available.
+  const canSelect = !!bulk || canExport;
   const exportRows = (copy = false) => {
+    if (!canExport) return;
     const trs = [...(tableRef.current?.querySelectorAll<HTMLTableRowElement>("tbody > tr") ?? [])].filter((tr) => !picked.length || picked.includes(tr.dataset.row ?? ""));
     const cols = labels.map((l, i) => [l, i] as const).filter(([l, i]) => l && !hidden.includes(i));
-    const cell = (v: string) => (/[",\n\t]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const cell = (v: string) => csvCell(v.replace(/\t/g, " "));
     const lines = [cols.map(([l]) => cell(l)), ...trs.map((tr) => { const tds = [...tr.children].filter((c) => !(c as HTMLElement).hasAttribute("data-n")) as HTMLElement[]; return cols.map(([, i]) => cell((tds[i]?.innerText ?? "").replace(/\s+/g, " ").trim())); })].map((r) => r.join(copy ? "\t" : ","));
     if (copy) { navigator.clipboard?.writeText(lines.join("\n")).then(() => toast({ ok: `Copied ${trs.length} rows` })); return; }
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" })), download: `${path.split("/").filter(Boolean).pop() || "table"}.csv` });
@@ -662,8 +670,8 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
           {bulk && canSelect && <button type="button" className={cx("btn btn-sm", selecting && "border-brand text-brand")} aria-pressed={selecting} onClick={toggleSelect}><SquareCheck className="h-3.5 w-3.5" />{selecting ? "Done" : "Select"}</button>}
           <MoreMenu label="Table options" icon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
             {canSelect && <button type="button" onClick={toggleSelect}><SquareCheck />{selecting ? "Stop selecting" : bulk ? "Select rows (bulk actions)" : "Select rows"}</button>}
-            <button type="button" onClick={() => exportRows()}><Download />{picked.length ? `Download ${picked.length} selected (CSV)` : "Download this page (CSV)"}</button>
-            <button type="button" onClick={() => exportRows(true)}><Copy />{picked.length ? `Copy ${picked.length} selected` : "Copy this page"}</button>
+            {canExport && <button type="button" onClick={() => exportRows()}><Download />{picked.length ? `Download ${picked.length} selected (CSV)` : "Download this page (CSV)"}</button>}
+            {canExport && <button type="button" onClick={() => exportRows(true)}><Copy />{picked.length ? `Copy ${picked.length} selected` : "Copy this page"}</button>}
             {named.length > 1 && <>
               <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[10.5px] font-semibold text-mute"><Columns3 className="h-3 w-3 text-ink" />Show columns</div>
               {named.map(([i, l]) => (
@@ -688,7 +696,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
           <b className="text-ink">{picked.length ? `${picked.length} ${picked.length === 1 ? (bulk?.noun ?? "rows").replace(/s$/, "") : bulk?.noun ?? "rows"} selected` : "Tick rows, or tap a row, to select it"}</b>
           {picked.length > 0 && <button type="button" className="text-brand underline" onClick={() => setPicked([])}>Clear</button>}
           <button type="button" className="ml-auto text-mute underline sm:order-last" onClick={toggleSelect}>Done</button>
-          {picked.length > 0 && <><button type="button" className="btn btn-sm" onClick={() => exportRows()}><Download className="h-3.5 w-3.5" />CSV</button><button type="button" className="btn btn-sm" onClick={() => exportRows(true)}><Copy className="h-3.5 w-3.5" />Copy</button></>}
+          {canExport && picked.length > 0 && <><button type="button" className="btn btn-sm" onClick={() => exportRows()}><Download className="h-3.5 w-3.5" />CSV</button><button type="button" className="btn btn-sm" onClick={() => exportRows(true)}><Copy className="h-3.5 w-3.5" />Copy</button></>}
           {bulk && <>
           <select name="op" required value={op} onChange={(e) => setOp(e.target.value)} className="input h-8 w-auto max-w-[220px]" aria-label="Bulk action"><option value="">Choose action…</option>{bulk.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           {bulk.withText && op.startsWith("tag") && <input name="text" required placeholder={bulk.withText} className="input h-8 w-[160px]" />}

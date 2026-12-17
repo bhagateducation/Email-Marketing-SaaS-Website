@@ -1,17 +1,17 @@
 import Link from "next/link";
 import { HELP } from "@/components/help";
 import { Tag as TagIcon } from "lucide-react";
-import { Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
-import { q, type Row } from "@/lib/db";
+import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { fmtDate, toLocalInput } from "@/lib/pure";
-import { Badge, Card, Empty, Field, PageHeader, Restricted, Select, Table, Tabs, Upgrade } from "@/components/ui";
-import { ActionButton, ActionForm, Modal, Submit, SwitchToggle } from "@/components/client";
-import { reviewScholarship, saveOffer, toggleOffer } from "@/app/actions/content";
+import { Badge, Card, Empty, PageHeader, Restricted, Table, Tabs, Upgrade } from "@/components/ui";
+import { ActionButton, SwitchToggle } from "@/components/client";
+import { RecordEditor } from "@/components/record-editor";
+import { OfferForm } from "@/components/offer-form";
+import { reviewScholarship, toggleOffer } from "@/app/actions/content";
 
 export const metadata = { title: "Offers" };
-const TYPES: [string, string][] = [["percent", "Percentage discount"], ["fixed", "Fixed amount off"], ["early_bird", "Early-bird (percentage, ends on a date)"], ["scholarship", "Scholarship (percentage, by application)"]];
 
 export default async function Offers({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { slug } = await params;
@@ -21,32 +21,20 @@ export default async function Offers({ params, searchParams }: { params: Promise
   if (!canManage && !canReview) return <Restricted what="offers" />;
   const tab = (await searchParams).tab === "scholarships" || !canManage ? "scholarships" : "offers";
   const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}/offers`;
-  const offers = await q("SELECT o.*, c.name course FROM offers o LEFT JOIN courses c ON c.id=o.course_id WHERE o.workspace_id=? ORDER BY o.status='active' DESC, o.id DESC", [id]);
-  const apps = await q("SELECT a.*, l.name, l.email, o.name offer, o.max_redemptions, o.claimed_count, u.name reviewer FROM scholarship_applications a JOIN leads l ON l.id=a.lead_id JOIN offers o ON o.id=a.offer_id LEFT JOIN users u ON u.id=a.reviewer_id WHERE a.workspace_id=? ORDER BY a.status='pending' DESC, a.id DESC LIMIT 200", [id]);
-  const courses = (await q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id])).map((c) => [c.id, c.name] as [number, string]);
-  // Counted separately: the list above stops at 200 rows.
-  const pending = Number((await q("SELECT COUNT(*) n FROM scholarship_applications WHERE workspace_id=? AND status='pending'", [id]))[0]?.n ?? 0);
-
-  const OfferForm = ({ o }: { o?: Row }) => (
-    <ActionForm action={saveOffer.bind(null, slug)} reset={!o} className="grid gap-3 sm:grid-cols-2">
-      {o && <input type="hidden" name="id" value={o.id} />}
-      <Field label="Offer name" name="name" required defaultValue={o?.name} maxLength={160} wrap="sm:col-span-2" />
-      <Select label="Type" name="type" defaultValue={o?.type ?? "percent"} options={TYPES} wrap="sm:col-span-2" />
-      <Field label="Value" name="value" type="number" min={1} required defaultValue={o?.value} hint="Percent, or rupees for a fixed amount." />
-      <Field label="Coupon code" name="code" defaultValue={o?.code ?? ""} maxLength={40} hint="Optional. Letters and numbers." />
-      <Select label="Course" name="course_id" blank="Any course" defaultValue={o?.course_id ?? ""} options={courses} />
-      <Field label="Redemption limit" name="max_redemptions" type="number" min={1} defaultValue={o?.max_redemptions ?? ""} hint="Empty means no limit." />
-      <Field label={`Starts (${tz})`} name="starts_at" type="datetime-local" defaultValue={toLocalInput(o?.starts_at, tz)} />
-      <Field label={`Ends (${tz})`} name="ends_at" type="datetime-local" defaultValue={toLocalInput(o?.ends_at, tz)} />
-      <Field label="Eligibility" name="eligibility" defaultValue={o?.eligibility ?? ""} maxLength={250} wrap="sm:col-span-2" hint="Shown on the offer page, for example: Scored 85% or above in Class 12." />
-      <div className="sm:col-span-2"><Submit>{o ? "Save offer" : "Create offer"}</Submit></div>
-    </ActionForm>
-  );
+  // Only load the visible tab. The pending count covers all applications even when the list stops at 200.
+  const [offers, apps, courseRows, count] = await Promise.all([
+    tab === "offers" ? q("SELECT o.*, c.name course FROM offers o LEFT JOIN courses c ON c.id=o.course_id AND c.workspace_id=o.workspace_id WHERE o.workspace_id=? ORDER BY o.status='active' DESC, o.id DESC", [id]) : [],
+    tab === "scholarships" ? q("SELECT a.*, l.name, l.email, o.name offer, o.max_redemptions, o.claimed_count, u.name reviewer FROM scholarship_applications a JOIN leads l ON l.id=a.lead_id AND l.workspace_id=a.workspace_id JOIN offers o ON o.id=a.offer_id AND o.workspace_id=a.workspace_id LEFT JOIN users u ON u.id=a.reviewer_id WHERE a.workspace_id=? ORDER BY a.status='pending' DESC, a.id DESC LIMIT 200", [id]) : [],
+    canManage ? q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id]) : [],
+    q("SELECT COUNT(*) n FROM scholarship_applications WHERE workspace_id=? AND status='pending'", [id]),
+  ]);
+  const courses = courseRows.map((c) => [c.id, c.name] as [number, string]);
+  const pending = Number(count[0]?.n ?? 0);
 
   return (
     <>
       <PageHeader info={HELP.offers} icon={<TagIcon />} tone="pink" title="Offers" desc="Student discounts and scholarships. These are separate from your subscription coupons.">
-        {canManage && <Modal label={<><Plus className="h-3.5 w-3.5" />New offer</>} title="New offer" className="btn-primary" wide><OfferForm /></Modal>}
+        {canManage && <RecordEditor title="New offer"><OfferForm slug={slug} tz={tz} courses={courses} /></RecordEditor>}
       </PageHeader>
       {canManage && <Tabs current={tab === "scholarships" ? `${base}?tab=scholarships` : base} items={[[base, "Offers"], [`${base}?tab=scholarships`, `Scholarship review (${pending})`]]} />}
       <Card title={tab === "offers" ? "All offers" : "Scholarship applications"} sub={tab === "offers" ? `${offers.length} ${offers.length === 1 ? "offer" : "offers"}` : `${pending} waiting for a decision`} pad={false}>
@@ -57,12 +45,21 @@ export default async function Offers({ params, searchParams }: { params: Promise
                 <tr key={o.id}>
                   <td className="max-w-[240px]"><span className="block break-words font-semibold text-ink" title={o.name}>{o.name}</span><span className="block break-words text-[11px] text-mute">{o.type.replace("_", " ")}{o.code ? ` · ${o.code}` : ""}{o.course ? ` · ${o.course}` : ""}</span></td>
                   <td className="whitespace-nowrap">{o.type === "fixed" ? money(o.value) : `${o.value}%`}</td>
-                  <td className="whitespace-nowrap text-[12px]">{o.starts_at || o.ends_at ? `${o.starts_at ? fmtDate(o.starts_at, tz) : "now"} to ${o.ends_at ? fmtDate(o.ends_at, tz) : "open"}` : "Always"}</td>
-                  <td className="whitespace-nowrap">{o.claimed_count}{o.max_redemptions ? ` / ${o.max_redemptions}` : ""}</td><td>{o.redeemed_count}</td><td><Badge>{o.status}</Badge></td>
-                  <td><div className="flex justify-end gap-1.5">
+                  <td className="text-[12px]">{o.starts_at || o.ends_at ? `${o.starts_at ? fmtDate(o.starts_at, tz) : "now"} to ${o.ends_at ? fmtDate(o.ends_at, tz) : "open"}` : "Always"}</td>
+                  <td className="whitespace-nowrap">{o.claimed_count}{o.max_redemptions ? ` / ${o.max_redemptions}` : ""}</td><td>{o.redeemed_count}</td>
+                  <td><div className="flex flex-wrap items-center gap-1.5">
+                    <Badge>{o.status}</Badge>
                     {["active", "paused"].includes(o.status) && <SwitchToggle action={toggleOffer.bind(null, slug)} fields={{ id: o.id }} on={o.status === "active"} label={`${o.name}: ${o.status === "active" ? "on" : "paused"}`} />}
-                    <Modal label="Edit" title="Edit offer" wide><OfferForm o={o} /></Modal>
                   </div></td>
+                  <td className="text-right">
+                    <RecordEditor title="Edit offer" record={o.name}>
+                      <OfferForm slug={slug} tz={tz} courses={courses} offer={{
+                        id: o.id, name: o.name, type: o.type, value: o.value, code: o.code, course_id: o.course_id,
+                        max_redemptions: o.max_redemptions, starts_at: toLocalInput(o.starts_at, tz),
+                        ends_at: toLocalInput(o.ends_at, tz), eligibility: o.eligibility,
+                      }} />
+                    </RecordEditor>
+                  </td>
                 </tr>
               ))}
             </Table>
