@@ -2,12 +2,12 @@ import Link from "next/link";
 import { IntegrationGuide } from "@/components/integration-guide";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
-import { ClipboardCheck, ListChecks, Plug as PlugIcon, Unplug, UserPlus } from "lucide-react";
+import { ListChecks, Plug as PlugIcon, Unplug, Zap } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { APP_URL } from "@/lib/billing";
 import { integrationFor } from "@/lib/appx";
-import { APPX_EVENTS, APPX_KEYS, type AppxEvent } from "@/lib/appx-map";
+import { APPX_EVENTS, appxKeyRows, connectionSummary, receivedAgo, type AppxEvent, type EventStat } from "@/lib/appx-map";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, PageHeader, Select, Table, Note } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, SecretField, Submit, SwitchToggle } from "@/components/client";
@@ -25,10 +25,14 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
   const base = `${APP_URL()}/api/integrations/appx/${integ.token}`;
   const [log, seenRows, status] = await Promise.all([
     q("SELECT e.id, e.event, e.status, e.note, e.lead_id, e.created_at, l.email FROM inbound_events e LEFT JOIN leads l ON l.id=e.lead_id WHERE e.workspace_id=? AND e.source='appx' ORDER BY e.id DESC LIMIT 50", [ctx.ws.id]),
-    q("SELECT DISTINCT event FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN ('processed','logged','duplicate')", [ctx.ws.id]),
+    // Per event: when it last arrived (any accepted call), how many in 24 hours, and how many were refused in 24 hours.
+    q<EventStat>(`SELECT event, MAX(IF(status IN ('processed','logged','duplicate'), created_at, NULL)) last,
+      SUM(status IN ('processed','logged','duplicate') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)) day,
+      SUM(status='rejected' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)) rejected
+      FROM inbound_events WHERE workspace_id=? AND source='appx' GROUP BY event`, [ctx.ws.id]),
     integrationStatus(ctx.ws),
   ]);
-  const seen = new Set(seenRows.map((r) => r.event)), me = status.find((x) => x.key === "appx")!;
+  const conn = connectionSummary(seenRows), me = status.find((x) => x.key === "appx")!, now = new Date();
   const save = saveIntegration.bind(null, slug);
   const events = Object.keys(APPX_EVENTS) as AppxEvent[];
 
@@ -49,6 +53,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
           <li>Under <b className="text-ink">Custom Headers</b>, add Header Key <code className="whitespace-nowrap rounded bg-gray-100 px-1">X-Webhook-Secret</code> with the value shown under Security.</li>
           <li>Save. Repeat for each event you want. Received events appear in the log below within seconds.</li>
         </ol>
+        <p className="mt-2 text-sm text-mute">Keys marked <Badge tone="amber">Required</Badge> must be there; every student event needs an email or a phone (students with only a phone are accepted and never emailed). A spelling mistake in a key silently drops that value. Lowercase keys such as <code className="rounded bg-gray-100 px-1">number</code>, <code className="rounded bg-gray-100 px-1">item</code> and <code className="rounded bg-gray-100 px-1">coursename</code> work too.</p>
       </Card>
       <div className="mb-3 grid items-start gap-3 lg:grid-cols-3">
         <Card title="Security">
@@ -80,25 +85,50 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
           </ActionForm>
         </Card>
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
-        {events.map((ev, i) => (
-          <Card key={ev} title={APPX_EVENTS[ev].label} icon={ev === "signup" ? <UserPlus /> : ev === "test-submitted" ? <ClipboardCheck /> : undefined} className={i === events.length - 1 && events.length % 2 ? "lg:col-span-2" : undefined} actions={seen.has(ev) ? <Badge tone="green">receiving</Badge> : <Badge tone="gray">not connected yet</Badge>}>
-            <p className="mb-1 text-sm"><b className="text-ink">What it does:</b> {APPX_EVENTS[ev].hint}</p>
-            <p className="mb-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-sm text-emerald-900"><b>Why it helps:</b> {APPX_EVENTS[ev].benefit}</p>
-            <div className="space-y-2">
-              <div>
-                <div className="mb-1 flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="Webhook URL" />Webhook URL</span><CopyButton text={`${base}/${ev}`} label="Copy URL" /></div>
-                <code className="block break-all rounded-lg bg-gray-50 p-2 text-xs text-ink">{`${base}/${ev}`}</code>
-              </div>
-              <div>
-                <span className="label"><ListChecks className="mr-1 inline h-3.5 w-3.5 -translate-y-px text-ink" strokeWidth={2.2} aria-hidden />Keys (Key Name → Appx field)</span>
-                <div className="flex flex-wrap gap-1">
-                  {APPX_KEYS[ev].map(([k, f]) => <code key={k} className="rounded bg-gray-50 px-1.5 py-0.5 text-xs text-ink">{k} → {f}</code>)}
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm">
+        <b className="text-ink">Connected so far</b>
+        <Badge tone={conn.connected === conn.total ? "green" : conn.connected ? "amber" : "gray"}>{`${conn.connected} / ${conn.total} events`}</Badge>
+        <span className="text-mute">{conn.connected ? "have arrived at least once." : "No event has arrived yet. Add the webhooks below in Appx."}</span>
+      </div>
+      <div className="space-y-3">
+        {events.map((ev, i) => {
+          const st = conn.by[ev], url = `${base}/${ev}`;
+          return (
+            <Card key={ev} icon={<Zap />} title={`${i + 1}. ${APPX_EVENTS[ev].label}`} sub={APPX_EVENTS[ev].hint}
+              actions={<>{st.rejected > 0 && <Badge tone="red">{st.rejected} refused in 24 h</Badge>}{st.last ? <Badge tone="green">{receivedAgo(st.last, now)}</Badge> : <Badge tone="gray">Not received yet</Badge>}</>}>
+              {ev === "video-watched" && (
+                <p className="mb-3 rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm text-amber-900"><b>Not set up in Appx yet for most apps.</b> Add a new webhook with <b>Select Event: Video Watched</b> and the keys below. Demo and free videos (with &ldquo;demo&rdquo; or &ldquo;free&rdquo; in the title) count as demo interest; a trailing <code>*</code> on the course name is removed.</p>
+              )}
+              {ev === "refund" && (
+                <p className="mb-3 rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm text-amber-900"><b>Fix this key:</b> Appx&apos;s ready-made refund webhook types <code>userName</code> on the <b>User Phone</b> field. Rename that key to <code>userPhone</code>. Until then a phone number in <code>userName</code> is still read as the phone.</p>
+              )}
+              <p className="mb-3 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-sm text-emerald-900"><b>Why it helps:</b> {APPX_EVENTS[ev].benefit}</p>
+              <dl className="divide-y divide-line text-sm">
+                <div className="flex items-center justify-between gap-3 py-2"><dt className="text-mute">Select Event</dt><dd className="text-right font-semibold text-ink">{APPX_EVENTS[ev].label}</dd></div>
+                <div className="flex items-center justify-between gap-3 py-2"><dt className="text-mute">Payload Type</dt><dd className="text-right font-semibold text-ink">Key-Value Based</dd></div>
+                <div className="flex items-center justify-between gap-3 py-2"><dt className="text-mute">Received in the last 24 hours</dt><dd className="text-right font-semibold tabular-nums text-ink">{st.day.toLocaleString("en-IN")}</dd></div>
+              </dl>
+              <div className="mt-2">
+                <span className="label"><LabelIcon text="Webhook URL" />Webhook URL</span>
+                <div className="flex items-start gap-2">
+                  <code className="min-w-0 flex-1 break-all rounded-lg border border-line bg-gray-50 p-2 text-xs text-ink">{url}</code>
+                  <CopyButton text={url} label="Copy" />
                 </div>
               </div>
-            </div>
-          </Card>
-        ))}
+              <div className="mt-3">
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 border-b border-line pb-1.5 text-xs font-bold uppercase tracking-wide text-mute"><span>Key (type exactly)</span><span>Field in Appx</span></div>
+                <ul className="divide-y divide-line">
+                  {appxKeyRows(ev).map((r) => (
+                    <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 py-2">
+                      <span className="flex min-w-0 flex-wrap items-center gap-1.5"><code className="break-all rounded bg-gray-100 px-1.5 py-0.5 text-xs text-ink">{r.key}</code><CopyButton text={r.key} label="Copy" /></span>
+                      <span className="min-w-0 text-sm text-ink">{r.field}<span className="mt-0.5 block">{r.need === "required" ? <Badge tone="amber">Required</Badge> : r.need === "email or phone" ? <Badge tone="blue">Email or phone</Badge> : <span className="text-xs text-mute">optional</span>}</span></span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Card>
+          );
+        })}
       </div>
       <Card title="Event log (latest 50)" pad={false} className="mt-3">
         {log.length === 0 ? <Empty title="No events received yet" desc="Once you save a webhook in Appx, every call shows up here with what was done." /> : (
