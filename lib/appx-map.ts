@@ -37,10 +37,41 @@ export const APPX_KEYS: Record<AppxEvent, [string, string][]> = {
   "course-published": same(["courseId", "title", "price", "mrp", "validity", "category", "thumbnail", "publishedAt"]),
   "test-uploaded": [["testTitle", "title"], ...same(["testSeriesName", "type", "uploadedBy", "totalQuestions", "totalMarks", "duration", "scheduledAt", "publishedAt"])],
   contact: [...BASE, ["datetime", "Datetime"]],
-  refund: [["transactionId", "TransactionId"], ["paymentAmount", "amount"], ...same(["userName", "userEmail"])],
+  // userPhone on the User Phone field. Appx's own AdmitFlow refund webhook has userName there (R3); that still works, but the key is wrong.
+  refund: [["transactionId", "TransactionId"], ["paymentAmount", "amount"], ["userPhone", "User Phone"], ["userEmail", "User Email"]],
   // AdmitFlow has no Video Watched webhook yet: these are the keys to add in Appx (lowercase Multiple-style keys work too).
-  "video-watched": [...BASE, ["itemName", "Course Name"], ["videoTitle", "Video Title"], ["isDemo", "Is Demo (optional)"], ["watchedAt", "Timestamp"]],
+  "video-watched": [["name", "Student Name"], ["phone", "Student Phone"], ["email", "Student Email"], ["itemName", "Course Name"], ["videoTitle", "Video Title"], ["isDemo", "Is Demo (only if your app offers it)"], ["watchedAt", "Timestamp"]],
 };
+
+const STUDENT = ["name", "phone", "email", "userName", "userEmail", "userPhone"];
+const CONTACT_KEYS = new Set(["phone", "email", "userEmail", "userPhone"]);
+// Keys the receiver cannot do without; every student event also needs an email or a phone.
+const REQUIRED: Partial<Record<AppxEvent, string[]>> = { purchase: ["itemName"], "course-published": ["title"] };
+/** The rows of an event's card on the Appx page: key to type, the Appx field to pick, and whether it must be there. */
+export function appxKeyRows(event: AppxEvent): { key: string; field: string; need: "required" | "email or phone" | "optional" }[] {
+  const keys = APPX_KEYS[event], student = keys.some(([k]) => STUDENT.includes(k));
+  return keys.map(([key, field]) => ({ key, field, need: REQUIRED[event]?.includes(key) ? "required" : student && CONTACT_KEYS.has(key) ? "email or phone" : "optional" }));
+}
+
+/** "Last received 5 min ago" / "Not received yet", for the event cards. */
+export function receivedAgo(last: Date | null, now: Date = new Date()) {
+  if (!last) return "Not received yet";
+  const s = Math.max(0, (+now - +last) / 1000);
+  if (s < 60) return "Last received just now";
+  if (s < 3600) return `Last received ${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `Last received ${Math.floor(s / 3600)} h ago`;
+  const d = Math.floor(s / 86400);
+  return `Last received ${d} day${d === 1 ? "" : "s"} ago`;
+}
+
+export type EventStat = { event: string; last: Date | null; day: number; rejected: number };
+/** Per event: when it last arrived and how many in 24 hours; and how many of the events have arrived at least once. */
+export function connectionSummary(rows: EventStat[]) {
+  const events = Object.keys(APPX_EVENTS) as AppxEvent[];
+  const by = Object.fromEntries(events.map((e) => [e, { last: null as Date | null, day: 0, rejected: 0 }])) as Record<AppxEvent, { last: Date | null; day: number; rejected: number }>;
+  for (const r of rows) if (r.event in by) by[r.event as AppxEvent] = { last: r.last ? new Date(r.last) : null, day: Number(r.day) || 0, rejected: Number(r.rejected) || 0 };
+  return { by, total: events.length, connected: events.filter((e) => by[e].last).length };
+}
 
 /** Accepts a JSON body or a key=value form body. */
 /** What a webhook from any other tool can be mapped to: [field the panel reads, label]. */

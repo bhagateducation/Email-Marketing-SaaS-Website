@@ -115,3 +115,41 @@ test("appx stats count video events and read lowercase keys", () => {
   assert.equal(s.byCourse[0].purchases, 1); // ₹0 still a sale (R5)
   assert.equal(s.gross, 0);
 });
+
+test("Appx page: keys per event with what is required", async () => {
+  const { appxKeyRows } = await import("../lib/appx-map.ts");
+  const v = appxKeyRows("video-watched");
+  assert.deepEqual(v.map((r) => r.key), ["name", "phone", "email", "itemName", "videoTitle", "isDemo", "watchedAt"]);
+  assert.equal(v.find((r) => r.key === "phone")?.need, "email or phone");
+  assert.equal(v.find((r) => r.key === "email")?.need, "email or phone");
+  assert.equal(v.find((r) => r.key === "itemName")?.need, "optional");
+  assert.equal(appxKeyRows("purchase").find((r) => r.key === "itemName")?.need, "required");
+  assert.equal(appxKeyRows("course-published").find((r) => r.key === "title")?.need, "required");
+  assert.equal(appxKeyRows("test-uploaded").every((r) => r.need === "optional"), true);
+  // refund: the phone key is userPhone, not userName (Appx's AdmitFlow refund webhook has userName on User Phone, R3)
+  const refund = appxKeyRows("refund");
+  assert.ok(refund.some((r) => r.key === "userPhone" && r.field === "User Phone"));
+  assert.ok(!refund.some((r) => r.key === "userName"));
+});
+
+test("Appx page: last received wording and connected count", async () => {
+  const { receivedAgo, connectionSummary } = await import("../lib/appx-map.ts");
+  const now = new Date("2026-12-17T10:00:00Z");
+  assert.equal(receivedAgo(null, now), "Not received yet");
+  assert.equal(receivedAgo(new Date("2026-12-17T09:59:30Z"), now), "Last received just now");
+  assert.equal(receivedAgo(new Date("2026-12-17T09:55:00Z"), now), "Last received 5 min ago");
+  assert.equal(receivedAgo(new Date("2026-12-17T07:00:00Z"), now), "Last received 3 h ago");
+  assert.equal(receivedAgo(new Date("2026-12-14T10:00:00Z"), now), "Last received 3 days ago");
+  assert.equal(receivedAgo(new Date("2026-12-16T09:00:00Z"), now), "Last received 1 day ago");
+  const s = connectionSummary([
+    { event: "signup", last: new Date("2026-12-17T09:00:00Z"), day: 4, rejected: 0 },
+    { event: "refund", last: null, day: 0, rejected: 2 },
+    { event: "not-an-event", last: new Date(), day: 9, rejected: 0 },
+  ]);
+  assert.equal(s.total, 10);
+  assert.equal(s.connected, 1);
+  assert.equal(s.by.signup.day, 4);
+  assert.equal(s.by.refund.rejected, 2);
+  assert.equal(s.by["video-watched"].last, null);
+  assert.equal(connectionSummary([]).connected, 0); // a new institute: nothing yet, no crash
+});
