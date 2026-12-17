@@ -457,7 +457,7 @@ export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData
   const course = await one("SELECT name FROM courses WHERE workspace_id=? ORDER BY id LIMIT 1", [ctx.ws.id]);
   const sample = {
     name: "Sample Student", email: `sample.student+${randomToken(3)}@example.test`, phone: "+91 90000 00000", district: "Sample City",
-    itemName: course?.name ?? "Sample Course", courseName: course?.name ?? "Sample Course", title: course?.name ?? "Sample Course",
+    itemName: course?.name ?? "Sample Course", courseName: course?.name ?? "Sample Course", title: course?.name ?? "Sample Course", videoTitle: "Demo class 1",
     transactionId: `TEST-${randomToken(4)}`, paymentAmount: "4999", price: "4999", purchaseLink: "https://example.test/course",
     testTitle: "Weekly Mock Test 1", marksObtained: "62", totalMarks: "100", status: "test",
   };
