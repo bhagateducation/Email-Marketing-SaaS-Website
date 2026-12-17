@@ -29,11 +29,13 @@ export function activeSilentHours(lastAt: Date, now: Date, tzHour: number, tzMin
   return total / 3600e3;
 }
 
-export function healthStatus(input: { event: string; lastAt: Date | null; count24h: number; avg7d: number; now: Date; tzHour: number; tzMinute?: number; everReceived: boolean }): Health {
-  const { event, lastAt, count24h, avg7d, now, tzHour, tzMinute = 0, everReceived } = input;
+export function healthStatus(input: { event: string; lastAt: Date | null; count24h: number; avg7d: number; avg30d?: number; now: Date; tzHour: number; tzMinute?: number; everReceived: boolean }): Health {
+  const { event, lastAt, count24h, avg7d, avg30d = 0, now, tzHour, tzMinute = 0, everReceived } = input;
+  // Busy enough to call silence an outage: 5+ a day over 7 days, or, for an event dead longer than the 7-day window, over 30 days.
+  const busy = avg7d >= DOWN_MIN_AVG || (avg7d === 0 && avg30d >= DOWN_MIN_AVG);
   if (!everReceived || !lastAt) return "waiting";
   const active = tzHour >= ACTIVE_FROM && tzHour < ACTIVE_TO;
-  if (active && activeSilentHours(lastAt, now, tzHour, tzMinute) > silentLimitHours(event)) return avg7d >= DOWN_MIN_AVG ? "down" : "warn";
+  if (active && activeSilentHours(lastAt, now, tzHour, tzMinute) > silentLimitHours(event)) return busy ? "down" : "warn";
   if (avg7d > 0 && count24h < 0.4 * avg7d) return "warn";
   return "ok";
 }

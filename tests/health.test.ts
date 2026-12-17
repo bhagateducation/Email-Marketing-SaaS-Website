@@ -103,3 +103,9 @@ test("low-volume guard: silence is down only when the 7-day average is at least 
   assert.equal(healthStatus({ ...base, lastAt: ago(4), avg7d: 5, count24h: 5 }), "down");
   assert.equal(healthStatus({ ...base, lastAt: ago(24 * 30), avg7d: 0, count24h: 0 }), "warn");
 });
+
+test("a busy event dead for more than 8 days (no 7-day volume) is still down when its 30-day average is 5+ a day", () => {
+  assert.equal(healthStatus({ ...base, lastAt: ago(24 * 10), avg7d: 0, avg30d: 6, count24h: 0 }), "down");
+  assert.equal(healthStatus({ ...base, lastAt: ago(24 * 10), avg7d: 0, avg30d: 4.9, count24h: 0 }), "warn");
+  assert.equal(healthStatus({ ...base, lastAt: ago(4), avg7d: 3, avg30d: 9, count24h: 3 }), "warn"); // a 7-day average exists: it decides
+});

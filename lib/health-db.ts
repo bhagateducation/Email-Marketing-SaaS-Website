@@ -28,21 +28,21 @@ export function ago(at: Date | null, now: Date) {
 /** Everything the Health page shows for one workspace. Every query is scoped to it except the shared worker heartbeat and DB ping. */
 export async function loadHealth(ws: { id: number; slug: string; timezone: string; sender?: unknown; mailprefs?: unknown; scoring?: unknown }, now = new Date()): Promise<HealthCard[]> {
   const tz = ws.timezone || "Asia/Kolkata", hour = localHour(now, tz), minute = localMinute(now, tz);
-  const d1 = new Date(+now - 24 * H), d8 = new Date(+now - 8 * 24 * H), dayStart = todayStart(tz, now);
+  const d1 = new Date(+now - 24 * H), d8 = new Date(+now - 8 * 24 * H), d31 = new Date(+now - 31 * 24 * H), dayStart = todayStart(tz, now);
 
   // Appx webhooks (source 'appx' only, ruling 5): last accepted arrival per event (all time) and the
-  // accepted volume of the last 8 days. Rejected and duplicate calls are not data arriving; they are counted on their own line.
+  // accepted volume of the last 31 days (24 h, 7-day and 30-day daily averages). Rejected and duplicate calls are not data arriving; they are counted on their own line.
   const t0 = Date.now();
   // One newest-first read per event on ws_src_event_at, stopping at the first accepted call: cheap however old the history is.
   const lastRows = await q(WATCHED.map(() => `(SELECT event, created_at last FROM inbound_events FORCE INDEX (ws_src_event_at) WHERE workspace_id=? AND source='appx' AND event=? AND status IN (${OK_SQL}) ORDER BY created_at DESC LIMIT 1)`).join(" UNION ALL "),
     WATCHED.flatMap(([e]) => [ws.id, e]));
   const dbMs = Date.now() - t0;
   const last = new Map<string, Date>(lastRows.map((r) => [String(r.event), new Date(r.last)]));
-  const vol = await q(`SELECT event, SUM(created_at >= ?) c24, SUM(created_at < ?) c7 FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN (${OK_SQL}) AND created_at >= ? GROUP BY event`, [d1, d1, ws.id, d8]);
-  const v = new Map(vol.map((r) => [String(r.event), { c24: Number(r.c24) || 0, avg: (Number(r.c7) || 0) / 7 }]));
+  const vol = await q(`SELECT event, SUM(created_at >= ?) c24, SUM(created_at < ? AND created_at >= ?) c7, SUM(created_at < ?) c30 FROM inbound_events WHERE workspace_id=? AND source='appx' AND status IN (${OK_SQL}) AND created_at >= ? GROUP BY event`, [d1, d1, d8, d1, ws.id, d31]);
+  const v = new Map(vol.map((r) => [String(r.event), { c24: Number(r.c24) || 0, avg: (Number(r.c7) || 0) / 7, avg30: (Number(r.c30) || 0) / 30 }]));
   const appx: HealthLine[] = WATCHED.map(([event, label]) => {
-    const x = v.get(event) ?? { c24: 0, avg: 0 }, lastAt = last.get(event) ?? null;
-    const status = healthStatus({ event, lastAt, count24h: x.c24, avg7d: x.avg, now, tzHour: hour, tzMinute: minute, everReceived: !!lastAt });
+    const x = v.get(event) ?? { c24: 0, avg: 0, avg30: 0 }, lastAt = last.get(event) ?? null;
+    const status = healthStatus({ event, lastAt, count24h: x.c24, avg7d: x.avg, avg30d: x.avg30, now, tzHour: hour, tzMinute: minute, everReceived: !!lastAt });
     return { label, sub: lastAt ? `last ${ago(lastAt, now)} · 7d avg ${n(Math.round(x.avg))}/day` : "nothing received yet", value: `${n(x.c24)} / 24h`, status };
   });
   const rj = await one("SELECT SUM(status='rejected') rej, COUNT(*) total FROM inbound_events WHERE workspace_id=? AND source='appx' AND created_at >= ?", [ws.id, d1]);

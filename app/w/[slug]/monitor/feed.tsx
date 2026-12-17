@@ -8,7 +8,7 @@ import { MONITOR_TABS, cellsFor, type MonitorRow, type MonitorTab } from "@/lib/
 
 const EVERY = 15_000, MAX = 50;
 const ICONS = { signup: UserPlus, purchase: ShoppingCart, "video-watched": PlayCircle, "demo-lead": Target, other: Zap };
-type Data = { rows: MonitorRow[]; counts: Record<MonitorTab, number> };
+type Data = { rows: MonitorRow[]; counts: Record<MonitorTab, number>; more?: boolean; cursor?: number };
 
 const maxId = (rows: MonitorRow[]) => rows.reduce((m, r) => Math.max(m, r.id), 0);
 const merge = (fresh: MonitorRow[], cur: MonitorRow[]) => {
@@ -30,7 +30,7 @@ export function MonitorFeed({ slug, base, tab, demo, tz, initial, canSetup }: { 
     setCounts(initial.counts);
   }, [initial]);
   useEffect(() => {
-    let stop = false, fails = 0, timer: ReturnType<typeof setTimeout> | undefined;
+    let stop = false, fails = 0, more = false, timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
       if (stop) return;
       if (!document.hidden) {
@@ -38,8 +38,9 @@ export function MonitorFeed({ slug, base, tab, demo, tz, initial, canSetup }: { 
           const r = await fetch(`/api/monitor/${encodeURIComponent(slug)}?event=${encodeURIComponent(tab)}&after=${top.current}${demo ? "&demo=1" : ""}`, { cache: "no-store", credentials: "same-origin" });
           if (!r.ok) throw new Error(String(r.status));
           const d = (await r.json()) as Data;
-          fails = 0;
+          fails = 0; more = !!d.more; // over 50 new rows: ask again at once until caught up
           setCounts(d.counts);
+          top.current = Math.max(top.current, Number(d.cursor) || 0);
           if (d.rows.length) {
             top.current = Math.max(top.current, maxId(d.rows));
             setRows((cur) => merge(d.rows, cur));
@@ -47,7 +48,7 @@ export function MonitorFeed({ slug, base, tab, demo, tz, initial, canSetup }: { 
           } else setState((s) => (s === "off" ? "live" : s));
         } catch { fails++; if (fails >= 2) setState("off"); }
       }
-      timer = setTimeout(tick, fails ? Math.min(60_000, EVERY * 2 ** fails) : EVERY);
+      timer = setTimeout(tick, fails ? Math.min(60_000, EVERY * 2 ** fails) : more && !document.hidden ? 300 : EVERY);
     };
     timer = setTimeout(tick, EVERY);
     const wake = () => { if (document.visibilityState === "visible") { clearTimeout(timer); tick(); } };

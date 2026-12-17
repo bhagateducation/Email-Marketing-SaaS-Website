@@ -1,7 +1,7 @@
 // Pure model of the Live Monitor (raw Appx webhook feed): tabs, per-tab cells and masking. No DB or framework imports, so
 // node --test loads it and the client feed uses the same code. Both Appx key styles are read (R1): AdmitFlow camelCase
 // (phone, itemName, paymentAmount, userPhone ...) and the lowercase "Multiple" style (number, item, amount, mode, coupon, time ...).
-import { APPX_EVENTS, amountOf, pick } from "./appx-map.ts";
+import { APPX_EVENTS, amountOf, isDemoVideo, parseBody, pick } from "./appx-map.ts";
 
 export type MonitorTab = "signup" | "purchase" | "video-watched" | "demo-lead" | "other";
 export const MONITOR_TABS: { key: MonitorTab; label: string; head: string[] }[] = [
@@ -25,7 +25,6 @@ export function countsByTab(rows: { event: string; n: number }[]): Record<Monito
   return out;
 }
 
-const truthy = (v: string) => /^(1|true|yes|y)$/i.test(v.trim());
 const digits = (v: string) => v.replace(/\D/g, "");
 /** Shows only the last two digits, always as ten characters, so neither the number nor its length is given away. */
 export const maskPhone = (v: string) => {
@@ -38,35 +37,74 @@ export const maskEmail = (v: string) => (EMAIL.test(v.trim()) ? `${v.trim()[0]}*
 
 const squash = (k: string) => (k.split(".").pop() ?? k).toLowerCase().replace(/[^a-z0-9]/g, "");
 const PHONE_KEY = /phone|mobile|contact|whatsapp|number/;
-const EMAIL_KEY = /e?mail/;
-const NOT_CONTACT = /(time|date|at|id|amount|price|marks|count|total)$/; // timestamps, ids and figures that merely look like numbers
-const looksLikePhone = (v: string) => /^[+\d\s().-]+$/.test(v.trim()) && digits(v).length >= 8 && digits(v).length <= 15;
-const isEmailValue = (v: string) => EMAIL.test(v.trim());
+const TIME_KEY = /time|date|at$|stamp/;
+const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
+/** Values that are clearly a date or time: the only values never checked for phone numbers. */
+const isTimestamp = (key: string, v: string) =>
+  /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?(\.\d+)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/.test(v) ||
+  /^\d{1,2}[-/.]\d{1,2}[-/.]\d{4}([ ,T]+\d{1,2}:\d{2}(:\d{2})?\s*([ap]m)?)?$/i.test(v) ||
+  new RegExp(`^\\d{1,2}\\s+(${MONTHS})[a-z]*\\s+\\d{4}(,?\\s+\\d{1,2}:\\d{2}(:\\d{2})?\\s*([ap]m)?)?$`, "i").test(v) ||
+  (TIME_KEY.test(key) && /^1\d{9}(\d{3})?$/.test(v)); // epoch seconds or ms under a time key
+const EMAIL_TOKEN = /[^\s@,;:<>"'()[\]{}]+@[^\s@,;:<>"'()[\]{}]+\.[a-z]{2,}/gi;
+const DIGIT_RUN = /\+?\d[\d\s().-]*\d/g; // a run of digits with the usual phone separators
+
+/** Masks every email and every run of 8+ digits inside a text (lists, free text, JSON). Runs over 15 digits are split on spaces. */
+function maskText(v: string) {
+  const masked = v.replace(EMAIL_TOKEN, (m) => maskEmail(m));
+  return masked.replace(DIGIT_RUN, (run) => {
+    const n = digits(run).length;
+    if (n < 8) return run;
+    if (n <= 15) return maskPhone(run);
+    return run.split(/\s+/).map((part) => (digits(part).length >= 8 ? maskPhone(part) : digits(part).length ? "X".repeat(part.length) : part)).join(" ");
+  });
+}
 
 /**
- * Hides phone numbers and email addresses for a viewer without leads.export, by key and by value: any key that names a
- * phone (phone, mobile, contact, whatsapp, number) or an email, nested copies (data.x.email), any value that looks like a
- * phone or an email under any key (Razorpay's `contact`, custom webhooks, Appx's refund userName (R3)).
+ * Hides phone numbers and email addresses for a viewer without leads.export. Every value is checked, whatever its key (only
+ * clear dates and times are skipped): each email and each run of 8+ digits inside it is masked, so lists, free text and
+ * id-like keys never show a number (over-masking long ids is accepted: privacy first). A phone-like key (phone, mobile,
+ * contact, whatsapp, number) is also masked when it holds 4+ digits.
  */
 export function maskFields(f: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, raw] of Object.entries(f)) {
-    const v = String(raw ?? ""), key = squash(k);
-    if (!v) out[k] = v;
-    else if (isEmailValue(v)) out[k] = maskEmail(v);
-    else if (EMAIL_KEY.test(key) && v.includes("@")) out[k] = maskEmail(v);
-    else if (PHONE_KEY.test(key) && digits(v).length >= 4 && !NOT_CONTACT.test(key)) out[k] = maskPhone(v);
-    else if (looksLikePhone(v) && !NOT_CONTACT.test(key)) out[k] = maskPhone(v);
-    else if (/[^@\s]+@[^@\s]+\.[a-z]{2,}/i.test(v)) out[k] = "XXXX"; // an email inside a longer text
-    else out[k] = v;
+    const v = String(raw ?? ""), key = squash(k), t = v.trim();
+    if (!t || isTimestamp(key, t)) out[k] = v;
+    else if (EMAIL.test(t)) out[k] = maskEmail(t);
+    else if (PHONE_KEY.test(key) && !TIME_KEY.test(key) && digits(v).length >= 4 && /^[+\d\s().-]+$/.test(t)) out[k] = maskPhone(v);
+    else out[k] = maskText(v);
   }
   return out;
 }
 
-/** A demo video: the stored isDemo / demo / isFree flag when the payload has one, else "demo" or "free" in the video title. */
+/**
+ * The stored body as flat fields for the feed: nested objects by plain key and by path (data.customer.email), lists of plain
+ * values joined with ", ", lists with objects as compact JSON (never "[object Object]"). Form bodies are read as key=value.
+ */
+export function flattenPayload(raw: string): Record<string, string> {
+  const t = raw.trim();
+  if (!t) return {};
+  if (t.startsWith("{")) {
+    try {
+      const out: Record<string, string> = {};
+      const walk = (o: Record<string, unknown>, path: string) => {
+        for (const [k, v] of Object.entries(o)) {
+          if (v && typeof v === "object" && !Array.isArray(v)) { walk(v as Record<string, unknown>, `${path}${k}.`); continue; }
+          const s = Array.isArray(v) ? (v.some((x) => x && typeof x === "object") ? JSON.stringify(v) : v.map((x) => (x == null ? "" : String(x))).join(", ")) : v == null ? "" : String(v);
+          if (!(k in out) || !path) out[k] = s;
+          if (path) out[`${path}${k}`] = s;
+        }
+      };
+      walk(JSON.parse(t), "");
+      return out;
+    } catch { /* not JSON after all */ }
+  }
+  return parseBody(t);
+}
+
+/** A demo video, by the same rule as intent scoring (S1's isDemoVideo): the isDemo / demo / isFree flag, else "demo" or "free" in the title. */
 export function isDemoRow(b: Record<string, string>) {
-  const flag = pick(b, "isDemo", "demo", "isFree");
-  return flag ? truthy(flag) : /\b(demo|free)\b/i.test(pick(b, "videoTitle", "videoName", "lectureName", "title"));
+  return isDemoVideo(pick(b, "videoTitle", "videoName", "lectureName", "title"), ["demo", "free"], pick(b, "isDemo", "demo", "isFree"));
 }
 
 const NAME = ["name", "userName", "studentName", "fullName"];
