@@ -19,6 +19,8 @@ export const APPX_EVENTS = {
     benefit: "Website enquiries land in the same lead list and funnel as app signups." },
   refund: { label: "Payment Refund", hint: "Marks the enrollment as refunded.",
     benefit: "Net sales and refund rate per course stay accurate, and refunded students get a feedback email instead of sales emails." },
+  "video-watched": { label: "Video Watched", hint: "Logs the video on the student and adds to their intent score. Students with only a phone number are accepted.",
+    benefit: "Shows who is actually studying: demo and free videos point to students close to buying, so they rise in Hot Leads." },
 } as const;
 export type AppxEvent = keyof typeof APPX_EVENTS;
 
@@ -36,6 +38,8 @@ export const APPX_KEYS: Record<AppxEvent, [string, string][]> = {
   "test-uploaded": [["testTitle", "title"], ...same(["testSeriesName", "type", "uploadedBy", "totalQuestions", "totalMarks", "duration", "scheduledAt", "publishedAt"])],
   contact: [...BASE, ["datetime", "Datetime"]],
   refund: [["transactionId", "TransactionId"], ["paymentAmount", "amount"], ...same(["userName", "userEmail"])],
+  // AdmitFlow has no Video Watched webhook yet: these are the keys to add in Appx (lowercase Multiple-style keys work too).
+  "video-watched": [...BASE, ["itemName", "Course Name"], ["videoTitle", "Video Title"], ["isDemo", "Is Demo (optional)"], ["watchedAt", "Timestamp"]],
 };
 
 /** Accepts a JSON body or a key=value form body. */
@@ -100,12 +104,27 @@ export const scoreBand = (marks: string, total: string) => {
   const pct = Math.round((m / t) * 100);
   return { pct, band: pct < 40 ? "low" : pct < 70 ? "mid" : "high" };
 };
-/** Appx dates arrive as ISO strings, "YYYY-MM-DD HH:mm:ss" or epoch seconds/ms. */
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+/** "16 Dec 2026, 10:11 PM" (Appx's own format, in IST), also with a full month name or a 24-hour time. */
+const parseDayMonthName = (s: string) => {
+  const m = s.match(/^(\d{1,2})[ -]([a-z]{3,9})[ -,]+(\d{4})(?:,?\s+(\d{1,2}):(\d\d)(?::\d\d)?\s*([ap]\.?m\.?)?)?$/i);
+  if (!m) return undefined;
+  const w = m[2].toLowerCase(), mon = MONTHS.findIndex((x) => x === w || x.slice(0, 3) === w || (w === "sept" && x === "september"));
+  if (mon < 0) return null;
+  let h = Number(m[4] ?? 0);
+  const ap = m[6]?.[0]?.toLowerCase();
+  if (ap) { if (h < 1 || h > 12) return null; h = (h % 12) + (ap === "p" ? 12 : 0); }
+  const pad = (n: number | string) => String(n).padStart(2, "0");
+  return new Date(`${m[3]}-${pad(mon + 1)}-${pad(m[1])}T${pad(h)}:${m[5] ?? "00"}:00+05:30`);
+};
+/** Appx dates arrive as ISO strings, "YYYY-MM-DD HH:mm:ss", "16 Dec 2026, 10:11 PM" (IST) or epoch seconds/ms. */
 export const parseWhen = (raw: string) => {
   const s = (raw || "").trim();
   if (!s) return null;
   let d: Date;
-  if (/^\d{9,13}$/.test(s)) d = new Date(Number(s) < 1e12 ? Number(s) * 1000 : Number(s));
+  const named = parseDayMonthName(s);
+  if (named !== undefined) d = named ?? new Date(NaN);
+  else if (/^\d{9,13}$/.test(s)) d = new Date(Number(s) < 1e12 ? Number(s) * 1000 : Number(s));
   else if (/[T ]\d\d:\d\d.*(Z|[+-]\d\d:?\d\d)$/.test(s)) d = new Date(s);
   else {
     const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:[ T](\d\d):(\d\d))?/); // Indian DD-MM-YYYY
@@ -115,15 +134,45 @@ export const parseWhen = (raw: string) => {
   }
   return isNaN(+d) ? null : d;
 };
+/** When an event happened: its own time when it has a readable one that is not in the future, else when it was received (R4). */
+export const eventTime = (raw: string, received: Date = new Date()) => {
+  const d = parseWhen(raw);
+  return d && +d <= +received ? d : received;
+};
 export const amountOf =(s: string) => { const n = Number(s.replace(/[^0-9.]/g, "")); return Number.isFinite(n) ? Math.round(n) : 0; };
 
-export function normalize(b: Record<string, string>) {
+/** A phone number's last 10 digits (what leads.phone_key stores); "" when it has fewer than 8 digits. */
+export const phoneKey = (s: string) => { const d = String(s ?? "").replace(/\D/g, ""); return d.length >= 8 ? d.slice(-10) : ""; };
+/** Text that is only a phone number (8+ digits once +, spaces, dashes, dots and brackets are removed). */
+const looksLikePhone = (s: string) => /^\+?[\d\s\-().]+$/.test(s) && s.replace(/\D/g, "").length >= 8;
+/** Students who arrive with only a phone number are stored under this address. It is never emailed (lib/mail.ts and MAILABLE skip it). */
+export const PLACEHOLDER_DOMAIN = "noemail.invalid";
+export const placeholderEmail = (phone: string) => { const k = phoneKey(phone); return k ? `${k}@${PLACEHOLDER_DOMAIN}` : ""; };
+export const isPlaceholderEmail = (email: string) => String(email ?? "").toLowerCase().endsWith(`@${PLACEHOLDER_DOMAIN}`);
+/** A demo or free video: the isDemo flag says so, or the title has one of the words (default "demo", "free"). */
+export function isDemoVideo(title: string, words: string[] = ["demo", "free"], flag = "") {
+  if (/^(1|true|yes|y)$/i.test(flag.trim())) return true;
+  const t = ` ${String(title ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `;
+  return words.some((w) => w && t.includes(` ${w.toLowerCase().trim()} `));
+}
+
+/**
+ * The fields the panel reads, from a webhook body in either Appx key style (R1): AdmitFlow camelCase (phone, itemName, paymentAmount, userPhone…)
+ * or Multiple lowercase (number, item, coursename, amount, mode, time, testname…). Keys match in any case. `event` settles the keys whose meaning
+ * depends on it: on a video event `title` is the video, on a test upload it is the test.
+ */
+export function normalize(b: Record<string, string>, event = "") {
+  const video = event === "video-watched";
+  const rawName = pick(b, "name", "userName", "studentName", "fullName");
+  // Appx's refund webhook maps userName to the User Phone field (R3): a "name" that is only a phone number is the phone.
+  const nameIsPhone = looksLikePhone(rawName);
   return {
-    name: pick(b, "name", "userName", "studentName", "fullName"),
+    name: nameIsPhone ? "" : rawName,
     email: pick(b, "email", "userEmail", "emailId").toLowerCase(),
-    phone: pick(b, "phone", "userPhone", "mobile", "phoneNumber").slice(0, 30),
+    phone: (pick(b, "phone", "userPhone", "number", "mobile", "phoneNumber") || (nameIsPhone ? rawName : "")).slice(0, 30),
     district: pick(b, "district", "city"),
-    course: pick(b, "courseName", "itemName", "title", "testSeriesName"),
+    // Course names on video events end with a stray "*" (R2): trailing stars and spaces never belong to the name.
+    course: (video ? pick(b, "courseName", "itemName", "item") : pick(b, "courseName", "itemName", "item", "title", "testSeriesName")).replace(/[\s*]+$/, ""),
     courseId: pick(b, "courseId", "itemId"),
     // Appx sends the same text "free_course" for every free order: as an ID it made each one after the first look like a duplicate.
     txn: pick(b, "transactionId", "orderId", "invoiceNumber", "paymentId").replace(/^free_course$/i, ""),
@@ -133,17 +182,19 @@ export function normalize(b: Record<string, string>) {
     mrp: amountOf(pick(b, "mrp")),
     status: pick(b, "status").toLowerCase().slice(0, 30),
     expiry: pick(b, "expiryDate", "validTill"),
-    when: pick(b, "scheduledAt", "purchaseDate", "submittedAt", "datetime", "timestamp"),
-    test: pick(b, "testTitle", "testSeriesName"),
+    when: pick(b, "scheduledAt", "purchaseDate", "submittedAt", "watchedAt", "datetime", "timestamp", "time", "publishedAt"),
+    test: event === "test-uploaded" ? pick(b, "testTitle", "testName", "title", "testSeriesName") : pick(b, "testTitle", "testName", "testSeriesName"),
     marks: pick(b, "marksObtained"),
     total: pick(b, "totalMarks"),
     note: ["info1", "info2", "info3", "info4", "info5", "message"].map((k) => pick(b, k)).filter(Boolean).join(" · ").slice(0, 400),
     category: pick(b, "category"),
     validity: pick(b, "validity"),
     state: pick(b, "state"),
-    mode: pick(b, "paymentMode"),
+    mode: pick(b, "paymentMode", "mode"),
     coupon: pick(b, "couponCode", "coupon"),
     product: pick(b, "productType"),
+    video: (video ? pick(b, "videoTitle", "videoName", "lectureName", "title") : pick(b, "videoTitle", "videoName", "lectureName")).slice(0, 190),
+    isDemo: pick(b, "isDemo", "demo", "isFree"),
   };
 }
 
@@ -151,6 +202,7 @@ export function normalize(b: Record<string, string>) {
 /** What to do about a refused webhook call, from the reason stored with it. */
 export function rejectFix(note: string) {
   if (/X-(Webhook-Secret|Razorpay-Signature)/i.test(note)) return "Copy the secret from this page into the webhook in the sending tool.";
+  if (/valid email or phone/i.test(note)) return "The student has no valid email or phone, or both keys are missing in the webhook. Add the email or phone key (phone, or number), then send the event again.";
   if (/valid email/i.test(note)) return "The student has no valid email, or the email key is missing in the webhook. Check the key, then add the student by hand in Leads.";
   if (/No course/i.test(note)) return "Add the course name key (itemName, or title for a new course) to the webhook.";
   if (/limit reached/i.test(note)) return "Your plan is full. Upgrade it on Billing or remove old leads.";
@@ -213,7 +265,8 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
   const best = new Map<string, { email: string; name: string; test: string; pct: number; at: Date }>(); // each student's best score in the period
 
   for (const r of rows) {
-    const d = normalize(parseBody(r.payload || ""));
+    const d = normalize(parseBody(r.payload || ""), r.event);
+    if (!d.email) d.email = placeholderEmail(d.phone); // a phone-only student is counted once, as the lead is stored
     const at = new Date(r.created_at);
     if (r.event === "purchase" && d.txn) txnCourse.set(d.txn, d.course);
     const courseName = d.course || (r.event === "refund" ? txnCourse.get(d.txn) ?? "" : "");

@@ -2,7 +2,7 @@ import { one, q, run, tx, pj, isDup, updateWsJson, type Row } from "./db";
 import { bump } from "./live";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
-import { APPX_EVENTS, applyMap, normalize, parseBody, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
+import { APPX_EVENTS, applyMap, isDemoVideo, normalize, parseBody, phoneKey, placeholderEmail, razorpayEvent, parseWhen, scoreBand, PLACEHOLDER_DOMAIN, type AppxEvent } from "./appx-map";
 import { escapeHtml, hmac, isEmail, randomToken, safeEqual, sha256 } from "./pure";
 import { cleanHtml } from "./mail";
 import { addSignal } from "./intent-db";
@@ -76,7 +76,7 @@ async function processAppx(token: string, event: string, raw: string, contentTyp
   }
     const body = source === "webhook" ? applyMap(parseBody(raw, contentType), (integ as Hook).map) : parseBody(raw, contentType);
     // Analytics reads the stored payload, so a webhook's payload is kept under the panel's own field names.
-    return await log(await apply(ws, integ, event as AppxEvent, normalize(body)), source === "webhook" ? JSON.stringify(body) : raw);
+    return await log(await apply(ws, integ, event as AppxEvent, normalize(body, event)), source === "webhook" ? JSON.stringify(body) : raw);
 }
 
 async function courseFor(wsId: number, d: ReturnType<typeof normalize>, create: boolean) {
@@ -104,7 +104,7 @@ export async function refreshCourseLinks(wsId: number) {
   let links = 0, prices = 0;
   const events = await q("SELECT event, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 180 DAY) ORDER BY id DESC LIMIT 5000", [wsId]);
   for (const e of events) {
-    const d = normalize(parseBody(String(e.payload ?? "")));
+    const d = normalize(parseBody(String(e.payload ?? "")), e.event);
     const c = (d.courseId && byId.get(String(d.courseId))) || (d.course && byName.get(d.course.toLowerCase()));
     if (!c) continue;
     if (d.link && !seen.has(c.id)) {
@@ -153,24 +153,36 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
     return { code: 200, status: "logged", note: `Test uploaded: ${d.test || "untitled"}${drafted ? " · announcement draft created in Campaigns" : ""}` };
   }
 
-  if (!isEmail(d.email)) throw new Fail("No valid email in payload (map email or userEmail).");
+  // A student may arrive with only a phone number (Appx often sends no email, above all on video events). They are found by phone
+  // (leads.phone_key, the last 10 digits); a new one is stored under a placeholder address that is never emailed (lib/mail.ts, MAILABLE).
+  const pk = phoneKey(d.phone);
+  let email = isEmail(d.email) ? d.email : "";
+  if (!email && pk) {
+    const byPhone = await one("SELECT email FROM leads WHERE workspace_id=? AND phone_key=? ORDER BY email LIKE ?, id DESC LIMIT 1", [wsId, pk, `%@${PLACEHOLDER_DOMAIN}`]);
+    email = byPhone?.email ?? placeholderEmail(d.phone);
+  } else if (email && pk && !(await one("SELECT id FROM leads WHERE workspace_id=? AND email=?", [wsId, email]))) {
+    // First seen with only a phone, now with a real email: the same student keeps their history under the real address.
+    await run("UPDATE leads SET email=? WHERE workspace_id=? AND phone_key=? AND email=?", [email, wsId, pk, placeholderEmail(d.phone)]);
+  }
+  if (!email) throw new Fail("No valid email or phone in payload (map email or phone).");
   // Every event that names a course adds it to the catalogue, with the app's purchase link when Appx sends one.
   const course = await courseFor(wsId, d, ["purchase", "refund", "payment-cancelled", "demo-lead"].includes(event));
-  const source = { signup: "appx_signup", "demo-lead": "appx_demo", contact: "website_contact" }[event as string] ?? "appx";
-  const eventTag: Record<string, string> = { signup: "app-user", "demo-lead": "demo", "payment-cancelled": "cancelled-payment", purchase: "buyer", "test-submitted": "test-taker", refund: "refunded", contact: "website-contact" };
+  const source = { signup: "appx_signup", "demo-lead": "appx_demo", contact: "website_contact", "video-watched": "appx_video" }[event as string] ?? "appx";
+  const eventTag: Record<string, string> = { signup: "app-user", "demo-lead": "demo", "payment-cancelled": "cancelled-payment", purchase: "buyer", "test-submitted": "test-taker", refund: "refunded", contact: "website-contact", "video-watched": "video-watcher" };
   const tags = [eventTag[event], d.district && `district:${slugTag(d.district)}`, d.state && `state:${slugTag(d.state)}`, d.status && `appx:${slugTag(d.status)}`].filter(Boolean).join(",");
   const lead = await upsertLead(wsId, {
-    email: d.email, name: d.name, phone: d.phone, source, courseId: course?.id ?? null, tags,
+    email, name: d.name, phone: d.phone, source, courseId: course?.id ?? null, tags,
     consent: integ.consent, consentText: "Collected in your business's Appx app (institute confirms students agreed to email)",
   });
   const L = lead.id;
   // Buying intent (lib/intent.ts): video, demo-lead, test-submitted, payment-cancelled and contact each add one weighted signal.
   // apply() only runs for a new event (an identical body within 24 hours is answered "duplicate" before this), so Appx retries add none.
-  // addSignal never throws. A "video" event (task B2) only needs `case "video"` below with `await signal()`.
+  // addSignal never throws. A signal is dated when the event happened (its own time, such as "16 Dec 2026, 10:11 PM" IST, R4); a missing,
+  // unreadable or future time (a demo booked for later) counts from now.
   // A failed payment is often reported twice (Appx's cancelled payment and Razorpay's payment.failed, with different bodies and Appx sends no
   // payment id), so it counts once per course per hour. Other events count once per transaction id when they carry one.
-  const signal = () => addSignal(ws, event, L, course?.id ?? null, null,
-    event === "payment-cancelled" ? `${course?.id ?? ""}-${new Date().toISOString().slice(0, 13)}` : d.txn ? `${course?.id ?? ""}-${d.txn}` : null);
+  const signal = (kind: string = event, ref?: string | null) => addSignal(ws, kind, L, course?.id ?? null, parseWhen(d.when),
+    ref !== undefined ? ref : event === "payment-cancelled" ? `${course?.id ?? ""}-${new Date().toISOString().slice(0, 13)}` : d.txn ? `${course?.id ?? ""}-${d.txn}` : null);
   const extra: Record<string, string> = { test_title: d.test, marks: d.marks, total_marks: d.total, amount: d.amount ? String(d.amount) : "", purchase_link: d.link };
   const key = d.txn || d.when || "";
   // Tell Meta about real purchases and leads (Conversions API), when switched on. Never fails the webhook.
@@ -183,6 +195,13 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
       // Institutes that only run the general enquiry flow still greet new app users.
       if (lead.created && !(await one("SELECT 1 FROM workflows WHERE workspace_id=? AND trigger_type='app.signup' AND status='active'", [wsId]))) await trigger(wsId, "lead.created", L, { courseId: course?.id });
       return ok(lead.created ? "New lead created" : "Existing lead updated", L);
+    }
+    case "video-watched": {
+      // A demo or free video is a demo signal, any other video a video signal. The same video at the same time counts once.
+      const demo = isDemoVideo(d.video, ["demo", "free"], d.isDemo);
+      await signal(demo ? "demo-lead" : "video", d.when ? `v-${course?.id ?? ""}-${sha256(`${d.course}|${d.video}|${d.when}`).slice(0, 24)}` : null);
+      await activity(wsId, L, "appx.video", [d.video || "Video", course?.name ?? d.course, demo && "demo video"].filter(Boolean).join(" · "));
+      return ok(`Video watched${d.video ? `: ${d.video}` : ""}${demo ? " (demo)" : ""}${lead.created ? " · new lead" : ""}`, L);
     }
     case "contact":
       await signal();
@@ -303,5 +322,5 @@ async function processRazorpay(token: string, raw: string, signature: string | n
   if (!m) return { code: 200, status: "ignored", note: "event not used" }; // other Razorpay events are acknowledged and left alone
   event = m.event;
   if (await one("SELECT id FROM inbound_events WHERE workspace_id=? AND body_hash=? AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)", [ws.id, sha256(event + raw)])) return { code: 200, status: "duplicate", note: "already processed" };
-  return log(await apply(ws, integ, m.event, normalize(m.body)), JSON.stringify(m.body));
+  return log(await apply(ws, integ, m.event, normalize(m.body, m.event)), JSON.stringify(m.body));
 }

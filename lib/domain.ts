@@ -176,7 +176,8 @@ export function leadWhere(wsId: number, f: LeadFilter = {}) {
   if (f.consent === "no") w.push("(l.consent = 0 OR l.unsubscribed_at IS NOT NULL)");
   return { where: w.join(" AND "), params: p };
 }
-export const MAILABLE = "l.consent = 1 AND l.unsubscribed_at IS NULL AND l.bounced_at IS NULL AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.workspace_id = l.workspace_id AND s.email = l.email)";
+// A student who arrived with only a phone number has a placeholder address (lib/appx-map.ts PLACEHOLDER_DOMAIN): never mailable.
+export const MAILABLE = "l.consent = 1 AND l.unsubscribed_at IS NULL AND l.bounced_at IS NULL AND l.email NOT LIKE '%@noemail.invalid' AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.workspace_id = l.workspace_id AND s.email = l.email)";
 
 export const activity = (wsId: number, leadId: number, type: string, detail = "", c?: PoolConnection) =>
   run("INSERT INTO lead_activities (workspace_id, lead_id, type, detail) VALUES (?,?,?,?)", [wsId, leadId, type, detail.slice(0, 480)], c);
