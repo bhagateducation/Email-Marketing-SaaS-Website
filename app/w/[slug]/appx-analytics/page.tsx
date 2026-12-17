@@ -105,7 +105,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         <div className="filters">
           <PhonePeriod items={periods.map(([, l, href, on]) => ({ label: l, href, on }))} from={range.custom ? toInput(range.from) : ""} to={range.custom ? toInput(new Date(+range.to - 1)) : ""} custom={range.custom && !periods.some(([, , , on]) => on)}
             action={`${base}/appx-analytics`} keep={Object.entries({ tab, course: A.opt.course, category: A.opt.category }).filter(([, v]) => v) as [string, string][]} />
-          <div className="hidden max-w-full overflow-x-auto rounded-full border border-line bg-gray-50 p-0.5 [scrollbar-width:none] sm:inline-flex [&>a]:shrink-0 [&>a]:whitespace-nowrap" role="group" aria-label="Date range">
+          <div className="period max-sm:!hidden" role="group" aria-label="Date range">
             {/* One row: Today · Yesterday · Weekly · Monthly. Today is the "since midnight" preset; Yesterday is that one calendar day. */}
             <PeriodPills items={periods.map(([, l, href, on]) => ({ label: l, href, on }))} />
           </div>

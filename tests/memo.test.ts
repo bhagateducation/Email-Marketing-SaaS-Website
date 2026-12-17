@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { forget, memo } from "../lib/memo.ts";
+import { gap } from "../lib/fmt.ts";
+import { forget, memo, memoTime } from "../lib/memo.ts";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 test("memo serves the old value while it reads the new one, and forget drops both", async () => {
@@ -21,4 +22,19 @@ test("memo keeps the old value when a refresh fails, and tries again", async () 
   await wait(10); assert.equal(await read(), 1);
   await wait(10); assert.equal(await read(), 1);
   await wait(5); assert.equal(await read(), 3);
+});
+test("a refresh that brings different data says so once; the same data stays quiet", async () => {
+  let n = 0, told = 0; const data = [1, 1, 2];
+  const read = () => memo("t|3", 5, async () => new Map([["a", data[n++] ?? 2]]), 10_000, () => { told++; });
+  await read();
+  await wait(15); await read(); await wait(10); assert.equal(told, 0);
+  await wait(15); assert.deepEqual([...(await read())], [["a", 1]]); await wait(10); assert.equal(told, 1);
+});
+test("a period that ends now keeps its cache key from one minute to the next", () => {
+  assert.equal(memoTime(new Date()), "now");
+  assert.equal(memoTime(new Date(0)), 0);
+});
+test("gap says how long after in one unit", () => {
+  const t = (m: number) => gap(new Date(0), new Date(m * 60_000));
+  assert.deepEqual([t(0), t(10), t(60), t(185), t(2880)], ["0 min", "10 min", "1 hour", "3 hours", "2 days"]);
 });

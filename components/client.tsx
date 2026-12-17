@@ -328,8 +328,7 @@ export function PeriodPills({ items }: { items: { label: string; href: string; o
   useEffect(() => setPicked(null), [path, sp]);
   return <>{items.map((i) => {
     const on = picked ? picked === i.href : i.on;
-    return <Link key={i.href} href={i.href} aria-current={on ? "true" : undefined} onClick={() => setPicked(i.href)}
-      className={cx("rounded-full px-3 py-1 text-[12px] font-semibold transition", on ? "bg-brand text-white shadow-[0_6px_14px_-5px_rgb(31_63_180/.7)]" : "text-copy hover:text-brand")}>{i.label}</Link>;
+    return <Link key={i.href} href={i.href} aria-current={on ? "true" : undefined} onClick={() => setPicked(i.href)}>{i.label}</Link>;
   })}</>;
 }
 
@@ -392,6 +391,8 @@ export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number 
   const [state, setState] = useState<"live" | "off" | "new">("live");
   const [at, setAt] = useState<string>("");
   const ver = useRef<number | null>(null), pending = useRef(false);
+  const [drawing, draw] = useTransition(), drawingNow = useRef(false);
+  useEffect(() => { drawingNow.current = drawing; }, [drawing]);
   useEffect(() => {
     let stop = false, timer: ReturnType<typeof setTimeout> | undefined, fails = 0;
     const busy = () => {
@@ -400,9 +401,9 @@ export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number 
     };
     const apply = () => {
       if (stop || !pending.current) return;
-      if (busy()) return; // tried again on the next tick or when focus leaves the field
+      if (drawingNow.current || busy()) return; // tried again on the next tick or when focus leaves the field
       pending.current = false;
-      startTransition(() => router.refresh());
+      draw(() => router.refresh());
       setState("new"); setAt(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }));
       setTimeout(() => setState("live"), 1600);
     };
@@ -826,7 +827,7 @@ export function CustomDates({ from, to, on, days, apply }: { from: string; to: s
   return (
     <>
       <button type="button" aria-pressed={open} onClick={() => setOpen(!open)}
-        className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition", open ? "border-transparent bg-ink text-white shadow-sm" : "border-line bg-white text-copy hover:text-ink")}>
+        className={cx("btn", open && "!border-brand !bg-[var(--primary-soft)] !text-[var(--primary-ink)]")}>
         <CalendarRange className="h-3.5 w-3.5" />Custom
       </button>
       {open ? (
