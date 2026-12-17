@@ -1,5 +1,7 @@
 // The Hot leads list: one filter for the page, its numbers and the CSV download.
-import { JOINED_BASE, JOINED_SCORE } from "./domain";
+import { one, q } from "./db";
+import { HOT_BASE, JOINED_BASE, JOINED_SCORE } from "./domain";
+import { fast } from "./fast";
 import { CALL_DUE_SQL } from "./call-log";
 import { activityOf } from "./scores";
 import { courseKey, type Activity } from "./intent";
@@ -43,3 +45,19 @@ export function didText(a: Activity) {
 export { activityOf };
 /** Number for a wa.me link; a bare 10-digit number is Indian. */
 export const waNumber = (phone: string) => phone.replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91");
+
+export const HOT_PER = 25;
+/** The numbers and one page of the list. They go through every scored student, so they open from the last count and correct themselves (lib/fast.ts). */
+export function hotReads(id: number, f: HotFilter, scope: string, today: Date, page = 1) {
+  const { from, where, params: p, order } = hotWhere(id, f, scope, today), scopeSql = scope ? ` AND ${leadKindSql(scope as never)}` : "";
+  const filtered = !!(f.q || f.course || f.paid || f.active || f.min), useTileCount = !filtered && f.view !== "called";
+  const key = (part: string) => `hot|${id}|${part}|${scope}|${+today}`, which = JSON.stringify([f, page]);
+  return {
+    filtered, useTileCount,
+    tiles: () => fast(key("tiles"), id, () => one(`SELECT COUNT(*) hot, COALESCE(SUM(${CALL_DUE_SQL}),0) due FROM ${SCORED_FROM} WHERE l.workspace_id=? AND ${JOINED_BASE} >= ${HOT_BASE} AND ${JOINED_SCORE} >= 50${scopeSql}`, [id])),
+    count: async () => (useTileCount ? null : fast(key("count" + which), id, () => one(`SELECT COUNT(*) t FROM ${from} WHERE ${where}`, p))),
+    list: () => fast(key("list" + which), id, () => q(`SELECT l.id, l.name, l.email, l.phone, ${JOINED_SCORE} score, h.top_course, h.seen_at, cs.outcome, cs.last_at, cs.misses FROM ${from}
+       LEFT JOIN call_state cs ON cs.workspace_id=l.workspace_id AND cs.lead_id=l.id WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...p, HOT_PER, (page - 1) * HOT_PER])),
+    courses: () => fast(key("courses"), id, () => q("SELECT top_course c, COUNT(*) n FROM lead_scores WHERE workspace_id=? AND top_course <> '' GROUP BY top_course ORDER BY n DESC LIMIT 100", [id])),
+  };
+}

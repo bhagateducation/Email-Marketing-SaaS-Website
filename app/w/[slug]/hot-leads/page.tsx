@@ -7,18 +7,16 @@ import { one, q, type Row } from "@/lib/db";
 import { HOT_BASE, JOINED_BASE, JOINED_SCORE, SCORE_SQL } from "@/lib/domain";
 import { fmtDate, leadKindSql, randomToken } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
-import { fast } from "@/lib/fast";
 import { spanOf } from "@/lib/range";
 import { interest as interestIn, readScoring } from "@/lib/intent";
 import { OUTCOMES, type Outcome } from "@/lib/calls";
 import { CALL_DUE_SQL } from "@/lib/call-log";
-import { ACTIVE, actionText, activityOf, didText, SCORED_FROM, hotWhere, minScore, waNumber, type HotFilter } from "@/lib/hot-leads";
+import { ACTIVE, actionText, activityOf, didText, HOT_PER as PER, hotReads, minScore, waNumber, type HotFilter } from "@/lib/hot-leads";
 import { removeCall, saveCall } from "@/app/actions/leads";
 import { Badge, Card, Empty, Field, PageHeader, ScoreBadge, Select, Stat } from "@/components/ui";
 import { ActionButton, ActionForm, FilterMenu, LinkSpinner, Submit } from "@/components/client";
 
 export const metadata = { title: "Hot leads" };
-const PER = 25;
 const num = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const VIEWS: [string, string, typeof Flame][] = [["", "Call now", PhoneCall], ["all", "All hot", Flame], ["called", "Called today", PhoneIncoming]];
 
@@ -31,18 +29,11 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
   const link = (x: Record<string, string>) => { const s = new URLSearchParams(Object.entries({ ...f, page: page > 1 ? String(page) : "", ...x }).filter((e): e is [string, string] => !!e[1])).toString(); return s ? `${base}?${s}` : base; };
 
   const scope = (await readScope()) || "", today = spanOf({ range: "today" }, tz)!.from;
-  const { from, where, params: p, order } = hotWhere(id, f, scope, today), scopeSql = scope ? ` AND ${leadKindSql(scope as never)}` : "";
-  const filtered = !!(f.q || f.course || f.paid || f.active || f.min);
-  const useTileCount = !filtered && f.view !== "called";
-  // The numbers go through every scored student, so they open from the last count and correct themselves; calls are always read fresh.
-  const key = (part: string) => `hot|${id}|${part}|${scope}|${+today}`, list = JSON.stringify([f, page]);
+  const read = hotReads(id, f, scope, today, page), { filtered, useTileCount } = read;
   const [k, calls, total, rows, courses] = await Promise.all([
-    fast(key("tiles"), id, () => one(`SELECT COUNT(*) hot, COALESCE(SUM(${CALL_DUE_SQL}),0) due FROM ${SCORED_FROM} WHERE l.workspace_id=? AND ${JOINED_BASE} >= ${HOT_BASE} AND ${JOINED_SCORE} >= 50${scopeSql}`, [id])),
+    read.tiles(),
     one("SELECT COUNT(*) today, COALESCE(SUM(outcome <> 'no_answer'),0) answered, COALESCE(SUM(outcome='interested'),0) interested FROM call_logs WHERE workspace_id=? AND created_at >= ?", [id, today]),
-    useTileCount ? null : fast(key("count" + list), id, () => one(`SELECT COUNT(*) t FROM ${from} WHERE ${where}`, p)),
-    fast(key("list" + list), id, () => q(`SELECT l.id, l.name, l.email, l.phone, ${JOINED_SCORE} score, h.top_course, h.seen_at, cs.outcome, cs.last_at, cs.misses FROM ${from}
-       LEFT JOIN call_state cs ON cs.workspace_id=l.workspace_id AND cs.lead_id=l.id WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER])),
-    fast(key("courses"), id, () => q("SELECT top_course c, COUNT(*) n FROM lead_scores WHERE workspace_id=? AND top_course <> '' GROUP BY top_course ORDER BY n DESC LIMIT 100", [id])),
+    read.count(), read.list(), read.courses(),
   ]);
   const acts = rows.length ? await activityOf(id, rows.map((r) => Number(r.id))) : new Map();
   const t = Number(useTileCount ? k?.[f.view === "all" ? "hot" : "due"] : total?.t ?? 0), pages = Math.max(1, Math.ceil(t / PER));

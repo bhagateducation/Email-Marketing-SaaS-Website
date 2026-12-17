@@ -476,6 +476,18 @@ await check("course rankings and sales follow scope, last click, date, workflow 
   assert.deepEqual([global.revenue, global.demos.length, global.buyers], [120,1,1]);
 });
 
+await check("after a restart the warm-up fills exactly what the dashboard and Hot leads ask for", async () => {
+  const [{ warmPages }, { overview }, { hotReads }, { spanOf }, { forget }] = await Promise.all(["warm", "overview", "hot-leads", "range", "memo"].map(L));
+  await run("INSERT INTO inbound_events (workspace_id, source, event, status, body_hash) VALUES (?, 'appx', 'signup', 'logged', REPEAT('w', 64))", [ws]);
+  forget(""); await warmPages();
+  const pool = db.pool(), query = pool.query, asked = [];
+  pool.query = function (sql, ...rest) { asked.push(String(sql)); return query.call(this, sql, ...rest); };
+  try {
+    for (const range of ["today", "yesterday", "7", "30"]) { const { chartFrom, ...reads } = overview(ws, "Asia/Kolkata", spanOf({ range }, "Asia/Kolkata")); assert.ok(chartFrom); await Promise.all(Object.values(reads).map((r) => r())); }
+    for (const view of [undefined, "all"]) { const h = hotReads(ws, { view, min: undefined, q: undefined }, "", spanOf({ range: "today" }, "Asia/Kolkata").from); await Promise.all([h.tiles(), h.count(), h.list(), h.courses()]); }
+  } finally { pool.query = query; await run("DELETE FROM inbound_events WHERE workspace_id=? AND body_hash=REPEAT('w', 64)", [ws]); }
+  assert.deepEqual(asked, []);
+});
 await check("dashboard activity counted by the database matches the full event statistics", async () => {
   const { appActivity } = await L("app-activity"), { appxStats } = await L("appx-map");
   const w = (await run("INSERT INTO workspaces (name, slug, timezone, status) VALUES ('Act', 'act-inst', 'Asia/Kolkata', 'active')")).insertId;
