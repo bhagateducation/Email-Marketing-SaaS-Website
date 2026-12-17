@@ -21,7 +21,7 @@ export const NAV_ENTRIES: NavEntry[] = [
   { href: "/monitor", label: "Live monitor", icon: "Activity", perm: "leads.view", group: "Home", ready: false },
 
   { href: "/customers", label: "Students", icon: "Contact", perm: "leads.view", group: "Students" },
-  { href: "/hot-leads", label: "Hot leads", icon: "Flame", perm: "leads.view", group: "Students", ready: false },
+  { href: "/hot-leads", label: "Hot leads", icon: "Flame", perm: "leads.view", group: "Students" },
   { href: "/audience", label: "Audience", icon: "Users", perm: "leads.view", group: "Students" },
   { href: "/leads", label: "Leads & follow-up", icon: "PhoneCall", perm: "leads.view", group: "Students" },
   { href: "/enrollments", label: "Enrollments", icon: "GraduationCap", perm: "enrollments.manage", group: "Students" },

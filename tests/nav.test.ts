@@ -14,14 +14,14 @@ test("navFor drops entries that are not ready", () => {
   const all = hrefs(navFor(() => true));
   for (const h of NAV_ENTRIES.filter((e) => e.ready === false).map((e) => e.href)) assert.ok(!all.includes(h), h);
   assert.ok(all.includes("/customers"));
-  for (const h of ["/getting-started", "/audience", "/smart-analytics"]) assert.ok(all.includes(h), h);
+  for (const h of ["/getting-started", "/audience", "/smart-analytics", "/hot-leads"]) assert.ok(all.includes(h), h);
 });
 
 test("NAV_ENTRIES keeps not-ready entries with perm and group", () => {
-  const e = NAV_ENTRIES.find((x) => x.href === "/hot-leads");
+  const e = NAV_ENTRIES.find((x) => x.href === "/whatsapp");
   assert.ok(e);
-  assert.equal(e.perm, "leads.view");
-  assert.equal(e.group, "Students");
+  assert.equal(e.perm, "campaigns.manage");
+  assert.equal(e.group, "Messaging");
   assert.equal(e.ready, false);
 });
 
