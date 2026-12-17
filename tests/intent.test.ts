@@ -9,7 +9,7 @@ const vids = (n: number, course = "Army X", demo = false, at = now) => Array.fro
 test("no activity scores 0", () => assert.deepEqual(interest(none, SCORING, now), { total: 0, courses: [] }));
 test("points halve every half-life", () => {
   const t = (d: number) => interest({ ...none, signals: [{ kind: "demo", course: "A", at: ago(d) }] }, SCORING, now).total;
-  assert.deepEqual([t(0), t(7), t(14)], [25, 12.5, 6.25]);
+  assert.deepEqual([t(0), t(SCORING.halfLife), t(2 * SCORING.halfLife)], [25, 12.5, 6.25]);
   assert.equal(t(-1), 25); // a clock a little ahead never adds points
 });
 test("a cancelled payment alone is hot, one demo is warm", () => {
@@ -41,4 +41,25 @@ test("settings: bad or missing values fall back, numbers stay in range", () => {
   assert.deepEqual(readScoring(null), SCORING);
   assert.deepEqual(readScoring("{bad"), SCORING);
   assert.deepEqual(readScoring(JSON.stringify({ video: 500, demo: -3, halfLife: 0, test: "x", contact: "" })), { ...SCORING, video: 100, demo: 0, halfLife: 1 });
+});
+
+const sig = (kind: "demo" | "test" | "test-high" | "cancelled" | "contact" | "hot", course: string, d = 0) => ({ kind, course, at: ago(d) });
+test("looking around never makes anyone hot, even when new this week: demos, tests and videos share one limit", () => {
+  const busy = { ...none, signals: [...Array.from({ length: 20 }, (_, i) => sig("test-high", "", i / 4)), ...["A", "B", "C"].map((c) => sig("demo", c))], videos: vids(7, "D") };
+  const r = interest(busy, SCORING, now);
+  assert.equal(r.total, SCORING.looking);
+  assert.ok(r.total + 10 < 50);
+  assert.equal(r.courses.reduce((n, c) => n + c.points, 0), r.total);
+});
+test("looking around at a course they have does not use up the limit", () => {
+  assert.equal(interest({ ...none, signals: [sig("demo", "Mine"), sig("test", "Mine"), sig("demo", "New", 0.01)], bought: ["Mine"] }, { ...SCORING, halfLife: 60 }, now).courses.find((c) => c.course === "New")!.points.toFixed(0), "25");
+});
+test("trying to pay again for the same course counts once, the newest; another course adds", () => {
+  const t = (...s: ReturnType<typeof sig>[]) => interest({ ...none, signals: s }, SCORING, now).total;
+  assert.equal(t(sig("cancelled", "A", 5), sig("cancelled", "A", 0), sig("cancelled", "A", 1)), SCORING.cancelled);
+  assert.equal(t(sig("cancelled", "A"), sig("cancelled", "B")), 2 * SCORING.cancelled);
+});
+test("the stored total faded by the database equals working it out again later", () => {
+  const a = { ...none, signals: [sig("cancelled", "A", 3), sig("cancelled", "A", 1), sig("demo", "B", 2), sig("demo", "C", 4), sig("test", "", 6)] }, later = new Date(+now + 9 * 864e5);
+  assert.ok(Math.abs(interest(a, SCORING, now).total * 0.5 ** (9 / SCORING.halfLife) - interest(a, SCORING, later).total) < 1e-9);
 });

@@ -39,7 +39,7 @@ export const SCORE_BASE = scoreBase(`(SELECT ${intent("si")} FROM lead_scores si
 /** Emails add at most 20 points, so under this a student cannot be hot (50+): a cheap first filter. */
 export const HOT_BASE = 29.5;
 /**
- * Lead score 0-100: how likely a student is to buy soon. Videos, demos, tests and cancelled payments in the app (fading every week,
+ * Lead score 0-100: how likely a student is to buy soon. Cancelled payments first, then demos, tests and videos in the app (fading every few days,
  * and only for courses they do not have), being new this week, and opening or clicking our emails.
  * Hot >= 50, warm >= 25. Constants only, never user input.
  */

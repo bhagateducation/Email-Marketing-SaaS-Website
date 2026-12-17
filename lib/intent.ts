@@ -2,12 +2,14 @@ import { courseOfVideo, scoreBand } from "./appx-map.ts";
 // How ready a student is to buy, from what they do in the app. Pure rules, no database: lib/scores.ts stores the result.
 // Points are on the same 0-100 scale as the lead score (hot 50+, warm 25+) and halve every few days, so an old demo does not keep someone hot.
 // A course the student already has scores nothing: they are not buying it again.
+// Asking to buy (leaving a payment, the contact form, marked hot by the app) and looking around (demos, tests, videos) count apart: free demos
+// and tests are cheap, so together they add at most `looking` points and never make anyone hot on their own.
 
 export type Kind = "demo" | "test" | "test-high" | "cancelled" | "contact" | "hot";
-export type Scoring = { video: number; demo: number; test: number; cancelled: number; contact: number; halfLife: number; accessVideos: number };
-export const SCORING: Scoring = { video: 10, demo: 25, test: 15, cancelled: 75, contact: 20, halfLife: 7, accessVideos: 8 };
+export type Scoring = { video: number; demo: number; test: number; cancelled: number; contact: number; looking: number; halfLife: number; accessVideos: number };
+export const SCORING: Scoring = { video: 10, demo: 25, test: 15, cancelled: 60, contact: 20, looking: 35, halfLife: 5, accessVideos: 8 };
 /** Smallest and largest value the Settings form accepts. accessVideos 0 = do not guess access from videos. */
-export const SCORING_LIMITS: Record<keyof Scoring, [number, number]> = { video: [0, 100], demo: [0, 100], test: [0, 100], cancelled: [0, 100], contact: [0, 100], halfLife: [1, 60], accessVideos: [0, 100] };
+export const SCORING_LIMITS: Record<keyof Scoring, [number, number]> = { video: [0, 100], demo: [0, 100], test: [0, 100], cancelled: [0, 100], contact: [0, 100], looking: [0, 100], halfLife: [1, 60], accessVideos: [0, 100] };
 
 export function readScoring(json: unknown): Scoring {
   let v: Record<string, unknown> = {};
@@ -20,6 +22,7 @@ export function readScoring(json: unknown): Scoring {
   return out;
 }
 
+const ASKS: Kind[] = ["cancelled", "contact", "hot"];
 const points = (k: Kind, s: Scoring) => k === "test-high" ? s.test + 10 : k === "hot" ? 25 : s[k];
 /** Courses are matched by name: the app sends no id with a video. Case and the app's trailing "*" do not matter. */
 export const courseKey = (name: string | null | undefined) => courseOfVideo(String(name ?? "")).toLowerCase();
@@ -56,18 +59,33 @@ export function interest(a: Activity, s: Scoring, now = new Date()): { total: nu
   const no = new Map<string, number>();
   for (const c of a.calls ?? []) if (c.outcome === "not_interested") no.set(courseKey(c.course), Math.max(no.get(courseKey(c.course)) ?? 0, +c.at));
   const live = (x: { course: string; at: Date }) => +x.at > (no.get(courseKey(x.course)) ?? 0);
-  for (const x of a.signals) if (live(x)) at(x.course).points += points(x.kind, s) * decay(x.at);
+  for (const x of a.signals) at(x.course); // the name as these write it is the one shown
   for (const v of a.videos) {
     const c = at(v.course);
-    if (live(v)) c.points += s.video * decay(v.at);
     c.videos++;
     if (!v.demo) c.classes++; // demo classes are open to everyone, so they say nothing about access
   }
   const has = [...a.bought, ...(a.calls ?? []).filter((c) => c.outcome === "bought" && courseKey(c.course)).map((c) => c.course)];
   const bought = new Set(has.map(courseKey));
   for (const n of has) at(n);
-  const courses = [...by].map(([k, c]): CourseInterest => {
-    const has = k && bought.has(k) ? "bought" : k && s.accessVideos > 0 && c.classes >= s.accessVideos ? "videos" : null;
+  const hasIt = (name: string) => { const k = courseKey(name); return k && bought.has(k) ? "bought" : k && s.accessVideos > 0 && (by.get(k)?.classes ?? 0) >= s.accessVideos ? "videos" : null; };
+  const items = [...a.signals.map((x) => ({ ...x, p: points(x.kind, s) })), ...a.videos.map((v) => ({ ...v, kind: "video" as const, p: s.video }))]
+    .filter((x) => live(x) && !hasIt(x.course)).sort((x, y) => +y.at - +x.at); // newest first
+  // The newest of each kind of asking counts once per course; looking around counts newest first until its points are used up.
+  // Every part fades at the same speed, so the stored total can be faded in SQL and stays equal to working it out again.
+  const asked = new Set<string>();
+  let left = s.looking;
+  for (const x of items) {
+    let p = x.p;
+    if (x.kind !== "video" && ASKS.includes(x.kind)) {
+      const k = `${x.kind}|${courseKey(x.course)}`;
+      if (asked.has(k)) continue;
+      asked.add(k);
+    } else { p = Math.min(p, left); left -= p; }
+    at(x.course).points += p * decay(x.at);
+  }
+  const courses = [...by.values()].map((c): CourseInterest => {
+    const has = hasIt(c.course);
     return { course: c.course, videos: c.videos, has, points: has ? 0 : c.points };
   }).sort((x, y) => y.points - x.points || x.course.localeCompare(y.course));
   return { total: courses.reduce((n, c) => n + c.points, 0), courses };

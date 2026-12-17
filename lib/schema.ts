@@ -111,6 +111,11 @@ export const MIGRATIONS: Record<number, string[]> = {
   28: [
     "CREATE TABLE IF NOT EXISTS live_ver (workspace_id INT UNSIGNED NOT NULL PRIMARY KEY, v BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB",
   ],
+  // 32: stricter lead score (lib/intent.ts). Everyone is worked out again, and a business that saved the old standard points gets the new ones.
+  32: [
+    `UPDATE workspaces SET scoring = NULL WHERE scoring = '{"video":10,"demo":25,"test":15,"cancelled":75,"contact":20,"halfLife":7,"accessVideos":8}'`,
+    "INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT id, 'scores.rebuild', '{}', UTC_TIMESTAMP(), CONCAT('scores:v32:', id) FROM workspaces",
+  ],
   // 31: Hot leads page. Each student's top course and last activity beside the score, and sales calls. The job fills the two new columns.
   31: [
     "ALTER TABLE lead_scores ADD COLUMN IF NOT EXISTS top_course VARCHAR(160) NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS seen_at DATETIME NULL",
