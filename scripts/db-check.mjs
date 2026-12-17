@@ -428,7 +428,7 @@ await check("email revenue counts only clicks, once per purchase, by which email
   await mail(g, 20); await buy(g, 1, 1000, 15); await mail(g, 5, 4); await buy(g, 2, 800, 3); // the count starts again after a purchase
   const s = await clickSales(w);
   assert.deepEqual([s.purchases, s.people, s.revenue], [4, 4, 1500]);
-  const { salesFilters, salesRows } = await L("sales-report");
+  const { latestSales, salesFilters, salesRows } = await L("sales-report");
   const filters = (f = {}) => salesFilters({ range: "all", ...f }, "Asia/Kolkata");
   const rows = await salesRows(w, "", filters(), false);
   assert.equal(rows.length, 4);
@@ -440,6 +440,10 @@ await check("email revenue counts only clicks, once per purchase, by which email
   assert.ok(exported.every((r) => r.email.endsWith("@x.test")));
   assert.equal((await salesRows(w, "", filters({ type: "same" }), false)).length, 0);
   assert.equal((await salesRows(w, "", filters({ type: "unknown" }), false)).length, 4);
+  // The dashboard list credits the same click as the Sales page, and also shows sales no email click came before.
+  const latest = await latestSales(w, new Date(0), new Date(Date.now() + 864e5), 100);
+  assert.deepEqual(latest.filter((r) => r.relation).map((r) => [r.id, +r.clicked]).sort(), rows.map((r) => [r.id, +r.clicked]).sort());
+  assert.ok(latest.length > rows.length && latest.some((r) => r.relation === null && r.clicked === null));
   assert.deepEqual(s.steps.map((x) => [x.purchases, x.revenue]), [[2, 900], [1, 200], [1, 400], [0, 0]]);
   assert.equal((await clickSales(w, { from: new Date(Date.now() - 2 * 864e5), to: new Date() })).purchases, 0);
   assert.equal((await clickSales(ws)).steps.length, 4);

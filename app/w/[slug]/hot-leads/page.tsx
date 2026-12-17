@@ -5,6 +5,7 @@ import { one, q, type Row } from "@/lib/db";
 import { HOT_BASE, JOINED_BASE, JOINED_SCORE, SCORE_SQL } from "@/lib/domain";
 import { fmtDate, leadKindSql, randomToken } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
+import { fast } from "@/lib/fast";
 import { spanOf } from "@/lib/range";
 import { interest as interestIn, readScoring } from "@/lib/intent";
 import { OUTCOMES, type Outcome } from "@/lib/calls";
@@ -31,13 +32,15 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
   const { from, where, params: p, order } = hotWhere(id, f, scope, today), scopeSql = scope ? ` AND ${leadKindSql(scope as never)}` : "";
   const filtered = !!(f.q || f.course || f.paid || f.active || f.min);
   const useTileCount = !filtered && f.view !== "called";
+  // The numbers go through every scored student, so they open from the last count and correct themselves; calls are always read fresh.
+  const key = (part: string) => `hot|${id}|${part}|${scope}|${+today}`, list = JSON.stringify([f, page]);
   const [k, calls, total, rows, courses] = await Promise.all([
-    one(`SELECT COUNT(*) hot, COALESCE(SUM(${CALL_DUE_SQL}),0) due FROM ${SCORED_FROM} WHERE l.workspace_id=? AND ${JOINED_BASE} >= ${HOT_BASE} AND ${JOINED_SCORE} >= 50${scopeSql}`, [id]),
+    fast(key("tiles"), id, () => one(`SELECT COUNT(*) hot, COALESCE(SUM(${CALL_DUE_SQL}),0) due FROM ${SCORED_FROM} WHERE l.workspace_id=? AND ${JOINED_BASE} >= ${HOT_BASE} AND ${JOINED_SCORE} >= 50${scopeSql}`, [id])),
     one("SELECT COUNT(*) today, COALESCE(SUM(outcome <> 'no_answer'),0) answered, COALESCE(SUM(outcome='interested'),0) interested FROM call_logs WHERE workspace_id=? AND created_at >= ?", [id, today]),
-    useTileCount ? null : one(`SELECT COUNT(*) t FROM ${from} WHERE ${where}`, p),
-    q(`SELECT l.id, l.name, l.email, l.phone, ${JOINED_SCORE} score, h.top_course, h.seen_at, cs.outcome, cs.last_at, cs.misses FROM ${from}
-       LEFT JOIN call_state cs ON cs.workspace_id=l.workspace_id AND cs.lead_id=l.id WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
-    q("SELECT top_course c, COUNT(*) n FROM lead_scores WHERE workspace_id=? AND top_course <> '' GROUP BY top_course ORDER BY n DESC LIMIT 100", [id]),
+    useTileCount ? null : fast(key("count" + list), id, () => one(`SELECT COUNT(*) t FROM ${from} WHERE ${where}`, p)),
+    fast(key("list" + list), id, () => q(`SELECT l.id, l.name, l.email, l.phone, ${JOINED_SCORE} score, h.top_course, h.seen_at, cs.outcome, cs.last_at, cs.misses FROM ${from}
+       LEFT JOIN call_state cs ON cs.workspace_id=l.workspace_id AND cs.lead_id=l.id WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER])),
+    fast(key("courses"), id, () => q("SELECT top_course c, COUNT(*) n FROM lead_scores WHERE workspace_id=? AND top_course <> '' GROUP BY top_course ORDER BY n DESC LIMIT 100", [id])),
   ]);
   const acts = rows.length ? await activityOf(id, rows.map((r) => Number(r.id))) : new Map();
   const t = Number(useTileCount ? k?.[f.view === "all" ? "hot" : "due"] : total?.t ?? 0), pages = Math.max(1, Math.ceil(t / PER));

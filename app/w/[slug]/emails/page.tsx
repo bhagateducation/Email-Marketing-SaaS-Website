@@ -298,7 +298,6 @@ export default async function Emails({ params, searchParams }: { params: Promise
     <>
       <PageHeader title={HEAD[tab][0]} icon={HEAD[tab][2]} tone="pink" desc={HEAD[tab][1]}>
         {tab === "log" && <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status, kind }} />}
-        <Link href={`/${slug}/campaigns`} className="btn-primary"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
         {tab === "live" && <>
           <DateRange href={base} span={span} all keep={{ tab, kind }} />
           <form className="filters" action={base}>
@@ -310,6 +309,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
           </form>
         </>}
         {(tab === "overview" || tab === "target") && <FilterMenu bare />}
+        <Link href={`/${slug}/campaigns`} className="btn-primary"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
       </PageHeader>
       {(tab === "live" || tab === "log") && <EmailNav slug={slug} section={tab} can={ctx.can} />}
       {tab === "overview" && <EmailNav slug={slug} section="reports" current="summary" can={ctx.can} />}

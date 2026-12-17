@@ -32,7 +32,7 @@ export function PeriodTabs({ period, qs }: { period: AdPeriod; qs: (c: Record<st
       <PhonePeriod items={items} from={from} to={to} custom={custom} action={url.pathname} keep={keep} />
       <form method="get" action={url.pathname} className="hidden flex-wrap items-center gap-1.5 sm:flex" aria-label="Period">
         {keep.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-        <div className="inline-flex max-w-full flex-wrap rounded-full border border-line bg-white p-0.5">
+        <div className="period">
           <PeriodPills items={items} />
         </div>
         <CustomDates from={from} to={to} on={custom} apply />

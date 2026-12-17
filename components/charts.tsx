@@ -101,9 +101,14 @@ export function RankBars({ data, money, color = "#10b981", share, unit = "" }: {
 export function Spark({ values, color = "#2f56d6" }: { values: number[]; color?: string }) {
   // Fewer than 3 points, or a line that never moves, says nothing: leave the tile clean instead.
   if (values.length < 3 || values.every((v) => v === values[0])) return null;
-  const max = Math.max(1, ...values), W = 80, H = 24;
+  const max = Math.max(1, ...values), W = 160, H = 28;
   const d = values.map((v, i) => `${i ? "L" : "M"}${(i / (values.length - 1)) * W},${H - 2 - (v / max) * (H - 4)}`).join(" ");
-  return <svg viewBox={`0 0 ${W} ${H}`} className="h-6 w-20" aria-hidden><path d={d} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" pathLength={1} className="chart-draw" /></svg>;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-7 w-full" aria-hidden>
+      <path d={`${d} L${W},${H} L0,${H} Z`} fill={color} opacity=".1" />
+      <path d={d} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
 }
 
 /** Progress ring for goals. */

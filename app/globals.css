@@ -194,12 +194,28 @@
   html[data-theme="dark"] .sk { --sheen: rgb(255 255 255 / .05); }
   /* The real page fades in over the outline instead of snapping into place. Opacity only: nothing moves. */
   .page-fade > :not(.sk) { animation: fadebg .22s ease-out backwards; }
-  /* Tabs: a grey strip; the open tab is a raised piece of the card colour. */
-  .seg-tabs { overscroll-behavior-inline: contain; @apply mb-4 flex gap-1 overflow-x-auto; width: fit-content; max-width: 100%; padding: 4px; border-radius: 12px; background: var(--seg); scrollbar-width: none; }
-  .seg-tab { @apply inline-flex shrink-0 items-center gap-2 transition; height: 36px; padding: 0 14px; border-radius: 9px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
-  .seg-tab:hover { color: var(--text); }
+  /* Number tiles. --t is the tile's colour: it tints the border and the number. */
+  .stat-card { --t: var(--ctl-strong); --ti: var(--text); display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 12px 14px 14px; border-color: color-mix(in oklab, var(--t) 42%, var(--border)); overflow: hidden; }
+  .stat-blue { --t: var(--primary); --ti: var(--primary-ink); } .stat-green { --t: var(--ok); --ti: var(--ok-ink); } .stat-amber { --t: var(--warn); --ti: var(--warn-ink); }
+  .stat-red { --t: var(--bad); --ti: var(--bad-ink); } .stat-violet { --t: var(--violet); --ti: var(--violet-ink); }
+  .stat-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; }
+  .stat-icon > svg { width: 16px; height: 16px; }
+  .stat-value { font-size: 24px; font-weight: 800; line-height: 1.2; letter-spacing: -.02em; color: var(--ti); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .stat-link { transition: border-color .15s, background-color .15s; }
+  .stat-link:hover { border-color: var(--t); background-color: color-mix(in oklab, var(--t) 5%, var(--card)); }
+
+  /* Tabs: one white bar; the open tab is filled with the light brand colour. */
+  .seg-tabs { overscroll-behavior-inline: contain; @apply mb-4 flex gap-1 overflow-x-auto; width: fit-content; max-width: 100%; padding: 4px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); scrollbar-width: none; }
+  .seg-tab { @apply inline-flex shrink-0 items-center gap-2; height: 36px; padding: 0 14px; border-radius: 8px; font-size: 13.5px; font-weight: 600; color: var(--ink2); transition: background-color .15s, color .15s; }
+  .seg-tab:hover { color: var(--text); background: var(--soft); }
   .seg-tab > svg:first-child { width: 16px; height: 16px; flex-shrink: 0; }
-  .seg-tab[aria-current] { background: var(--seg-on); color: var(--text); box-shadow: var(--seg-shadow); }
+  .seg-tab[aria-current] { background: var(--primary-soft); color: var(--primary-ink); font-weight: 700; }
+
+  /* Period choice (Today, Yesterday...): the same height and corners as the buttons beside it. */
+  .period { display: inline-flex; max-width: 100%; height: 40px; padding: 3px; gap: 2px; overflow-x: auto; scrollbar-width: none; border-radius: var(--radius-ctl); border: 1.5px solid var(--ctl); background: var(--card); }
+  .period > a { display: inline-flex; flex-shrink: 0; align-items: center; padding: 0 12px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--ink2); white-space: nowrap; transition: background-color .15s, color .15s; }
+  .period > a:hover { color: var(--text); background: var(--soft); }
+  .period > a[aria-current] { background: var(--primary-fill); color: #fff; }
 
   /* Compact action icons. */
   .ico { @apply rounded-full text-white; background-color: var(--ico, #1f3fb4);  }
@@ -597,7 +613,6 @@ html:has(.jump-dialog[open]) { overflow: hidden; }
   .topbar .icon-btn { width: 34px; }
   .jump-dialog { margin-top: max(10px,env(safe-area-inset-top)); }
   .jump-dialog [role=listbox] { max-height: 46dvh; }
-  .panel-shell .stat-card { gap: 8px; padding: 12px; }
   .panel-heading { gap: 10px; }
   .panel-shell .seg-tab { height: 38px; font-size: 13px; padding-inline: 11px; }
   .mobile-tab[aria-current] { font-weight: 800; background: linear-gradient(var(--primary-soft), transparent); box-shadow: inset 0 2px var(--primary); }
@@ -607,10 +622,6 @@ html:has(.jump-dialog[open]) { overflow: hidden; }
   .side-drawer { padding-bottom: max(16px,env(safe-area-inset-bottom)); }
 }
 @media (max-width: 520px) {
-  .panel-shell .stat-card { flex-direction: column; gap: 6px; }
-  .stat-card > :first-child:not(:only-child):is(span) { height: 28px; width: 28px; border-radius: 8px; }
-  .stat-card > :first-child:is(span) svg { width: 16px; height: 16px; }
-  .stat-card > div { width: 100%; }
   .panel-shell main { padding-inline: 12px; }
   .panel-shell .grid.grid-cols-2 { column-gap: 9px; }
   .panel-shell .share-chart { flex-direction: column; }
