@@ -18,7 +18,7 @@ export const GROUPS: NavGroup[] = ["Home", "Students", "Messaging", "Insights", 
 export const NAV_ENTRIES: NavEntry[] = [
   { href: "", label: "Overview", icon: "LayoutDashboard", perm: null, group: "Home" },
   { href: "/getting-started", label: "Getting started", icon: "Rocket", perm: null, group: "Home" },
-  { href: "/monitor", label: "Live monitor", icon: "Activity", perm: "leads.view", group: "Home", ready: false },
+  { href: "/monitor", label: "Live monitor", icon: "Activity", perm: "leads.view", group: "Home" },
 
   { href: "/customers", label: "Students", icon: "Contact", perm: "leads.view", group: "Students" },
   { href: "/hot-leads", label: "Hot leads", icon: "Flame", perm: "leads.view", group: "Students" },
@@ -48,7 +48,7 @@ export const NAV_ENTRIES: NavEntry[] = [
   { href: "/team", label: "Team", icon: "UsersRound", perm: "team.manage", group: "Setup" },
   { href: "/billing", label: "Billing", icon: "CreditCard", perm: "billing.manage", group: "Setup" },
   { href: "/storage", label: "Storage", icon: "Database", perm: "settings.manage", group: "Setup" },
-  { href: "/health", label: "Health", icon: "HeartPulse", perm: "settings.manage", group: "Setup", ready: false },
+  { href: "/health", label: "Health", icon: "HeartPulse", perm: "settings.manage", group: "Setup" },
 ];
 
 export function navFor(can: (p: Perm) => boolean): { group: string; items: NavEntry[] }[] {

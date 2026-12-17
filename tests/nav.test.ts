@@ -14,7 +14,7 @@ test("navFor drops entries that are not ready", () => {
   const all = hrefs(navFor(() => true));
   for (const h of NAV_ENTRIES.filter((e) => e.ready === false).map((e) => e.href)) assert.ok(!all.includes(h), h);
   assert.ok(all.includes("/customers"));
-  for (const h of ["/getting-started", "/audience", "/smart-analytics", "/hot-leads"]) assert.ok(all.includes(h), h);
+  for (const h of ["/getting-started", "/audience", "/smart-analytics", "/hot-leads", "/monitor", "/health"]) assert.ok(all.includes(h), h);
 });
 
 test("NAV_ENTRIES keeps not-ready entries with perm and group", () => {
