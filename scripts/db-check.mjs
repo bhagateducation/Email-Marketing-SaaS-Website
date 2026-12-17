@@ -428,7 +428,7 @@ await check("email revenue counts only clicks, once per purchase, by which email
   await mail(g, 20); await buy(g, 1, 1000, 15); await mail(g, 5, 4); await buy(g, 2, 800, 3); // the count starts again after a purchase
   const s = await clickSales(w);
   assert.deepEqual([s.purchases, s.people, s.revenue], [4, 4, 1500]);
-  const { salesFilters, salesRows } = await L("sales-report");
+  const { latestSales, salesFilters, salesRows } = await L("sales-report");
   const filters = (f = {}) => salesFilters({ range: "all", ...f }, "Asia/Kolkata");
   const rows = await salesRows(w, "", filters(), false);
   assert.equal(rows.length, 4);
@@ -440,6 +440,10 @@ await check("email revenue counts only clicks, once per purchase, by which email
   assert.ok(exported.every((r) => r.email.endsWith("@x.test")));
   assert.equal((await salesRows(w, "", filters({ type: "same" }), false)).length, 0);
   assert.equal((await salesRows(w, "", filters({ type: "unknown" }), false)).length, 4);
+  // The dashboard list credits the same click as the Sales page, and also shows sales no email click came before.
+  const latest = await latestSales(w, new Date(0), new Date(Date.now() + 864e5), 100);
+  assert.deepEqual(latest.filter((r) => r.relation).map((r) => [r.id, +r.clicked]).sort(), rows.map((r) => [r.id, +r.clicked]).sort());
+  assert.ok(latest.length > rows.length && latest.some((r) => r.relation === null && r.clicked === null));
   assert.deepEqual(s.steps.map((x) => [x.purchases, x.revenue]), [[2, 900], [1, 200], [1, 400], [0, 0]]);
   assert.equal((await clickSales(w, { from: new Date(Date.now() - 2 * 864e5), to: new Date() })).purchases, 0);
   assert.equal((await clickSales(ws)).steps.length, 4);
@@ -631,6 +635,38 @@ await check("sales calls: saved once, move the student off the list, pause sales
   await assert.rejects(C.undoCall(other, (await one("SELECT MAX(id) id FROM call_logs WHERE lead_id=?", [id])).id), /already removed/);
   await deleteLeads(w, [id]); for (const t of ["call_logs", "call_state"]) assert.equal(Number((await one(`SELECT COUNT(*) n FROM ${t} WHERE lead_id=?`, [id])).n), 0, t);
 });
+
+await check("audience page, totals and contact detail agree across activity filters and workspace boundaries", async () => {
+  const { audienceRule, audienceQuery } = await L("audience");
+  const w = (await run("INSERT INTO workspaces(name,slug,timezone) VALUES ('Audience','audience-test','UTC')")).insertId;
+  const c = (await run("INSERT INTO courses(workspace_id,name) VALUES (?, 'Math')", [w])).insertId;
+  const add = async (workspace, email) => {
+    const id = (await run("INSERT INTO leads(workspace_id,email,course_id) VALUES (?,?,?)", [workspace, email, c])).insertId;
+    await run("INSERT INTO inbound_events(workspace_id,source,event,status,lead_id,body_hash,payload) VALUES (?,'appx','signup','processed',?,SHA2(?,256),'{}')", [workspace,id,email]);
+    return id;
+  };
+  const first = await add(w,"a@audience.test"), second = await add(w,"b@audience.test");
+  await add(ws,"outside@audience.test");
+  await run("INSERT INTO enrollments(workspace_id,lead_id,course_id,amount) VALUES (?,?,?,300)", [w,first,c]);
+  const now = new Date(Date.now()+1000);
+  for (const [filter, expected] of [
+    [{}, [first,second]], [{did:"signup",without:"purchase"}, [second]],
+    [{course:String(c)}, [second]], [{course:String(c),owners:"1"}, [first,second]],
+    [{did:"purchase"}, [first]], [{min:"2"}, [first]], [{did:"demo"}, []],
+  ]) {
+    const rule = audienceRule(filter,"","UTC");
+    const all = audienceQuery(w,rule,now);
+    const rows = await q(all.page,all.params), full = await q(all.list,all.params);
+    assert.deepEqual(rows.map(r=>r.id).sort(),expected.slice().sort());
+    assert.deepEqual(rows.map(r=>r.id),full.map(r=>r.id));
+    const totals = await one(all.stats,all.params);
+    assert.equal(Number(totals.total), expected.length);
+    if (rows.length) assert.equal(Number(rows[0].paid), Number(totals.paid));
+    const part = audienceQuery(w,rule,now,rows.slice(0,1).map(r=>r.id));
+    assert.deepEqual(await q(part.list,part.params),full.slice(0,1));
+  }
+});
+
 
 for (const r of results) console.log(r.join("  "));
 console.log(`${results.filter((r) => r[0] === "PASS").length}/${results.length} passed`);

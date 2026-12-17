@@ -32,8 +32,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
   const sp = await searchParams;
   const ctx = await wsPage(slug, "leads.view");
   const id = ctx.ws.id, base = `/${slug}/leads`;
-  const segments = await q("SELECT id, name, filter FROM segments WHERE workspace_id=? ORDER BY name", [id]);
-  const scope = await readScope();
+  const [segments, scope] = await Promise.all([q("SELECT id, name, filter FROM segments WHERE workspace_id=? ORDER BY name", [id]), readScope()]);
   const seg = sp.segment ? segments.find((x) => String(x.id) === sp.segment) : null;
   const f: LeadFilter = seg ? pj<LeadFilter>(seg.filter, {}) : { q: sp.q, status: sp.status, source: sp.source, course_id: sp.course_id, tag: sp.tag, consent: sp.consent, smart: sp.smart, bought: sp.bought, bought_course: sp.bought_course, kind: scope || undefined };
   const span = spanOf(sp, ctx.ws.timezone, listDefault(sp)); // Today / Yesterday / 7 days / 1 month / Custom; none = all time
@@ -54,7 +53,8 @@ export default async function Leads({ params, searchParams }: { params: Promise<
       (SELECT CASE WHEN m.status='sent' AND m.clicked_at IS NOT NULL THEN 'clicked' WHEN m.status='sent' AND m.opened_at IS NOT NULL THEN 'opened' ELSE m.status END FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id ORDER BY m.id DESC LIMIT 1) last_mail,
       (SELECT CONCAT_WS('|', SUM(m.status='sent'), SUM(m.opened_at IS NOT NULL)) FROM messages m WHERE m.workspace_id=l.workspace_id AND m.lead_id=l.id) mail_counts,
       (SELECT CONCAT_WS('|', SUM(e.status='active'), COALESCE(SUM(IF(e.status='active', e.amount, 0)), 0), SUM(e.status='refunded')) FROM enrollments e WHERE e.workspace_id=l.workspace_id AND e.lead_id=l.id) buys
-      FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
+      FROM (SELECT l.id FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?) page
+      JOIN leads l ON l.id=page.id LEFT JOIN courses c ON c.id=l.course_id AND c.workspace_id=l.workspace_id ORDER BY l.id DESC`, [...p, PER, (page - 1) * PER]),
     q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [id]),
     q("SELECT DISTINCT source FROM leads WHERE workspace_id=? ORDER BY source", [id]),
     memo(chartKey("lc", id, tz, where, p, cFrom, cTo), 60_000, () => Promise.all([

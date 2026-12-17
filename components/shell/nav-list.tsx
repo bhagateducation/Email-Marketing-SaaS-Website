@@ -32,7 +32,7 @@ export function NavIcon({ name, className }: { name: string; className?: string 
 /** The open page's item (href relative to base), or null. A pressed item is marked at once, before its page arrives. */
 export function useActiveItem(base: string, items: ShellItem[]): [string | null, (href: string) => void] {
   const path = publicPathname(usePathname());
-  const rel = path === base || path.startsWith(base + "/") ? path.slice(base.length) : path;
+  const rel = path === "/app" && base !== "/admin" ? "" : path === base || path.startsWith(base + "/") ? path.slice(base.length) : path;
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => setPicked(null), [path]);
   useEffect(() => {

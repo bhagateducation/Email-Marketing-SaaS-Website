@@ -1,6 +1,7 @@
 import Link from "@/components/panel-link";
 import { Activity, Banknote, CalendarClock, Contact, Film, GraduationCap, Network } from "lucide-react";
-import { Badge, Card, Empty, PageHeader, Table } from "@/components/ui";
+import { MonitorTable, type MonitorLine } from "@/components/monitor-table";
+import { Card, Empty, PageHeader, Table } from "@/components/ui";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { memo } from "@/lib/memo";
@@ -48,7 +49,7 @@ export default async function Monitor({ params, searchParams }: {
     }),
     // Drive the feed from ws_last, stopping after 50 matching watches. Joining
     // students first forces a sort of every watch in the workspace.
-    video ? q("SELECT v.lead_id,l.name,l.email,l.phone,v.course,v.title,v.last_at at_time,v.views FROM video_views v STRAIGHT_JOIN leads l ON l.workspace_id=v.workspace_id AND l.id=v.lead_id WHERE " + videos + " ORDER BY v.last_at DESC, v.lead_id DESC, v.video_key DESC LIMIT 50", videoParams)
+    video ? q("SELECT v.video_key,v.lead_id,l.name,l.email,l.phone,v.course,v.title,v.last_at at_time,v.views FROM video_views v STRAIGHT_JOIN leads l ON l.workspace_id=v.workspace_id AND l.id=v.lead_id WHERE " + videos + " ORDER BY v.last_at DESC, v.lead_id DESC, v.video_key DESC LIMIT 50", videoParams)
       : q("SELECT e.id,e.event,e.payload,e.created_at at_time,l.id lead_id,l.name,l.email,l.phone FROM inbound_events e " + leads + " WHERE " + filter + " AND " + (tab === "other" ? other : "e.event=?") + " ORDER BY e.created_at DESC,e.id DESC LIMIT 50", tab === "other" ? [id, from] : [id, from, tab]),
     video ? memo("feed-top|" + [id, +from, scope].join("|"), 60_000, () =>
       q("SELECT v.course, v.title, COUNT(DISTINCT v.lead_id) students FROM video_views v WHERE " + videos + " GROUP BY v.course,v.title ORDER BY students DESC, v.title LIMIT 5", videoParams), 90_000) : [],
@@ -57,14 +58,17 @@ export default async function Monitor({ params, searchParams }: {
   const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
   const head = video ? ["Student", "Video", "Course", "Total views", "Last watch"]
     : ["Student", "Received", "Phone", tab === "signup" ? "Location" : tab === "other" ? "Event" : "Course", tab === "purchase" ? "Amount" : "Email"];
-  function line(r: Row) {
-    const who = r.name || r.email || "No student linked";
-    const item = <td className="max-w-[220px] break-words font-semibold">{r.lead_id ? <Link prefetch={false} href={base + "/leads/" + r.lead_id} className="hover:text-brand">{who}</Link> : who}</td>;
-    if (video) return <tr key={JSON.stringify([r.lead_id,r.title,r.course])}>{item}<td className="max-w-xs break-words">{r.title}</td><td className="max-w-xs break-words">{r.course || "—"}</td><td className="font-semibold tabular-nums">{n(r.views)}</td><td className="whitespace-nowrap text-mute tabular-nums">{clock.format(r.at_time)}</td></tr>;
+  // Keep raw AppX payloads server-side. Only visible values cross the client boundary.
+  function line(r: Row): MonitorLine {
+    const student = {
+      who: r.name || r.email || "No student linked",
+      href: r.lead_id ? base + "/leads/" + r.lead_id : null,
+      time: clock.format(r.at_time),
+    };
+    if (video) return { ...student, key: JSON.stringify([r.lead_id, r.video_key]), fields: [r.title, r.course || "—", n(r.views)] };
     const detail = normalize(parseBody(r.payload || "{}"), r.event);
-    return <tr key={r.id}>{item}<td className="whitespace-nowrap text-mute tabular-nums">{clock.format(r.at_time)}</td><td className="whitespace-nowrap tabular-nums">{r.phone || "—"}</td>
-      <td>{tab === "signup" ? [detail.district, detail.state].filter(Boolean).join(", ") || "—" : tab === "other" ? <Badge tone="blue">{eventLabel(r.event)}</Badge> : detail.course || "—"}</td>
-      <td className={tab === "purchase" ? "font-semibold whitespace-nowrap text-teal-800 tabular-nums" : "max-w-[240px] break-words"}>{tab === "purchase" ? money.format(detail.amount) : r.email || "—"}</td></tr>;
+    const info = tab === "signup" ? [detail.district, detail.state].filter(Boolean).join(", ") : tab === "other" ? eventLabel(r.event) : detail.course;
+    return { ...student, key: String(r.id), fields: [r.phone || "—", info || "—", tab === "purchase" ? money.format(detail.amount) : r.email || "—"] };
   }
   return <>
     <PageHeader title="Live monitor" icon={<Activity />} desc={"Today’s AppX activity · " + timezone}>
@@ -84,7 +88,7 @@ export default async function Monitor({ params, searchParams }: {
       </Link>)}
     </nav>
     <Card title={label} icon={<CalendarClock />} pad={false} sub={video ? "One row per student and video. Total views include previous days." : "Latest 50 accepted events today, excluding retries."}>
-      {rows.length > 0 ? <Table canExport={ctx.can("leads.export")} head={head}>{rows.map(line)}</Table> :
+      {rows.length > 0 ? <MonitorTable canExport={ctx.can("leads.export")} head={head} tab={tab} rows={rows.map(line)} /> :
         <Empty title="No matching activity today" desc="New events will appear here as they arrive." />}
     </Card>
     {popular.length > 0 && <Card title="Most watched today" className="mt-4" sub="Ranked by distinct students" pad={false}>

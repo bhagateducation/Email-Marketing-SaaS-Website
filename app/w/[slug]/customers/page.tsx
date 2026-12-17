@@ -59,11 +59,14 @@ export default async function Customers({ params, searchParams }: { params: Prom
     const bought = sp.bought === "yes" ? " AND EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : sp.bought === "no" ? " AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : "";
     const where = `l.workspace_id=?${find ? ` AND ${find.sql}` : ""}${bought}${hot}${scopeSql}${dateSql("l.created_at")}`;
     const p = [id, ...(find?.params ?? []), ...dateP];
+    // Limit before the correlated score and purchase reads. Score ordering itself needs every candidate.
+    const ranked = sp.sort === "score" || !!hot;
+    const candidates = ranked ? `${from} WHERE ${where}` : `(SELECT l.id FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?) page JOIN leads l ON l.id=page.id`;
     const [t, list] = await Promise.all([one(`SELECT COUNT(*) t FROM ${from} WHERE ${where}`, p), q(
       `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.created_at, ${STATUS_SQL} mail, ${hot ? JOINED_SCORE : SCORE_SQL} score,
          (SELECT COALESCE(SUM(e.amount),0) FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') spent,
          (SELECT GROUP_CONCAT(c.name SEPARATOR ' · ') FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') courses
-       FROM ${from} WHERE ${where} ORDER BY ${sp.sort === "score" || sp.bought === "hot" ? "score DESC, l.id DESC" : "l.id DESC"} LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER])]);
+       FROM ${candidates} ORDER BY ${ranked ? "score DESC, l.id DESC LIMIT ? OFFSET ?" : "l.id DESC"}`, [...p, PER, (page - 1) * PER])]);
     total = Number(t?.t ?? 0); rows = list;
   } else if (tab === "customers") {
     const sort = sp.sort === "recent" ? "last_at DESC" : sp.sort === "orders" ? "orders DESC, spent DESC" : "spent DESC";

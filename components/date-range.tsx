@@ -11,7 +11,7 @@ export function DateRange({ href, span, keep = {}, all = false, presets = PRESET
       <PhonePeriod items={items} from={span?.fromDay ?? ""} to={span?.toDay ?? ""} custom={!!span?.custom} action={href} keep={kept} current={span?.label} />
       <form method="get" action={href} className="hidden flex-wrap items-center gap-1.5 sm:flex" aria-label="Date range">
         {kept.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-        <div className="period-group inline-flex flex-wrap border border-line bg-white p-0.5">
+        <div className="period">
           <PeriodPills items={items} />
         </div>
         <CustomDates from={span?.fromDay ?? ""} to={span?.toDay ?? ""} on={!!span?.custom} apply />

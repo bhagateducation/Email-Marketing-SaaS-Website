@@ -42,7 +42,7 @@ const grad = (tone: string, first: Record<string, string>, fallback: string) => 
 export function PageHeader({ title, desc, children, icon, tone = "blue", info }: { title: string; desc?: string; children?: ReactNode; icon?: ReactNode; tone?: string; info?: ReactNode }) {
   return (
     <div className="panel-heading mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto">
+      <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-[1_1_260px]">
         {icon && <span className={cx("flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] [&>svg]:h-5 [&>svg]:w-5", `tone-${toneKey(tone)}`)}>{icon}</span>}
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-[22px] font-extrabold leading-tight tracking-[-.02em] max-[479px]:text-[19px]">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
@@ -94,25 +94,23 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
   // Every KPI tile shows an icon: one picked from the label when the page passes none.
   if (icon === undefined) { const I = iconFor(label); if (I !== ChevronRight) icon = <I />; }
   // A long amount (₹12,34,567) shrinks to the tile on a phone, so every digit stays on one line and inside the card.
-  const fit = typeof value === "string" && value.length > 6 && !value.includes(" ") ? { fontSize: `clamp(12px, ${(100 / (value.length * 0.6)).toFixed(1)}cqw, 22px)` } : undefined;
+  const fit = typeof value === "string" && value.length > 6 && !value.includes(" ") ? { fontSize: `clamp(12px, ${(100 / (value.length * 0.6)).toFixed(1)}cqw, 24px)` } : undefined;
   const body = (
-    <div className={cx("stat-card card relative flex h-full items-start gap-3 overflow-hidden px-4 py-3.5", href && "transition-colors hover:border-brand hover:bg-[var(--primary-soft)]")}>
-      {icon && <span className={cx("flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] [&>svg]:h-[18px] [&>svg]:w-[18px]", `tone-${toneKey(tone)}`)}>{icon}</span>}
-      <div className="stat-body @container min-w-0 flex-1">
-        <div className="stat-label flex min-w-0 items-center gap-1.5 pr-3 text-[12px] font-semibold text-mute"><span className="break-words leading-snug">{label}</span>{isNew && <span className="shrink-0"><NewBadge /></span>}</div>
-        <div className="mt-0.5 flex items-end justify-between gap-2">
-          <div className="stat-value min-w-0 break-words text-[22px] font-extrabold leading-tight tracking-tight text-ink tabular-nums" style={fit}>{value}</div>
-          {spark}
-        </div>
-        {(sub || change != null) && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-mute">
-            {change != null && (Number.isFinite(change) ? <span className={cx("chip px-2 py-0.5", (invert ? change <= 0 : change >= 0) ? "tone-green" : "tone-red")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span> : <span className={cx("chip px-2 py-0.5", invert ? "tone-amber" : "tone-green")} title="Nothing in the period before">New</span>)}
-            {sub && <span className="min-w-0 break-words">{sub}</span>}
-          </div>
-        )}
+    <div className={cx("stat-card card", `stat-${toneKey(tone)}`, href && "stat-link")}>
+      <div className="flex items-start gap-2">
+        {icon && <span className={cx("stat-icon", `tone-${toneKey(tone)}`)}>{icon}</span>}
+        <span className="min-w-0 flex-1 break-words pt-[5px] text-[12.5px] font-semibold leading-snug text-copy">{label}{isNew && <> <NewBadge /></>}</span>
+        {href && <ChevronRight className="mt-[7px] h-3.5 w-3.5 shrink-0 text-mute transition group-hover/stat:translate-x-0.5" aria-hidden />}
       </div>
-      {/* Always in the same corner, so it never drops to a line of its own */}
-      {href && <ChevronRight className="absolute right-2.5 top-3 h-3.5 w-3.5 text-mute transition group-hover/stat:translate-x-0.5 group-hover/stat:text-brand" />}
+      {/* The number has its own line and the trend line sits under it, so neither can cover the other. */}
+      <div className="@container"><div className="stat-value" style={fit}>{value}</div></div>
+      {(sub || change != null) && (
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] leading-snug text-mute">
+          {change != null && (Number.isFinite(change) ? <span className={cx("chip px-2 py-0.5", (invert ? change <= 0 : change >= 0) ? "tone-green" : "tone-red")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span> : <span className={cx("chip px-2 py-0.5", invert ? "tone-amber" : "tone-green")} title="Nothing in the period before">New</span>)}
+          {sub && <span className="min-w-0 break-words">{sub}</span>}
+        </div>
+      )}
+      {spark && <div className="mt-auto pt-1">{spark}</div>}
     </div>
   );
   return href ? <Link href={href} className="group/stat block h-full rounded-[14px]" title={`Open: ${label}`}>{body}</Link> : body;

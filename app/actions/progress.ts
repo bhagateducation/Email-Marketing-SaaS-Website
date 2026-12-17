@@ -35,7 +35,8 @@ export async function sendProgress(slug: string, view?: View): Promise<Progress 
   const ctx = await wsCtx(slug);
   if (!ctx.can("campaigns.manage")) return null;
   const id = ctx.ws.id;
-  const rows = await q(
+  // Reuse the batch summary across simultaneous viewers for one second. Control actions and policy checks stay fresh.
+  const [rows, status] = await Promise.all([memo(`live-batches|${id}`, 1000, () => q(
     `SELECT COALESCE(m.campaign_id,0) cid, (m.run_id IS NOT NULL) auto, IF(m.campaign_id IS NULL, r.workflow_id, NULL) wid, MAX(c.name) cname, MAX(w.name) wname, MIN(r.is_test) test, COUNT(*) total, SUM(m.status='sent') sent, SUM(m.status IN ('failed','bounced')) failed, SUM(${RETRYABLE} AND m.reviewed_at IS NULL) retryable,
             SUM(m.status='skipped') skipped, SUM(m.status='skipped' AND m.error='Stopped by you') stopped, SUM(m.status IN ('queued','sending')) pending, SUM(m.status='sending') inflight, SUM(${STUCK}) stuck, SUM(m.status='paused') paused,
             SUM(m.status='sent' AND m.sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)) recent, MIN(m.created_at) started,
@@ -43,8 +44,8 @@ export async function sendProgress(slug: string, view?: View): Promise<Progress 
      FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
      WHERE m.workspace_id=? AND ${WINDOW}
      GROUP BY COALESCE(m.campaign_id,0), (m.run_id IS NOT NULL), IF(m.campaign_id IS NULL, r.workflow_id, NULL)
-     HAVING pending > 0 OR paused > 0 OR last > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR) ORDER BY pending DESC, paused DESC, last DESC LIMIT 12`, [id]);
-  const policy = publicSendingStatus(await sendingStatus(id));
+     HAVING pending > 0 OR paused > 0 OR last > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR) ORDER BY pending DESC, paused DESC, last DESC LIMIT 12`, [id])), sendingStatus(id)]);
+  const policy = publicSendingStatus(status);
   const batches: Batch[] = rows.map((r) => {
     const pending = Number(r.pending), paused = Number(r.paused), perMin = Number(r.recent) / 5;
     const kind = r.cid ? "campaign" : r.auto ? "auto" : "other";

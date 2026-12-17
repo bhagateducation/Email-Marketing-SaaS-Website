@@ -1,10 +1,12 @@
 import Link from "@/components/panel-link";
+import { AudienceTable } from "@/components/audience-table";
+import { memo } from "@/lib/memo";
 import Form from "next/form";
-import { Banknote, BookmarkPlus, Download, Phone, Search, Ticket, UserRound, UsersRound, Wallet } from "lucide-react";
+import { Banknote, BookmarkPlus, Download, Search, Ticket, UsersRound, Wallet } from "lucide-react";
 import { CopyButton, Modal } from "@/components/client";
 import { RecordForm } from "@/components/record-editor";
-import { Badge, Card, Check, Empty, Field, PageHeader, Select, Stat, Table } from "@/components/ui";
-import { ACTIONS, actionNames, audienceQuery, audienceRule } from "@/lib/audience";
+import { Card, Check, Empty, Field, PageHeader, Select, Stat } from "@/components/ui";
+import { ACTIONS, actionNames, activityWindow, audienceQuery, audienceRule } from "@/lib/audience";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { fmtDate, kindSql } from "@/lib/pure";
@@ -32,7 +34,10 @@ export default async function Audience({ params, searchParams }: {
   const offset = (page - 1) * PER;
   const [courses, matching] = await Promise.all([
     q(`SELECT id,name FROM courses c WHERE workspace_id=?${scope ? ` AND ${kindSql("c")}=?` : ""} ORDER BY name`, scope ? [id, scope] : [id]),
-    q(query.page + " LIMIT ? OFFSET ?", [...query.params, PER, offset]),
+    // Only the matching IDs and aggregate counts are reused. Recheck eligibility,
+    // contact details and permissions for the visible rows on each request.
+    memo(`aud|${id}|${JSON.stringify([rule, activityWindow(rule, now).from.getTime(), offset])}`, 10_000,
+      () => q(query.page + " LIMIT ? OFFSET ?", [...query.params, PER, offset])),
   ]);
   // An out-of-range page has no row from which to read the window totals.
   const summary = matching[0] ?? (offset ? (await q(query.stats, query.params))[0] : { total: 0, paid: 0, unclaimed: 0 });
@@ -90,24 +95,11 @@ export default async function Audience({ params, searchParams }: {
       </div>
       <Card title="Matching students" sub={rows.length ? `${offset + 1}–${offset + rows.length} of ${total.toLocaleString("en-IN")}` : undefined} pad={false}>
         {!rows.length ? <Empty title={total ? "This page is empty" : "No matching students"} desc="Try a longer period or remove a filter."><Link className="btn btn-sm" href={total ? pageLink(1) : base}>{total ? "First page" : "Reset filters"}</Link></Empty> :
-          <Table start={offset} canExport={ctx.can("leads.export")} head={["Student", "Phone", "Latest course", "Activity", "Times", "Last active", "Claim / call", ""]}>
-            {rows.map((r) => {
-              const detail = `/${slug}/leads/${r.id}`;
-              return <tr key={r.id}>
-                <td className="max-w-[240px]"><div className="min-w-0 break-words"><Link className="font-semibold text-ink hover:text-brand" href={detail}>{r.name || r.email}</Link>{r.name && <span className="block text-[11.5px] text-mute">{r.email}</span>}</div></td>
-                <td>{r.phone ? <span className="inline-flex flex-wrap items-center gap-1.5">
-                  <a href={`tel:${r.phone}`} className="inline-flex items-center gap-1 text-brand"><Phone className="size-3" aria-hidden />{r.phone}</a>
-                  <a className="text-xs text-emerald-700" href={`https://wa.me/${waNumber(String(r.phone))}`} target="_blank" rel="noreferrer">WhatsApp</a>
-                </span> : "—"}</td>
-                <td className="max-w-[210px] break-words">{r.course || "—"}</td>
-                <td className="max-w-[210px] break-words">{actionNames(r.actions)}</td>
-                <td>{r.hits}</td>
-                <td>{fmtDate(r.last_seen, tz, true)}</td>
-                <td><div className="flex flex-wrap gap-1">{!!r.claimed && <Badge tone="violet">Claimed</Badge>}{!!r.answered && <Badge tone="green">Answered</Badge>}{!r.claimed && !r.answered && "—"}</div></td>
-                <td><Link href={detail} aria-label={`Detail for ${r.name || r.email}`} className="btn btn-sm max-sm:size-9 max-sm:p-0"><UserRound className="size-3.5" aria-hidden /><span className="max-sm:hidden">Detail</span></Link></td>
-              </tr>;
-            })}
-          </Table>}
+          <AudienceTable slug={slug} offset={offset} canExport={ctx.can("leads.export")} rows={rows.map(r => ({
+            id: r.id, name: r.name, phone: r.phone, whatsapp: r.phone ? waNumber(String(r.phone)) : "", email: r.email,
+            course: r.course, activity: actionNames(r.actions), hits: Number(r.hits), date: fmtDate(r.last_seen, tz, true),
+            claimed: !!r.claimed, answered: !!r.answered,
+          }))} />}
         {pages > 1 && <nav className="flex items-center justify-between gap-2 border-t border-line p-3 text-xs" aria-label="Audience pages">
           <span>Page {page} of {pages}</span>
           <div className="flex gap-2">

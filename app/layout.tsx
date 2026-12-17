@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { getSetting, platformBrand } from "@/lib/db";
 import "./globals.css";
+import "./panel.css";
 
 // One font for text and headings; globals.css points --font-head at --font-app.
 const font = Plus_Jakarta_Sans({ subsets: ["latin"], weight: "variable", variable: "--font-app", display: "swap" });

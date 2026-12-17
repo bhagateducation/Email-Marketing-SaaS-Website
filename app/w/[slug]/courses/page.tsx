@@ -2,6 +2,7 @@ import { BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Package, RefreshC
 import { HELP } from "@/components/help";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
+import { memo, memoTime } from "@/lib/memo";
 import { money } from "@/lib/billing";
 import { courseKind } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
@@ -24,15 +25,27 @@ export default async function Courses({ params, searchParams }: { params: Promis
   // Leads, purchases and sales of each course in the picked period (all time when none). Refunded enrolments are not students any more, so only active ones count.
   const span = spanOf(sp, ctx.ws.timezone, null);
   const inSpan = (col: string) => (span ? ` AND ${col} >= ? AND ${col} < ?` : ""), sv = span ? [span.from, span.to] : [];
-  const courses = await q(`SELECT c.*, COALESCE(l.n,0) leads, COALESCE(e.enrolled,0) enrolled, COALESCE(e.sales,0) sales, COALESCE(e.refunds,0) refunds FROM courses c
-    LEFT JOIN (SELECT course_id, COUNT(*) n FROM leads WHERE workspace_id=?${inSpan("created_at")} GROUP BY course_id) l ON l.course_id=c.id
-    LEFT JOIN (SELECT course_id, SUM(status='active') enrolled, SUM(IF(status='active', amount, 0)) sales, SUM(status='refunded') refunds FROM enrollments WHERE workspace_id=?${inSpan("created_at")} GROUP BY course_id) e ON e.course_id=c.id
-    WHERE c.workspace_id=? ORDER BY c.active DESC, c.name`, [id, ...sv, id, ...sv, id]);
+  // Course edits are visible immediately. Only the aggregate counts are shared
+  // between product tabs, never names, purchase links or editable settings.
+  const [catalog, totals, scope] = await Promise.all([
+    q("SELECT * FROM courses WHERE workspace_id=? ORDER BY active DESC, name", [id]),
+    memo(`course-performance|${id}|tiles|${sv.map(memoTime).join("|")}`, 15_000, () => Promise.all([
+      q(`SELECT course_id,COUNT(*) leads FROM leads WHERE workspace_id=?${inSpan("created_at")} GROUP BY course_id`, [id,...sv]),
+      q(`SELECT course_id,SUM(status='active') enrolled,SUM(IF(status='active',amount,0)) sales,SUM(status='refunded') refunds
+         FROM enrollments WHERE workspace_id=?${inSpan("created_at")} GROUP BY course_id`, [id,...sv]),
+    ])),
+    readScope(),
+  ]);
+  const leads = new Map(totals[0].map(r => [r.course_id,r.leads]));
+  const orders = new Map(totals[1].map(r => [r.course_id,r]));
+  const courses: Row[] = catalog.map(c => {
+    const e = orders.get(c.id);
+    return { ...c, leads: leads.get(c.id) ?? 0, enrolled: e?.enrolled ?? 0, sales: e?.sales ?? 0, refunds: e?.refunds ?? 0 };
+  });
   const keep = spanParams(span), link = (x: Record<string, string>) => `/${slug}/courses?${new URLSearchParams({ ...keep, ...x })}`;
   // Tiles on top: each product type with its count, students and sales; click one to manage just those.
   const TYPES: [string, string, typeof BookOpen, string][] = [["all", "All products", Layers, "indigo"], ["course", "Courses", BookOpen, "emerald"], ["test", "Test series", ClipboardCheck, "sky"], ["digital", "Digital products", FileText, "amber"], ["other", "Other", Package, "slate"], ["nolink", "Need purchase link", Link2Off, "rose"]];
   const inType = (c: Row, t: string) => t === "all" ? true : t === "nolink" ? !c.purchase_url && !!c.active : courseKind(String(c.name), c.kind) === t;
-  const scope = await readScope();
   const type = TYPES.some(([k]) => k === sp.type) ? String(sp.type) : scope || "all";
   const shown = courses.filter((c) => inType(c, type));
   const [, current, CurrentIcon] = TYPES.find(([k]) => k === type)!;

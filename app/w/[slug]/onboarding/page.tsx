@@ -97,7 +97,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
         <div className="min-w-0">
           {key === "business" && (
             <Card title={title} icon={<Building2 />} sub="This is how your business looks in the panel, on landing pages and in emails.">
-              <StepForm action={saveSettings.bind(null, slug)} next={next} className="grid gap-3 sm:grid-cols-2">
+              <StepForm action={saveSettings.bind(null, slug)} next={next} className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
                 <Field label="Business name" name="name" required defaultValue={ws.name} wrap="sm:col-span-2" />
                 <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES.includes(ws.timezone) ? TIMEZONES : [ws.timezone, ...TIMEZONES]} hint="Used for schedules, reminders and dates." />
                 <label className="block"><span className="label"><LabelIcon text="Brand colour" />Brand colour</span><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} className="h-8 w-full cursor-pointer rounded-lg border border-line bg-white" /></label>
@@ -113,7 +113,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
 
           {key === "contact" && (
             <Card title={title} icon={<Phone />} sub="Shown at the bottom of every email you send, so students can reach you.">
-              <StepForm action={saveSettings.bind(null, slug)} next={next} className="grid gap-3 sm:grid-cols-2">
+              <StepForm action={saveSettings.bind(null, slug)} next={next} className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
                 <Field label="Phone" name="phone" defaultValue={brand.phone ?? ""} maxLength={30} />
                 <Field label="Support email" name="email" type="email" defaultValue={brand.email ?? ""} />
                 <Field label="Website" name="website" type="url" defaultValue={brand.website ?? ""} placeholder="https://" wrap="sm:col-span-2" />
@@ -129,7 +129,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
           {key === "products" && (
             <Card title={title} icon={<BookOpen />} sub="Add the courses, test series or products you sell. Add the main ones now; the rest can follow later.">
               {courses.length > 0 && <div className="mb-3 flex flex-wrap gap-1.5">{courses.map((c) => <span key={String(c.name)} className="chip border border-line bg-white text-ink"><BadgeCheck className="h-3.5 w-3.5 text-emerald-600" />{String(c.name)}{Number(c.fee) > 0 && <span className="text-mute">{money(Number(c.fee))}</span>}</span>)}</div>}
-              <StepForm action={saveCourse.bind(null, slug)} next={go(at)} reset className="grid gap-3 sm:grid-cols-2">
+              <StepForm action={saveCourse.bind(null, slug)} next={go(at)} reset className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
                 <Field label="Name" name="name" required maxLength={160} placeholder="For example Foundation Course" wrap="sm:col-span-2" />
                 <Field label="Fee (₹)" name="fee" type="number" min={0} defaultValue={0} />
                 <Select label="Type" name="kind" blank="Detect from the name" options={KINDS} />
@@ -161,7 +161,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
           {key === "email" && (
             <Card title={title} icon={<Mail />} sub="Emails go out from your own mailbox, so they come from your own address and reach the inbox." actions={<Badge tone={sent ? "green" : "orange"}>{sent ? "Connected" : "Not connected"}</Badge>}>
               <Tip>Create a mailbox on your own domain first (for example <b>admissions@yourbusiness.com</b>) at your hosting or email provider, then paste its sending (SMTP) details below. On Hostinger the host is <b>smtp.hostinger.com</b> and the port <b>465</b>.</Tip>
-              <StepForm action={saveSender.bind(null, slug)} next={next} className="grid gap-3 sm:grid-cols-2">
+              <StepForm action={saveSender.bind(null, slug)} next={next} className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
                 <Field label="From name" name="from_name" defaultValue={sender.from_name ?? ws.name} maxLength={80} />
                 <Field label="Reply-to email" name="reply_to" type="email" defaultValue={sender.reply_to ?? ctx.user.email} hint="Where student replies go." />
                 <Field label="From email" name="from_email" type="email" defaultValue={sender.from_email ?? ""} wrap="sm:col-span-2" placeholder="admissions@yourbusiness.com" />

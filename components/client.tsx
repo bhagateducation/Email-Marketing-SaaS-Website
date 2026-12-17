@@ -7,7 +7,7 @@ import { useLinkStatus } from "next/link";
 import { publicPathname } from "@/lib/paths";
 import { csvCell } from "@/lib/csv";
 import { headIcon, iconFor, toneOf } from "./icons";
-import { ChevronRight, BookOpen, Building2, MapPin, Mail as MailIcon, Phone, UserRound, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, ChevronDown, CircleAlert, Copy, Download, Loader2, MoreVertical, SlidersHorizontal, X, Sun, Moon, Monitor, Eye, EyeOff } from "lucide-react";
+import { ChevronRight, Building2, Phone, UserRound, CalendarRange, SquareCheck, Grid3x3, Rows3, RotateCcw, Columns3, CircleX, Info, ChevronDown, CircleAlert, Copy, Download, Loader2, MoreVertical, SlidersHorizontal, X, Sun, Moon, Monitor, Eye, EyeOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { ScopeField, useScope } from "@/components/scope-picker";
 import { Tick } from "@/components/tick";
@@ -329,8 +329,7 @@ export function PeriodPills({ items }: { items: { label: string; href: string; o
   useEffect(() => setPicked(null), [path, sp]);
   return <>{items.map((i) => {
     const on = picked ? picked === i.href : i.on;
-    return <Link key={i.href} href={i.href} aria-current={on ? "true" : undefined} onClick={() => setPicked(i.href)}
-      className={cx("period-choice px-3 py-1 text-[12px] font-semibold transition-colors", on ? "bg-brand text-white" : "text-copy hover:text-brand")}>{i.label}</Link>;
+    return <Link key={i.href} href={i.href} aria-current={on ? "true" : undefined} onClick={() => setPicked(i.href)}>{i.label}</Link>;
   })}</>;
 }
 
@@ -406,7 +405,6 @@ export function LiveSync({ slug, every = 5000 }: { slug: string; every?: number 
       if (stop || !pending.current) return;
       if (document.hidden || inFlight.current || busy()) return; // tried again on the next tick or when focus leaves the field
       pending.current = false;
-      inFlight.current = true;
       refresh(() => router.refresh());
       setState("new"); setAt(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }));
       setTimeout(() => setState("live"), 1600);
@@ -507,18 +505,9 @@ const CELL_KINDS: [RegExp, LucideIcon, string][] = [
   [/^(client|institute|workspace)s?$/i, Building2, "org"],
   [/^(student|name|customer|lead|member|person|who|contact|owner|user|people|reviewer)s?$/i, UserRound, "user"],
   [/phone|mobile|^call/i, Phone, "phone"],
-  [/^e-?mail( address)?$/i, MailIcon, "email"],
-  [/^(course|courses|courses? bought|product|products|batch)$/i, BookOpen, "course"],
-  [/^(city|state|region|location|place|states and places)$/i, MapPin, "place"],
 ];
-/** The column's own icon: a known kind first, otherwise the same icon its header shows. Columns without a name get none. */
-const cellKind = (label: string): (typeof CELL_KINDS)[number] | undefined => {
-  if (!label.trim()) return undefined;
-  const known = CELL_KINDS.find(([re]) => re.test(label.trim()));
-  if (known) return known;
-  const I = iconFor(label);
-  return I === ChevronRight ? undefined : [/./, I, "auto"];
-};
+// Headers identify the column. Only identity and call cells need a repeated icon.
+const cellKind = (label: string) => CELL_KINDS.find(([re]) => re.test(label.trim()));
 function withCellIcon(td: React.ReactElement<Record<string, unknown>>, kind: (typeof CELL_KINDS)[number]) {
   const children = td.props.children as ReactNode;
   // Nested server components can be opaque during SSR and resolved during hydration.
@@ -550,7 +539,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const [op, setOp] = useState("");
   const [state, run, busy] = useActionState(bulk?.action ?? (async () => undefined), undefined);
   const tid = useId().replace(/[^a-z0-9]/gi, "");
-  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(key) || "{}"); setHidden(v.h ?? []); setWidths(v.w ?? {}); setDense(!!v.d); setGrid(v.g ?? true); } catch { /* private mode */ } }, [key]);
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(key) || "{}"); setHidden(v.h ?? []); setWidths(v.w ?? {}); setDense(!!v.d); setGrid(v.g ?? false); } catch { /* private mode */ } }, [key]);
   useEffect(() => { toast(state); if (state?.ok) { setPicked([]); setSelecting(false); } }, [state]);
   const save = (h = hidden, w = widths, d = dense, g = grid) => { try { localStorage.setItem(key, JSON.stringify({ h, w, d, g })); } catch { /* ignore */ } };
   // Selection is useful only when bulk actions or local downloads are available.
@@ -691,7 +680,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
             {Object.keys(widths).length > 0 && <button type="button" onClick={() => { setWidths({}); save(hidden, {}); }}><Columns3 />Reset column widths</button>}
             <label className="menu-item cursor-pointer"><Rows3 /><span className="flex-1">Compact rows</span><input type="checkbox" role="switch" className="switch" checked={dense} onChange={() => { setDense(!dense); save(hidden, widths, !dense); }} /></label>
             <label className="menu-item cursor-pointer"><Grid3x3 /><span className="flex-1">Grid lines</span><input type="checkbox" role="switch" className="switch" checked={grid} onChange={() => { setGrid(!grid); save(hidden, widths, dense, !grid); }} /></label>
-            <button type="button" onClick={() => { setHidden([]); setWidths({}); setDense(false); setGrid(true); setSort(null); try { localStorage.removeItem(key); } catch { /* ignore */ } }}><RotateCcw />Reset table</button>
+            <button type="button" onClick={() => { setHidden([]); setWidths({}); setDense(false); setGrid(false); setSort(null); try { localStorage.removeItem(key); } catch { /* ignore */ } }}><RotateCcw />Reset table</button>
           </MoreMenu>
         </div>
   ) : null;
@@ -833,7 +822,7 @@ export function CustomDates({ from, to, on, days, apply }: { from: string; to: s
   return (
     <>
       <button type="button" aria-pressed={open} onClick={() => setOpen(!open)}
-        className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition", open ? "border-transparent bg-ink text-white shadow-sm" : "border-line bg-white text-copy hover:text-ink")}>
+        className={cx("btn", open && "!border-brand !bg-[var(--primary-soft)] !text-[var(--primary-ink)]")}>
         <CalendarRange className="h-3.5 w-3.5" />Custom
       </button>
       {open ? (
@@ -881,8 +870,8 @@ export function InstallApp() {
         : ["Look for the install icon at the right end of the address bar, or open the browser menu.", `Choose Install ${PRODUCT_NAME}.`];
   return (
     <>
-      <button type="button" onClick={go} className="btn pop-in h-9 shrink-0 border-brand/30 bg-brand/5 px-2.5 text-[12px] text-brand hover:bg-brand/10 min-[420px]:px-3" title={env === "desktop" ? "Install on this computer" : "Install on this phone"}>
-        <Download className="h-3.5 w-3.5" /><span className="hidden min-[420px]:inline">{env === "desktop" ? "Install on computer" : "Install app"}</span>
+      <button type="button" onClick={go} className="btn h-9 shrink-0 border-brand/30 bg-brand/5 px-2.5 text-[12px] text-brand hover:bg-brand/10 min-[420px]:px-3" title={env === "desktop" ? "Install on this computer" : "Install on this phone"}>
+        <Download className="h-3.5 w-3.5" /><span className="hidden min-[420px]:inline">Install app</span>
       </button>
       {help && (
         <div className="fixed inset-0 z-[90] flex items-end justify-center bg-gray-900/40 p-3 sm:items-center" role="dialog" aria-label="Install the app" onClick={() => setHelp(false)}>
