@@ -63,7 +63,7 @@ const role = (r: string) => (p: Perm) => ROLES[r].perms.includes(p);
 test("viewer (leads.view + reports.view) sees no manage-only items", () => {
   const h = hrefs(navFor(role("viewer")));
   for (const x of ["/customers", "/leads", "/appx-analytics", "/growth", "/emails"]) assert.ok(h.includes(x), x);
-  for (const x of ["/leads/import", "/enrollments", "/offers", "/pages", "/meta-ads", "/ads", "/courses", "/integrations", "/settings", "/team", "/billing", "/storage"]) assert.ok(!h.includes(x), x);
+  for (const x of ["/leads/import", "/enrollments", "/offers", "/pages", "/courses", "/integrations", "/settings", "/team", "/billing", "/storage"]) assert.ok(!h.includes(x), x);
 });
 
 test("role without reports.view or leads.view: insight and student items hidden", () => {

@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { GoogleAdsLogo, MetaLogo } from "../brand-icons";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Activity, BadgeIndianRupee, BookOpen, Building2, ChartPie, Circle, Contact, CreditCard, Database, Flame, GraduationCap, HardDrive, HeartPulse,
@@ -23,8 +22,6 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 export function NavIcon({ name, className }: { name: string; className?: string }) {
-  if (name === "MetaLogo") return <MetaLogo className={className} />;
-  if (name === "GoogleAdsLogo") return <GoogleAdsLogo className={className} />;
   const I = ICONS[name] ?? Circle;
   return <I className={className} aria-hidden />;
 }

@@ -6,7 +6,7 @@ import { layoutOverrides } from "@/lib/email-layouts";
 import { one, q, pj } from "@/lib/db";
 import { TRIGGERS, WORKFLOW_TEMPLATES, type Step } from "@/lib/domain";
 import { spanOf } from "@/lib/range";
-import { autoMailAllowed } from "@/lib/pure";
+import { autoMailAllowed, sha256 } from "@/lib/pure";
 import { Badge, Card, Check, PageHeader, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Submit, SwitchToggle } from "@/components/client";
 import { WorkflowEditor } from "@/components/workflow-editor";
@@ -17,9 +17,12 @@ export const metadata = { title: "Workflow editor" };
 export default async function Workflow({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
   const ctx = await wsPage(slug, "automations.manage");
-  const layouts = await layoutOverrides();
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Automations" points={["Welcome, follow-up and win-back emails", "Runs by itself on app events"]} />;
-  const wf = await one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [Number(id) || 0, ctx.ws.id]);
+  const [wf, layouts, courseRows] = await Promise.all([
+    one("SELECT * FROM workflows WHERE id=? AND workspace_id=?", [Number(id) || 0, ctx.ws.id]),
+    layoutOverrides(),
+    q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [ctx.ws.id]),
+  ]);
   if (!wf) notFound();
   const cfg = pj<{ course_id?: number; kind?: string; days_before?: number; manual?: number; timer_hours?: number }>(wf.trigger_config, {});
   const manual = !!cfg.manual, tz = ctx.ws.timezone;
@@ -27,9 +30,9 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
   const periods = (["today", "yesterday", "7", "30"] as const).map((k) => spanOf({ range: k }, tz)!);
   const held = (await one(`SELECT COUNT(*) total, ${periods.map((_, i) => `SUM(created_at >= ? AND created_at < ?) c${i}`).join(", ")} FROM workflow_runs WHERE workspace_id=? AND workflow_id=? AND status='manual'`,
     [...periods.flatMap((p) => [p.from, p.to]), ctx.ws.id, wf.id])) ?? {};
-  const got = new Map((await q("SELECT SUBSTRING_INDEX(m.dedupe, ':', -1) k, COUNT(*) n FROM messages m JOIN workflow_runs r ON r.id=m.run_id WHERE m.workspace_id=? AND r.workflow_id=? AND r.status='manual' GROUP BY k", [ctx.ws.id, wf.id])).map((r) => [String(r.k), Number(r.n)]));
+  const got = new Map((Number(held.total) > 0 ? await q("SELECT SUBSTRING_INDEX(m.dedupe, ':', -1) k, COUNT(*) n FROM messages m JOIN workflow_runs r ON r.id=m.run_id WHERE m.workspace_id=? AND r.workflow_id=? AND r.status='manual' GROUP BY k", [ctx.ws.id, wf.id]) : []).map((r) => [String(r.k), Number(r.n)]));
   const emails = pj<Step[]>(wf.steps, []).map((st, i) => [i, st] as const).filter(([, st]) => st.type === "email") as (readonly [number, Extract<Step, { type: "email" }>])[];
-  const courses = (await q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [ctx.ws.id])).map((c) => [c.id, c.name] as [number, string]);
+  const courses = courseRows.map((c) => [c.id, c.name] as [number, string]);
   const action = saveWorkflow.bind(null, slug);
   // Same rule as the list: active but its email type or the main switch is off means nothing sends.
   const on = wf.status === "active" && autoMailAllowed(ctx.ws.automail, wf.trigger_type);
@@ -57,7 +60,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
             </div>
             {!manual && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">{Number(held.total).toLocaleString("en-IN")} students were collected while sending by hand was on. Send them their emails below; new events now go automatically.</p>}
             {emails.length === 0 ? <p className="text-[12.5px] text-mute">Publish this workflow first: manual sends use its published emails.</p> : (
-              <ActionForm action={manualSend.bind(null, slug)} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <ActionForm action={manualSend.bind(null, slug)} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 <input type="hidden" name="id" value={wf.id} />
                 <label className="block sm:col-span-2"><span className="label">Email to send</span>
                   <select name="step" className="input">{emails.map(([i, st], k) => <option key={i} value={i}>Email {k + 1}: {st.subject.slice(0, 70)} · sent to {(got.get(String(i)) ?? 0).toLocaleString("en-IN")} so far</option>)}</select>
@@ -78,7 +81,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
       </Card>
       <Card>
         <WorkflowEditor
-          key={String(wf.draft_steps)}
+          key={sha256(String(wf.draft_steps))}
           action={action}
           restyle={ctx.can("automations.manage") ? applyStyleToAll.bind(null, slug) : undefined}
           canPublish={ctx.access === "full"} upload={uploadEmailImage.bind(null, slug)} color={ctx.brand.color} brand={{ name: ctx.ws.name, logo: ctx.brand.logo || ctx.brand.icon, phone: ctx.brand.phone, website: ctx.brand.website, tagline: ctx.brand.mail?.foot?.tagline || ctx.brand.tagline }} layouts={layouts}

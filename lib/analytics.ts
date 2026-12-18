@@ -13,10 +13,9 @@ type Loaded = Awaited<ReturnType<typeof compute>>;
 const CACHE = new Map<string, { at: number; val: Loaded }>();
 const RUNNING = new Map<string, Promise<Loaded>>();
 const FRESH = 60_000, STALE = 30 * 60_000;
-/** Drop a workspace's cached analytics, e.g. after ad spend or a goal changes. `soft` keeps the old numbers on screen
- *  while new ones are worked out in the background (used by the hourly ad sync); a person's own change uses the hard drop. */
-export const clearAnalyticsCache = (wsId: number, soft = false) => {
-  for (const [k, v] of CACHE) if (k.startsWith(`${wsId}|`)) { if (soft) v.at = 0; else CACHE.delete(k); }
+/** Discard cached and pending reports when workspace goals change or a refresh is requested. */
+export const clearAnalyticsCache = (wsId: number) => {
+  for (const k of CACHE.keys()) if (k.startsWith(`${wsId}|`)) CACHE.delete(k);
   for (const k of RUNNING.keys()) if (k.startsWith(`${wsId}|`)) RUNNING.delete(k);
 };
 
@@ -72,16 +71,12 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
   const range = appxRange(sp, tz);
   const span = +range.to - +range.from, prevFrom = new Date(+range.from - span);
   const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: tz });
-  const first = fmt.format(range.from), last = fmt.format(+range.to - 1);
   // The heavy reads do not depend on each other, so they run side by side.
-  const [published, events, monthRows, courseRows, spend, [spendTotals]] = await Promise.all([
+  const [published, events, monthRows, courseRows] = await Promise.all([
     q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event='course-published' ORDER BY id DESC LIMIT 2000", [wsId]),
     eventRows("SELECT id, event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ", [wsId, prevFrom, range.to]) as Promise<EventRow[]>,
     eventRows("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY)", [wsId]) as Promise<EventRow[]>,
     q("SELECT name, description, kind FROM courses WHERE workspace_id=? ORDER BY name", [wsId]),
-    q("SELECT id, spent_on, channel, course, amount, leads, note FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on <= ? ORDER BY spent_on DESC, id DESC LIMIT 500", [wsId, first, last]),
-    q(`SELECT COALESCE(SUM(IF(spent_on >= ?, amount, 0)),0) total, COALESCE(SUM(IF(spent_on < ?, amount, 0)),0) prev
-       FROM ad_spend WHERE workspace_id=? AND spent_on >= ? AND spent_on <= ?`, [first, first, wsId, fmt.format(prevFrom), last]),
   ]);
   // Category per course: Appx sends it with "course published"; courses created from it keep it in the description.
   const categoryOf: Record<string, string> = {};
@@ -108,7 +103,6 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
   const bySeries = new Map(s.series.map((x) => [x.label, x]));
   const trend = buckets.keys.map((k, i) => ({ ...(bySeries.get(k) ?? { signups: 0, purchases: 0, revenue: 0, cancelled: 0 }), label: buckets.labels[i] }));
 
-  const spendTotal = Number(spendTotals.total), prevSpend = Number(spendTotals.prev);
 
   // This calendar month in your business's zone, for the revenue goal.
   const today = fmt.format(new Date()), monthStart = `${today.slice(0, 7)}-01`;
@@ -118,7 +112,7 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
   const goals = pj<{ monthly?: number }>(ctx.ws.goals, {});
   const categories = [...new Set(Object.values(categoryOf))].sort();
   // Retain the count for the empty state, not every raw webhook payload for every filter.
-  return { range, s, p, trend, per: buckets.per, eventCount: cur.length, opt, spend, spendTotal, prevSpend, goals, courses: allCourses, categories, categoryOf, month: { net, start: monthStart, dayOfMonth, daysInMonth } };
+  return { range, s, p, trend, per: buckets.per, eventCount: cur.length, opt, goals, courses: allCourses, categories, categoryOf, month: { net, start: monthStart, dayOfMonth, daysInMonth } };
 }
 
 /** Renewals due: the latest access expiry per student and course (a renewal replaces the older one), ending in the next 30 days. The same for every filter. */

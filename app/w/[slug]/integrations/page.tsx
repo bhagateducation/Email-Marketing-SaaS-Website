@@ -13,7 +13,7 @@ export const metadata = { title: "Integrations" };
 
 const TONE: Record<string, string> = {
   teal: "bg-teal-50 text-teal-800", indigo: "tone-blue", rose: "tone-violet",
-  meta: "tone-blue", razor: "tone-blue", violet: "tone-violet", gads: "bg-page",
+  razor: "tone-blue", violet: "tone-violet",
 };
 // Attention first (something is broken), then what works, then what is still to set up. Order inside a group stays fixed.
 const GROUPS: [IntState, string][] = [["attention", "Needs attention"], ["connected", "Connected"], ["off", "Available to connect"]];
@@ -33,7 +33,7 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
   };
   return (
     <>
-      <PageHeader info={HELP.integrations} icon={<PlugIcon />} tone="teal" title="Integrations" desc="Manage data sources, ad accounts and email delivery.">
+      <PageHeader info={HELP.integrations} icon={<PlugIcon />} tone="teal" title="Integrations" desc="Manage event feeds, payment connections and email delivery.">
         <Link href={`/${slug}/health`} className="btn"><HeartPulse className="size-4" />Health</Link>
       </PageHeader>
       <section className="card mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3" aria-label="Connection health">

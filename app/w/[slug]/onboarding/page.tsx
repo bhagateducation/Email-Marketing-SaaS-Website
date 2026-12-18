@@ -1,6 +1,6 @@
 import Link from "@/components/panel-link";
 import { LabelIcon } from "@/components/icons";
-import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Building2, CalendarClock, Check as CheckIcon, FileUp, Mail, Megaphone, PartyPopper, Phone, Plug, Rocket as RocketIcon, Sparkles, Users, Webhook, Workflow } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Building2, CalendarClock, Check as CheckIcon, FileUp, Mail, PartyPopper, Phone, Plug, Rocket as RocketIcon, Sparkles, Users, Webhook, Workflow } from "lucide-react";
 import { redirect } from "next/navigation";
 import { wsPage } from "@/lib/auth";
 import { q, one } from "@/lib/db";
@@ -28,7 +28,6 @@ const STEPS = [
   ["email", "Email sending", 2, "The mailbox your emails go from"],
   ["footer", "Email footer", 1, "Links and social icons"],
   ["team", "Your team", 1, "Invite colleagues"],
-  ["ads", "Ads", 1, "Optional: Meta and Google"],
   ["automate", "Automations", 1, "Follow-ups that run by themselves"],
   ["done", "All set", 0, "Check and start"],
 ] as const;
@@ -56,7 +55,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
   const done: Record<string, boolean> = {
     business: !!(brand.logo || brand.icon) && !!brand.color, contact: !!(brand.phone || brand.email || brand.website), products: courses.length > 0,
     data: connected("appx") || connected("webhooks") || Number(leads?.n) > 0, email: sent, footer: !!(foot?.links?.length || foot?.socials?.length),
-    team: members.length > 1, ads: connected("meta") || connected("google"), automate: Number(wf?.n) > 0 || Number(tpl?.n) > 0,
+    team: members.length > 1, automate: Number(wf?.n) > 0 || Number(tpl?.n) > 0,
   };
   const left = STEPS.slice(at).reduce((a, [, , m]) => a + m, 0), pctDone = Math.round((at / (STEPS.length - 1)) * 100);
   const brandHidden = (keys: readonly string[]) => keys.map((k) => <input key={k} type="hidden" name={k} value={String((brand as Record<string, unknown>)[k] ?? "")} />);
@@ -200,18 +199,6 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
                 <Submit>Send invite</Submit>
               </StepForm>
               <Nav>{members.length <= 1 && skip("Just me for now")}</Nav>
-            </Card>
-          )}
-
-          {key === "ads" && (
-            <Card title={title} icon={<Megaphone />} sub="Optional. Connect your ad accounts to see spend, results and the real return of every campaign, and to pause or change budgets from here.">
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {([["meta", "Meta Ads", "Facebook and Instagram. Log in with Facebook once.", `/${slug}/integrations/meta`], ["google", "Google Ads", "Search, YouTube and Display. A short guided connection.", `/${slug}/integrations/google`]] as const).map(([k, l, d, href]) => (
-                  <Link key={k} href={href} className="card flex flex-col gap-2 p-3.5 transition hover:shadow-md"><span className="flex items-center gap-2"><span className="flex-1 font-semibold text-ink">{l}</span><Badge tone={connected(k) ? "green" : "gray"}>{connected(k) ? "Connected" : "Not connected"}</Badge></span><span className="text-[12.5px] text-copy">{d}</span><span className="text-[12.5px] font-semibold text-brand">Open setup guide</span></Link>
-                ))}
-              </div>
-              {ctx.access === "free" && <p className="mt-3 text-[12px] text-amber-800">Ads connections are part of the paid plans.</p>}
-              <Nav>{!done[key] && skip("Not now")}</Nav>
             </Card>
           )}
 

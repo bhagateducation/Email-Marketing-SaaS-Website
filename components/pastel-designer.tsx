@@ -35,7 +35,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
     update({ ...pastelDefaults(brand), ...KITS[k].d, kit: k, logo: d.logo, brand: d.brand, phones: d.phones, footerMeta: d.footerMeta, helpLabel: d.helpLabel, appLink: d.appLink, tagline: d.tagline, headAlign: d.headAlign, look: d.look });
   };
   const Switch = (label: ReactNode, on: boolean, set: (v: boolean) => void, key?: string) => (
-    <label key={key} className="flex cursor-pointer items-center gap-2 text-[12px] text-copy"><input type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => set(e.target.checked)} />{label}</label>
+    <label key={key} className="flex min-w-0 cursor-pointer items-center gap-2 text-[12px] text-copy [overflow-wrap:anywhere]"><input type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => set(e.target.checked)} />{label}</label>
   );
   const tile = (i: number, t: Partial<Tile>) => put("tiles", d.tiles.map((x, j) => (j === i ? { ...x, ...t } : x)));
   const move = <T,>(list: T[], i: number, by: number) => { const l = [...list], j = i + by; if (j < 0 || j >= l.length) return l; [l[i], l[j]] = [l[j], l[i]]; return l; };
@@ -49,7 +49,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
   const setLook = (k: keyof Look, v: Look[keyof Look]) => put("look", { ...look, [k]: v });
   const setText = (k: "heading" | "sub" | "body" | "tileTitle" | "tileSub", v: Partial<TextLook>) => setLook(k, { ...(look[k] ?? {}), ...v });
   const Seg = <V extends string | number,>(label: string, opts: [V, ReactNode][], cur: V | undefined, set: (v: V) => void) => (
-    <span className="inline-flex rounded-md border border-line bg-white p-0.5" role="radiogroup" aria-label={label}>
+    <span className="inline-flex max-w-full flex-wrap rounded-md border border-line bg-white p-0.5" role="radiogroup" aria-label={label}>
       {opts.map(([v, l]) => <button key={String(v)} type="button" role="radio" aria-checked={cur === v} title={String(v)} onClick={() => set(v)} className={`grid h-6 min-w-6 place-items-center rounded px-1 text-[11px] font-semibold ${cur === v ? "bg-ink text-white" : "text-copy hover:text-ink"}`}>{l}</button>)}
     </span>
   );
@@ -90,7 +90,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
     </label>
   );
   const Group = ({ title, children, note }: { title: string; children: ReactNode; note?: string }) => (
-    <section key={title} className="space-y-2 border-t border-line pt-3 first:border-0 first:pt-0">
+    <section key={title} className="min-w-0 space-y-2 border-t border-line pt-3 [overflow-wrap:anywhere] first:border-0 first:pt-0">
       <h4 className="text-[12px] font-bold text-ink">{title}{note && <span className="ml-1.5 font-normal text-mute">{note}</span>}</h4>{children}
     </section>
   );
@@ -113,23 +113,23 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-gray-50/70 p-2">
-        <label className="flex min-w-0 items-center gap-2 text-[12px] font-semibold text-ink">Template type
-          <select className="input h-8 w-auto py-0 text-[12.5px]" value="" onChange={(e) => { useKit(e.target.value); e.target.value = ""; }} aria-label="Template type">
+        <label className="flex w-full min-w-0 flex-col gap-1 text-[12px] font-semibold text-ink @md:flex-row @md:items-center @md:gap-2">Template type
+          <select className="input h-10 w-full min-w-0 truncate py-0 text-[12.5px] @md:flex-1" value="" onChange={(e) => { useKit(e.target.value); e.target.value = ""; }} aria-label="Template type">
             <option value="">{d.kit && KITS[d.kit] ? KITS[d.kit].label : "चुनें…"}</option>
             {[...new Set(Object.values(KITS).map((x) => x.group))].map((g) => <optgroup key={g} label={g}>{Object.entries(KITS).filter(([, x]) => x.group === g).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}</optgroup>)}
           </select>
         </label>
         <span className="text-[11px] text-mute">Automation / product के हिसाब से design, tiles और text एक click में।</span>
       </div>
-      <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Layout">
+      <div className="flex max-w-full gap-1.5 overflow-x-auto overscroll-x-contain pb-1" role="tablist" aria-label="Layout">
         {LAYOUTS.map((l, i) => (
           <button key={l} type="button" role="tab" aria-selected={d.layout === i + 1} onClick={() => put("layout", i + 1)}
             className={`shrink-0 rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition ${d.layout === i + 1 ? "bg-ink text-white shadow-sm" : "border border-line bg-white text-copy hover:text-ink"}`}>{i + 1}. {l}</button>
         ))}
       </div>
 
-      <div className="grid gap-3 @4xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
-        <div className="space-y-3 rounded-2xl border border-line bg-white p-3 @4xl:max-h-[80vh] @4xl:overflow-y-auto">
+      <div className="grid grid-cols-1 gap-3 @4xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-3 rounded-2xl border border-line bg-white p-3 @4xl:max-h-[80vh] @4xl:overflow-y-auto">
           <section className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-2.5">
             <h4 className="mb-1 text-[12px] font-bold text-ink">Short codes <span className="font-normal text-mute">— field में click करें, फिर code चुनें</span></h4>
             <div className="flex flex-wrap gap-1">
@@ -141,7 +141,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
             <p className="mt-1.5 text-[11px] text-mute">हर Student के लिए भेजते समय अपने-आप भरते हैं। <b>|</b> के बाद वाला text तब दिखता है जब value खाली हो। Pay button में <code>{"{{purchase_link}}"}</code> और Unsubscribe link अपने-आप लगते हैं।</p>
           </section>
 
-          {Group({ title: "दिखाएँ / छिपाएँ", children: <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+          {Group({ title: "दिखाएँ / छिपाएँ", children: <div className="grid grid-cols-1 gap-x-3 gap-y-1.5 @[330px]:grid-cols-2">
             {([["logo", "Logo + name"], ["badge", "Tag badge"], ["alert", "Alert badge"], ["price", "Batch & price box"], ["pay_note", "UPI / QR note"], ["tiles", "Tiles"], ["motivation", "Motivation bar"], ["steps", "3 Steps"], ["helplines", "Helplines"]] as [Section, string][]).map(([s, l]) => Switch(l, !hide.includes(s), (on) => showSec(s, on), s))}
             {Switch("Coupon box ({{offer_code}})", !!d.coupon, (on) => put("coupon", on), "coupon")}
             {Switch("Live timer", !!d.timer, (on) => put("timer", on), "timer")}

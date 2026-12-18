@@ -20,9 +20,12 @@ export const metadata = { title: "Webhooks" };
 export default async function Webhooks({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ctx = await wsPage(slug, "settings.manage");
-  const hook = await hookFor(ctx.ws), status = await integrationStatus(ctx.ws), me = status.find((x) => x.key === "webhooks")!;
+  const [hook, status, log] = await Promise.all([
+    hookFor(ctx.ws), integrationStatus(ctx.ws),
+    q("SELECT e.id, e.event, e.status, e.note, e.lead_id, e.created_at, l.email FROM inbound_events e LEFT JOIN leads l ON l.id=e.lead_id AND l.workspace_id=e.workspace_id WHERE e.workspace_id=? AND e.source='webhook' ORDER BY e.id DESC LIMIT 50", [ctx.ws.id]),
+  ]);
+  const me = status.find((x) => x.key === "webhooks")!;
   const base = `${APP_URL()}/api/integrations/webhook/${hook.token}`;
-  const log = await q("SELECT e.id, e.event, e.status, e.note, e.lead_id, e.created_at, l.email FROM inbound_events e LEFT JOIN leads l ON l.id=e.lead_id WHERE e.workspace_id=? AND e.source='webhook' ORDER BY e.id DESC LIMIT 50", [ctx.ws.id]);
   const save = saveHook.bind(null, slug);
   const events = Object.keys(APPX_EVENTS) as AppxEvent[];
   return (
@@ -107,7 +110,7 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
                 <td className="whitespace-nowrap">{fmtDate(e.created_at, ctx.ws.timezone, true)}</td>
                 <td className="whitespace-nowrap">{APPX_EVENTS[e.event as AppxEvent]?.label ?? e.event}</td>
                 <td><Badge tone={e.status === "processed" ? "green" : e.status === "rejected" ? "red" : "gray"}>{e.status}</Badge></td>
-                <td className="max-w-[200px] break-words" title={e.email ?? undefined}>{e.lead_id ? <Link href={`/${slug}/leads/${e.lead_id}`} className="text-brand hover:underline">{e.email}</Link> : "—"}</td>
+                <td className="max-w-[200px] break-words" title={e.email ?? undefined}>{!ctx.can("leads.view") ? "—" : e.lead_id ? <Link href={`/${slug}/leads/${e.lead_id}`} className="text-brand hover:underline">{e.email}</Link> : "—"}</td>
                 <td className="max-w-[340px] break-words" title={e.note}>{e.note}</td>
               </tr>
             ))}

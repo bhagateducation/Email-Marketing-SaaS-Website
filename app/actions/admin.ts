@@ -337,39 +337,6 @@ export const saveStaff = act(async (_p: Result, fd: FormData) => {
   return { ok: intent === "remove" ? "Removed from staff" : id ? "Saved" : "Staff account created. A set-password link was emailed." };
 });
 
-/** The owner's Google Ads API login (free): one OAuth client and one developer token, so every business connects with "Continue with Google". */
-export const saveGoogleApp = act(async (_p: Result, fd: FormData) => {
-  const { user } = await adminCtx("site.manage");
-  const cur = await getSetting<{ clientId?: string; clientSecret?: string; developerToken?: string }>("google_ads_app", {});
-  if (fd.get("clear")) { await setSetting("google_ads_app", {}); await audit({ actor: user.id, type: "platform", action: "site.google_app_removed" }); revalidatePath("/admin/settings"); return { ok: "Google login removed." }; }
-  const clientId = s(fd, "clientId"), secret = s(fd, "clientSecret"), dev = s(fd, "developerToken"), login = s(fd, "loginCustomerId").replace(/\D/g, ""), version = s(fd, "version").toLowerCase();
-  if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(clientId)) throw new Fail("The Client ID ends with .apps.googleusercontent.com. Copy it from Google Cloud → Credentials.");
-  if (!secret && !cur.clientSecret) throw new Fail("Enter the Client secret.");
-  if (!dev && !cur.developerToken) throw new Fail("Enter the developer token from Google Ads → Admin → API Center.");
-  if (version && !/^v\d{2}$/.test(version)) throw new Fail("The API version looks like v22.");
-  const { encrypt } = await import("@/lib/mail");
-  await setSetting("google_ads_app", { clientId, clientSecret: secret ? encrypt(secret) : cur.clientSecret, developerToken: dev ? encrypt(dev) : cur.developerToken, loginCustomerId: login, version });
-  await audit({ actor: user.id, type: "platform", action: "site.google_app_saved", target: clientId });
-  revalidatePath("/admin/settings");
-  return { ok: "Saved. Businesses now see Continue with Google on their Google Ads page." };
-});
-
-/** The owner's Meta app, so every institute can connect Meta Ads with "Continue with Facebook". */
-export const saveMetaApp = act(async (_p: Result, fd: FormData) => {
-  const { user } = await adminCtx("site.manage");
-  const id = s(fd, "id").replace(/\D/g, ""), secret = s(fd, "secret"), config = s(fd, "config").replace(/\D/g, "");
-  const cur = await getSetting<{ id?: string; secret?: string; config?: string }>("meta_app", {});
-  if (fd.get("clear")) { await setSetting("meta_app", {}); await audit({ actor: user.id, type: "platform", action: "site.meta_app_removed" }); revalidatePath("/admin/settings"); return { ok: "Facebook login removed." }; }
-  if (!id) throw new Fail("Enter the App ID from your Meta app's Basic settings.");
-  if (!secret && !cur.secret) throw new Fail("Enter the App secret.");
-  if (secret && !/^[0-9a-f]{32}$/i.test(secret)) throw new Fail("The App secret is 32 letters and numbers. Press Show next to it in Meta and copy it again.");
-  const { encrypt } = await import("@/lib/mail");
-  await setSetting("meta_app", { id, secret: secret ? encrypt(secret) : cur.secret, config });
-  await audit({ actor: user.id, type: "platform", action: "site.meta_app_saved", target: id });
-  revalidatePath("/admin/settings");
-  return { ok: "Saved. Institutes now see Continue with Facebook on their Ads page." };
-});
-
 /** Admin → Email layouts: replace one Soft Pastel layout's code or the shared CSS for every client's designer, or put the built-in code back. */
 export const saveEmailLayouts = act(async (_p: Result, fd: FormData) => {
   const { user } = await adminCtx("site.manage");

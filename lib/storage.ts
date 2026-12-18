@@ -10,7 +10,7 @@ const MB = 1024 * 1024;
 /** Tables that are the platform's records about a client, not the client's own data. */
 const SKIP = new Set(["assets", "audit_logs", "invoices", "checkout_sessions", "support_sessions", "subscription_events", "usage_counters", "settings"]);
 /** Friendly group names for the breakdown; anything else is "Other data". */
-const GROUP: Record<string, string> = { leads: "Students & leads", lead_notes: "Students & leads", enrollments: "Enrollments & sales", messages: "Emails sent", inbound_events: "App events", video_views: "App events", intent_signals: "App events", lead_scores: "Students & leads", call_logs: "Students & leads", call_state: "Students & leads", campaigns: "Campaigns & templates", templates: "Campaigns & templates", pages: "Landing pages", ad_spend: "Ads data" };
+const GROUP: Record<string, string> = { leads: "Students & leads", lead_notes: "Students & leads", enrollments: "Enrollments & sales", messages: "Emails sent", inbound_events: "App events", video_views: "App events", intent_signals: "App events", lead_scores: "Students & leads", call_logs: "Students & leads", call_state: "Students & leads", campaigns: "Campaigns & templates", templates: "Campaigns & templates", pages: "Landing pages" };
 
 let memo: { at: number; data: Map<number, StorageUse> } | null = null;
 

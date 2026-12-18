@@ -39,7 +39,7 @@ export default async function Health({ params }: { params: Promise<{ slug: strin
       (SELECT COUNT(*) FROM leads WHERE workspace_id=?) students,
       (SELECT COUNT(*) FROM courses WHERE workspace_id=? AND active=1) courses,
       (SELECT COUNT(*) FROM workflows WHERE workspace_id=? AND status='active') workflows,
-      (SELECT MAX(sent_at) FROM messages WHERE workspace_id=? AND status='sent') last_send,
+      (SELECT sent_at FROM messages WHERE workspace_id=? AND status='sent' AND sent_at IS NOT NULL ORDER BY sent_at DESC LIMIT 1) last_send,
       (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status IN ('queued','sending')) pending,
       COALESCE((SELECT used FROM email_send_days WHERE workspace_id=? AND day=?),
         (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND sent_at>=?)) used`,

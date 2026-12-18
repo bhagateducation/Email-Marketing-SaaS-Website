@@ -21,15 +21,15 @@ const PLAYBOOK: [string, string, [string, string][]][] = [
   ["Days 1–7: stop the leaks", "Win back students who almost paid.", [
     ["Turn on Payment recovery and Welcome emails", "/email-automation"],
     ["Call every hot lead from the cancelled-payments list", "/appx-analytics?tab=students"],
-    ["Add this month's ad spend so you can see the real return", "/appx-analytics?tab=ads"],
+    ["Check the courses with the most demos and fewest buyers", "/smart-analytics"],
   ]],
   ["Days 8–30: convert what you already have", "Every signup, demo and test taker is a warm lead.", [
     ["Send each course's non-paid batch a dated offer", "/campaigns"],
     ["Invite top scorers to the full course; send low scorers a study plan", "/appx-marketing"],
     ["Set a monthly sales goal and check it weekly", "/appx-analytics?tab=revenue"],
   ]],
-  ["Days 31–90: grow and repeat", "Spend more where it returns most.", [
-    ["Move ad budget to the channel and course with the best return", "/appx-analytics?tab=ads"],
+  ["Days 31–90: grow and repeat", "Help returning students choose their next course.", [
+    ["Review which courses students buy together", "/appx-analytics?tab=products"],
     ["Offer past buyers the next course or a bundle at a loyalty price", "/customers?tab=customers"],
     ["Launch new courses with a landing page and an early-bird offer", "/pages"],
   ]],
@@ -44,7 +44,7 @@ export default async function Growth({ params, searchParams }: { params: Promise
   const scope = await readScope();
   const A = await loadAnalytics(ctx, { ...sp, kind: scope });
   const { s } = A;
-  const insights = growthInsights(s, { spend: A.spendTotal, goal: A.goals.monthly, monthNet: A.month.net, dayOfMonth: A.month.dayOfMonth, daysInMonth: A.month.daysInMonth });
+  const insights = growthInsights(s, { goal: A.goals.monthly, monthNet: A.month.net, dayOfMonth: A.month.dayOfMonth, daysInMonth: A.month.daysInMonth });
   const canEmail = ctx.can("campaigns.manage");
   // Health score: a simple weighted blend of the four rates an institute controls most.
   const parts = [

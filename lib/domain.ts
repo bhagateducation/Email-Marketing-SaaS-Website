@@ -69,7 +69,6 @@ const OPENED_30 = MSG("sm.opened_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
 const CLICKED_30 = MSG("sm.clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)");
 const EVER_OPENED = MSG("sm.opened_at IS NOT NULL");
 const QUIET_90 = `NOT EXISTS (SELECT 1 FROM lead_activities a WHERE a.workspace_id = l.workspace_id AND a.lead_id = l.id AND a.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY))`;
-const FROM_ADS = `(l.source REGEXP 'meta|facebook|instagram|google|youtube|ads' OR l.utm REGEXP 'facebook|instagram|meta|google|youtube|"fb"|"ig"')`;
 const CAN_MAIL = "l.consent = 1 AND l.unsubscribed_at IS NULL AND l.bounced_at IS NULL";
 
 /** Section a category is listed under in filters and audience pickers. */
@@ -143,7 +142,7 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
     subject: "{{first_name|Hi}}, is this still useful for you?", body: "We will keep it short. Tell us if you still want updates about your exam." },
   never_emailed: { group: "Email engagement", label: "Never emailed, can email", desc: "Can receive email but we have never sent them one", sql: `NOT ${EMAILED} AND ${CAN_MAIL}`,
     subject: "Welcome to {{institute}}", body: "Here is who we are and how we help students clear their exam." },
-  unsubscribed: { group: "Email engagement", label: "Unsubscribed", desc: "Asked to stop emails: reach them by call or ads instead", sql: "l.unsubscribed_at IS NOT NULL",
+  unsubscribed: { group: "Email engagement", label: "Unsubscribed", desc: "Asked to stop emails: reach them by phone instead", sql: "l.unsubscribed_at IS NOT NULL",
     subject: "", body: "" },
   bounced: { group: "Email engagement", label: "Email bounced", desc: "Their email address does not work: call to get the right one", sql: "l.bounced_at IS NOT NULL",
     subject: "", body: "" },
@@ -151,10 +150,6 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
     subject: "", body: "" },
   no_phone: { group: "Contact and source", label: "No phone number", desc: "Ask for a phone number in your next email", sql: "(l.phone IS NULL OR l.phone = '')",
     subject: "Get batch updates on WhatsApp", body: "Reply with your phone number and we will send batch dates and offers on WhatsApp." },
-  from_ads: { group: "Contact and source", label: "Came from ads", desc: "Came from Meta, Google or YouTube ads", sql: FROM_ADS,
-    subject: "Thanks for your interest, {{first_name|there}}", body: "You asked about our course. Here are the fees, batch dates and a free demo." },
-  from_ads_not_bought: { group: "Contact and source", label: "From ads, not bought", desc: "Ad leads who have not bought: follow up fast", sql: `${FROM_ADS} AND NOT ${BOUGHT}`,
-    subject: "Your free demo is ready", body: "Watch a free demo class and see how we teach before you decide." },
 };
 
 
@@ -171,7 +166,8 @@ export function leadWhere(wsId: number, f: LeadFilter = {}) {
       p.push(...query.params);
     }
   }
-  if (f.smart && SMART_SEGMENTS[f.smart]) w.push(`(${SMART_SEGMENTS[f.smart].sql})`);
+  // Never broaden a saved campaign when its original segment has been retired.
+  if (f.smart) w.push(Object.hasOwn(SMART_SEGMENTS, f.smart) ? `(${SMART_SEGMENTS[f.smart].sql})` : "0=1");
   if (f.q) { const sq = searchSql(f.q); if (sq) { w.push(`(${sq.sql})`); p.push(...sq.params); } } // indexed: email prefix, phone digits or full-text words (lib/search.ts)
   if (f.status) { w.push("l.status = ?"); p.push(f.status); }
   if (f.source) { w.push("l.source = ?"); p.push(f.source); }

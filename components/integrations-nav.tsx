@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui";
 import { Bot, CreditCard, Mail, Plug, LayoutGrid, Webhook } from "lucide-react";
 import { LinkSpinner } from "@/components/client";
-import { GoogleAdsLogo, MetaLogo } from "@/components/brand-icons";
 import type { IntKey, IntStatus } from "@/lib/integration-status";
 
 export const INTEGRATIONS: Record<IntKey, { label: string; path: string; icon: typeof Mail; tone: string; desc: string }> = {
@@ -11,8 +10,6 @@ export const INTEGRATIONS: Record<IntKey, { label: string; path: string; icon: t
   webhooks: { label: "Webhooks", path: "webhooks", icon: Webhook, tone: "indigo", desc: "Receive events from forms, payment tools, Zapier or your CRM." },
   razorpay: { label: "Razorpay", path: "razorpay", icon: CreditCard, tone: "razor", desc: "Record payments, failed checkouts and refunds." },
   email: { label: "Email sending", path: "email", icon: Mail, tone: "rose", desc: "Set up your mailbox, sender details and domain checks." },
-  meta: { label: "Meta Ads", path: "meta", icon: MetaLogo as unknown as typeof Mail, tone: "meta", desc: "Review ad performance and manage Facebook and Instagram budgets." },
-  google: { label: "Google Ads", path: "google", icon: GoogleAdsLogo as unknown as typeof Mail, tone: "gads", desc: "Track search campaigns, review keywords and adjust budgets." },
   agent: { label: "AI agent", path: "ai-agent", icon: Bot, tone: "violet", desc: "Let Claude or ChatGPT review metrics and prepare campaign drafts." },
 };
 export const STATE: Record<IntStatus["state"], [string, string]> = { connected: ["Connected", "green"], attention: ["Needs attention", "red"], off: ["Not connected", "gray"] };

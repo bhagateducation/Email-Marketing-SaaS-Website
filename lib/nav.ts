@@ -40,9 +40,6 @@ export const NAV_ENTRIES: NavEntry[] = [
   { href: "/smart-analytics", label: "Smart analytics", icon: "ChartNoAxesCombined", perm: "reports.view", group: "Insights" },
   { href: "/sales", label: "Sales", icon: "BadgeIndianRupee", perm: "reports.view", group: "Insights" },
   { href: "/growth", label: "Growth plan", icon: "TrendingUp", perm: "reports.view", group: "Insights" },
-  { href: "/meta-ads", label: "Meta Ads", icon: "MetaLogo", perm: "settings.manage", group: "Insights" },
-  { href: "/google-ads", label: "Google Ads", icon: "GoogleAdsLogo", perm: "settings.manage", group: "Insights" },
-  { href: "/ads", label: "Ad spend & ROI", icon: "Wallet", perm: "settings.manage", group: "Insights" },
 
   { href: "/courses", label: "Courses", icon: "BookOpen", perm: "courses.manage", group: "Setup" },
   { href: "/integrations", label: "Integrations", icon: "Plug", perm: "settings.manage", group: "Setup" },

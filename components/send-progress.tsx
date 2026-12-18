@@ -248,7 +248,7 @@ function SwitchMenu({ act, op, label, icon: I, danger, confirm }: { act: Act; op
       <div className="absolute right-0 z-30 mt-1.5 w-60 max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(68px+env(safe-area-inset-bottom))] max-sm:z-50 max-sm:w-auto rounded-xl border border-line bg-white p-1.5 shadow-lg [&_form]:flex [&_form]:w-full"
         onClick={(e) => { if ((e.target as HTMLElement).closest("button")) e.currentTarget.closest("details")?.removeAttribute("open"); }}>
         <div className="px-2 pb-1 pt-0.5 text-[11.5px] font-semibold text-mute">For how long?</div>
-        {durations().map(([l, m]) => <ActionButton key={l} action={act} fields={{ op, minutes: m }} confirm={confirm} className="btn btn-sm w-full justify-start border-transparent">{l}</ActionButton>)}
+        {durations().map(([l, m]) => <ActionButton key={l} action={act} fields={{ op, minutes: m }} confirm={confirm} className="btn btn-sm h-auto min-h-10 w-full min-w-0 justify-start border-transparent py-1.5 text-left whitespace-normal leading-snug">{l}</ActionButton>)}
       </div>
     </details>
   );

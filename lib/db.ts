@@ -91,7 +91,7 @@ export async function platformBrand(): Promise<PlatformBrand> {
   return { name: b.name || process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow", logo: b.logo ?? "", icon: b.icon ?? "", company: b.company ?? "", email: b.email ?? "", phone: b.phone ?? "", address: b.address ?? "", website: b.website ?? "", profiles: b.profiles ?? "" };
 }
 
-const WS_JSON = ["mailprefs", "integration", "ads", "sender", "brand", "automail"] as const;
+const WS_JSON = ["mailprefs", "integration", "sender", "brand", "automail"] as const;
 /**
  * Changes one JSON settings column of a workspace without losing a change saved at the same moment by someone else (a background sync,
  * another tab): the write only lands if the column still holds what was read; otherwise it reads again and re-applies `change` (up to 6 tries).

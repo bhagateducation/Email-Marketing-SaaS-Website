@@ -27,16 +27,6 @@ const GUIDES: Record<IntKey, { time: string; get: string[]; steps: string[]; tip
     get: ["Emails go from your own address, so they reach the inbox", "Bounced addresses are found and never mailed again"],
     steps: ["Open Integrations → Email sending.", "Enter your mailbox's SMTP host, port, username and password (Hostinger: smtp.hostinger.com, port 465).", "Gmail or Google Workspace: use an App Password, not your normal password.", "Press Check connection now: it logs in for real and tells you what is wrong if it fails.", "Add the SPF and DKIM records shown under Sending domain check for the best delivery."],
   },
-  meta: {
-    time: "About 1 minute (login) or 5 minutes (token)",
-    get: ["Live Facebook and Instagram ad report: spend, leads, cost per sale", "Pause, start and change budgets from the panel; sales go back to your Pixel"],
-    steps: ["Open Integrations → Meta Ads.", "Easiest: press Continue with Facebook, allow access and choose your ad account and Pixel.", "Or create a System User token in Meta Business Settings (never expires) and paste it with your ad account ID.", "The last 30 days come in at once; open Meta Ads for the live report."],
-  },
-  google: {
-    time: "About 3 minutes",
-    get: ["Google Ads report: campaigns, keywords, search terms and cost", "Spend feeds Ad spend & ROI so you see what each rupee returns"],
-    steps: ["Open Integrations → Google Ads.", "Press Create my Google Ads script and copy it.", "In Google Ads open Tools → Bulk actions → Scripts, press +, paste and name it.", "Press Authorize, then Preview (it should say \"Panel replied 200\"), then Save and set it to run Hourly."],
-  },
   agent: {
     time: "About 1 minute",
     get: ["Ask Claude, ChatGPT or another AI agent about your sales, students and emails", "It can prepare campaign drafts; nothing is ever sent without you"],

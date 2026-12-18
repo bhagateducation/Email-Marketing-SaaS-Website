@@ -159,3 +159,38 @@ html:not([data-theme="dark"]):has(.panel-shell) {
   .ov-rows, .ov-sources { gap: 9px; }
   .ov-ring b { font-size: 18px; }
 }
+
+/* Shared controls and data surfaces across workspace pages. */
+.panel-shell :is(main, .card-body, .panel-heading, .ph-actions, .card-actions) { min-width: 0; }
+.panel-shell .card-heading { background: color-mix(in srgb, var(--card2) 58%, var(--card)); }
+.panel-shell .card-heading > div:first-child > span:first-child:has(> svg) {
+  display: grid; place-items: center; width: 29px; height: 29px;
+  border-radius: 8px; background: var(--primary-soft); color: var(--primary-ink);
+}
+.panel-shell .card-heading h2 { color: var(--text); }
+.panel-shell .filters {
+  gap: 8px; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--card2);
+}
+.panel-shell .filters .input { background: var(--card); }
+.panel-shell .tbl th { background: var(--card2); letter-spacing: .015em; }
+.panel-shell .tbl tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--card2) 48%, var(--card)); }
+.panel-shell .tbl tbody tr:hover td { background: var(--primary-soft); }
+.panel-shell .chip { padding: 3px 8px; }
+.panel-shell :is(.ph-actions,.card-actions) { align-items: center; }
+.panel-shell .stat-card { border-top: 2px solid var(--stat-accent, var(--border)); }
+.panel-shell .stat-blue { --stat-accent: #6384de; }
+.panel-shell .stat-green { --stat-accent: #35a77c; }
+.panel-shell .stat-amber { --stat-accent: #d89a37; }
+.panel-shell .stat-red { --stat-accent: #d45d72; }
+.panel-shell .stat-violet { --stat-accent: #9b70d5; }
+.panel-shell .stat-link:hover { box-shadow: 0 3px 10px rgb(25 48 77 / .08); }
+.panel-shell :is(.input, select):focus-visible { outline: 2px solid var(--primary-ring); outline-offset: 1px; }
+@media (max-width: 639px) {
+  .panel-shell .filters { padding: 8px; }
+  .panel-shell .card-actions { margin-left: 0; }
+  .panel-shell .card-heading { align-items: flex-start; }
+  .panel-shell .tbl.cards tbody tr td { background: transparent; }
+  .panel-shell .tbl.cards tbody tr:nth-child(even) { background: var(--card2); }
+  .panel-shell .ph-actions { justify-content: flex-start; }
+}

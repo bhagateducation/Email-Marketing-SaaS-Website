@@ -273,8 +273,6 @@ async function applyEvent(ws: Row, integ: Integration, event: AppxEvent, d: Retu
   await addSignals(wsId, L, event, d, course?.name ?? d.course);
   const extra: Record<string, string> = { test_title: d.test, marks: d.marks, total_marks: d.total, amount: d.amount ? String(d.amount) : "", purchase_link: d.link };
   const key = d.txn || d.when || "";
-  // Tell Meta about real purchases and leads (Conversions API), when switched on. Never fails the webhook.
-  try { await (await import("./ads")).queueMetaEvent(ws, event, d, JSON.stringify(d)); } catch { /* ads are optional */ }
 
   switch (event) {
     case "signup": {

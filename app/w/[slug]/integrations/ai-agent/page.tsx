@@ -54,7 +54,7 @@ export default async function AiAgent({ params }: { params: Promise<{ slug: stri
           <ul className="divide-y divide-line text-[13px] [&>li]:py-2">
             <li><b className="text-ink">Send an email.</b> A draft goes out only when a person opens it here and presses Send.</li>
             <li><b className="text-ink">See a student&apos;s name, email or phone.</b> It gets totals only.</li>
-            <li><b className="text-ink">Change or delete</b> students, payments, ads or settings.</li>
+            <li><b className="text-ink">Change or delete</b> students, payments or settings.</li>
             <li><b className="text-ink">See another business.</b> The link works for {ctx.ws.name} only.</li>
           </ul>
         </Card>

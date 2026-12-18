@@ -304,9 +304,9 @@ await check("settings: the old way (read, change, write the whole object) loses 
 });
 
 await check("unreadable saved settings are never overwritten", async () => {
-  await run("UPDATE workspaces SET ads='{broken' WHERE id=?", [ws]);
-  await assert.rejects(() => db.updateWsJson(ws, "ads", (c) => ({ ...c, x: 1 })), /could not be read/);
-  assert.equal((await one("SELECT ads FROM workspaces WHERE id=?", [ws])).ads, "{broken");
+  await run("UPDATE workspaces SET brand='{broken' WHERE id=?", [ws]);
+  await assert.rejects(() => db.updateWsJson(ws, "brand", (c) => ({ ...c, x: 1 })), /could not be read/);
+  assert.equal((await one("SELECT brand FROM workspaces WHERE id=?", [ws])).brand, "{broken");
 });
 
 await check("email design save keeps the footer (brand.mail.foot)", async () => {
