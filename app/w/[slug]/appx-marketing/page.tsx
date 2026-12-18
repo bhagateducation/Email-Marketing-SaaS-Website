@@ -18,11 +18,13 @@ export const metadata = { title: "App marketing" };
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
 
-export default async function AppxMarketing({ params }: { params: Promise<{ slug: string }> }) {
+export default async function AppxMarketing({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ resultsPage?: string }> }) {
   const { slug } = await params;
   const ctx = await wsPage(slug, "campaigns.manage");
   if (ctx.access === "free") return <Upgrade slug={slug} feature="App marketing" points={["Automations and audiences from your app events"]} />;
   const wsId = ctx.ws.id, base = `/${slug}`;
+  const rawPage = Number((await searchParams).resultsPage ?? 1);
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   const pack = APPX_PACK.map((k) => WORKFLOW_TEMPLATES.find((t) => t.key === k)!);
   const installed = new Map((await q("SELECT id, name, status FROM workflows WHERE workspace_id=?", [wsId])).map((w) => [w.name as string, w]));
   const allOn = pack.every((t) => installed.get(t.name)?.status === "active");
@@ -76,7 +78,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
       {/* Stacked, not side by side: the short announcements list left a tall empty box beside the 7-column table. */}
       <div className="space-y-3">
         <Suspense fallback={<Card title="Automation results"><p role="status" className="text-sm text-mute">Loading results…</p></Card>}>
-          <Results results={results} base={base} />
+          <Results results={results} base={base} page={page} />
         </Suspense>
         <Card title="Ready-to-send announcements" pad={false} info={<p>When your app reports a new course or a new test, a campaign draft announcing it is made for you and waits here. Press Review to check the text and audience; it sends only when you press Send.</p>}>
           {drafts.length === 0 ? <Empty title="None waiting" desc="When you publish a new course or upload a test in Appx, a draft email announcing it appears here." /> : (
@@ -95,8 +97,10 @@ async function SentStat({ results }: { results: Promise<Row[]> }) {
   return <Stat label="Emails sent" value={rows.reduce((n, r) => n + Number(r.sent), 0).toLocaleString("en-IN")} icon={<Send />} tone="purple" />;
 }
 
-async function Results({ results: promise, base }: { results: Promise<Row[]>; base: string }) {
-  const results = await promise;
+async function Results({ results: promise, base, page }: { results: Promise<Row[]>; base: string; page: number }) {
+  const all = await promise;
+  const size = 12, pages = Math.max(1, Math.ceil(all.length / size));
+  const current = Math.min(page, pages), results = all.slice((current - 1) * size, current * size);
   return (
         <Card title="Automation results" icon={<BarChart3 />} pad={false} info={<ul><li>All time, test runs left out. <b>Students</b>: different students the workflow started for.</li><li><b>Emails sent</b>, <b>Opened</b>, <b>Clicked</b>: emails from those runs; the percentages are of emails sent. Opens are approximate because some email apps block tracking images.</li><li><b>Bought after</b> and <b>Sales</b>: students with an enrollment (not refunded) made any time after the workflow started for them, and what those enrollments paid. Some would have bought anyway.</li></ul>}>
           {results.length === 0 ? <Empty title="No automations yet" desc="Turn on the app automations above to start." /> : (
@@ -115,6 +119,13 @@ async function Results({ results: promise, base }: { results: Promise<Row[]>; ba
             </Table>
           )}
 
+          {pages > 1 && <nav aria-label="Automation result pages" className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs text-mute">
+            <span>Page {current} of {pages} · {n(all.length)} workflows</span>
+            <span className="flex gap-2">
+              {current > 1 && <Link className="btn btn-sm" href={base + "/appx-marketing?resultsPage=" + (current - 1)}>Previous</Link>}
+              {current < pages && <Link className="btn btn-sm" href={base + "/appx-marketing?resultsPage=" + (current + 1)}>Next</Link>}
+            </span>
+          </nav>}
         </Card>
   );
 }
