@@ -1,4 +1,5 @@
 import Link from "@/components/panel-link";
+import { Suspense } from "react";
 import { StudentTable, CustomerTable, MailTable } from "@/components/customer-tables";
 import { StudentTabs } from "@/components/student-tabs";
 import { LabelIcon } from "@/components/icons";
@@ -30,6 +31,31 @@ const MAIL_STATUS: Record<string, [string, string]> = {
 const STATUS_SQL = `CASE WHEN l.bounced_at IS NOT NULL THEN 'bounced' WHEN l.unsubscribed_at IS NOT NULL THEN 'unsubscribed'
   WHEN EXISTS (SELECT 1 FROM suppressions s WHERE s.workspace_id=l.workspace_id AND s.email=l.email) THEN 'suppressed' WHEN l.consent=0 THEN 'no_consent' ELSE 'mailable' END`;
 
+/** Keep the directory usable while the all-time totals are being counted. */
+async function DirectoryMetrics({ id, slug, emails, scopeSql, eScope, scopeKind }: {
+  id: number; slug: string; emails: boolean; scopeSql: string; eScope: string; scopeKind: string;
+}) {
+  const base = `/${slug}`;
+  const k = await memo(`ck|${id}|${emails}|${scopeKind}`, 30_000, async () => (await one(emails
+    ? `SELECT COUNT(*) emails, COALESCE(SUM(x.mail='mailable'),0) mailable, COALESCE(SUM(x.mail='unsubscribed'),0) unsub, COALESCE(SUM(x.mail='bounced'),0) bounced
+       FROM (SELECT ${STATUS_SQL} mail FROM leads l WHERE l.workspace_id=?${scopeSql}) x`
+    : `SELECT COUNT(*) customers, COALESCE(SUM(x.paid),0) revenue, COALESCE(SUM(x.orders>1),0) repeaters, COALESCE(SUM(x.first_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)),0) new7
+       FROM (SELECT SUM(e.amount) paid, COUNT(*) orders, MIN(e.created_at) first_at FROM enrollments e WHERE e.workspace_id=? AND e.status='active'${eScope} GROUP BY e.lead_id) x`, [id]))!, 90_000);
+  return <div className="metric-grid mb-3">
+    {!emails ? <>
+      <Stat href={`${base}/customers?tab=customers`} icon={<Crown />} tone="green" label="Paying customers" value={n(k.customers)} sub={`${n(k.new7)} new this week`} />
+      <Stat href={`${base}/enrollments`} icon={<BadgeIndianRupee />} tone="purple" label="Lifetime revenue" value={money(Number(k.revenue))} />
+      <Stat href={`${base}/customers?tab=customers`} icon={<Users />} tone="blue" label="Average lifetime value" value={money(k.customers ? Math.round(Number(k.revenue) / Number(k.customers)) : 0)} />
+      <Stat href={`${base}/customers?tab=customers&sort=orders`} icon={<Repeat />} tone="orange" label="Repeat customers" value={n(k.repeaters)} sub={k.customers ? `${Math.round((Number(k.repeaters) / Number(k.customers)) * 100)}% of customers` : undefined} />
+    </> : <>
+      <Stat href={`${base}/customers?tab=emails`} icon={<Users />} tone="blue" label="Email addresses" value={n(k.emails)} />
+      <Stat href={`${base}/customers?tab=emails&status=mailable`} icon={<MailCheck />} tone="green" label="Can be emailed" value={n(k.mailable)} sub={k.emails ? `${Math.round((Number(k.mailable) / Number(k.emails)) * 100)}% of list` : undefined} />
+      <Stat href={`${base}/customers?tab=emails&status=unsubscribed`} icon={<MailX />} tone="orange" label="Unsubscribed" value={n(k.unsub)} />
+      <Stat href={`${base}/customers?tab=emails&status=bounced`} icon={<Ban />} tone="red" label="Bounced" value={n(k.bounced)} />
+    </>}
+  </div>;
+}
+
 export default async function Customers({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
   const { slug } = await params;
   const sp = await searchParams;
@@ -44,14 +70,6 @@ export default async function Customers({ params, searchParams }: { params: Prom
   const scopeKind = await readScope(), scopeSql = scopeKind ? ` AND ${leadKindSql(scopeKind)}` : "";
   // KPI cards follow the same product-type scope as the tables below.
   const eScope = scopeKind ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = e.workspace_id AND ${kindSql("kc")} = '${scopeKind}')` : "";
-  // Only the open tab's four tiles are counted, side by side with the table's own queries.
-  const tiles = memo(`ck|${id}|${tab === "emails"}|${scopeKind}`, 30_000, async () => (await one(tab === "emails"
-    ? `SELECT COUNT(*) emails, COALESCE(SUM(x.mail='mailable'),0) mailable, COALESCE(SUM(x.mail='unsubscribed'),0) unsub, COALESCE(SUM(x.mail='bounced'),0) bounced
-       FROM (SELECT ${STATUS_SQL} mail FROM leads l WHERE l.workspace_id=?${scopeSql}) x`
-    : `SELECT COUNT(*) customers, COALESCE(SUM(x.paid),0) revenue, COALESCE(SUM(x.orders>1),0) repeaters, COALESCE(SUM(x.first_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)),0) new7
-       FROM (SELECT SUM(e.amount) paid, COUNT(*) orders, MIN(e.created_at) first_at FROM enrollments e WHERE e.workspace_id=? AND e.status='active'${eScope} GROUP BY e.lead_id) x`, [id]))!);
-  tiles.catch(() => {}); // awaited below; if a table query fails first, this must not become an unhandled rejection
-
   let rows: Record<string, unknown>[] = [], total = 0;
   if (tab === "all") {
     const hot = sp.bought === "hot" ? ` AND ${JOINED_BASE} >= ${HOT_BASE} AND ${JOINED_SCORE} >= 50 AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')` : "";
@@ -93,7 +111,6 @@ export default async function Customers({ params, searchParams }: { params: Prom
        FROM messages WHERE workspace_id=? AND lead_id IN (?) AND status='sent' GROUP BY lead_id`, [id, ids])).map((r) => [r.lead_id, r]) : []);
     rows = rows.map((r) => ({ ...r, ...(eng.get(r.id) ?? {}) }));
   }
-  const k = await tiles;
   const pages = Math.max(1, Math.ceil(total / PER));
   const listProps = { base, start: (page - 1) * PER, canExport: ctx.can("leads.export") };
   const identity = (r: Record<string, unknown>) => ({ id: String(r.id), name: String(r.name ?? ""), email: String(r.email) });
@@ -108,19 +125,9 @@ export default async function Customers({ params, searchParams }: { params: Prom
       </PageHeader>
 
       <StudentTabs slug={slug} current={tab} qs={new URLSearchParams(Object.entries({ q: search, ...spanParams(span) }).filter(([, v]) => v)).toString()} />
-      <div className="metric-grid mb-3">
-        {tab !== "emails" ? <>
-          <Stat href={`${base}/customers?tab=customers`} icon={<Crown />} tone="green" label="Paying customers" value={n(k.customers)} sub={`${n(k.new7)} new this week`} />
-          <Stat href={`${base}/enrollments`} icon={<BadgeIndianRupee />} tone="purple" label="Lifetime revenue" value={money(Number(k.revenue))} />
-          <Stat href={`${base}/customers?tab=customers`} icon={<Users />} tone="blue" label="Average lifetime value" value={money(k.customers ? Math.round(Number(k.revenue) / Number(k.customers)) : 0)} />
-          <Stat href={`${base}/customers?tab=customers&sort=orders`} icon={<Repeat />} tone="orange" label="Repeat customers" value={n(k.repeaters)} sub={k.customers ? `${Math.round((Number(k.repeaters) / Number(k.customers)) * 100)}% of customers` : undefined} />
-        </> : <>
-          <Stat href={`${base}/customers?tab=emails`} icon={<Users />} tone="blue" label="Email addresses" value={n(k.emails)} />
-          <Stat href={`${base}/customers?tab=emails&status=mailable`} icon={<MailCheck />} tone="green" label="Can be emailed" value={n(k.mailable)} sub={k.emails ? `${Math.round((Number(k.mailable) / Number(k.emails)) * 100)}% of list` : undefined} />
-          <Stat href={`${base}/customers?tab=emails&status=unsubscribed`} icon={<MailX />} tone="orange" label="Unsubscribed" value={n(k.unsub)} />
-          <Stat href={`${base}/customers?tab=emails&status=bounced`} icon={<Ban />} tone="red" label="Bounced" value={n(k.bounced)} />
-        </>}
-      </div>
+      <Suspense fallback={<div className="metric-grid mb-3" aria-label="Loading student totals" aria-busy="true">{[0, 1, 2, 3].map((i) => <div key={i} className="card h-20 animate-pulse bg-page" />)}</div>}>
+        <DirectoryMetrics id={id} slug={slug} emails={tab === "emails"} scopeSql={scopeSql} eScope={eScope} scopeKind={scopeKind} />
+      </Suspense>
 
       <SegmentChips href={(k) => `${base}/leads?smart=${k}`} />
 
