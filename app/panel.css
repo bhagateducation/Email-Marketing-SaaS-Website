@@ -303,3 +303,9 @@ dialog.panel-modal::backdrop { backdrop-filter: none; }
 @media (max-width: 639px) {
   .panel-shell .metric-grid, .panel-shell .insight-grid, .panel-shell .insight-grid-three { gap: 8px; }
 }
+
+@media (min-width: 340px) and (max-width: 479px) {
+  .panel-shell .metric-grid:has(> :nth-child(3):last-child) > :last-child {
+    grid-column: 1 / -1;
+  }
+}
