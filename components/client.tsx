@@ -357,7 +357,7 @@ export function Shell({ groups, base, name, brand, mark, footer, search, switche
     <div data-section={active ?? ""} className="panel-shell flex min-h-dvh">
       <TopProgress />
       <Toaster />
-      <Sidebar groups={groups} base={base} brand={brand} mark={mark} footer={footer} initialRail={initialRail} />
+      <Sidebar groups={groups} base={base} brand={brand} footer={footer} initialRail={initialRail} />
       <div className="flex min-w-0 flex-1 flex-col pb-[var(--mobile-bar-h)]">
         <div className="sticky top-0 z-30">
           <Topbar mark={mark} crumb={current && group?.group !== current.label ? group?.group : undefined} title={current?.label ?? name} switcher={switcher}

@@ -88,7 +88,7 @@ export function NavList({ groups, base }: { groups: ShellGroup[]; base: string }
             <span>{g.group}</span><ChevronDown aria-hidden />
           </button>
           {g.items.map((i) => (
-            <Link {...intent(i)} key={i.href} href={base + i.href} aria-current={i.href === active ? "page" : undefined} title={i.label} className="side-item" onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) pick(i.href); }}>
+            <Link {...intent(i)} key={i.href} href={base + i.href} aria-current={i.href === active ? "page" : undefined} title={i.label} aria-label={i.label} className="side-item" onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) pick(i.href); }}>
               <NavIcon key="icon" name={i.icon} />
               <span key="label" className="side-label min-w-0 flex-1 truncate">{i.label}</span>
               {i.locked && <Lock key="lock" className="side-label side-lock" aria-label="Paid plans" />}
