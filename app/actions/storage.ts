@@ -5,6 +5,7 @@ import { act, adminCtx, audit, Fail, s, wsAction, type Result } from "@/lib/auth
 import { UNLIMITED } from "@/lib/billing";
 import { fmtMb, setStorageOverride, storageAll } from "@/lib/storage";
 import { deleteYear, readRetention, saveRetention } from "@/lib/retention";
+import { forgetIntegrationEvents } from "@/lib/memo";
 
 /** Client: delete one uploaded file of their own to free space. */
 export const deleteFile = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -63,6 +64,7 @@ export const cleanData = act(async (slug: string, _p: Result, fd: FormData) => {
     rows += last;
     if (last < 5000) break;
   }
+  if (kind === "events" && rows) forgetIntegrationEvents(ctx.ws.id);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "storage.cleaned", target: kind, meta: { days, rows } });
   await storageAll(true);
   revalidatePath(`/w/${slug}/storage`);

@@ -26,7 +26,8 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
   const ctx = await wsPage(slug, "campaigns.manage");
   const layouts = await layoutOverrides();
   const id = ctx.ws.id, base = `/${slug}/campaigns`;
-  const templates = await q("SELECT * FROM templates WHERE workspace_id=? ORDER BY name", [id]);
+  // Campaign creation only needs template names. Avoid sending every saved email body on this page.
+  const templates = await q(`SELECT ${tab === "templates" ? "*" : "id,name"} FROM templates WHERE workspace_id=? ORDER BY name`, [id]);
   // Which automations send an email with the same subject as a template: shown on the template with that automation's switch.
   const flows = tab === "templates" ? await q("SELECT id, name, status, trigger_type, steps FROM workflows WHERE workspace_id=?", [id]) : [];
   const usedBy = (subject: string) => flows.filter((w) => pj<{ type: string; subject?: string }[]>(w.steps, []).some((st) => st.type === "email" && st.subject === subject));

@@ -4,6 +4,7 @@
 // Every delete runs in batches of 5,000 rows on the (workspace_id, created_at) indexes, so the database is never locked for long
 // and other businesses are not slowed down.
 import { getSetting, q, run, setSetting } from "./db";
+import { forgetIntegrationEvents } from "./memo";
 import { RETENTION_DAYS, type Retention } from "./retention-rules";
 export { RETENTION_DAYS, readRetention, type Retention } from "./retention-rules";
 
@@ -58,6 +59,7 @@ export async function deleteYear(wsId: number, kind: keyof typeof ARCHIVE, year:
   let rows = 0, last = 0;
   do { last = (await run(`DELETE FROM ${a.table} WHERE workspace_id=? AND created_at >= ? AND created_at < ?${extra} LIMIT 5000`, [wsId, from, to])).affectedRows; rows += last; } while (last === 5000 && rows < max);
   forgetYearCounts(wsId);
+  if (kind === "events") forgetIntegrationEvents(wsId);
   return { rows, more: last === 5000 };
 }
 
@@ -95,5 +97,6 @@ export async function retentionSweep() {
       for (let i = 0, n = 5000; i < 10 && n === 5000; i++) n = (await run(sql, [wsId, cutoff])).affectedRows;
     }
     forgetYearCounts(wsId);
+    if (v.events) forgetIntegrationEvents(wsId);
   }
 }

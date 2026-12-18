@@ -1,5 +1,6 @@
 import mysql, { type Pool, type PoolConnection, type ResultSetHeader } from "mysql2/promise";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { forget, memo } from "./memo.ts";
 
 const g = globalThis as unknown as { __pool?: Pool };
 const transactionConnection = new AsyncLocalStorage<PoolConnection>();
@@ -78,11 +79,16 @@ export function pj<T>(v: unknown, fallback: T): T {
 export const isDup = (e: unknown) => (e as { code?: string })?.code === "ER_DUP_ENTRY";
 
 export async function getSetting<T>(k: string, fallback: T): Promise<T> {
-  const r = await one("SELECT v FROM settings WHERE k=?", [k]);
+  // Public branding is read on every page, including metadata generation.
+  const read = () => one("SELECT v FROM settings WHERE k=?", [k]);
+  const r = (k === "brand" || k === "seo") ? await memo(`public-setting|${k}|`, 60_000, read) : await read();
   return r ? pj(r.v, fallback) : fallback;
 }
-export const setSetting = (k: string, v: unknown) =>
-  run("INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v=VALUES(v)", [k, JSON.stringify(v)]);
+export async function setSetting(k: string, v: unknown) {
+  const result = await run("INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v=VALUES(v)", [k, JSON.stringify(v)]);
+  if (k === "brand" || k === "seo") forget(`public-setting|${k}|`);
+  return result;
+}
 
 export type PlatformBrand = { name: string; logo: string; icon: string; company: string; email: string; phone: string; address: string; website: string; profiles: string };
 /** The owner's brand from Site settings; the name falls back to NEXT_PUBLIC_PRODUCT_NAME. Never throws. */

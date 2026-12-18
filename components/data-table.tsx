@@ -65,7 +65,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const key = "tbl:" + path.replace(/^\/w\/[^/]+/, "") + ":" + head.map((h, i) => (typeof h === "string" ? h : i)).join("|");
   const [hidden, setHidden] = useState<number[]>([]);
   const [widths, setWidths] = useState<Record<number, number>>({});
-  const [dense, setDense] = useState(false);
+  const [dense, setDense] = useState(true);
   const [grid, setGrid] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
@@ -73,7 +73,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
   const [op, setOp] = useState("");
   const [state, run, busy] = useActionState(bulk?.action ?? (async () => undefined), undefined);
   const tid = useId().replace(/[^a-z0-9]/gi, "");
-  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(key) || "{}"); setHidden(v.h ?? []); setWidths(v.w ?? {}); setDense(!!v.d); setGrid(v.g ?? false); } catch { /* private mode */ } }, [key]);
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(key) || "{}"); setHidden(v.h ?? []); setWidths(v.w ?? {}); setDense(v.d ?? true); setGrid(v.g ?? false); } catch { /* private mode */ } }, [key]);
   useEffect(() => { toast(state); if (state?.ok) { setPicked([]); setSelecting(false); } }, [state]);
   const save = (h = hidden, w = widths, d = dense, g = grid) => { try { localStorage.setItem(key, JSON.stringify({ h, w, d, g })); } catch { /* ignore */ } };
   // Selection is useful only when bulk actions or local downloads are available.
@@ -214,7 +214,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
             {Object.keys(widths).length > 0 && <button type="button" onClick={() => { setWidths({}); save(hidden, {}); }}><Columns3 />Reset column widths</button>}
             <label className="menu-item cursor-pointer"><Rows3 /><span className="flex-1">Compact rows</span><input type="checkbox" role="switch" className="switch" checked={dense} onChange={() => { setDense(!dense); save(hidden, widths, !dense); }} /></label>
             <label className="menu-item cursor-pointer"><Grid3x3 /><span className="flex-1">Grid lines</span><input type="checkbox" role="switch" className="switch" checked={grid} onChange={() => { setGrid(!grid); save(hidden, widths, dense, !grid); }} /></label>
-            <button type="button" onClick={() => { setHidden([]); setWidths({}); setDense(false); setGrid(false); setSort(null); try { localStorage.removeItem(key); } catch { /* ignore */ } }}><RotateCcw />Reset table</button>
+            <button type="button" onClick={() => { setHidden([]); setWidths({}); setDense(true); setGrid(false); setSort(null); try { localStorage.removeItem(key); } catch { /* ignore */ } }}><RotateCcw />Reset table</button>
           </MoreMenu>
         </div>
   ) : null;

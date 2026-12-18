@@ -14,28 +14,29 @@ export async function integrationStatus(ws: Row): Promise<IntStatus[]> {
   return (await integrationOverview(ws, false)).status;
 }
 
-/** Cache only aggregate counts before the latest minute. Read the live tail on
- * every request, including after a test delivery. Never cache sender settings,
- * webhook secrets, video activity, or contact data. A fixed split prevents gaps
- * and double counting when the minute rolls over. */
+/** Cache aggregate history in two ranges. The latest minute stays live.
+ * Older events only contribute lifetime totals and last-seen timestamps. */
 async function deliveryStats(id: number) {
   const split = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
-  const read = (recent: boolean) => q(
+  const archiveEnd = new Date(Math.floor(+split / 864e5) * 864e5 - 8 * 864e5);
+  const read = (range: string, dates: Date[]) => q(
     `SELECT source, event, status, COUNT(*) n, MAX(created_at) latest,
             SUM(created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY) today,
             SUM(created_at > UTC_TIMESTAMP() - INTERVAL 8 DAY AND created_at <= UTC_TIMESTAMP() - INTERVAL 1 DAY) prior_week
        FROM inbound_events
       WHERE workspace_id=? AND source IN ('appx','webhook','razorpay')
-        AND status IN ('processed','logged','duplicate','rejected') AND created_at ${recent ? ">=" : "<"} ?
-      GROUP BY source, event, status`, [id, split]);
-  const [history, live] = await Promise.all([
-    memo(`integration-events|${id}|${+split}`, 60_000, () => read(false)), read(true),
+        AND status IN ('processed','logged','duplicate','rejected') AND ${range}
+      GROUP BY source, event, status`, [id, ...dates]);
+  const [archive, history, live] = await Promise.all([
+    memo(`integration-archive|${id}|${+archiveEnd}`, 3_600_000, () => read("created_at < ?", [archiveEnd])),
+    memo(`integration-events|${id}|${+split}`, 60_000, () => read("created_at >= ? AND created_at < ?", [archiveEnd, split])),
+    read("created_at >= ?", [split]),
   ]);
   const totals = new Map<string, {
     source: string; event: string; ok: number; rejected: number; received: number; prior_week: number;
     last: Date | null; last_bad: Date | null;
   }>();
-  for (const r of [...history, ...live]) {
+  for (const r of [...archive, ...history, ...live]) {
     const key = r.source + "|" + r.event;
     const total = totals.get(key) ?? {
       source: r.source, event: r.event, ok: 0, rejected: 0, received: 0, prior_week: 0, last: null, last_bad: null,
@@ -55,6 +56,9 @@ async function deliveryStats(id: number) {
   }
   return [...totals.values()];
 }
+
+/** Populate the event aggregates without loading workspace settings. */
+export const warmIntegrationEvents = (id: number) => deliveryStats(id);
 
 /** Share a single event summary between Setup, Health and the integration tabs. */
 export async function integrationOverview(ws: Row, byEvent = true) {

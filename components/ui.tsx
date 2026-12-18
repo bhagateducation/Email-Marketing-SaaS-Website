@@ -44,10 +44,10 @@ export function PageHeader({ title, desc, children, icon, tone = "blue", info }:
   return (
     <div className="panel-heading mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-[1_1_260px]">
-        {icon && <span className={cx("flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] [&>svg]:h-5 [&>svg]:w-5", `tone-${toneKey(tone)}`)}>{icon}</span>}
+        {icon && <span className={cx("ph-icon flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] [&>svg]:h-5 [&>svg]:w-5", `tone-${toneKey(tone)}`)}>{icon}</span>}
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-[22px] font-extrabold leading-tight tracking-[-.02em] max-[479px]:text-[19px]">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
-          {desc && <p className="mt-0.5 break-words text-[13px] font-medium text-mute">{desc}</p>}
+          {desc && <p className="ph-description mt-0.5 break-words text-[13px] font-medium text-mute">{desc}</p>}
         </div>
       </div>
       {children && <div className="ph-actions flex flex-wrap items-center gap-2">{children}</div>}

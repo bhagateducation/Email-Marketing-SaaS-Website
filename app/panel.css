@@ -226,3 +226,53 @@ html[data-theme="dark"] :is(.panel-shell,.side-drawer) .side-group .side-item[ar
   .panel-shell .tbl.cards tbody tr:nth-child(even) { background: var(--card2); }
   .panel-shell .ph-actions { justify-content: flex-start; }
 }
+
+/* Shared workspace pages use the same compact hierarchy as Overview. */
+.panel-shell main { font-family: var(--font-app), system-ui, sans-serif; }
+.panel-shell .panel-heading {
+  min-height: 42px; margin-bottom: 12px; column-gap: 12px; row-gap: 8px;
+}
+.panel-shell .ph-icon { width: 36px; height: 36px; border-radius: 10px; }
+.panel-shell .panel-heading h1 { font-size: clamp(20px, 1.6vw, 24px); line-height: 1.15; }
+.panel-shell .ph-description { font-size: 12px; line-height: 1.4; color: var(--muted); }
+.panel-shell .ph-actions { gap: 6px; }
+.panel-shell .ph-actions :is(.btn,.btn-primary,.btn-danger),
+.panel-shell .ph-actions .period { height: 36px; }
+.panel-shell .ph-actions :is(.btn,.btn-primary,.btn-danger) { padding-inline: 12px; }
+.panel-shell main > .grid { gap: 10px; }
+.panel-shell .card-heading { padding: 10px 14px; }
+.panel-shell .card-heading h2 { font-size: 14px; line-height: 1.3; font-weight: 700; }
+.panel-shell .card-heading > div:first-child > span:first-child:has(> svg) {
+  width: 27px; height: 27px; border-radius: 8px;
+}
+.panel-shell .card-body { padding: 12px 14px; }
+.panel-shell .stat-card { padding: 11px 13px; gap: 5px; }
+.panel-shell .stat-value { font-size: 23px; line-height: 1.12; }
+.panel-shell .tbl:not(.cards) :is(th,td),
+.panel-shell .tbl :is(th,td) { padding: 7px 10px; }
+.panel-shell .tbl th { color: var(--muted); font-weight: 650; }
+.panel-shell .tbl tbody td { line-height: 1.4; }
+.panel-shell .seg-tabs { margin-bottom: 10px; }
+.panel-shell .seg-tab { height: 32px; padding-inline: 10px; }
+.panel-shell .label { margin-bottom: 5px; font-size: 12px; }
+.panel-shell .input { height: 38px; }
+.panel-shell textarea.input { height: auto; }
+dialog.panel-modal > div:first-child { background: var(--card2); }
+dialog.panel-modal > div:last-child { overscroll-behavior: contain; }
+dialog.panel-modal::backdrop { backdrop-filter: none; }
+@media (min-width: 640px) {
+  .panel-shell .tbl.tbl-dense td { padding-block: 6px; }
+}
+@media (max-width: 639px) {
+  .panel-shell .panel-heading { align-items: flex-start; }
+  .panel-shell .panel-heading h1 { font-size: 19px; }
+  .panel-shell .ph-icon { width: 34px; height: 34px; }
+  .panel-shell .ph-actions :is(.btn,.btn-primary,.btn-danger),
+  .panel-shell .ph-actions .period { min-height: 40px; }
+  .panel-shell .card-heading { padding: 9px 11px; }
+  .panel-shell .card-body { padding: 10px 11px; }
+  .panel-shell .tbl.cards td { padding: 3px 0; }
+  .panel-shell .stat-card { padding: 10px; }
+  .panel-shell .stat-value { font-size: 20px; }
+  dialog.panel-modal > div:last-child { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}

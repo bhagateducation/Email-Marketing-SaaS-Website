@@ -42,6 +42,11 @@ export async function memo<T>(key: string, ttlMs: number, fn: () => Promise<T>, 
 export const settled = () => Promise.all([...store.values()].map((e) => e.next)).then(() => {});
 /** Forget matching entries, so a change shows at once; a refresh still running for them is thrown away. */
 export const forget = (prefix: string) => { for (const k of store.keys()) if (k.startsWith(prefix)) store.delete(k); };
+/** Event log deletion changes both historical and recent integration totals. */
+export function forgetIntegrationEvents(wsId: number) {
+  forget(`integration-archive|${wsId}|`);
+  forget(`integration-events|${wsId}|`);
+}
 /** A time inside a cache key, to the minute. A period that ends now is "now" whatever the minute, so its numbers are found again instead of being counted from nothing every minute. */
 export const memoTime = (v: unknown) => (v instanceof Date ? (Math.abs(Date.now() - +v) < 60_000 ? "now" : Math.floor(+v / 60_000)) : v);
 

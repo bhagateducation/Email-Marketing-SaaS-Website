@@ -56,9 +56,11 @@ async function readAnalytics(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>,
  *  shortcut: the first 3 businesses; store daily totals in a table when more of them are busy. */
 export async function warmReports() {
   const { audienceCounts } = await import("./audience-counts");
+  const { warmIntegrationEvents } = await import("./integration-status");
   for (const ws of await q("SELECT w.id, w.timezone, w.goals FROM workspaces w WHERE EXISTS (SELECT 1 FROM inbound_events e WHERE e.workspace_id=w.id AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)) ORDER BY w.id LIMIT 3")) {
     for (const days of ["1", "7", "30"]) await loadAnalytics({ ws: ws as WsCtx["ws"] }, { days }, true);
     await audienceCounts(Number(ws.id));
+    await warmIntegrationEvents(Number(ws.id)).catch((e) => console.error("[warm integrations]", e));
   }
 }
 

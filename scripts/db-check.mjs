@@ -287,6 +287,16 @@ await check("Appx setup keeps other providers, rolls back previews, and receives
   assert.equal(summary.events.find((r) => r.event === "live-class-created").received, 1);
   assert.equal(summary.events.find((r) => r.event === "signup").state, "Waiting");
   assert.deepEqual(await integrationStatus(row), summary.status);
+  const { warmIntegrationEvents } = await L("integration-status");
+  const { forgetIntegrationEvents } = await L("memo");
+  const signupCount = async () => (await warmIntegrationEvents(w)).find((r) => r.source === "appx" && r.event === "signup")?.ok ?? 0;
+  const before = await signupCount();
+  await run("INSERT INTO inbound_events (workspace_id,source,event,status,body_hash,created_at) VALUES (?,'appx','signup','logged',SHA2(UUID(),256),DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 DAY))", [w]);
+  forgetIntegrationEvents(w);
+  assert.equal(await signupCount(), before + 1, "archive contributes to lifetime totals");
+  await run("DELETE FROM inbound_events WHERE workspace_id=? AND created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 9 DAY)", [w]);
+  forgetIntegrationEvents(w);
+  assert.equal(await signupCount(), before, "deletion clears cached archive totals");
 });
 
 await check("settings: 6 saves at the same moment each change their own key; none is lost", async () => {

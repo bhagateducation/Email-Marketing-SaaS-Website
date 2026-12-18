@@ -165,7 +165,7 @@ export function Modal({ label, title, children, className = "btn btn-sm", wide, 
         e.stopPropagation(); // A tap in the editor must not select the underlying table row.
         if (e.target === ref.current) ref.current.close();
       }}
-        className={cx("m-auto w-[calc(100vw-24px)] min-w-0 rounded-[18px] border border-line bg-surface p-0 text-left text-[13px] font-normal whitespace-normal text-copy shadow-pop", wide === "xl" ? "max-w-6xl" : wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
+        className={cx("panel-modal m-auto w-[calc(100vw-24px)] min-w-0 rounded-[18px] border border-line bg-surface p-0 text-left text-[13px] font-normal whitespace-normal text-copy shadow-pop", wide === "xl" ? "max-w-6xl" : wide ? "max-w-2xl" : "max-w-md")} aria-label={title}>
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
           <h2 className="flex min-w-0 items-center gap-2 break-words text-[15px] font-semibold text-ink"><ModalIcon title={title} /><span className="min-w-0">{title}</span></h2>
           <button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg text-mute hover:bg-page hover:text-ink" aria-label="Close" onClick={() => ref.current?.close()}><X className="size-[18px]" aria-hidden /></button>
