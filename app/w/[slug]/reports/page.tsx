@@ -1,7 +1,7 @@
 import { wsPage } from "@/lib/auth";
 import { HELP } from "@/components/help";
 import Link from "@/components/panel-link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { BadgeIndianRupee, BarChart3 as BarChart3Icon, BookOpen, CalendarDays, Filter, Gift, GraduationCap, Mail, Megaphone, Percent, Share2, UserPlus } from "lucide-react";
 import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
@@ -23,7 +23,6 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const ctx = await wsPage(slug, "reports.view");
   const id = ctx.ws.id;
   const span = spanOf(sp, ctx.ws.timezone, "today")!, since = span.from, until = span.to;
-  const days = Math.ceil((+until - +since) / 864e5);
   const tab = sp.tab === "conversion" ? "conversion" : "email", base = `/${slug}/reports`, kind = sp.kind === "campaign" || sp.kind === "auto" ? sp.kind : "";
   const tabs = <EmailNav slug={slug} section="reports" current={tab === "conversion" ? "conversion" : "performance"} can={ctx.can} />;
   if (tab === "email") {
@@ -43,6 +42,22 @@ export default async function Reports({ params, searchParams }: { params: Promis
       </>
     );
   }
+  return (
+    <>
+      <PageHeader info={<ul><li><b>New leads</b>: leads added in the period. <b>Enrollments</b> and <b>Sales</b>: enrollments recorded in the period that were not refunded.</li><li><b>Conversion</b>: enrollments ÷ new leads, each counted on its own date, so it can pass 100% when old leads buy.</li><li>The charts below follow only the leads added in the period and show how many of them have enrolled so far.</li><li>Click a tile to open the matching leads or enrollments.</li></ul>} icon={<BarChart3Icon />} tone="teal" title="Enquiry to enrollment" desc="Enquiry-to-enrollment conversion: of the leads in the period, how many enrolled">
+        <DateRange href={`/${slug}/reports`} span={span} presets={LONG_PRESETS} keep={{ tab: "conversion" }} />
+              <FilterMenu bare />
+      </PageHeader>
+      {tabs}
+      <Suspense key={span.from.toISOString() + span.to.toISOString()} fallback={<Card title="Conversion report"><p role="status" className="text-sm text-mute">Loading conversion report…</p></Card>}>
+        <ConversionReport id={id} slug={slug} span={span} tz={ctx.ws.timezone} />
+      </Suspense>
+    </>
+  );
+}
+
+async function ConversionReport({ id, slug, span, tz }: { id: number; slug: string; span: NonNullable<ReturnType<typeof spanOf>>; tz: string }) {
+  const since = span.from, until = span.to, days = Math.ceil((+until - +since) / 864e5);
   // Conversion = of the leads created in the period, how many have an enrollment.
   const by = async (label: string, join: string, group: string) =>
     (await q(`SELECT ${label} label, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l ${join} LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? GROUP BY ${group} ORDER BY a DESC LIMIT 12`, [id, since, until]))
@@ -58,7 +73,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const [bySource, byCourse, byDate, byCampaign, byOffer, k, pk] = await Promise.all([
     by("l.source", "", "l.source"),
     by("c.name", "LEFT JOIN courses c ON c.id=l.course_id AND c.workspace_id=l.workspace_id", "c.id, c.name"),
-    rows(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ${zoneOffsetSql(ctx.ws.timezone, "l.created_at", since, until)}), ?) label, MIN(l.created_at) t, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? GROUP BY label ORDER BY t`, [bucket, id, since, until]),
+    rows(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ${zoneOffsetSql(tz, "l.created_at", since, until)}), ?) label, MIN(l.created_at) t, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? GROUP BY label ORDER BY t`, [bucket, id, since, until]),
     // Aggregate each period once. Joining raw messages to enrollments would multiply both counts.
     rows(`SELECT c.name label, COALESCE(m.sent,0) a, COALESCE(e.enr,0) b FROM campaigns c
       LEFT JOIN (SELECT campaign_id, COUNT(*) sent FROM messages
@@ -79,11 +94,6 @@ export default async function Reports({ params, searchParams }: { params: Promis
   );
   return (
     <>
-      <PageHeader info={<ul><li><b>New leads</b>: leads added in the period. <b>Enrollments</b> and <b>Sales</b>: enrollments recorded in the period that were not refunded.</li><li><b>Conversion</b>: enrollments ÷ new leads, each counted on its own date, so it can pass 100% when old leads buy.</li><li>The charts below follow only the leads added in the period and show how many of them have enrolled so far.</li><li>Click a tile to open the matching leads or enrollments.</li></ul>} icon={<BarChart3Icon />} tone="teal" title="Enquiry to enrollment" desc="Enquiry-to-enrollment conversion: of the leads in the period, how many enrolled">
-        <DateRange href={`/${slug}/reports`} span={span} presets={LONG_PRESETS} keep={{ tab: "conversion" }} />
-              <FilterMenu bare />
-      </PageHeader>
-      {tabs}
       <div className="metric-grid mb-3">
         <Stat href={`/${slug}/leads?${spanQuery(span)}`} icon={<UserPlus />} tone="blue" label="New leads" change={pk ? chg(Number(k.leads), Number(pk.leads)) : null} value={Number(k.leads).toLocaleString("en-IN")} />
         <Stat href={`/${slug}/enrollments?${spanQuery(span)}`} icon={<GraduationCap />} tone="green" label="Enrollments" change={pk ? chg(Number(k.enr), Number(pk.enr)) : null} value={Number(k.enr).toLocaleString("en-IN")} />
