@@ -73,12 +73,13 @@ export function NavList({ groups, base }: { groups: ShellGroup[]; base: string }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
   const toggle = (group: string) => setCollapsed((old) => old.includes(group) ? old.filter((g) => g !== group) : [...old, group]);
+  const activeFolded = groups.some(g => collapsed.includes(g.group) && g.items.some(i => i.href === active));
   useEffect(() => {
     const list = nav.current, selected = list?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!selected || !list) return;
     const box = list.getBoundingClientRect(), row = selected.getBoundingClientRect();
-    if (row.top < box.top || row.bottom > box.bottom) list.scrollTop += row.top - box.top - box.height / 3;
-  }, [active]);
+    if (row.height && (row.top < box.top || row.bottom > box.bottom)) list.scrollTop += row.top - box.top - box.height / 3;
+  }, [active, activeFolded]);
   return (
     <nav ref={nav} aria-label="Main" className="side-nav">
       {groups.map((g) => (
