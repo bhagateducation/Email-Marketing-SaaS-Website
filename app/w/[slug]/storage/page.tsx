@@ -87,11 +87,14 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
           {CLEAN.map(([kind, title, count, desc]) => (
             <li key={kind} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <div className="min-w-[220px] flex-1"><div className="text-[13px] font-semibold text-ink">{title}</div><div className="text-[12px] text-mute">{count}</div><p className="mt-0.5 text-[12px]">{desc}</p></div>
-              <ActionForm action={clean} className="flex items-center gap-2">
-                <input type="hidden" name="kind" value={kind} />
-                <label className="inline-label whitespace-nowrap">Older than<select name="days" defaultValue="90" className="input" aria-label={`${title}: older than`}>{[30, 90, 180, 365].map((d) => <option key={d} value={d}>{d} days</option>)}</select></label>
-                <Submit className="btn-danger btn-sm" confirm={`Clear ${title.toLowerCase()} older than the chosen age? This cannot be undone.`}><Trash2 className="h-3.5 w-3.5" />Clear</Submit>
-              </ActionForm>
+              <Modal title={`Clear ${title.toLowerCase()}`} className="btn-danger btn-sm" label={<><Trash2 className="h-3.5 w-3.5" />Clear</>} resetOnClose>
+                <ActionForm action={clean} className="space-y-3">
+                  <input type="hidden" name="kind" value={kind} />
+                  <p className="text-copy">{desc} Clearing cannot be undone.</p>
+                  <label className="block"><span className="label">Older than</span><select name="days" defaultValue="90" className="input" aria-label={`${title}: older than`}>{[30, 90, 180, 365].map((d) => <option key={d} value={d}>{d} days</option>)}</select></label>
+                  <Submit className="btn-danger"><Trash2 className="h-3.5 w-3.5" />Confirm clear</Submit>
+                </ActionForm>
+              </Modal>
             </li>
           ))}
         </ul>
