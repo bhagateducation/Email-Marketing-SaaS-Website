@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import { CircleCheck, CirclePause, CircleX, Database, HeartPulse, Mail, Receipt, TriangleAlert, Webhook, Workflow } from "lucide-react";
 import { AutoRefresh } from "@/components/client";
@@ -27,6 +28,18 @@ export default async function Health({ params }: { params: Promise<{ slug: strin
   const { slug } = await params;
   const ctx = await wsPage(slug, "settings.manage");
   const { id, timezone: tz } = ctx.ws;
+  return <>
+    <AutoRefresh minutes={1} />
+    <PageHeader title="Health" icon={<HeartPulse />} desc={"Workspace health and delivery status · " + tz}>
+      <Link className="btn" href={`/${slug}/integrations`}>Integrations</Link>
+    </PageHeader>
+    <Suspense fallback={<div role="status" className="card p-4 text-sm text-mute">Checking workspace health…</div>}>
+      <HealthDetails slug={slug} ctx={ctx} id={id} tz={tz} />
+    </Suspense>
+  </>;
+}
+
+async function HealthDetails({ slug, ctx, id, tz }: { slug: string; ctx: Awaited<ReturnType<typeof wsPage>>; id: number; tz: string }) {
   const now = new Date(), from = new Date(+now - 864e5);
   const policy = readSendingPolicy(ctx.ws.mailprefs);
   const scoring = readScoring(ctx.ws.scoring);
@@ -61,10 +74,6 @@ export default async function Health({ params }: { params: Promise<{ slug: strin
   const ordered = [...events].sort((a, b) => states.indexOf(a.state) - states.indexOf(b.state));
   const at = (date: Date | null) => date ? fmtDate(date, tz, true) : "No activity yet";
   return <>
-    <AutoRefresh minutes={1} />
-    <PageHeader title="Health" icon={<HeartPulse />} desc={`Checked ${at(now)} · Updates every minute`}>
-      <Link className="btn" href={`/${slug}/integrations`}>Integrations</Link>
-    </PageHeader>
     <section className="metric-grid mb-3" aria-label="Health summary">
       {states.map((state) => {
         const Icon = indicator[state];

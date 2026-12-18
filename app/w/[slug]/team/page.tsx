@@ -16,9 +16,11 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
   const { slug } = await params;
   const ctx = await wsPage(slug, "team.manage");
   const id = ctx.ws.id;
-  const members = await q("SELECT m.*, u.name, COALESCE(u.email, m.invited_email) email, g.name grp FROM memberships m LEFT JOIN users u ON u.id=m.user_id LEFT JOIN permission_groups g ON g.id=m.group_id WHERE m.workspace_id=? AND m.status<>'revoked' ORDER BY m.status, m.id", [id]);
-  const groups = await q("SELECT * FROM permission_groups WHERE workspace_id=? ORDER BY name", [id]);
-  const [lim, use] = [await limitsFor(id), await usageFor(id)];
+  const [members, groups, lim, use] = await Promise.all([
+    q("SELECT m.*, u.name, COALESCE(u.email, m.invited_email) email, g.name grp FROM memberships m LEFT JOIN users u ON u.id=m.user_id LEFT JOIN permission_groups g ON g.id=m.group_id WHERE m.workspace_id=? AND m.status<>'revoked' ORDER BY m.status, m.id", [id]),
+    q("SELECT * FROM permission_groups WHERE workspace_id=? ORDER BY name", [id]),
+    limitsFor(id), usageFor(id),
+  ]);
   const roleOpts = Object.entries(ROLES).filter(([k]) => (k !== "owner" || ctx.role === "owner") && (k !== "custom" || groups.length > 0)).map(([k, v]) => [k, v.label] as [string, string]);
   const groupOpts = groups.map((g) => [g.id, g.name] as [number, string]);
 

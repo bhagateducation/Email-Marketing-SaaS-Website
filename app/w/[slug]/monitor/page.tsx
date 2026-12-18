@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import { Activity, Banknote, CalendarClock, Contact, Film, GraduationCap, Network } from "lucide-react";
 import { MonitorTable, type MonitorLine } from "@/components/monitor-table";
@@ -25,6 +26,22 @@ export default async function Monitor({ params, searchParams }: {
 }) {
   const { slug } = await params;
   const [ctx, sp, scope] = await Promise.all([wsPage(slug, "leads.view"), searchParams, readScope()]);
+  const { timezone } = ctx.ws;
+  const base = "/" + slug;
+  return <>
+    <PageHeader title="Live monitor" icon={<Activity />} desc={"Today’s AppX activity · " + timezone}>
+      <MonitorRefresh slug={slug} />
+      {ctx.can("settings.manage") && <Link className="btn" href={base + "/integrations/appx"}>AppX settings</Link>}
+    </PageHeader>
+    <Suspense fallback={<div role="status" className="card p-4 text-sm text-mute">Loading today’s activity…</div>}>
+      <MonitorDetails slug={slug} ctx={ctx} sp={sp} scope={scope} />
+    </Suspense>
+  </>;
+}
+
+async function MonitorDetails({ slug, ctx, sp, scope }: {
+  slug: string; ctx: Awaited<ReturnType<typeof wsPage>>; sp: { tab?: string }; scope: Awaited<ReturnType<typeof readScope>>;
+}) {
   const [tab, label] = tabs.find(([id]) => id === sp.tab) ?? tabs[0];
   const { id, timezone } = ctx.ws, { from } = spanOf({}, timezone, "today")!;
   const video = tab === "video", base = "/" + slug;
@@ -73,10 +90,6 @@ export default async function Monitor({ params, searchParams }: {
   ]);
 
   return <>
-    <PageHeader title="Live monitor" icon={<Activity />} desc={"Today’s AppX activity · " + timezone}>
-      <MonitorRefresh slug={slug} />
-      {ctx.can("settings.manage") && <Link className="btn" href={base + "/integrations/appx"}>AppX settings</Link>}
-    </PageHeader>
     <nav aria-label="Activity type" className="mb-3 grid grid-cols-2 gap-2 min-[480px]:grid-cols-5">
       {tabs.map(([key, title, Icon]) => <Link key={key} prefetch={false} href={"?tab=" + key} aria-current={key === tab ? "page" : undefined}
         className="card group flex min-w-0 flex-col justify-between gap-1.5 p-2.5 transition-colors last:col-span-2 hover:border-brand aria-current:border-brand aria-current:bg-brand/5 aria-current:ring-1 aria-current:ring-brand min-[480px]:last:col-span-1 xl:p-3">

@@ -18,15 +18,19 @@ export default async function Billing({ params, searchParams }: { params: Promis
   const sp = await searchParams;
   const ctx = await wsPage(slug, "billing.manage");
   const ws = ctx.ws, tz = ws.timezone;
-  const all = await getPlans(), plans = all.filter((p) => !p.price_lifetime), lifetimePlans = all.filter((p) => p.price_lifetime > 0);
   const lifetime = ws.billing_interval === "lifetime" && ws.status === "active";
-  const current = ws.plan_id ? await one("SELECT * FROM plans WHERE id=?", [ws.plan_id]) : null;
-  const pendingPlan = ws.pending_plan_id ? await one("SELECT name FROM plans WHERE id=?", [ws.pending_plan_id]) : null;
-  const [lim, use] = [await limitsFor(ws.id), await usageFor(ws.id)];
-  const invoices = await q("SELECT * FROM invoices WHERE workspace_id=? ORDER BY id DESC LIMIT 24", [ws.id]);
-  const history = await q("SELECT * FROM subscription_events WHERE workspace_id=? ORDER BY id DESC LIMIT 15", [ws.id]);
-  const open = await one("SELECT token, url, status FROM checkout_sessions WHERE workspace_id=? AND kind='saas' AND status IN ('pending','failed') ORDER BY id DESC LIMIT 1", [ws.id]);
-  const trialUsed = !!(await one("SELECT id FROM subscription_events WHERE workspace_id=? AND type='trial.started'", [ws.id]));
+  const [all, current, pendingPlan, lim, use, invoices, history, open, trial] = await Promise.all([
+    getPlans(),
+    ws.plan_id ? one("SELECT * FROM plans WHERE id=?", [ws.plan_id]) : null,
+    ws.pending_plan_id ? one("SELECT name FROM plans WHERE id=?", [ws.pending_plan_id]) : null,
+    limitsFor(ws.id), usageFor(ws.id),
+    q("SELECT * FROM invoices WHERE workspace_id=? ORDER BY id DESC LIMIT 24", [ws.id]),
+    q("SELECT * FROM subscription_events WHERE workspace_id=? ORDER BY id DESC LIMIT 15", [ws.id]),
+    one("SELECT token, url, status FROM checkout_sessions WHERE workspace_id=? AND kind='saas' AND status IN ('pending','failed') ORDER BY id DESC LIMIT 1", [ws.id]),
+    one("SELECT id FROM subscription_events WHERE workspace_id=? AND type='trial.started' LIMIT 1", [ws.id]),
+  ]);
+  const plans = all.filter((p) => !p.price_lifetime), lifetimePlans = all.filter((p) => p.price_lifetime > 0);
+  const trialUsed = !!trial;
   const live = !!ws.provider_subscription_id && ["active", "past_due"].includes(ws.status);
   const annual = (sp.interval ?? ws.billing_interval) === "annual";
   const sub = subscriptionAction.bind(null, slug);

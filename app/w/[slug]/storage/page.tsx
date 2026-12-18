@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import { HardDrive, Image as ImageIcon, Database, Trash2, Eraser, CalendarRange, Download, Timer } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -16,28 +17,11 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
   const { slug } = await params;
   const ctx = await wsPage(slug, "settings.manage");
   const id = ctx.ws.id;
-  const [use, lim, own, counts, files, years, keep] = await Promise.all([
-    storageOf(id), limitsFor(id), storageOverride(id),
-    one(`SELECT (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND html IS NOT NULL AND status IN ('sent','bounced','skipped')) bodies,
-                (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status IN ('sent','failed','bounced','skipped')) emails,
-                (SELECT COUNT(*) FROM inbound_events WHERE workspace_id=? AND status IN ('duplicate','rejected','ignored')) events,
-                (SELECT COUNT(*) FROM imports WHERE workspace_id=?) imports`, [id, id, id, id]),
-    q("SELECT hash, mime, LENGTH(data) size, created_at FROM assets WHERE workspace_id=? ORDER BY LENGTH(data) DESC LIMIT 60", [id]),
-    yearCounts(id), retentionOf(id),
-  ]);
-  const thisYear = new Date().getUTCFullYear(), base = `/${slug}/storage/archive`;
-  const age = (d: number) => (d === 0 ? "Keep for ever" : d % 365 === 0 ? `After ${d / 365} year${d > 365 ? "s" : ""}` : `After ${d} days`);
+  const [use, lim, own] = await Promise.all([storageOf(id), limitsFor(id), storageOverride(id)]);
   const used = usedMb(use), max = lim.storage, unl = isUnlimited(max);
   const pct = unl || !max ? 0 : Math.round((used / max) * 100);
   const parts = Object.entries(use.parts).filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1]);
   const total = use.files + use.data || 1;
-  const del = deleteFile.bind(null, slug), clean = cleanData.bind(null, slug), n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
-  const CLEAN: [string, string, string, string][] = [
-    ["bodies", "Saved email text", `${n(counts?.bodies)} sent emails still keep their full text`, "Removes the text and pictures of old emails. The email log, opens, clicks and reports stay as they are."],
-    ["emails", "Email log", `${n(counts?.emails)} sent, failed, bounced or skipped emails`, "Deletes old emails from the log. Their opens, clicks and report numbers go too, and an old campaign could be sent again to the same students."],
-    ["events", "Failed app events", `${n(counts?.events)} rejected, duplicate or ignored app calls`, "Deletes app calls that did not create any data. Your sales and signups are not touched."],
-    ["imports", "Import history", `${n(counts?.imports)} past CSV imports`, "Deletes the record of old imports, including their list of invalid rows. Imported students stay."],
-  ];
   return (
     <>
       <PageHeader icon={<HardDrive />} tone="slate" title="Storage" desc={unl ? "Unlimited storage on your plan" : `${fmtMb(used)} of ${fmtMb(max)} used`}
@@ -64,7 +48,26 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
           </ul>
         </Card>
 
-        <Card title="Uploaded files" icon={<ImageIcon />} pad={false} className="lg:col-span-2" sub="Largest first · delete files you no longer use to free space" info={<p>Every image and file uploaded to this workspace, largest first. Deleting one frees its space at once, but emails and pages that still use it will show a broken image.</p>}>
+        <Suspense fallback={<Card title="Uploaded files"><p role="status" className="text-sm text-mute">Loading files…</p></Card>}>
+          <UploadedFiles id={id} slug={slug} tz={ctx.ws.timezone} />
+        </Suspense>
+      </div>
+      <Suspense fallback={<Card title="Free up space" className="mt-3"><p role="status" className="text-sm text-mute">Loading log counts…</p></Card>}>
+        <Cleanup id={id} slug={slug} />
+      </Suspense>
+      <Suspense fallback={<Card title="Data by year" className="mt-3"><p role="status" className="text-sm text-mute">Loading archive…</p></Card>}>
+        <ArchiveSettings id={id} slug={slug} />
+      </Suspense>
+    </>
+  );
+}
+
+const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
+
+async function UploadedFiles({ id, slug, tz }: { id: number; slug: string; tz: string }) {
+  const files = await q("SELECT hash, mime, LENGTH(data) size, created_at FROM assets WHERE workspace_id=? ORDER BY LENGTH(data) DESC LIMIT 60", [id]);
+  const del = deleteFile.bind(null, slug);
+  return <Card title="Uploaded files" icon={<ImageIcon />} pad={false} className="lg:col-span-2" sub="Largest first · delete files you no longer use to free space" info={<p>Every image and file uploaded to this workspace, largest first. Deleting one frees its space at once, but emails and pages that still use it will show a broken image.</p>}>
           {files.length === 0 ? <Empty title="No uploaded files" desc="Logos and images you upload for emails and pages show here." /> : (
             <Table head={["File", "Type", "Size", "Uploaded", ""]}>
               {files.map((f) => (
@@ -73,16 +76,28 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
                   <td><a href={`/a/${f.hash}`} target="_blank" rel="noreferrer" className="flex items-center gap-2"><img src={`/a/${f.hash}`} alt="" loading="lazy" className="h-9 w-9 rounded-md bg-gray-100 object-cover ring-1 ring-line" /><span className="text-[11.5px] text-mute">{String(f.hash).slice(0, 10)}…</span></a></td>
                   <td><Badge>{String(f.mime).replace("image/", "").toUpperCase()}</Badge></td>
                   <td className="tabular-nums font-semibold text-ink">{fmtBytes(Number(f.size))}</td>
-                  <td className="whitespace-nowrap">{fmtDate(f.created_at, ctx.ws.timezone)}</td>
+                  <td className="whitespace-nowrap">{fmtDate(f.created_at, tz)}</td>
                   <td><ActionButton action={del} fields={{ hash: String(f.hash) }} className="btn-danger btn-sm" confirm="Delete this file? Emails or pages using it will show no image." title="Delete file"><Trash2 className="h-3.5 w-3.5" /></ActionButton></td>
                 </tr>
               ))}
             </Table>
           )}
-        </Card>
-      </div>
+        </Card>;
+}
 
-      <Card title="Free up space" icon={<Eraser />} className="mt-3" sub="Clear old logs you no longer need. Items must be at least 30 days old." info={<p>These clear logs, never your students, courses, sales or pages. Each button shows what goes. Clearing cannot be undone, and the meter above updates within a minute.</p>} pad={false}>
+async function Cleanup({ id, slug }: { id: number; slug: string }) {
+  const counts = await one(`SELECT (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND html IS NOT NULL AND status IN ('sent','bounced','skipped')) bodies,
+                (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status IN ('sent','failed','bounced','skipped')) emails,
+                (SELECT COUNT(*) FROM inbound_events WHERE workspace_id=? AND status IN ('duplicate','rejected','ignored')) events,
+                (SELECT COUNT(*) FROM imports WHERE workspace_id=?) imports`, [id, id, id, id]);
+  const clean = cleanData.bind(null, slug);
+  const CLEAN: [string, string, string, string][] = [
+    ["bodies", "Saved email text", `${n(counts?.bodies)} sent emails still keep their full text`, "Removes the text and pictures of old emails. The email log, opens, clicks and reports stay as they are."],
+    ["emails", "Email log", `${n(counts?.emails)} sent, failed, bounced or skipped emails`, "Deletes old emails from the log. Their opens, clicks and report numbers go too, and an old campaign could be sent again to the same students."],
+    ["events", "Failed app events", `${n(counts?.events)} rejected, duplicate or ignored app calls`, "Deletes app calls that did not create any data. Your sales and signups are not touched."],
+    ["imports", "Import history", `${n(counts?.imports)} past CSV imports`, "Deletes the record of old imports, including their list of invalid rows. Imported students stay."],
+  ];
+  return <Card title="Free up space" icon={<Eraser />} className="mt-3" sub="Clear old logs you no longer need. Items must be at least 30 days old." info={<p>These clear logs, never your students, courses, sales or pages. Each button shows what goes. Clearing cannot be undone, and the meter above updates within a minute.</p>} pad={false}>
         <ul className="divide-y divide-line/70">
           {CLEAN.map(([kind, title, count, desc]) => (
             <li key={kind} className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -98,9 +113,14 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
             </li>
           ))}
         </ul>
-      </Card>
+      </Card>;
+}
 
-      <div className="mt-3 grid min-w-0 items-start gap-2.5 lg:grid-cols-[1.4fr_1fr]">
+async function ArchiveSettings({ id, slug }: { id: number; slug: string }) {
+  const [years, keep] = await Promise.all([yearCounts(id), retentionOf(id)]);
+  const thisYear = new Date().getUTCFullYear(), base = `/${slug}/storage/archive`;
+  const age = (d: number) => (d === 0 ? "Keep for ever" : d % 365 === 0 ? `After ${d / 365} year${d > 365 ? "s" : ""}` : `After ${d} days`);
+  return <div className="mt-3 grid min-w-0 items-start gap-2.5 lg:grid-cols-[1.4fr_1fr]">
         <Card title="Data by year" icon={<CalendarRange />} pad={false} sub="Download a year to keep it on your computer, then delete it here to free space"
           info={<ul><li>How many emails and app events each year holds (calendar years, UTC).</li><li><b>Download</b> saves that year as a CSV file you can open in Excel. The email file has the log (who, subject, status, opens, clicks) without the email text.</li><li><b>Delete</b> is for past years only and cannot be undone. Deleting app events also removes that year from Analytics; students, courses and enrollments are never deleted here.</li></ul>}>
           {years.length === 0 ? <Empty title="No emails or app events yet" /> : (
@@ -149,7 +169,5 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
             <Submit>Save clean-up</Submit>
           </ActionForm>
         </Card>
-      </div>
-    </>
-  );
+      </div>;
 }

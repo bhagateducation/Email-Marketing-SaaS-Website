@@ -48,7 +48,7 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
     one("SELECT COUNT(*) n FROM templates WHERE workspace_id=?", [ws.id]),
     one("SELECT COUNT(*) n, COALESCE(SUM(status='active'),0) active FROM workflows WHERE workspace_id=?", [ws.id]),
     integrationStatus(ws),
-    one("SELECT COUNT(*) n FROM leads WHERE workspace_id=?", [ws.id]),
+    one(want === "data" ? "SELECT COUNT(*) n FROM leads WHERE workspace_id=?" : "SELECT EXISTS(SELECT 1 FROM leads WHERE workspace_id=? LIMIT 1) n", [ws.id]),
   ]);
   const foot = brand.mail?.foot, ownMail = !!(sender.smtp_host && sender.smtp_user && sender.smtp_pass), sent = canSend(ws as never);
   const connected = (k: string) => status.find((x) => x.key === k)?.state === "connected";

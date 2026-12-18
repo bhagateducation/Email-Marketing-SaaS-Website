@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import { wsPage } from "@/lib/auth";
 import { LabelIcon } from "@/components/icons";
@@ -24,7 +25,6 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
   const ctx = await wsPage(slug, "settings.manage");
   const { ws, brand } = ctx;
   const own = String(ws.custom_domain ?? ""), verified = !!ws.domain_verified_at;
-  const [live, ips] = await Promise.all([own && verified ? domainLive(own) : false, targetIps()]);
   const scoring = readScoring(ws.scoring);
   const apex = own && own.split(".").length === 2;
   return (
@@ -62,6 +62,24 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
           </ActionForm>
         </Card></div>
         </div>
+        <Suspense fallback={<Card title="Your own domain"><p role="status" className="text-sm text-mute">Checking domain status…</p></Card>}>
+          <DomainSettings slug={slug} own={own} verified={verified} apex={!!apex} />
+        </Suspense>
+        <div id="more-settings"><Card title="More settings" icon={<SettingsIcon />} className="mt-3">
+          <ul className="grid gap-1.5 text-[12.5px] sm:grid-cols-2 xl:grid-cols-1">
+            {([["/team", "Team & roles", "Invite people and choose what each can do", UsersRound, "team.manage"], ["/billing", "Plan & billing", "Your plan, usage and invoices", CreditCard, "billing.manage"], ["/storage", "Storage & data", "Space used, year-wise download and clean-up", HardDrive, "settings.manage"], ["/emails?tab=design", "Email design & footer", "How every email looks", Palette, "settings.manage"], ["/integrations", "Integrations", "Appx, Razorpay, email sending, AI agent", Plug, "settings.manage"]] as const).filter(([, , , , p]) => ctx.can(p)).map(([h, l, d, I]) => (
+              <li key={h}><Link href={`/${slug}${h}`} className="group flex items-center gap-2.5 rounded-xl border border-line px-2.5 py-2 transition hover:border-indigo-200 hover:bg-indigo-50/50"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ico ico-royal"><I className="h-4 w-4" /></span><span className="min-w-0 flex-1"><span className="block font-semibold text-ink">{l}</span><span className="block break-words text-[11.5px] text-mute">{d}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-mute transition group-hover:translate-x-0.5" /></Link></li>
+            ))}
+          </ul>
+        </Card></div>
+      </div>
+    </>
+  );
+}
+
+async function DomainSettings({ slug, own, verified, apex }: { slug: string; own: string; verified: boolean; apex: boolean }) {
+  const [live, ips] = await Promise.all([own && verified ? domainLive(own) : false, targetIps()]);
+  return (
         <div id="domain" className="scroll-mt-20"><Card title="Your own domain" icon={<Globe />}
           actions={own ? <Badge tone={live ? "green" : verified ? "blue" : "orange"}>{live ? "live" : verified ? "DNS ok · SSL pending" : "waiting for DNS"}</Badge> : undefined}
           info={<><p>Open this panel on your business&apos;s own address, for example <b>panel.yourinstitute.com</b>, instead of {mainHost()}.</p><ul><li>Save the domain, then add the DNS record shown at your domain provider (GoDaddy, Hostinger, Cloudflare…).</li><li>Press <b>Check now</b>. When DNS is right, the secure connection (SSL) is set up for you, usually within an hour.</li><li>Logins, emails and links keep working on the main address too.</li><li>On Cloudflare, set the record to <b>DNS only</b> (grey cloud).</li></ul></>}>
@@ -86,15 +104,6 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
               </div>
             </>
           )}
-        </Card>
-        <Card title="More settings" icon={<SettingsIcon />} className="mt-3">
-          <ul className="grid gap-1.5 text-[12.5px] sm:grid-cols-2 xl:grid-cols-1">
-            {([["/team", "Team & roles", "Invite people and choose what each can do", UsersRound, "team.manage"], ["/billing", "Plan & billing", "Your plan, usage and invoices", CreditCard, "billing.manage"], ["/storage", "Storage & data", "Space used, year-wise download and clean-up", HardDrive, "settings.manage"], ["/emails?tab=design", "Email design & footer", "How every email looks", Palette, "settings.manage"], ["/integrations", "Integrations", "Appx, Razorpay, email sending, AI agent", Plug, "settings.manage"]] as const).filter(([, , , , p]) => ctx.can(p)).map(([h, l, d, I]) => (
-              <li key={h}><Link href={`/${slug}${h}`} className="group flex items-center gap-2.5 rounded-xl border border-line px-2.5 py-2 transition hover:border-indigo-200 hover:bg-indigo-50/50"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ico ico-royal"><I className="h-4 w-4" /></span><span className="min-w-0 flex-1"><span className="block font-semibold text-ink">{l}</span><span className="block break-words text-[11.5px] text-mute">{d}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-mute transition group-hover:translate-x-0.5" /></Link></li>
-            ))}
-          </ul>
         </Card></div>
-      </div>
-    </>
   );
 }
