@@ -2,7 +2,7 @@
 html:has(.panel-shell) {
   --radius-card: 12px;
   --radius-ctl: 9px;
-  scrollbar-gutter: auto;
+  scrollbar-gutter: stable;
 }
 html:not([data-theme="dark"]):has(.panel-shell) {
   --bg: #f3f7fa; --card2: #f7f9fc; --border: #dfe6ee; --line: #ebeff5;
@@ -274,7 +274,7 @@ html[data-theme="dark"] .side {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.side .side-nav { padding: 10px 11px 14px; scrollbar-color: transparent transparent; }
+.side .side-nav { padding: 10px 11px 14px; scrollbar-color: transparent transparent; overflow-anchor: none; }
 .side .side-nav:is(:hover,:focus-within) { scrollbar-color: var(--ctl) transparent; }
 .side .side-group .side-item {
   gap: 11px;
@@ -282,6 +282,13 @@ html[data-theme="dark"] .side {
   padding-inline: 12px;
   font-size: 13px;
   font-weight: 550;
+  transition: background-color .14s ease-out, color .12s ease-out, box-shadow .16s ease-out;
+}
+.side .side-group .side-item:active { transform: none; }
+.side .side-group .side-item > svg { transition: color .12s ease-out; }
+@media (prefers-reduced-motion: no-preference) {
+  .panel-shell main > .panel-heading { animation: panel-enter .15s ease-out; }
+  @keyframes panel-enter { from { opacity: .75; transform: translateY(2px); } }
 }
 .side .side-group .side-item > svg { width: 17px; height: 17px; stroke-width: 2.2; color: var(--menu-icon); }
 .side .side-group .side-item:hover { background: var(--menu-hover); }

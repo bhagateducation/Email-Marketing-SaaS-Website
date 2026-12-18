@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -74,11 +74,37 @@ export function NavList({ groups, base }: { groups: ShellGroup[]; base: string }
   }, [active]);
   const toggle = (group: string) => setCollapsed((old) => old.includes(group) ? old.filter((g) => g !== group) : [...old, group]);
   const activeFolded = groups.some(g => collapsed.includes(g.group) && g.items.some(i => i.href === active));
-  useEffect(() => {
+  const path = usePathname();
+  const scrollKey = "menu-position:" + base;
+  const remember = (href: string) => {
+    const list = nav.current;
+    if (list?.closest(".side-slot")) {
+      try {
+        sessionStorage.setItem(scrollKey, JSON.stringify({ href, top: list.scrollTop, at: Date.now() }));
+      } catch { /* Storage is optional in private browsing. */ }
+    }
+    pick(href);
+  };
+  useLayoutEffect(() => {
+    const list = nav.current;
+    if (!list?.closest(".side-slot")) return;
+    try {
+      const saved = sessionStorage.getItem(scrollKey);
+      if (!saved) return;
+      sessionStorage.removeItem(scrollKey);
+      const { href, top, at } = JSON.parse(saved);
+      if (publicPathname(path) === base + href.split("?")[0] && Date.now() - at < 15000 && Number.isFinite(top)) {
+        list.scrollTop = top;
+      }
+    } catch { /* Leave the browser's scroll position intact. */ }
+  }, [path, base, scrollKey]);
+  useLayoutEffect(() => {
     const list = nav.current, selected = list?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!selected || !list) return;
     const box = list.getBoundingClientRect(), row = selected.getBoundingClientRect();
-    if (row.height && (row.top < box.top || row.bottom > box.bottom)) list.scrollTop += row.top - box.top - box.height / 3;
+    if (!row.height) return;
+    if (row.top < box.top) list.scrollTop += row.top - box.top - 6;
+    else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom + 6;
   }, [active, activeFolded]);
   return (
     <nav ref={nav} aria-label="Main" className="side-nav">
@@ -88,7 +114,7 @@ export function NavList({ groups, base }: { groups: ShellGroup[]; base: string }
             <span>{g.group}</span><ChevronDown aria-hidden />
           </button>
           {g.items.map((i) => (
-            <Link {...intent(i)} key={i.href} href={base + i.href} aria-current={i.href === active ? "page" : undefined} title={i.label} aria-label={i.label} className="side-item" onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) pick(i.href); }}>
+            <Link {...intent(i)} key={i.href} href={base + i.href} aria-current={i.href === active ? "page" : undefined} title={i.label} aria-label={i.label} className="side-item" onNavigate={() => remember(i.href)}>
               <NavIcon key="icon" name={i.icon} />
               <span key="label" className="side-label min-w-0 flex-1 truncate">{i.label}</span>
               {i.locked && <Lock key="lock" className="side-label side-lock" aria-label="Paid plans" />}
