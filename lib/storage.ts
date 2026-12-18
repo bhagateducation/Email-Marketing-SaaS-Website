@@ -12,10 +12,11 @@ const SKIP = new Set(["assets", "audit_logs", "invoices", "checkout_sessions", "
 /** Friendly group names for the breakdown; anything else is "Other data". */
 const GROUP: Record<string, string> = { leads: "Students & leads", lead_notes: "Students & leads", enrollments: "Enrollments & sales", messages: "Emails sent", inbound_events: "App events", video_views: "App events", intent_signals: "App events", lead_scores: "Students & leads", call_logs: "Students & leads", call_state: "Students & leads", campaigns: "Campaigns & templates", templates: "Campaigns & templates", pages: "Landing pages" };
 
-let memo: { at: number; data: Map<number, StorageUse> } | null = null;
+type StorageCache = { memo: { at: number; data: Map<number, StorageUse> } | null; pending: Promise<Map<number, StorageUse>> | null };
+const state = (globalThis as typeof globalThis & { __storageCache?: StorageCache }).__storageCache ??= { memo: null, pending: null };
+const TTL = 10 * 60_000;
 
-export async function storageAll(fresh = false): Promise<Map<number, StorageUse>> {
-  if (!fresh && memo && Date.now() - memo.at < 10 * 60_000) return memo.data;
+async function readStorage(): Promise<Map<number, StorageUse>> {
   const out = new Map<number, StorageUse>();
   const get = (id: number) => { let u = out.get(id); if (!u) out.set(id, (u = { files: 0, fileCount: 0, data: 0, parts: {} })); return u; };
   for (const r of await q("SELECT workspace_id w, COUNT(*) n, COALESCE(SUM(LENGTH(data)),0) b FROM assets WHERE workspace_id IS NOT NULL GROUP BY workspace_id")) {
@@ -34,8 +35,24 @@ export async function storageAll(fresh = false): Promise<Map<number, StorageUse>
     const u = get(Number(r.w)), b = Number(r.n) * Number(t.avg), g = GROUP[t.t] ?? "Other data";
     u.data += b; u.parts[g] = (u.parts[g] ?? 0) + b;
   }
-  memo = { at: Date.now(), data: out };
   return out;
+}
+
+/** Share the expensive database-wide count across concurrent requests and bundles. */
+export async function storageAll(fresh = false): Promise<Map<number, StorageUse>> {
+  if (!fresh && state.memo && Date.now() - state.memo.at < TTL) return state.memo.data;
+  if (!state.pending) {
+    state.pending = readStorage().then(data => { state.memo = { at: Date.now(), data }; return data; })
+      .finally(() => { state.pending = null; });
+  }
+  return state.pending;
+}
+
+/** A render can use the last snapshot without waiting for the full database count. */
+export function storageSnapshot(wsId: number) {
+  const hit = state.memo;
+  return { data: hit ? hit.data.get(wsId) ?? { files: 0, fileCount: 0, data: 0, parts: {} } : null,
+    stale: !hit || Date.now() - hit.at >= TTL };
 }
 
 export const storageOf = async (wsId: number, fresh = false) => (await storageAll(fresh)).get(wsId) ?? { files: 0, fileCount: 0, data: 0, parts: {} };
@@ -43,7 +60,7 @@ export const storageOf = async (wsId: number, fresh = false) => (await storageAl
 export const usedMb = (u: StorageUse) => Math.ceil((u.files + u.data) / MB);
 /** Counts a new upload straight away, so two uploads in the same 10 minutes both count. */
 export function addFileBytes(wsId: number, bytes: number) {
-  const u = memo?.data.get(wsId);
+  const u = state.memo?.data.get(wsId);
   if (u) { u.files += bytes; u.fileCount++; u.parts.Files = (u.parts.Files ?? 0) + bytes; }
 }
 

@@ -1,6 +1,5 @@
 // Every number on the dashboard, in one place: the page and the warm-up after a restart (lib/warm.ts) ask for exactly the same ones.
 import { appActivity } from "./app-activity";
-import { limitsFor, usageFor } from "./billing";
 import { CALL_DUE_SQL } from "./call-log";
 import { one, q } from "./db";
 import { HOT_BASE, JOINED_BASE, JOINED_SCORE } from "./domain";
@@ -34,9 +33,10 @@ export function overview(id: number, tz: string, { from, to }: { from: Date; to:
          FROM leads l WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ?`, [id, from, to])),
     sources: () => fast(key("sources"), id, () => q("SELECT source, COUNT(*) n FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ? GROUP BY source ORDER BY n DESC LIMIT 12", [id, from, to])),
     sales: () => fast(key("sales"), id, () => latestSales(id, from, to)),
-    todo: () => fast(`ov|${id}|todo`, id, () => Promise.all([
-      one(`SELECT (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)) failed,
-                  (SELECT COUNT(*) FROM scholarship_applications WHERE workspace_id=? AND status='pending') apps`, [id, id]), usageFor(id), limitsFor(id)])),
+    todo: () => fast(`ov|${id}|todo`, id, () => one(
+      `SELECT (SELECT COUNT(*) FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)) failed,
+                  (SELECT COUNT(*) FROM scholarship_applications WHERE workspace_id=? AND status='pending') apps,
+                  (SELECT COUNT(*) FROM leads WHERE workspace_id=?) contacts`, [id, id, id])),
     calls: () => fast(`dcall|${id}`, id, () => q(`SELECT l.id, l.name, l.email, l.phone, ${JOINED_SCORE} score, h.top_course FROM ${SCORED_FROM} WHERE l.workspace_id=?
       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') AND l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 DAY)
       AND ${CALL_DUE_SQL} AND ${JOINED_BASE} >= ${HOT_BASE} HAVING score >= 50 ORDER BY score DESC, h.seen_at DESC, l.id DESC LIMIT 6`, [id])),

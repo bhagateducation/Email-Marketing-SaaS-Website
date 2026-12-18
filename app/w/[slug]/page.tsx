@@ -7,7 +7,10 @@ import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { fast } from "@/lib/fast";
 import { memoTime } from "@/lib/memo";
-import { money } from "@/lib/billing";
+import { after } from "next/server";
+import { bump } from "@/lib/live";
+import { storageOf, storageSnapshot, usedMb } from "@/lib/storage";
+import { limitsFor, money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { fmtMb, sentence } from "@/lib/fmt";
 import { waNumber } from "@/lib/hot-leads";
@@ -41,12 +44,24 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const read = overview(id, tz, { from, to });
 
   const attention = async () => {
-    const [r, use, lim] = await read.todo();
+    const r = await read.todo();
     const items: [string, string, string][] = [];
     if (canMail && Number(r?.failed)) items.push([`${num(r!.failed)} emails failed in 24 hours`, `${base}/reports?range=today`, "See why"]);
     if (ctx.can("scholarships.review") && Number(r?.apps)) items.push([`${num(r!.apps)} scholarship application${Number(r!.apps) > 1 ? "s" : ""} waiting`, `${base}/offers?tab=scholarships`, "Review"]);
-    if (ctx.can("settings.manage") && use.storage >= lim.storage * 0.8) items.push([`Storage is ${Math.min(100, Math.round((use.storage / lim.storage) * 100))}% full (${fmtMb(use.storage)} of ${fmtMb(lim.storage)})`, `${base}/storage`, "Free up space"]);
-    return { items, contacts: use.contacts };
+    if (ctx.can("settings.manage")) {
+      const snapshot = storageSnapshot(id);
+      if (snapshot.stale) after(async () => {
+        try {
+          const fresh = await storageOf(id, true);
+          if (!snapshot.data || usedMb(fresh) !== usedMb(snapshot.data)) bump(id);
+        } catch (e) { console.error("[overview] storage refresh", e); }
+      });
+      if (snapshot.data) {
+        const lim = await limitsFor(id), used = usedMb(snapshot.data);
+        if (used >= lim.storage * 0.8) items.push(["Storage is " + Math.min(100, Math.round(used / lim.storage * 100)) + "% full (" + fmtMb(used) + " of " + fmtMb(lim.storage) + ")", base + "/storage", "Free up space"]);
+      }
+    }
+    return { items, contacts: Number(r?.contacts ?? 0) };
   };
 
   // Unpaid students most likely to buy, with a phone number and due a call. Emails add at most 20 points, so under HOT_BASE nobody reaches 50.
