@@ -33,27 +33,6 @@ export default async function Monitor({ params, searchParams }: {
   const videos = "v.workspace_id=? AND v.last_at>=? AND v.last_at<=UTC_TIMESTAMP()" +
     (scope ? " AND EXISTS (SELECT 1 FROM courses c WHERE c.workspace_id=v.workspace_id AND c.id=v.course_id AND " + kindSql("c") + "=?)" : "");
   const videoParams = scope ? [id, from, scope] : [id, from];
-  const [counts, rows, popular] = await Promise.all([
-    memo("feed|" + [id, +from, scope].join("|"), 12_000, async () => {
-      const [events, clips] = await Promise.all([
-        q("SELECT e.event,COUNT(*) n FROM inbound_events e " + (scope ? leads : "") + " WHERE " + filter + " GROUP BY e.event", [id, from]),
-        q("SELECT COUNT(*) n FROM video_views v WHERE " + videos, videoParams),
-      ]);
-      const sums = new Map<string, number>([["video", Number(clips[0].n)]]);
-      for (const row of events) {
-        if (row.event === "video-watched") continue;
-        const key = ["signup","purchase","demo-lead"].includes(row.event) ? row.event : "other";
-        sums.set(key, (sums.get(key) || 0) + Number(row.n));
-      }
-      return sums;
-    }),
-    // Drive the feed from ws_last, stopping after 50 matching watches. Joining
-    // students first forces a sort of every watch in the workspace.
-    video ? q("SELECT v.video_key,v.lead_id,l.name,l.email,l.phone,v.course,v.title,v.last_at at_time,v.views FROM video_views v STRAIGHT_JOIN leads l ON l.workspace_id=v.workspace_id AND l.id=v.lead_id WHERE " + videos + " ORDER BY v.last_at DESC, v.lead_id DESC, v.video_key DESC LIMIT 50", videoParams)
-      : q("SELECT e.id,e.event,e.payload,e.created_at at_time,l.id lead_id,l.name,l.email,l.phone FROM inbound_events e " + leads + " WHERE " + filter + " AND " + (tab === "other" ? other : "e.event=?") + " ORDER BY e.created_at DESC,e.id DESC LIMIT 50", tab === "other" ? [id, from] : [id, from, tab]),
-    video ? memo("feed-top|" + [id, +from, scope].join("|"), 60_000, () =>
-      q("SELECT v.course, v.title, COUNT(DISTINCT v.lead_id) students FROM video_views v WHERE " + videos + " GROUP BY v.course,v.title ORDER BY students DESC, v.title LIMIT 5", videoParams), 90_000) : [],
-  ]);
   const clock = new Intl.DateTimeFormat("en-IN", { timeZone: timezone, hour: "numeric", minute: "2-digit", second: "2-digit" });
   const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
   const head = video ? ["Student", "Video", "Course", "Total views", "Last watch"]
@@ -70,9 +49,32 @@ export default async function Monitor({ params, searchParams }: {
     const info = tab === "signup" ? [detail.district, detail.state].filter(Boolean).join(", ") : tab === "other" ? eventLabel(r.event) : detail.course;
     return { ...student, key: String(r.id), fields: [r.phone || "—", info || "—", tab === "purchase" ? money.format(detail.amount) : r.email || "—"] };
   }
+
+  const [counts, rows, popular] = await Promise.all([
+    memo("feed|" + [id, +from, scope].join("|"), 12_000, async () => {
+      const [events, clips] = await Promise.all([
+        q("SELECT e.event,COUNT(*) n FROM inbound_events e " + (scope ? leads : "") + " WHERE " + filter + " GROUP BY e.event", [id, from]),
+        q("SELECT COUNT(*) n FROM video_views v WHERE " + videos, videoParams),
+      ]);
+      const sums = new Map<string, number>([["video", Number(clips[0].n)]]);
+      for (const row of events) {
+        if (row.event === "video-watched") continue;
+        const key = ["signup","purchase","demo-lead"].includes(row.event) ? row.event : "other";
+        sums.set(key, (sums.get(key) || 0) + Number(row.n));
+      }
+      return sums;
+    }),
+    // Drive the feed from ws_last, stopping after 50 matching watches. Joining
+    // students first forces a sort of every watch in the workspace.
+    memo("feed-rows|" + [id, +from, scope, tab].join("|"), 8_000, async () => (video ? await q("SELECT v.video_key,v.lead_id,l.name,l.email,l.phone,v.course,v.title,v.last_at at_time,v.views FROM video_views v STRAIGHT_JOIN leads l ON l.workspace_id=v.workspace_id AND l.id=v.lead_id WHERE " + videos + " ORDER BY v.last_at DESC, v.lead_id DESC, v.video_key DESC LIMIT 50", videoParams)
+      : await q("SELECT e.id,e.event,e.payload,e.created_at at_time,l.id lead_id,l.name,l.email,l.phone FROM inbound_events e " + leads + " WHERE " + filter + " AND " + (tab === "other" ? other : "e.event=?") + " ORDER BY e.created_at DESC,e.id DESC LIMIT 50", tab === "other" ? [id, from] : [id, from, tab])).map(line)),
+    video ? memo("feed-top|" + [id, +from, scope].join("|"), 60_000, () =>
+      q("SELECT v.course, v.title, COUNT(DISTINCT v.lead_id) students FROM video_views v WHERE " + videos + " GROUP BY v.course,v.title ORDER BY students DESC, v.title LIMIT 5", videoParams), 90_000) : [],
+  ]);
+
   return <>
     <PageHeader title="Live monitor" icon={<Activity />} desc={"Today’s AppX activity · " + timezone}>
-      <MonitorRefresh />
+      <MonitorRefresh slug={slug} />
       {ctx.can("settings.manage") && <Link className="btn" href={base + "/integrations/appx"}>AppX settings</Link>}
     </PageHeader>
     <nav aria-label="Activity type" className="mb-3 grid grid-cols-2 gap-2 min-[480px]:grid-cols-5">
@@ -88,7 +90,7 @@ export default async function Monitor({ params, searchParams }: {
       </Link>)}
     </nav>
     <Card title={label} icon={<CalendarClock />} pad={false} sub={video ? "One row per student and video. Total views include previous days." : "Latest 50 accepted events today, excluding retries."}>
-      {rows.length > 0 ? <MonitorTable canExport={ctx.can("leads.export")} head={head} tab={tab} rows={rows.map(line)} /> :
+      {rows.length > 0 ? <MonitorTable canExport={ctx.can("leads.export")} head={head} tab={tab} rows={rows} /> :
         <Empty title="No matching activity today" desc="New events will appear here as they arrive." />}
     </Card>
     {popular.length > 0 && <Card title="Most watched today" className="mt-4" sub="Ranked by distinct students" pad={false}>
