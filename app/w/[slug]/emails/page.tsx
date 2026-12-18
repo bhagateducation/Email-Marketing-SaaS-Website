@@ -63,6 +63,39 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const kind = sp.kind === "campaign" || sp.kind === "auto" ? sp.kind : sp.tab === "auto" || sp.tab === "campaign" ? sp.tab : "";
   const span = spanOf(sp, tz, tab === "live" ? "today" : listDefault(sp)); // date filter of the Live dashboard and the Email logs; none = all time
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", kind, ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
+  return (
+    <>
+      <PageHeader title={HEAD[tab][0]} icon={HEAD[tab][2]} tone="pink" desc={HEAD[tab][1]}>
+        {tab === "log" && <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status, kind }} />}
+        {tab === "live" && <>
+          <DateRange href={base} span={span} all keep={{ tab, kind }} />
+          <form className="filters" action={base}>
+            <input type="hidden" name="tab" value={tab} />
+            {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+            <FilterMenu count={kind ? 1 : 0} clearHref={qs({ kind: "" })}>
+              <label className="block"><span className="label"><LabelIcon text="Email type" />Email type</span><select name="kind" defaultValue={kind} className="input" aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaign emails</option><option value="auto">Automatic emails</option></select></label>
+            </FilterMenu>
+          </form>
+        </>}
+        {(tab === "overview" || tab === "target") && <FilterMenu bare />}
+        <Link href={`/${slug}/campaigns`} className="btn-primary"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
+      </PageHeader>
+      {(tab === "live" || tab === "log") && <EmailNav slug={slug} section={tab} can={ctx.can} />}
+      {tab === "overview" && <EmailNav slug={slug} section="reports" current="summary" can={ctx.can} />}
+      {tab === "target" && <EmailNav slug={slug} section="campaigns" current="target" can={ctx.can} />}
+      {(tab === "settings" || tab === "design") && <EmailNav slug={slug} section="settings" current={tab === "design" ? "design" : "delivery"} can={ctx.can} />}
+      {tab === "design" && (ctx.can("settings.manage") ? <EmailDesignCards slug={slug} ws={ctx.ws} brand={ctx.brand} /> : <Empty title="Only people who manage settings can change the email design" />)}
+      <Suspense fallback={<Card title="Email activity"><p role="status" className="text-sm text-mute">Loading email activity…</p></Card>}>
+        <EmailContent slug={slug} ctx={ctx} sp={sp} tab={tab} kind={kind} span={span} qs={qs} />
+      </Suspense>
+    </>
+  );
+}
+
+async function EmailContent({ slug, ctx, sp, tab, kind, span, qs }: {
+  slug: string; ctx: Awaited<ReturnType<typeof wsPage>>; sp: Record<string, string>; tab: string; kind: string; span: ReturnType<typeof spanOf>; qs: (x: Record<string, string>) => string;
+}) {
+  const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}/emails`;
   const prefs = readMailPrefs(ctx.ws.mailprefs);
   const [sending, use, scope] = await Promise.all([
     tab === "settings" || tab === "overview" ? sendingStatus(id) : null,
@@ -72,12 +105,13 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const mScope = scope && leadKindSql(scope) ? `EXISTS (SELECT 1 FROM leads kl WHERE kl.id=m.lead_id AND kl.workspace_id=m.workspace_id AND ${leadKindSql(scope, "kl")})` : "";
   // The tiles above the Live dashboard and the Email logs: all six follow the same period, email type and product type.
   const mailSql = `${mScope ? ` AND ${mScope}` : ""}${kind === "campaign" ? " AND m.campaign_id IS NOT NULL" : kind === "auto" ? " AND m.run_id IS NOT NULL" : ""}`;
-  const [t, sales, live] = tab === "live" || tab === "log" ? await Promise.all([
+  const logHref = (status: string) => `${base}?${new URLSearchParams({ tab: "log", status, ...(kind ? { kind } : {}), ...spanParams(span) })}`;
+
+  if (tab === "live") return <LiveEmailContent slug={slug} id={id} tz={tz} span={span} mailSql={mailSql} logHref={logHref} />;
+  const numbers = tab === "log" ? Promise.all([
     memo(`et|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 15_000, () => mailNumbers(id, span, mailSql)),
     clickSales(id, { from: span?.from, to: span?.to, mail: mailSql }),
-    tab === "live" ? sendProgress(slug) : null, // the board is on screen with the page, not after a second request
-  ]) : [null, null, null];
-  const logHref = (status: string) => `${base}?${new URLSearchParams({ tab: "log", status, ...(kind ? { kind } : {}), ...spanParams(span) })}`;
+  ]) : null;
 
   let body: React.ReactNode = null;
   if (tab === "overview") {
@@ -121,26 +155,6 @@ export default async function Emails({ params, searchParams }: { params: Promise
           </Card>
         </div>
       </>
-    );
-  } else if (tab === "live") {
-    // The board shows at once. Counting audiences and emails over time can take seconds after a restart, so those cards fill in when ready.
-    const Next = async () => {
-      const next = await nextAudience(id), u = live?.undelivered;
-      const steps = live && u ? emailAdvice({ ...t!, waiting: live.batches.reduce((a, b) => a + b.pending, 0), retry: u.retry, used: live.policy.used, limit: live.policy.limit, halted: !!live.halt, audience: next }) : [];
-      return <NextSteps slug={slug} items={steps} audience={next?.key} retry={u?.retry ?? 0} />;
-    };
-    const Charts = async () => {
-      const [time, led] = await Promise.all([
-        memo(`etl|${id}|${tz}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => mailTimeline(id, tz, span, mailSql)),
-        memo(`eled|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => one(`SELECT COUNT(*) n FROM messages m WHERE m.workspace_id=? AND m.status='sent'${span ? " AND m.created_at >= ? AND m.created_at < ?" : ""}${mailSql} AND ${BOUGHT_AFTER_CLICK}`, [id, ...(span ? [span.from, span.to] : [])])),
-      ]);
-      return <EmailCharts period={span?.label ?? "All time"} {...time} total={t!} bought={Number(led?.n ?? 0)} />;
-    };
-    body = (
-      <SendProgress slug={slug} tz={ctx.ws.timezone} initial={live}>
-        <Suspense fallback={<div className="skeleton h-40" role="status" aria-label="Loading what to do next" />}>{Next()}</Suspense>
-        <Suspense fallback={<div className="skeleton h-80" role="status" aria-label="Loading charts" />}>{Charts()}</Suspense>
-      </SendProgress>
     );
   } else if (tab === "target") {
     // Expected sales from one email = students who can be emailed × how likely that audience is to buy × average order.
@@ -235,7 +249,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
               (m.status='sent' AND ${BOUGHT_AFTER_CLICK}) bought
        FROM messages m LEFT JOIN campaigns c ON c.id=m.campaign_id LEFT JOIN workflow_runs r ON r.id=m.run_id LEFT JOIN workflows w ON w.id=r.workflow_id
        WHERE ${where.join(" AND ")} ORDER BY m.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
-      filing || !sp.status ? q(`SELECT m.id, m.status, m.reviewed_at FROM messages m WHERE ${where.join(" AND ")} AND m.status IN ('failed','bounced') ORDER BY m.id DESC LIMIT 5000`, p) : [],
+      filing ? q(`SELECT m.id, m.status, m.reviewed_at FROM messages m WHERE ${where.join(" AND ")} AND m.status IN ('failed','bounced') ORDER BY m.id DESC LIMIT 5000`, p) : [],
     ]);
     const total = Number(count?.t ?? 0), pages = Math.max(1, Math.ceil(total / PER));
     const open = failed.filter((r) => !r.reviewed_at), failedIds = open.filter((r) => r.status === "failed").map((r) => Number(r.id));
@@ -296,27 +310,24 @@ export default async function Emails({ params, searchParams }: { params: Promise
 
   return (
     <>
-      <PageHeader title={HEAD[tab][0]} icon={HEAD[tab][2]} tone="pink" desc={HEAD[tab][1]}>
-        {tab === "log" && <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status, kind }} />}
-        {tab === "live" && <>
-          <DateRange href={base} span={span} all keep={{ tab, kind }} />
-          <form className="filters" action={base}>
-            <input type="hidden" name="tab" value={tab} />
-            {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-            <FilterMenu count={kind ? 1 : 0} clearHref={qs({ kind: "" })}>
-              <label className="block"><span className="label"><LabelIcon text="Email type" />Email type</span><select name="kind" defaultValue={kind} className="input" aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaign emails</option><option value="auto">Automatic emails</option></select></label>
-            </FilterMenu>
-          </form>
-        </>}
-        {(tab === "overview" || tab === "target") && <FilterMenu bare />}
-        <Link href={`/${slug}/campaigns`} className="btn-primary"><Megaphone className="h-3.5 w-3.5" />New campaign</Link>
-      </PageHeader>
-      {(tab === "live" || tab === "log") && <EmailNav slug={slug} section={tab} can={ctx.can} />}
-      {tab === "overview" && <EmailNav slug={slug} section="reports" current="summary" can={ctx.can} />}
-      {tab === "target" && <EmailNav slug={slug} section="campaigns" current="target" can={ctx.can} />}
-      {(tab === "settings" || tab === "design") && <EmailNav slug={slug} section="settings" current={tab === "design" ? "design" : "delivery"} can={ctx.can} />}
-      {tab === "design" && (ctx.can("settings.manage") ? <EmailDesignCards slug={slug} ws={ctx.ws} brand={ctx.brand} /> : <Empty title="Only people who manage settings can change the email design" />)}
-      {t && sales && (
+      {numbers && <Suspense fallback={<div className="skeleton mb-3 h-20" role="status" aria-label="Loading email totals" />}>
+        <LogMetrics numbers={numbers} logHref={logHref} />
+      </Suspense>}
+      {body}
+    </>
+  );
+}
+
+async function LogMetrics({ numbers, logHref }: {
+  numbers: Promise<[Awaited<ReturnType<typeof mailNumbers>>, Awaited<ReturnType<typeof clickSales>>]>;
+  logHref: (status: string) => string;
+}) {
+  const [t, sales] = await numbers;
+  return <EmailMetricGrid t={t} sales={sales} logHref={logHref} />;
+}
+
+function EmailMetricGrid({ t, sales, logHref }: { t: Awaited<ReturnType<typeof mailNumbers>>; sales: Awaited<ReturnType<typeof clickSales>>; logHref: (status: string) => string }) {
+  return (
         <div className="metric-grid mb-3">
           <Stat href={logHref("sent")} icon={<MailCheck />} tone="green" label="Delivered" value={n(t.sent)} sub={`${n(t.auto)} automatic · ${n(t.campaign)} campaign`} />
           <Stat href={logHref("opened")} icon={<Eye />} tone="teal" label="Opened" value={n(t.opened)} sub={`${pct(t.opened, t.sent)}% of delivered`} />
@@ -325,9 +336,37 @@ export default async function Emails({ params, searchParams }: { params: Promise
           <Stat href={logHref("undelivered")} icon={<CircleX />} tone="red" label="Failed" value={n(t.failed)} sub={`${n(t.skipped)} not sent`} />
           <Stat href={logHref("bought")} icon={<ShoppingCart />} tone="purple" label="Revenue after a click" value={money(sales.revenue)} sub={`${n(sales.purchases)} purchase${sales.purchases === 1 ? "" : "s"}`} />
         </div>
-      )}
-      {tab === "live" && body}
-      {tab !== "live" && body}
-    </>
   );
+}
+
+async function LiveEmailContent({ slug, id, tz, span, mailSql, logHref }: {
+  slug: string; id: number; tz: string; span: ReturnType<typeof spanOf>; mailSql: string; logHref: (status: string) => string;
+}) {
+  const live = await sendProgress(slug);
+  const numbers = Promise.all([
+    memo(`et|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 15_000, () => mailNumbers(id, span, mailSql)),
+    clickSales(id, { from: span?.from, to: span?.to, mail: mailSql }),
+  ]);
+  async function Metrics() {
+    const [t, sales] = await numbers;
+    return <EmailMetricGrid t={t} sales={sales} logHref={logHref} />;
+  }
+  async function Next() {
+    const [t] = await numbers;
+    const next = await nextAudience(id), u = live?.undelivered;
+    const steps = live && u ? emailAdvice({ ...t, waiting: live.batches.reduce((a, b) => a + b.pending, 0), retry: u.retry, used: live.policy.used, limit: live.policy.limit, halted: !!live.halt, audience: next }) : [];
+    return <NextSteps slug={slug} items={steps} audience={next?.key} retry={u?.retry ?? 0} />;
+  }
+  async function Charts() {
+    const [[t], [time, led]] = await Promise.all([numbers, Promise.all([
+      memo(`etl|${id}|${tz}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => mailTimeline(id, tz, span, mailSql)),
+      memo(`eled|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 60_000, () => one(`SELECT COUNT(*) n FROM messages m WHERE m.workspace_id=? AND m.status='sent'${span ? " AND m.created_at >= ? AND m.created_at < ?" : ""}${mailSql} AND ${BOUGHT_AFTER_CLICK}`, [id, ...(span ? [span.from, span.to] : [])])),
+    ])]);
+    return <EmailCharts period={span?.label ?? "All time"} {...time} total={t} bought={Number(led?.n ?? 0)} />;
+  }
+  return <SendProgress slug={slug} tz={tz} initial={live}>
+    <Suspense fallback={<div className="skeleton h-20" role="status" aria-label="Loading email totals" />}><Metrics /></Suspense>
+    <Suspense fallback={<div className="skeleton h-40" role="status" aria-label="Loading next steps" />}><Next /></Suspense>
+    <Suspense fallback={<div className="skeleton h-80" role="status" aria-label="Loading charts" />}><Charts /></Suspense>
+  </SendProgress>;
 }
