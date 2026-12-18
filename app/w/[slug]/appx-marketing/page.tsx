@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { appxMarketingResults } from "@/lib/appx-marketing-results";
+import type { Row } from "@/lib/db";
 import Link from "@/components/panel-link";
 import { HELP } from "@/components/help";
 import { BarChart3, Smartphone, Workflow, Send, FileText } from "lucide-react";
@@ -25,16 +28,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
   const allOn = pack.every((t) => installed.get(t.name)?.status === "active");
 
   const drafts = await q("SELECT id, name, created_at FROM campaigns WHERE workspace_id=? AND status='draft' AND (name LIKE 'New course:%' OR name LIKE 'New test:%') ORDER BY id DESC LIMIT 20", [wsId]);
-  // Results per automation: a run "converts" when its student buys after the run started.
-  const results = await q(
-    `SELECT w.id, w.name, w.status, w.trigger_type,
-       (SELECT COUNT(DISTINCT r.lead_id) FROM workflow_runs r WHERE r.workflow_id=w.id AND r.is_test=0) runs,
-       (SELECT COUNT(*) FROM messages m JOIN workflow_runs r ON r.id=m.run_id WHERE r.workflow_id=w.id AND r.is_test=0 AND m.status='sent') sent,
-       (SELECT COUNT(*) FROM messages m JOIN workflow_runs r ON r.id=m.run_id WHERE r.workflow_id=w.id AND r.is_test=0 AND m.opened_at IS NOT NULL) opened,
-       (SELECT COUNT(*) FROM messages m JOIN workflow_runs r ON r.id=m.run_id WHERE r.workflow_id=w.id AND r.is_test=0 AND m.clicked_at IS NOT NULL) clicked,
-       (SELECT COUNT(DISTINCT e.lead_id) FROM workflow_runs r JOIN enrollments e ON e.workspace_id=r.workspace_id AND e.lead_id=r.lead_id AND e.status='active' AND e.created_at >= r.created_at WHERE r.workflow_id=w.id AND r.is_test=0) bought,
-       (SELECT COALESCE(SUM(e.amount),0) FROM enrollments e WHERE e.workspace_id=w.workspace_id AND e.status='active' AND EXISTS (SELECT 1 FROM workflow_runs r WHERE r.workflow_id=w.id AND r.is_test=0 AND r.lead_id=e.lead_id AND e.created_at >= r.created_at)) revenue
-     FROM workflows w WHERE w.workspace_id=? ORDER BY runs DESC, w.id`, [wsId]);
+  const results = appxMarketingResults(wsId);
 
   return (
     <>
@@ -43,7 +37,7 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
       <div className="metric-grid mb-3">
         <Stat label="Active workflows" value={pack.filter((t) => installed.get(t.name)?.status === "active").length} icon={<Workflow />} tone="green" />
         <Stat label="Available workflows" value={pack.length} />
-        <Stat label="Emails sent" value={results.reduce((n, r) => n + Number(r.sent), 0).toLocaleString("en-IN")} icon={<Send />} tone="purple" />
+        <Suspense fallback={<Stat label="Emails sent" value="…" icon={<Send />} tone="purple" />}><SentStat results={results} /></Suspense>
         <Stat label="Draft announcements" value={drafts.length} icon={<FileText />} tone="orange" />
       </div>
       {(() => { const a = readAutoMail(ctx.ws.automail); const offTypes = pack.filter((t) => !a.on || !a.types[t.trigger_type]); return offTypes.length > 0 && (
@@ -81,6 +75,29 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
 
       {/* Stacked, not side by side: the short announcements list left a tall empty box beside the 7-column table. */}
       <div className="space-y-3">
+        <Suspense fallback={<Card title="Automation results"><p role="status" className="text-sm text-mute">Loading results…</p></Card>}>
+          <Results results={results} base={base} />
+        </Suspense>
+        <Card title="Ready-to-send announcements" pad={false} info={<p>When your app reports a new course or a new test, a campaign draft announcing it is made for you and waits here. Press Review to check the text and audience; it sends only when you press Send.</p>}>
+          {drafts.length === 0 ? <Empty title="None waiting" desc="When you publish a new course or upload a test in Appx, a draft email announcing it appears here." /> : (
+            <ul className="divide-y divide-line">
+              {drafts.map((d) => <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><span className="min-w-0 break-words text-ink">{d.name}</span><Link href={`${base}/campaigns/${d.id}`} className="btn btn-sm">Review</Link></li>)}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
+
+async function SentStat({ results }: { results: Promise<Row[]> }) {
+  const rows = await results;
+  return <Stat label="Emails sent" value={rows.reduce((n, r) => n + Number(r.sent), 0).toLocaleString("en-IN")} icon={<Send />} tone="purple" />;
+}
+
+async function Results({ results: promise, base }: { results: Promise<Row[]>; base: string }) {
+  const results = await promise;
+  return (
         <Card title="Automation results" icon={<BarChart3 />} pad={false} info={<ul><li>All time, test runs left out. <b>Students</b>: different students the workflow started for.</li><li><b>Emails sent</b>, <b>Opened</b>, <b>Clicked</b>: emails from those runs; the percentages are of emails sent. Opens are approximate because some email apps block tracking images.</li><li><b>Bought after</b> and <b>Sales</b>: students with an enrollment (not refunded) made any time after the workflow started for them, and what those enrollments paid. Some would have bought anyway.</li></ul>}>
           {results.length === 0 ? <Empty title="No automations yet" desc="Turn on the app automations above to start." /> : (
             <Table head={["Automation", "Students", "Emails sent", "Opened", "Clicked", "Bought after", "Sales"]}>
@@ -99,14 +116,5 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
           )}
 
         </Card>
-        <Card title="Ready-to-send announcements" pad={false} info={<p>When your app reports a new course or a new test, a campaign draft announcing it is made for you and waits here. Press Review to check the text and audience; it sends only when you press Send.</p>}>
-          {drafts.length === 0 ? <Empty title="None waiting" desc="When you publish a new course or upload a test in Appx, a draft email announcing it appears here." /> : (
-            <ul className="divide-y divide-line">
-              {drafts.map((d) => <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><span className="min-w-0 break-words text-ink">{d.name}</span><Link href={`${base}/campaigns/${d.id}`} className="btn btn-sm">Review</Link></li>)}
-            </ul>
-          )}
-        </Card>
-      </div>
-    </>
   );
 }
