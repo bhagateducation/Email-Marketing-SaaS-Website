@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import { HELP } from "@/components/help";
 import { ArrowRight, CalendarClock, ChartPie, Gauge, Lightbulb, Rocket, Target } from "lucide-react";
@@ -42,6 +43,20 @@ export default async function Growth({ params, searchParams }: { params: Promise
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Growth plan" points={["Ranked next steps to grow sales", "Monthly goal and projection"]} />;
   const base = `/${slug}`;
   const scope = await readScope();
+  return (
+    <>
+      <PageHeader info={HELP.growth} title="Growth plan" icon={<Rocket />} tone="pink" desc="What to do next, ranked by likely impact, from your own Appx data for the selected period.">
+              <FilterMenu bare />
+      </PageHeader>
+      <Suspense key={JSON.stringify([sp, scope])} fallback={<Card title="Growth insights"><p role="status" className="text-sm text-mute">Loading growth insights…</p></Card>}>
+        <GrowthResults ctx={ctx} slug={slug} sp={sp} scope={scope} />
+      </Suspense>
+      <GrowthPlaybook base={base} />
+    </>
+  );
+}
+
+async function GrowthResults({ ctx, slug, sp, scope }: { ctx: Awaited<ReturnType<typeof wsPage>>; slug: string; sp: Record<string, string>; scope: Awaited<ReturnType<typeof readScope>> }) {
   const A = await loadAnalytics(ctx, { ...sp, kind: scope });
   const { s } = A;
   const insights = growthInsights(s, { goal: A.goals.monthly, monthNet: A.month.net, dayOfMonth: A.month.dayOfMonth, daysInMonth: A.month.daysInMonth });
@@ -58,9 +73,6 @@ export default async function Growth({ params, searchParams }: { params: Promise
 
   return (
     <>
-      <PageHeader info={HELP.growth} title="Growth plan" icon={<Rocket />} tone="pink" desc="What to do next, ranked by likely impact, from your own Appx data for the selected period.">
-              <FilterMenu bare />
-      </PageHeader>
       <div className="stagger mb-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
         <Card title="Growth health" icon={<Gauge />} info={<><p>The average of four scores from 0 to 100, from your app data for the selected period:</p><ul><li><b>Signup → purchase</b>: share of students who reached the app and bought, × 4 (25% or more scores 100).</li><li><b>Payment recovery</b>: share of cancelled payments where the student later bought the same course, × 2 (50% scores 100; 100 when nothing was cancelled).</li><li><b>Refunds kept low</b>: 100 minus refunds ÷ purchases × 5 (20% refunds scores 0).</li><li><b>Repeat buyers</b>: share of buyers with more than one purchase, × 4.</li></ul></>}>
           <div className="flex items-center gap-4"><Ring size={88} pct={health} color={health >= 70 ? "#10b981" : health >= 40 ? "#f59e0b" : "#ef4444"} />
@@ -101,6 +113,13 @@ export default async function Growth({ params, searchParams }: { params: Promise
         )}
       </Card>
 
+    </>
+  );
+}
+
+function GrowthPlaybook({ base }: { base: string }) {
+  return (
+    <>
       <SectionTitle icon={<CalendarClock />}>90-day growth playbook</SectionTitle>
       <div className="insight-grid-three">
         {PLAYBOOK.map(([title, sub, steps], i) => (
