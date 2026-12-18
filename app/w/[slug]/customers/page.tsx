@@ -6,7 +6,7 @@ import { LabelIcon } from "@/components/icons";
 import { BadgeIndianRupee, Ban, Contact, Crown, Download, MailCheck, MailX, Repeat, Search, Users } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
-import { memo } from "@/lib/memo";
+import { memo, memoTime } from "@/lib/memo";
 import { money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { Card, Empty, PageHeader, Stat } from "@/components/ui";
@@ -34,6 +34,11 @@ const STATUS_SQL = `CASE WHEN l.bounced_at IS NOT NULL THEN 'bounced' WHEN l.uns
 function logDirectoryTiming(part: string, started: number) {
   const ms = Date.now() - started;
   if (ms > 500) console.info(`[students] ${part}: ${ms}ms`);
+}
+
+async function directoryRead<T>(part: string, read: () => Promise<T>) {
+  const started = Date.now();
+  try { return await read(); } finally { logDirectoryTiming(part, started); }
 }
 
 /** Keep the directory usable while the all-time totals are being counted. */
@@ -80,6 +85,8 @@ export default async function Customers({ params, searchParams }: { params: Prom
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: search, status: sp.status ?? "", sort: sp.sort ?? "", bought: sp.bought ?? "", ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
 
   const scopeKind = await readScope(), scopeSql = scopeKind ? ` AND ${leadKindSql(scopeKind)}` : "";
+  const countCached = (key: string, read: () => Promise<Record<string, unknown> | null>) =>
+    memo(`ck|${id}|count|${key}`, 5_000, read, 20_000);
   // KPI cards follow the same product-type scope as the tables below.
   const eScope = scopeKind ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = e.workspace_id AND ${kindSql("kc")} = '${scopeKind}')` : "";
   let rows: Record<string, unknown>[] = [], total = 0;
@@ -92,29 +99,29 @@ export default async function Customers({ params, searchParams }: { params: Prom
     // Limit before the correlated score and purchase reads. Score ordering itself needs every candidate.
     const ranked = sp.sort === "score" || !!hot;
     const candidates = ranked ? `${from} WHERE ${where}` : `(SELECT l.id FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?) page JOIN leads l ON l.id=page.id`;
-    const [t, list] = await Promise.all([one(`SELECT COUNT(*) t FROM ${hot ? from : "leads l"} WHERE ${where}`, p), q(
+    const [t, list] = await Promise.all([countCached(JSON.stringify(["all", where, p.map(memoTime)]), () => directoryRead("all count", () => one(`SELECT COUNT(*) t FROM ${hot ? from : "leads l"} WHERE ${where}`, p))), directoryRead("all rows", () => q(
       `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.created_at, ${STATUS_SQL} mail, ${ranked ? JOINED_SCORE : SCORE_SQL} score,
          (SELECT COALESCE(SUM(e.amount),0) FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') spent,
          (SELECT GROUP_CONCAT(c.name SEPARATOR ' · ') FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') courses
-       FROM ${candidates} ORDER BY ${ranked ? "score DESC, l.id DESC LIMIT ? OFFSET ?" : "l.id DESC"}`, [...p, PER, (page - 1) * PER])]);
+       FROM ${candidates} ORDER BY ${ranked ? "score DESC, l.id DESC LIMIT ? OFFSET ?" : "l.id DESC"}`, [...p, PER, (page - 1) * PER]))]);
     total = Number(t?.t ?? 0); rows = list;
   } else if (tab === "customers") {
     const sort = sp.sort === "recent" ? "last_at DESC" : sp.sort === "orders" ? "orders DESC, spent DESC" : "spent DESC";
     const where = `l.workspace_id=? AND e.status='active'${find ? ` AND ${find.sql}` : ""}${scopeKind ? ` AND e.course_id IN (SELECT kc.id FROM courses kc WHERE kc.workspace_id = l.workspace_id AND ${kindSql("kc")} = '${scopeKind}')` : ""}${dateSql("e.created_at")}`;
     const p = [id, ...(find?.params ?? []), ...dateP];
-    const [t, list] = await Promise.all([one(`SELECT COUNT(DISTINCT l.id) t FROM leads l JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id WHERE ${where}`, p), q(
+    const [t, list] = await Promise.all([countCached(JSON.stringify(["customers", where, p.map(memoTime)]), () => directoryRead("customer count", () => one(`SELECT COUNT(DISTINCT l.id) t FROM leads l JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id WHERE ${where}`, p))), directoryRead("customer rows", () => q(
       `SELECT l.id, MAX(l.name) name, MAX(l.email) email, MAX(l.phone) phone, COUNT(e.id) orders, COALESCE(SUM(e.amount),0) spent, MIN(e.created_at) first_at, MAX(e.created_at) last_at,
          GROUP_CONCAT(DISTINCT c.name ORDER BY c.name SEPARATOR ' · ') courses
        FROM leads l JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id LEFT JOIN courses c ON c.id=e.course_id
-       WHERE ${where} GROUP BY l.id ORDER BY ${sort}, l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER])]);
+       WHERE ${where} GROUP BY l.id ORDER BY ${sort}, l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]))]);
     total = Number(t?.t ?? 0); rows = list;
   } else {
     const st = MAIL_STATUS[sp.status ?? ""] ? sp.status : "";
     const where = `l.workspace_id=?${find ? ` AND ${find.sql}` : ""}${st ? ` AND (${STATUS_SQL})=?` : ""}${scopeSql}${dateSql("l.created_at")}`;
     const p = [id, ...(find?.params ?? []), ...(st ? [st] : []), ...dateP];
     const [t, list] = await Promise.all([
-      one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p),
-      q(`SELECT l.id, l.name, l.email, l.source, l.created_at, ${STATUS_SQL} mail FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER]),
+      countCached(JSON.stringify(["emails", where, p.map(memoTime)]), () => directoryRead("email count", () => one(`SELECT COUNT(*) t FROM leads l WHERE ${where}`, p))),
+      directoryRead("email rows", () => q(`SELECT l.id, l.name, l.email, l.source, l.created_at, ${STATUS_SQL} mail FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`, [...p, PER, (page - 1) * PER])),
     ]);
     total = Number(t?.t ?? 0); rows = list;
     const ids = rows.map((r) => r.id);
