@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { CampaignList } from "./campaign-list";
 import Link from "@/components/panel-link";
 import { LabelIcon } from "@/components/icons";
 import { EmailNav } from "@/components/email-nav";
@@ -6,10 +8,8 @@ import { LayoutTemplate, Mail as MailIcon, Megaphone, Plus, Sparkles } from "luc
 import { wsPage } from "@/lib/auth";
 import { layoutOverrides } from "@/lib/email-layouts";
 import { q, type Row } from "@/lib/db";
-import { SMART_SEGMENTS } from "@/lib/domain";
-import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, Field, PageHeader, Select, Stat, Table, Note } from "@/components/ui";
-import { ActionButton, ActionForm, LinkSpinner, Modal, Submit, SwitchToggle } from "@/components/client";
+import { Badge, Card, Empty, Field, PageHeader, Select, Table, Note } from "@/components/ui";
+import { ActionButton, ActionForm, Modal, Submit, SwitchToggle } from "@/components/client";
 import { addStarterTemplates, applyNewDesigns, createCampaign, saveTemplate, toggleWorkflow, uploadEmailImage } from "@/app/actions/email";
 import { autoMailAllowed } from "@/lib/pure";
 import { isDesigned } from "@/lib/pastel";
@@ -20,24 +20,20 @@ import { SegmentOptions } from "@/components/segments";
 export const metadata = { title: "Campaigns" };
 const HINT = "Personalise with {{first_name|there}}, {{course}}, {{institute}}. Text after the | is used when the value is missing.";
 
-export default async function Campaigns({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string }> }) {
+export default async function Campaigns({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string; page?: string }> }) {
   const { slug } = await params;
-  const tab = (await searchParams).tab === "templates" ? "templates" : "campaigns";
+  const sp = await searchParams;
+  const tab = sp.tab === "templates" ? "templates" : "campaigns";
+  const page = Math.max(1, Math.min(1_000_000, Math.floor(Number(sp.page) || 1)));
   const ctx = await wsPage(slug, "campaigns.manage");
   const id = ctx.ws.id, base = `/${slug}/campaigns`;
   // Campaign creation only needs template names. Avoid sending every saved email body on this page.
-  const [layouts, templates, flows, courses, segs, campaigns] = await Promise.all([
-    layoutOverrides(),
+  const [layouts, templates, flows, courses, segs] = await Promise.all([
+    tab === "templates" ? layoutOverrides() : {},
     q(`SELECT ${tab === "templates" ? "*" : "id,name"} FROM templates WHERE workspace_id=? ORDER BY name`, [id]),
     tab === "templates" ? q("SELECT id, name, status, trigger_type, steps FROM workflows WHERE workspace_id=?", [id]) : [],
-    q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id]),
-    q("SELECT id, name FROM segments WHERE workspace_id=? ORDER BY name", [id]),
-    tab === "campaigns" ? q(
-    `SELECT c.*, s.name segment,
-       (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.status='sent') sent,
-       (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.clicked_at IS NOT NULL) clicks,
-       (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.status IN ('bounced','failed')) bad
-     FROM campaigns c LEFT JOIN segments s ON s.id=c.segment_id WHERE c.workspace_id=? ORDER BY c.id DESC`, [id]) : [],
+    tab === "campaigns" ? q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id]) : [],
+    tab === "campaigns" ? q("SELECT id, name FROM segments WHERE workspace_id=? ORDER BY name", [id]) : [],
   ]);
   const usedBy = (subject: string) => flows.filter((w) => pj<{ type: string; subject?: string }[]>(w.steps, []).some((st) => st.type === "email" && st.subject === subject));
   const isOn = (w: Row) => w.status === "active" && autoMailAllowed(ctx.ws.automail, String(w.trigger_type));
@@ -85,14 +81,10 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
           )}
       </PageHeader>
       <EmailNav slug={slug} section="campaigns" current={tab === "templates" ? "templates" : "campaigns"} can={ctx.can} />
-      {tab === "campaigns" && <div className="metric-grid mb-3">
-        <Stat label="Campaigns" value={campaigns.length} />
-        <Stat label="Drafts" value={campaigns.filter((c) => c.status === "draft").length} tone="orange" />
-        <Stat label="Sent campaigns" value={campaigns.filter((c) => c.status === "sent").length} tone="green" />
-        <Stat label="Email clicks" value={campaigns.reduce((n, c) => n + Number(c.clicks), 0).toLocaleString("en-IN")} tone="purple" />
-      </div>}
-      <Card pad={false}>
-        {tab === "templates" ? (
+      {tab === "campaigns" ? <Suspense key={page} fallback={<Card title="Campaign directory"><p role="status" className="text-sm text-mute">Loading campaigns…</p></Card>}>
+        <CampaignList id={id} slug={slug} tz={ctx.ws.timezone} page={page} />
+      </Suspense> : <Card title="Email templates" pad={false}>
+        {
           templates.length === 0 ? <Empty title="No templates yet" desc="Save a branded layout once and reuse it for every campaign." /> : (
             <Table head={["Template", "Subject", "Design", "Automation", ""]}>
               {templates.map((t) => {
@@ -119,19 +111,8 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
               })}
             </Table>
           )
-        ) : campaigns.length === 0 ? <Empty title="No campaigns yet" desc="Create a campaign, preview it, send yourself a test, then send or schedule." /> : (
-          <Table head={["Campaign", "Audience", "Status", "Sent", "Clicks", "Bounced / failed", "When"]}>
-            {campaigns.map((c) => (
-              <tr key={c.id}>
-                <td className="max-w-[260px]"><Link href={`${base}/${c.id}`} className="block break-words font-semibold text-ink hover:text-brand" title={c.name}>{c.name}</Link><span className="block break-words text-[11px] text-mute">{c.subject || "No subject yet"}</span></td>
-                <td className="max-w-[150px] break-words" title={c.segment ?? undefined}>{c.segment ?? "All mailable leads"}</td><td><Badge>{c.status}</Badge></td>
-                <td className="tabular-nums">{Number(c.sent).toLocaleString("en-IN")}</td><td className="tabular-nums">{Number(c.clicks).toLocaleString("en-IN")}{Number(c.sent) > 0 && <span className="text-mute"> ({((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((Number(c.clicks) / Number(c.sent)) * 100)}%)</span>}</td><td className={`tabular-nums ${Number(c.bad) ? "font-semibold text-red-700" : ""}`}>{Number(c.bad).toLocaleString("en-IN")}</td>
-                <td className="whitespace-nowrap">{fmtDate(c.sent_at ?? c.scheduled_at ?? c.created_at, ctx.ws.timezone, true)}</td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Card>
+        }
+      </Card>}
     </>
   );
 }

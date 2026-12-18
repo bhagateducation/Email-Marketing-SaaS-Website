@@ -13,6 +13,7 @@ import { REVENUE_PACK_KEYS } from "@/lib/revenue-automations";
 import { SOCIALS } from "@/lib/kinds";
 import { KINDS, activeHalt, autoMailAllowed, escapeHtml, isEmail, personalize, randomToken, readAutoMail, readMailPrefs, zonedToUtc } from "@/lib/pure";
 import { validateSendingPolicy } from "@/lib/sending-policy";
+import { forget } from "@/lib/memo";
 import { refreshSendingEngine } from "@/lib/sending-engine";
 
 // ---------------------------------------------------------------- templates & campaigns
@@ -33,6 +34,7 @@ export const createCampaign = act(async (slug: string, _p: Result, fd: FormData)
   const tpl = n(fd, "template_id") ? await one("SELECT subject, html FROM templates WHERE id=? AND workspace_id=?", [n(fd, "template_id"), ctx.ws.id]) : null;
   const seg = await audienceSegment(ctx.ws.id, s(fd, "audience"));
   const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, name, tpl?.subject ?? "", tpl?.html ?? "<p>Hi {{first_name|there}},</p><p>Write your message here.</p>", seg, ctx.user.id]);
+  forget(`campaign-list|${ctx.ws.id}`);
   redirect(`/${slug}/campaigns/${r.insertId}`);
 });
 
@@ -45,6 +47,7 @@ export const retargetCampaign = act(async (slug: string, _p: Result, fd: FormDat
   const seg = await segmentFor(ctx.ws.id, `${c.name}: ${rt.label}`, { msg_campaign: String(c.id), msg_state: state });
   const subject = state === "not_opened" && !/^reminder:/i.test(String(c.subject)) ? `Reminder: ${c.subject}`.slice(0, 190) : String(c.subject);
   const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, `Retarget: ${c.name} (${rt.label})`.slice(0, 160), subject, c.html, seg, ctx.user.id]);
+  forget(`campaign-list|${ctx.ws.id}`);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "campaign.retargeted", target: String(r.insertId), meta: { from: c.id, state } });
   redirect(`/${slug}/campaigns/${r.insertId}`);
 });
@@ -61,6 +64,7 @@ export const retryWorkflowFailed = act(async (slug: string, _p: Result, fd: Form
   const m = { subject: step.subject ?? "", html: step.html };
   const seg = await segmentFor(ctx.ws.id, `${wf.name}: failed to deliver`, { msg_workflow: String(wf.id) });
   const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, `Retry: ${wf.name} (failed to deliver)`.slice(0, 160), String(m.subject).slice(0, 190), m.html, seg, ctx.user.id]);
+  forget(`campaign-list|${ctx.ws.id}`);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "campaign.retry_automatic", target: String(r.insertId), meta: { workflow: wf.id } });
   redirect(`/${slug}/campaigns/${r.insertId}`);
 });
@@ -80,6 +84,7 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
   if (intent === "cancel") {
     const r = await run("UPDATE campaigns SET status='draft', scheduled_at=NULL, schedule_version=schedule_version+1 WHERE id=? AND workspace_id=? AND status='scheduled'", [id, ctx.ws.id]);
     if (!r.affectedRows) throw new Fail("Only a scheduled campaign can be cancelled.");
+    forget(`campaign-list|${ctx.ws.id}`);
     revalidatePath(`/w/${slug}/campaigns`, "layout");
     return { ok: "Schedule cancelled. The campaign is a draft again." };
   }
@@ -106,6 +111,7 @@ export const saveCampaign = act(async (slug: string, _p: Result, fd: FormData) =
   if (!at || (intent === "schedule" && at <= new Date())) throw new Fail("Pick a future date and time.");
   const r = await run("UPDATE campaigns SET status='scheduled', scheduled_at=?, audience_queued_at=NULL, schedule_version=schedule_version+1 WHERE id=? AND workspace_id=? AND status='draft'", [at, id, ctx.ws.id]);
   if (!r.affectedRows) throw new Fail("This campaign was already scheduled.");
+  forget(`campaign-list|${ctx.ws.id}`);
   if (intent === "send") await enqueue("campaign.send", { id, version: Number(c.schedule_version) + 1 }, { wsId: ctx.ws.id, dedupe: `camp:${id}:v${Number(c.schedule_version) + 1}` });
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `campaign.${intent === "send" ? "sent" : "scheduled"}`, target: `campaign:${id}`, meta: { recipients: count } });
   return { ok: intent === "send" ? `Sending to ${count.toLocaleString("en-IN")} recipients now.` : `Scheduled for ${count.toLocaleString("en-IN")} recipients.` };
@@ -135,6 +141,7 @@ export const emailAudience = act(async (slug: string, _p: Result, fd: FormData) 
   const seg = await smartSegmentId(ctx.ws.id, key);
   const html = `<p>Hi {{first_name|there}},</p><p>${def.body}</p><p>Reply to this email if you have any questions.</p><p>Team {{institute}}</p>`;
   const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, `${def.label} · ${new Date().toISOString().slice(0, 10)}`, def.subject, html, seg, ctx.user.id]);
+  forget(`campaign-list|${ctx.ws.id}`);
   redirect(`/${slug}/campaigns/${r.insertId}`);
 });
 
@@ -291,6 +298,7 @@ export const draftFor = act(async (slug: string, _p: Result, fd: FormData) => {
   const name = (s(fd, "name") || "Campaign").slice(0, 140);
   const html = `<p>Hi {{first_name|there}},</p><p>${escapeHtml(s(fd, "body").slice(0, 600))}</p><p>Reply to this email if you have any questions.</p><p>Team {{institute}}</p>`;
   const r = await run("INSERT INTO campaigns (workspace_id, name, subject, html, segment_id, created_by) VALUES (?,?,?,?,?,?)", [ctx.ws.id, `${name} · ${new Date().toISOString().slice(0, 10)}`, s(fd, "subject").slice(0, 190), html, seg, ctx.user.id]);
+  forget(`campaign-list|${ctx.ws.id}`);
   redirect(`/${slug}/campaigns/${r.insertId}`);
 });
 
