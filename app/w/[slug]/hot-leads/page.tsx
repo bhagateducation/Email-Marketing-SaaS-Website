@@ -4,6 +4,7 @@ import type { Activity } from "@/lib/intent";
 import { Download, Flame, PhoneCall, PhoneIncoming, Search, ThumbsUp, Undo2, X } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q, type Row } from "@/lib/db";
+import { memo } from "@/lib/memo";
 import { HOT_BASE, JOINED_BASE, JOINED_SCORE, SCORE_SQL } from "@/lib/domain";
 import { fmtDate, leadKindSql, randomToken } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
@@ -30,12 +31,16 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
 
   const scope = (await readScope()) || "", today = spanOf({ range: "today" }, tz)!.from;
   const read = hotReads(id, f, scope, today, page), { filtered, useTileCount } = read;
-  const [k, calls, total, rows, courses] = await Promise.all([
+  const [k, calls, total, directory, courses] = await Promise.all([
     read.tiles(),
     one("SELECT COUNT(*) today, COALESCE(SUM(outcome <> 'no_answer'),0) answered, COALESCE(SUM(outcome='interested'),0) interested FROM call_logs WHERE workspace_id=? AND created_at >= ?", [id, today]),
-    read.count(), read.list(), read.courses(),
+    read.count(), read.list().then(async (rows) => {
+      const ids = rows.map((r) => Number(r.id));
+      const acts = ids.length ? await memo(`hot|${id}|activity|${ids.join(",")}`, 5_000, () => activityOf(id, ids), 15_000) : new Map();
+      return { rows, acts };
+    }), read.courses(),
   ]);
-  const acts = rows.length ? await activityOf(id, rows.map((r) => Number(r.id))) : new Map();
+  const { rows, acts } = directory;
   const t = Number(useTileCount ? k?.[f.view === "all" ? "hot" : "due"] : total?.t ?? 0), pages = Math.max(1, Math.ceil(t / PER));
   const exportQs = new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => !!e[1])).toString();
 
@@ -48,6 +53,9 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
         {ctx.can("leads.export") && <a href={`${base}/export${exportQs ? `?${exportQs}` : ""}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>
 
+      <nav className="seg-tabs" aria-label="Hot lead lists">
+        {VIEWS.map(([v, label, I]) => <Link key={v} href={link({ view: v, page: "" })} aria-current={(f.view ?? "") === v ? "page" : undefined} className="seg-tab"><I />{label}<LinkSpinner /></Link>)}
+      </nav>
       <div className="metric-grid mb-3">
         <Stat href={`${base}?view=all`} icon={<Flame />} tone="red" label="Hot students" value={num(k?.hot)} sub="Score 50 or more" />
         <Stat href={base} icon={<PhoneCall />} tone="orange" label="Call now" value={num(k?.due)} sub="Due a call, with a number" />
@@ -55,12 +63,8 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
         <Stat href={`${base}?view=called`} icon={<ThumbsUp />} tone="green" label="Interested today" value={num(calls?.interested)} />
       </div>
 
-      <nav className="seg-tabs" aria-label="Hot lead lists">
-        {VIEWS.map(([v, label, I]) => <Link key={v} href={link({ view: v, page: "" })} aria-current={(f.view ?? "") === v ? "page" : undefined} className="seg-tab"><I />{label}<LinkSpinner /></Link>)}
-      </nav>
-
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(310px,34%)]">
-        <Card pad={false}>
+      <div className={`grid items-start gap-3 ${picked ? "lg:grid-cols-[minmax(0,1fr)_minmax(310px,34%)]" : ""}`}>
+        <Card title={f.view === "called" ? "Called students" : f.view === "all" ? "Hot students" : "Call queue"} icon={<PhoneCall />} sub={picked ? undefined : "Select a student to see activity and save a call."} pad={false}>
           <div className="border-b border-line/80 p-3">
             <form className="filters" role="search" aria-label="Search and filter hot leads">
               {f.view && <input type="hidden" name="view" value={f.view} />}
@@ -93,9 +97,9 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
             </div>
           )}
         </Card>
-        <div id="student" className={`min-w-0 scroll-mt-44 lg:scroll-mt-32 ${picked ? "order-first lg:order-none" : "hidden lg:block"}`}>
-          {picked ? <Student key={picked} activity={acts.get(picked)} slug={slug} ws={ctx.ws} id={picked} canEdit={canEdit} close={link({})} /> : <Card><Empty title="Choose a student" desc="See why they are hot and save how the call went." /></Card>}
-        </div>
+        {!!picked && <div id="student" className="min-w-0 scroll-mt-44 lg:scroll-mt-32 order-first lg:order-none">
+          <Student key={picked} activity={acts.get(picked)} slug={slug} ws={ctx.ws} id={picked} canEdit={canEdit} close={link({})} />
+        </div>}
       </div>
       {min === 25 && <p className="mt-2 text-[11.5px] text-mute">Showing warm students too. The tiles above count hot students only.</p>}
     </>
