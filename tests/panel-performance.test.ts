@@ -54,3 +54,11 @@ test("moving chart keys reuse a minute, respect scope, and only invalidate the w
   forgetStudents(1);
   assert.deepEqual(await Promise.all([read(key(1, 50)), read(key(10, 50)), read("dcall|1"), read("dcall|10")]), [5, 2, 6, 4]);
 });
+
+test("Overview recent results are reused and invalidated only for the edited workspace", async () => {
+  let reads = 0;
+  const read = (ws: number) => memo(`ov|${ws}|recent|today`, 60_000, async () => ++reads);
+  assert.deepEqual(await Promise.all([read(91), read(91), read(92)]), [1, 1, 2]);
+  forgetStudents(91);
+  assert.deepEqual(await Promise.all([read(91), read(92)]), [3, 2]);
+});

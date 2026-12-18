@@ -5,6 +5,8 @@ import { LayoutDashboard, MessageCircle, Phone, ShoppingBag, UserPlus } from "lu
 import { HELP } from "@/components/help";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
+import { fast } from "@/lib/fast";
+import { memoTime } from "@/lib/memo";
 import { money } from "@/lib/billing";
 import { fmtDate } from "@/lib/pure";
 import { fmtMb, sentence } from "@/lib/fmt";
@@ -116,7 +118,10 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   };
 
   const Recent = async () => {
-    const recent = await q("SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id AND c.workspace_id=l.workspace_id WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? ORDER BY l.id DESC LIMIT 10", [id, from, to]);
+    // The workspace/date index supports this ordering. Reuse the last result while refreshing it in the background.
+    // This component is only called for members with leads.view. Student edits invalidate the ov cache.
+    const recent = await fast(`ov|${id}|recent|${memoTime(from)}|${memoTime(to)}`, id, () => q(
+      "SELECT l.id, l.name, l.email, l.status, l.source, l.created_at, c.name course FROM leads l LEFT JOIN courses c ON c.id=l.course_id AND c.workspace_id=l.workspace_id WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? ORDER BY l.created_at DESC, l.id DESC LIMIT 10", [id, from, to]));
     return (
         <Card title="Recent leads" pad={false} info={<p>The 10 newest leads added in the period picked above. Click a name to open the student; View all opens the full lead list with filters.</p>} actions={canLeads && <Link href={`${base}/leads`} className="btn btn-sm">View all</Link>}>
           {!canLeads ? <Empty title="Leads are hidden for your role" desc="Ask an admin if you need access to lead records." />
