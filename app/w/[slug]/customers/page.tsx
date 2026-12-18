@@ -16,7 +16,7 @@ import { kindSql, leadKindSql } from "@/lib/pure";
 import { listDefault, spanOf, spanParams } from "@/lib/range";
 import { bulkLeads } from "@/app/actions/leads";
 import { LEAD_STATUSES, SCORE_SQL, JOINED_BASE, JOINED_SCORE, HOT_BASE } from "@/lib/domain";
-import { SCORED_FROM } from "@/lib/hot-leads";
+import { HOT_FROM, SCORED_FROM } from "@/lib/hot-leads";
 import { SegmentChips } from "@/components/segments";
 import { sentence } from "@/lib/fmt";
 import { searchSql } from "@/lib/search";
@@ -36,7 +36,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
   const ctx = await wsPage(slug, "leads.view");
   const id = ctx.ws.id, tz = ctx.ws.timezone, base = `/${slug}`;
   const tab = sp.tab === "emails" ? "emails" : sp.tab === "customers" ? "customers" : "all";
-  const page = Math.max(1, Number(sp.page) || 1), search = (sp.q ?? "").trim().slice(0, 100), find = searchSql(search); // indexed search: see lib/search.ts
+  const page = Math.max(1, Math.min(1_000_000, Math.floor(Number(sp.page) || 1))), search = (sp.q ?? "").trim().slice(0, 100), find = searchSql(search); // indexed search: see lib/search.ts
   const span = spanOf(sp, tz, listDefault(sp)); // date filter: students added (or, for paid customers, purchases made) in the period; none = all time
   const dateSql = (col: string) => (span ? ` AND ${col} >= ? AND ${col} < ?` : ""), dateP = span ? [span.from, span.to] : [];
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: search, status: sp.status ?? "", sort: sp.sort ?? "", bought: sp.bought ?? "", ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
@@ -55,15 +55,15 @@ export default async function Customers({ params, searchParams }: { params: Prom
   let rows: Record<string, unknown>[] = [], total = 0;
   if (tab === "all") {
     const hot = sp.bought === "hot" ? ` AND ${JOINED_BASE} >= ${HOT_BASE} AND ${JOINED_SCORE} >= 50 AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')` : "";
-    const from = hot ? SCORED_FROM : "leads l";
+    const from = hot ? SCORED_FROM : sp.sort === "score" ? HOT_FROM : "leads l";
     const bought = sp.bought === "yes" ? " AND EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : sp.bought === "no" ? " AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active')" : "";
     const where = `l.workspace_id=?${find ? ` AND ${find.sql}` : ""}${bought}${hot}${scopeSql}${dateSql("l.created_at")}`;
     const p = [id, ...(find?.params ?? []), ...dateP];
     // Limit before the correlated score and purchase reads. Score ordering itself needs every candidate.
     const ranked = sp.sort === "score" || !!hot;
     const candidates = ranked ? `${from} WHERE ${where}` : `(SELECT l.id FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?) page JOIN leads l ON l.id=page.id`;
-    const [t, list] = await Promise.all([one(`SELECT COUNT(*) t FROM ${from} WHERE ${where}`, p), q(
-      `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.created_at, ${STATUS_SQL} mail, ${hot ? JOINED_SCORE : SCORE_SQL} score,
+    const [t, list] = await Promise.all([one(`SELECT COUNT(*) t FROM ${hot ? from : "leads l"} WHERE ${where}`, p), q(
+      `SELECT l.id, l.name, l.email, l.phone, l.status, l.source, l.created_at, ${STATUS_SQL} mail, ${ranked ? JOINED_SCORE : SCORE_SQL} score,
          (SELECT COALESCE(SUM(e.amount),0) FROM enrollments e WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') spent,
          (SELECT GROUP_CONCAT(c.name SEPARATOR ' · ') FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active') courses
        FROM ${candidates} ORDER BY ${ranked ? "score DESC, l.id DESC LIMIT ? OFFSET ?" : "l.id DESC"}`, [...p, PER, (page - 1) * PER])]);
@@ -107,6 +107,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
         {ctx.can("leads.export") && <a href={`${base}/leads/export?${new URLSearchParams(Object.entries({ q: search, ...spanParams(span), smart: tab === "customers" ? "buyers" : "" }).filter(([, v]) => v))}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>
 
+      <StudentTabs slug={slug} current={tab} qs={new URLSearchParams(Object.entries({ q: search, ...spanParams(span) }).filter(([, v]) => v)).toString()} />
       <div className="metric-grid mb-3">
         {tab !== "emails" ? <>
           <Stat href={`${base}/customers?tab=customers`} icon={<Crown />} tone="green" label="Paying customers" value={n(k.customers)} sub={`${n(k.new7)} new this week`} />
@@ -121,10 +122,9 @@ export default async function Customers({ params, searchParams }: { params: Prom
         </>}
       </div>
 
-      <StudentTabs slug={slug} current={tab} qs={new URLSearchParams(Object.entries({ q: search, ...spanParams(span) }).filter(([, v]) => v)).toString()} />
       <SegmentChips href={(k) => `${base}/leads?smart=${k}`} />
 
-      <Card pad={false}>
+      <Card title={tab === "emails" ? "Email directory" : tab === "customers" ? "Customer directory" : "Student directory"} icon={<Users />} pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
         <form className="filters min-w-0 flex-1" role="search" aria-label="Search and filter students">
           <input type="hidden" name="tab" value={tab} />
