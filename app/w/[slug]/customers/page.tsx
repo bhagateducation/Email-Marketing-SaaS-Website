@@ -37,21 +37,25 @@ async function DirectoryMetrics({ id, slug, emails, scopeSql, eScope, scopeKind 
 }) {
   const base = `/${slug}`;
   const k = await memo(`ck|${id}|${emails}|${scopeKind}`, 30_000, async () => (await one(emails
-    ? `SELECT COUNT(*) emails, COALESCE(SUM(x.mail='mailable'),0) mailable, COALESCE(SUM(x.mail='unsubscribed'),0) unsub, COALESCE(SUM(x.mail='bounced'),0) bounced
-       FROM (SELECT ${STATUS_SQL} mail FROM leads l WHERE l.workspace_id=?${scopeSql}) x`
+    ? `SELECT COUNT(*) emails,
+         COALESCE(SUM(l.bounced_at IS NULL AND l.unsubscribed_at IS NULL AND s.email IS NULL AND l.consent<>0),0) mailable,
+         COALESCE(SUM(l.bounced_at IS NULL AND l.unsubscribed_at IS NOT NULL),0) unsub,
+         COALESCE(SUM(l.bounced_at IS NOT NULL),0) bounced
+       FROM leads l LEFT JOIN suppressions s ON s.workspace_id=l.workspace_id AND s.email=l.email
+       WHERE l.workspace_id=?${scopeSql}`
     : `SELECT COUNT(*) customers, COALESCE(SUM(x.paid),0) revenue, COALESCE(SUM(x.orders>1),0) repeaters, COALESCE(SUM(x.first_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)),0) new7
        FROM (SELECT SUM(e.amount) paid, COUNT(*) orders, MIN(e.created_at) first_at FROM enrollments e WHERE e.workspace_id=? AND e.status='active'${eScope} GROUP BY e.lead_id) x`, [id]))!, 90_000);
   return <div className="metric-grid mb-3">
     {!emails ? <>
-      <Stat href={`${base}/customers?tab=customers`} icon={<Crown />} tone="green" label="Paying customers" value={n(k.customers)} sub={`${n(k.new7)} new this week`} />
-      <Stat href={`${base}/enrollments`} icon={<BadgeIndianRupee />} tone="purple" label="Lifetime revenue" value={money(Number(k.revenue))} />
-      <Stat href={`${base}/customers?tab=customers`} icon={<Users />} tone="blue" label="Average lifetime value" value={money(k.customers ? Math.round(Number(k.revenue) / Number(k.customers)) : 0)} />
-      <Stat href={`${base}/customers?tab=customers&sort=orders`} icon={<Repeat />} tone="orange" label="Repeat customers" value={n(k.repeaters)} sub={k.customers ? `${Math.round((Number(k.repeaters) / Number(k.customers)) * 100)}% of customers` : undefined} />
+      <Stat href={`${base}/customers?tab=customers&range=all`} icon={<Crown />} tone="green" label="Paying customers" value={n(k.customers)} sub={`${n(k.new7)} new this week`} />
+      <Stat href={`${base}/enrollments?range=all`} icon={<BadgeIndianRupee />} tone="purple" label="Lifetime revenue" value={money(Number(k.revenue))} />
+      <Stat href={`${base}/customers?tab=customers&range=all`} icon={<Users />} tone="blue" label="Average lifetime value" value={money(k.customers ? Math.round(Number(k.revenue) / Number(k.customers)) : 0)} />
+      <Stat href={`${base}/customers?tab=customers&sort=orders&range=all`} icon={<Repeat />} tone="orange" label="Repeat customers" value={n(k.repeaters)} sub={k.customers ? `${Math.round((Number(k.repeaters) / Number(k.customers)) * 100)}% of customers` : undefined} />
     </> : <>
-      <Stat href={`${base}/customers?tab=emails`} icon={<Users />} tone="blue" label="Email addresses" value={n(k.emails)} />
-      <Stat href={`${base}/customers?tab=emails&status=mailable`} icon={<MailCheck />} tone="green" label="Can be emailed" value={n(k.mailable)} sub={k.emails ? `${Math.round((Number(k.mailable) / Number(k.emails)) * 100)}% of list` : undefined} />
-      <Stat href={`${base}/customers?tab=emails&status=unsubscribed`} icon={<MailX />} tone="orange" label="Unsubscribed" value={n(k.unsub)} />
-      <Stat href={`${base}/customers?tab=emails&status=bounced`} icon={<Ban />} tone="red" label="Bounced" value={n(k.bounced)} />
+      <Stat href={`${base}/customers?tab=emails&range=all`} icon={<Users />} tone="blue" label="Email addresses" value={n(k.emails)} />
+      <Stat href={`${base}/customers?tab=emails&status=mailable&range=all`} icon={<MailCheck />} tone="green" label="Can be emailed" value={n(k.mailable)} sub={k.emails ? `${Math.round((Number(k.mailable) / Number(k.emails)) * 100)}% of list` : undefined} />
+      <Stat href={`${base}/customers?tab=emails&status=unsubscribed&range=all`} icon={<MailX />} tone="orange" label="Unsubscribed" value={n(k.unsub)} />
+      <Stat href={`${base}/customers?tab=emails&status=bounced&range=all`} icon={<Ban />} tone="red" label="Bounced" value={n(k.bounced)} />
     </>}
   </div>;
 }
