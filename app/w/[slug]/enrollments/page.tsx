@@ -72,9 +72,9 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
         <Stat icon={<Receipt />} tone="blue" label="Average order" value={money(kept ? Math.round(total / kept) : 0)} sub={`${n(kept)} kept orders`} />
         <Stat icon={<XCircle />} tone="red" label="Refunded" value={money(Number(sum.refunded))} sub={`${n(sum.refunds)} ${Number(sum.refunds) === 1 ? "refund" : "refunds"}`} />
       </div>
-      <nav aria-label="Enrollment views" className="mb-3 flex items-center gap-2">
-        <Link href={qs({})} aria-current={sp.tab !== "insights" ? "page" : undefined} className={sp.tab !== "insights" ? "btn-primary" : "btn"}><List className="size-4" aria-hidden />History</Link>
-        <Link href={qs({ tab: "insights" })} aria-current={sp.tab === "insights" ? "page" : undefined} className={sp.tab === "insights" ? "btn-primary" : "btn"}><ChartNoAxesCombined className="size-4" aria-hidden />Insights</Link>
+      <nav aria-label="Enrollment views" className="seg-tabs">
+        <Link href={qs({})} aria-current={sp.tab !== "insights" ? "page" : undefined} className="seg-tab"><List className="size-4" aria-hidden />History</Link>
+        <Link href={qs({ tab: "insights" })} aria-current={sp.tab === "insights" ? "page" : undefined} className="seg-tab"><ChartNoAxesCombined className="size-4" aria-hidden />Insights</Link>
       </nav>
       {sp.tab === "insights" && <Suspense fallback={<Card title="Sales insights"><p role="status" className="text-sm text-mute">Loading insights…</p></Card>}>
         <EnrollmentInsights id={id} tz={tz} span={span} scope={scope} where={where} wp={wp} />

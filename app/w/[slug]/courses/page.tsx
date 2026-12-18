@@ -1,4 +1,6 @@
-import { BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Package, RefreshCw } from "lucide-react";
+import Link from "@/components/panel-link";
+import { Suspense } from "react";
+import { ChartNoAxesCombined, List, BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Package, RefreshCw } from "lucide-react";
 import { HELP } from "@/components/help";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
@@ -22,8 +24,23 @@ export default async function Courses({ params, searchParams }: { params: Promis
   const sp = await searchParams;
   const ctx = await wsPage(slug, "courses.manage");
   const id = ctx.ws.id;
-  // Leads, purchases and sales of each course in the picked period (all time when none). Refunded enrolments are not students any more, so only active ones count.
   const span = spanOf(sp, ctx.ws.timezone, null);
+  return <>
+      <PageHeader info={HELP.courses} icon={<BookOpen />} tone="orange" title="Courses" desc="The courses, test series and digital products you sell, with the leads and students of each.">
+        <ActionButton action={refreshCourses.bind(null, slug)} className="btn" title="Take the newest purchase links and prices from the app and webhook events already received"><RefreshCw className="h-3.5 w-3.5" />Refresh from app</ActionButton>
+        <DateRange href={`/${slug}/courses`} span={span} keep={{ type: sp.type }} all />
+        <RecordEditor title="Add course"><CourseForm slug={slug} /></RecordEditor>
+        <FilterMenu bare />
+      </PageHeader>
+    <Suspense fallback={<Card title="Course catalog"><p role="status" className="text-sm text-mute">Loading courses…</p></Card>}>
+      <CourseCatalog slug={slug} sp={sp} ctx={ctx} span={span} />
+    </Suspense>
+  </>;
+}
+
+async function CourseCatalog({ slug, sp, ctx, span }: { slug: string; sp: Record<string, string | undefined>; ctx: Awaited<ReturnType<typeof wsPage>>; span: ReturnType<typeof spanOf> }) {
+  const id = ctx.ws.id;
+  // Leads, purchases and sales of each course in the picked period (all time when none). Refunded enrolments are not students any more, so only active ones count.
   const inSpan = (col: string) => (span ? ` AND ${col} >= ? AND ${col} < ?` : ""), sv = span ? [span.from, span.to] : [];
   // Course edits are visible immediately. Only the aggregate counts are shared
   // between product tabs, never names, purchase links or editable settings.
@@ -52,22 +69,20 @@ export default async function Courses({ params, searchParams }: { params: Promis
 
   return (
     <>
-      <PageHeader info={HELP.courses} icon={<BookOpen />} tone="orange" title="Courses" desc="The courses, test series and digital products you sell, with the leads and students of each.">
-        <ActionButton action={refreshCourses.bind(null, slug)} className="btn" title="Take the newest purchase links and prices from the app and webhook events already received"><RefreshCw className="h-3.5 w-3.5" />Refresh from app</ActionButton>
-        <DateRange href={`/${slug}/courses`} span={span} keep={{ type: sp.type }} all />
-        <RecordEditor title="Add course"><CourseForm slug={slug} /></RecordEditor>
-        <FilterMenu bare />
-      </PageHeader>
       <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6" role="tablist" aria-label="Product type">
         {TYPES.map(([k, label, Icon, tone]) => {
           const list = courses.filter((c) => inType(c, k)), on = type === k;
           const enrolled = list.reduce((a, c) => a + Number(c.enrolled), 0), leads = list.reduce((a, c) => a + Number(c.leads), 0), sales = list.reduce((a, c) => a + Number(c.sales), 0);
           return (
-            <Tile key={k} href={k === "all" ? link({}) : link({ type: k })} label={label} icon={Icon} tone={tone} on={on} count={list.length} sub={k === "nolink" ? "buyers cannot reach checkout" : `${leads.toLocaleString("en-IN")} leads · ${enrolled.toLocaleString("en-IN")} enrolled${sales ? ` · ${money(sales)}` : ""}`} />
+            <Tile key={k} href={link({ type: k })} label={label} icon={Icon} tone={tone} on={on} count={list.length} sub={k === "nolink" ? "buyers cannot reach checkout" : `${leads.toLocaleString("en-IN")} leads · ${enrolled.toLocaleString("en-IN")} enrolled${sales ? ` · ${money(sales)}` : ""}`} />
           );
         })}
       </div>
-      {shown.some((c) => Number(c.leads) || Number(c.enrolled)) && (
+      <nav aria-label="Course views" className="seg-tabs">
+        <Link href={link({ type })} aria-current={sp.tab !== "insights" ? "page" : undefined} className="seg-tab"><List className="size-4" aria-hidden />Catalog</Link>
+        <Link href={link({ type, tab: "insights" })} aria-current={sp.tab === "insights" ? "page" : undefined} className="seg-tab"><ChartNoAxesCombined className="size-4" aria-hidden />Insights</Link>
+      </nav>
+      {sp.tab === "insights" && shown.some((c) => Number(c.leads) || Number(c.enrolled)) && (
         <div className="mb-3 grid gap-2.5 lg:grid-cols-2">
           <Card title="Students by course" icon={<CurrentIcon />} sub={`Enrolled, with how many of the interested leads that is · ${span ? span.label : "All time"}`} info={<ul><li>Enrollments per course that were not refunded, in the period picked at the top (All time, Today, Yesterday…), top 8.</li><li>The percentage beside it is those enrollments ÷ leads that have this course on their record. A low number means interest that is not turning into sales.</li><li>Use the tiles above to show one product type.</li></ul>}>
             <RankBars share color="#10b981" data={[...shown].sort((a, b) => Number(b.enrolled) - Number(a.enrolled)).slice(0, 8).map((c) => ({ key: String(c.id), label: String(c.name), value: Number(c.enrolled), sub: `· of ${Number(c.leads).toLocaleString("en-IN")} leads${Number(c.leads) ? ` (${((Number(c.enrolled) / Number(c.leads)) * 100).toFixed(Number(c.enrolled) / Number(c.leads) < 0.1 ? 1 : 0)}% convert)` : ""}` }))} />

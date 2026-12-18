@@ -76,9 +76,9 @@ export default async function Leads({ params, searchParams }: { params: Promise<
       <StudentTabs slug={slug} current="leads" />
       <SegmentChips href={(k) => `${base}?smart=${k}`} active={seg ? undefined : sp.smart} clear={base} />
 
-      <nav aria-label="Lead views" className="mb-3 flex items-center gap-2">
-        <Link href={base + qs({})} aria-current={sp.tab !== "insights" ? "page" : undefined} className={sp.tab !== "insights" ? "btn-primary" : "btn"}><List className="size-4" aria-hidden />Directory</Link>
-        <Link href={base + qs({ tab: "insights" })} aria-current={sp.tab === "insights" ? "page" : undefined} className={sp.tab === "insights" ? "btn-primary" : "btn"}><ChartNoAxesCombined className="size-4" aria-hidden />Insights</Link>
+      <nav aria-label="Lead views" className="seg-tabs">
+        <Link href={base + qs({})} aria-current={sp.tab !== "insights" ? "page" : undefined} className="seg-tab"><List className="size-4" aria-hidden />Directory</Link>
+        <Link href={base + qs({ tab: "insights" })} aria-current={sp.tab === "insights" ? "page" : undefined} className="seg-tab"><ChartNoAxesCombined className="size-4" aria-hidden />Insights</Link>
       </nav>
       {sp.tab === "insights" && <Suspense fallback={<Card title="Lead insights"><p role="status" className="text-sm text-mute">Loading insights…</p></Card>}>
         <LeadInsights id={id} f={f} span={span} tz={tz} where={where} p={p} total={total} active={active} seg={!!seg} />
