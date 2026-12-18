@@ -31,10 +31,16 @@ const MAIL_STATUS: Record<string, [string, string]> = {
 const STATUS_SQL = `CASE WHEN l.bounced_at IS NOT NULL THEN 'bounced' WHEN l.unsubscribed_at IS NOT NULL THEN 'unsubscribed'
   WHEN EXISTS (SELECT 1 FROM suppressions s WHERE s.workspace_id=l.workspace_id AND s.email=l.email) THEN 'suppressed' WHEN l.consent=0 THEN 'no_consent' ELSE 'mailable' END`;
 
+function logDirectoryTiming(part: string, started: number) {
+  const ms = Date.now() - started;
+  if (ms > 500) console.info(`[students] ${part}: ${ms}ms`);
+}
+
 /** Keep the directory usable while the all-time totals are being counted. */
 async function DirectoryMetrics({ id, slug, emails, scopeSql, eScope, scopeKind }: {
   id: number; slug: string; emails: boolean; scopeSql: string; eScope: string; scopeKind: string;
 }) {
+  const started = Date.now();
   const base = `/${slug}`;
   const k = await memo(`ck|${id}|${emails}|${scopeKind}`, 30_000, async () => (await one(emails
     ? `SELECT COUNT(*) emails,
@@ -45,6 +51,7 @@ async function DirectoryMetrics({ id, slug, emails, scopeSql, eScope, scopeKind 
        WHERE l.workspace_id=?${scopeSql}`
     : `SELECT COUNT(*) customers, COALESCE(SUM(x.paid),0) revenue, COALESCE(SUM(x.orders>1),0) repeaters, COALESCE(SUM(x.first_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)),0) new7
        FROM (SELECT SUM(e.amount) paid, COUNT(*) orders, MIN(e.created_at) first_at FROM enrollments e WHERE e.workspace_id=? AND e.status='active'${eScope} GROUP BY e.lead_id) x`, [id]))!, 90_000);
+  logDirectoryTiming(emails ? "email totals" : "customer totals", started);
   return <div className="metric-grid mb-3">
     {!emails ? <>
       <Stat href={`${base}/customers?tab=customers&range=all`} icon={<Crown />} tone="green" label="Paying customers" value={n(k.customers)} sub={`${n(k.new7)} new this week`} />
@@ -61,6 +68,7 @@ async function DirectoryMetrics({ id, slug, emails, scopeSql, eScope, scopeKind 
 }
 
 export default async function Customers({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
+  const started = Date.now();
   const { slug } = await params;
   const sp = await searchParams;
   const ctx = await wsPage(slug, "leads.view");
@@ -115,6 +123,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
        FROM messages WHERE workspace_id=? AND lead_id IN (?) AND status='sent' GROUP BY lead_id`, [id, ids])).map((r) => [r.lead_id, r]) : []);
     rows = rows.map((r) => ({ ...r, ...(eng.get(r.id) ?? {}) }));
   }
+  logDirectoryTiming(`${tab} directory`, started);
   const pages = Math.max(1, Math.ceil(total / PER));
   const listProps = { base, start: (page - 1) * PER, canExport: ctx.can("leads.export") };
   const identity = (r: Record<string, unknown>) => ({ id: String(r.id), name: String(r.name ?? ""), email: String(r.email) });
