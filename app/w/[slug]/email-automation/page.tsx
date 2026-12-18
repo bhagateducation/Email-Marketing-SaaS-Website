@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { memo } from "@/lib/memo";
 import Link from "@/components/panel-link";
 import { HELP } from "@/components/help";
 import { AlertTriangle, CheckCircle2, Info, ToggleRight as ToggleRightIcon } from "lucide-react";
@@ -18,9 +20,9 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Automatic emails" points={["Switch each automatic email on or off"]} />;
   const am = readAutoMail(ctx.ws.automail);
   const flows = await q("SELECT id, name, trigger_type, status FROM workflows WHERE workspace_id=? ORDER BY name", [ctx.ws.id]);
-  const sent = new Map((await q(
+  const sent = memo(`auto-email-counts|${ctx.ws.id}`, 30_000, async () => new Map((await q(
     `SELECT w.trigger_type t, COUNT(*) n FROM messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id
-     WHERE m.workspace_id=? AND m.status='sent' AND r.is_test=0 AND m.sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY) GROUP BY w.trigger_type`, [ctx.ws.id])).map((r) => [r.t, Number(r.n)]));
+     WHERE m.workspace_id=? AND m.status='sent' AND r.is_test=0 AND m.sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY) GROUP BY w.trigger_type`, [ctx.ws.id])).map((r) => [String(r.t), Number(r.n)])), 60_000);
   const live = am.on && Object.values(am.types).some(Boolean);
 
   return (
@@ -31,7 +33,7 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
         <Stat label="Email sending" value={live ? "On" : "Off"} tone={live ? "green" : "orange"} />
         <Stat label="Enabled types" value={Object.values(am.types).filter(Boolean).length} />
         <Stat label="Workflows" value={flows.length} tone="purple" />
-        <Stat label="Sent in 30 days" value={[...sent.values()].reduce((a, b) => a + b, 0).toLocaleString("en-IN")} tone="green" />
+        <Suspense fallback={<Stat label="Sent in 30 days" value="…" tone="green" />}><SentTotal sent={sent} /></Suspense>
       </div>
       <ActionForm action={saveAutoMail.bind(null, slug)} className="space-y-3">
         <Card title="Main switch" actions={<Badge tone={live ? "green" : "orange"}>{live ? "Emails ON" : "Emails OFF"}</Badge>}>
@@ -59,7 +61,7 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
                       </>); })()}</div>
                     ))}
                   </td>
-                  <td className="tabular-nums">{(sent.get(key) ?? 0).toLocaleString("en-IN")}</td>
+                  <td className="tabular-nums"><Suspense fallback="…"><SentCount sent={sent} type={key} /></Suspense></td>
                 </tr>
               );
             })}
@@ -78,4 +80,13 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
       </Card>
     </>
   );
+}
+
+async function SentTotal({ sent }: { sent: Promise<Map<string, number>> }) {
+  const counts = await sent;
+  return <Stat label="Sent in 30 days" value={[...counts.values()].reduce((a, b) => a + b, 0).toLocaleString("en-IN")} tone="green" />;
+}
+
+async function SentCount({ sent, type }: { sent: Promise<Map<string, number>>; type: string }) {
+  return (await sent).get(type)?.toLocaleString("en-IN") ?? "0";
 }
