@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity, BadgeIndianRupee, BookOpen, Building2, ChartPie, Circle, Contact, CreditCard, Database, Flame, GraduationCap, HardDrive, HeartPulse,
   Inbox, LayoutDashboard, LayoutTemplate, Lock, Mail, Megaphone, MessageCircle, PhoneCall, Plug, Rocket, ScrollText, Search, Settings, ShieldCheck,
-  ChartNoAxesCombined, Smartphone, Workflow, Tag, Ticket, TrendingUp, Upload, Users, UsersRound, Wallet, type LucideIcon,
+  ChartNoAxesCombined, ChevronDown, Smartphone, Workflow, Tag, Ticket, TrendingUp, Upload, Users, UsersRound, Wallet, type LucideIcon,
 } from "lucide-react";
 import { activeHref } from "@/lib/nav";
 import { publicPathname } from "@/lib/paths";
@@ -65,6 +65,14 @@ export function useIntent(base: string) {
 export function NavList({ groups, base }: { groups: ShellGroup[]; base: string }) {
   const intent = useIntent(base), nav = useRef<HTMLElement>(null);
   const [active, pick] = useActiveItem(base, groups.flatMap((g) => g.items));
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  useEffect(() => {
+    const selected = groups.find((g) => g.items.some((i) => i.href === active));
+    if (selected) setCollapsed((old) => old.includes(selected.group) ? old.filter((g) => g !== selected.group) : old);
+    // Only navigation should reopen a group. A user can still fold the current group.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+  const toggle = (group: string) => setCollapsed((old) => old.includes(group) ? old.filter((g) => g !== group) : [...old, group]);
   useEffect(() => {
     const list = nav.current, selected = list?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!selected || !list) return;
@@ -74,8 +82,10 @@ export function NavList({ groups, base }: { groups: ShellGroup[]; base: string }
   return (
     <nav ref={nav} aria-label="Main" className="side-nav">
       {groups.map((g) => (
-        <div key={g.group} className="side-group" role="group" aria-label={g.group}>
-          <div className="side-head side-label">{g.group}</div>
+        <div key={g.group} className="side-group" data-group={g.group} data-collapsed={collapsed.includes(g.group) || undefined} role="group" aria-label={g.group}>
+          <button type="button" className="side-head side-label side-group-toggle" aria-expanded={!collapsed.includes(g.group)} onClick={() => toggle(g.group)}>
+            <span>{g.group}</span><ChevronDown aria-hidden />
+          </button>
           {g.items.map((i) => (
             <Link {...intent(i)} key={i.href} href={base + i.href} aria-current={i.href === active ? "page" : undefined} title={i.label} className="side-item" onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) pick(i.href); }}>
               <NavIcon key="icon" name={i.icon} />

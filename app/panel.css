@@ -186,6 +186,38 @@ html:not([data-theme="dark"]):has(.panel-shell) {
 .panel-shell .stat-violet { --stat-accent: #9b70d5; }
 .panel-shell .stat-link:hover { box-shadow: 0 3px 10px rgb(25 48 77 / .08); }
 .panel-shell :is(.input, select):focus-visible { outline: 2px solid var(--primary-ring); outline-offset: 1px; }
+
+/* The same grouped menu is used in the sidebar and the phone drawer. */
+.panel-shell .side-group { --nav-accent: #5974c9; }
+.panel-shell .side-group[data-group="Students"] { --nav-accent: #168375; }
+.panel-shell .side-group[data-group="Messaging"] { --nav-accent: #8860c5; }
+.panel-shell .side-group[data-group="Insights"] { --nav-accent: #b36c23; }
+.panel-shell .side-group[data-group="Setup"] { --nav-accent: #59718c; }
+.panel-shell .side-group-toggle {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; min-height: 26px; padding: 3px 10px 5px;
+  border-radius: 6px; text-align: left; cursor: pointer;
+}
+.panel-shell .side-group-toggle > svg { width: 13px; height: 13px; opacity: .65; transition: transform .15s ease; }
+.panel-shell .side-group-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+.panel-shell .side-group-toggle:hover { background: var(--soft); color: var(--text); }
+.panel-shell .side-group[data-collapsed] > .side-item { display: none; }
+.panel-shell .side[data-rail] .side-group[data-collapsed] > .side-item { display: flex; }
+.panel-shell .side-group .side-item > svg { color: var(--nav-accent); }
+.panel-shell .side-group .side-item[aria-current="page"] {
+  color: var(--nav-accent);
+  background: color-mix(in srgb, var(--nav-accent) 12%, var(--card));
+  box-shadow: inset 3px 0 var(--nav-accent);
+}
+html[data-theme="dark"] .panel-shell .side-group .side-item[aria-current="page"] {
+  color: color-mix(in srgb, var(--nav-accent) 55%, white);
+}
+@media (max-width: 1023px) {
+  .panel-shell .side-group-toggle { min-height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-shell .side-group-toggle > svg { transition: none; }
+}
 @media (max-width: 639px) {
   .panel-shell .filters { padding: 8px; }
   .panel-shell .card-actions { margin-left: 0; }

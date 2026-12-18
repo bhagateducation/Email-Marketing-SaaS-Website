@@ -105,7 +105,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
   const doc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}</style></head><body>${shown}</body></html>`;
 
   return (
-    <div className="@container space-y-2.5" data-pastel-designer>
+    <div className="@container min-w-0 space-y-2.5" data-pastel-designer>
       {!live && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
           <span>इस email में पहले से content है। Design इस्तेमाल करने पर वो content इस design से बदल जाएगा।</span>
@@ -170,12 +170,12 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
           </> })}
 
           {Group({ title: "Top", children: <>
-            <div className="grid grid-cols-2 gap-2">{F({ k: "brand", label: "Business name (logo के right में)" })}{F({ k: "tagline", label: "Tagline (name के नीचे)", ph: "India's Premier Defence Coaching" })}</div>
+            <div className="grid grid-cols-1 gap-2 @[330px]:grid-cols-2">{F({ k: "brand", label: "Business name (logo के right में)" })}{F({ k: "tagline", label: "Tagline (name के नीचे)", ph: "India's Premier Defence Coaching" })}</div>
             <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-copy">Logo + name की जगह {Seg<Align>("Header alignment", [["left", "Left"], ["center", "Center"]], d.headAlign ?? "left", (v) => put("headAlign", v))}</div>
             {F({ k: "order", label: "Tag (badge)", ph: "खाली = badge नहीं दिखेगा" })}
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">{F({ k: "alert", label: "Alert badge (icon ke saath)", ph: "खाली = नहीं दिखेगा", hint: "जैसे Payment Failed, Demo Booked, Offer Ending" })}
               <div className="flex gap-1 pb-5" role="radiogroup" aria-label="Badge colour">{(Object.keys(TONES) as Tone[]).map((t) => <button key={t} type="button" role="radio" aria-checked={(d.alertTone ?? "red") === t} aria-label={t} title={t} onClick={() => put("alertTone", t)} className={`h-6 w-6 rounded-full border-2 ${(d.alertTone ?? "red") === t ? "border-ink" : "border-white"}`} style={{ background: TONES[t][2] }} />)}</div></div>
-            <div className="grid grid-cols-2 gap-2">{F({ k: "h1Plain", label: "Heading" })}{F({ k: "h1Grad", label: "Heading (colour part)" })}</div>
+            <div className="grid grid-cols-1 gap-2 @[330px]:grid-cols-2">{F({ k: "h1Plain", label: "Heading" })}{F({ k: "h1Grad", label: "Heading (colour part)" })}</div>
             {F({ k: "sub", label: "Message", area: true })}
             {F({ k: "body", label: "Body paragraphs (हर line एक paragraph)", area: true, hint: "<b>bold</b> लिख सकते हैं।" })}
           </> })}
@@ -183,14 +183,14 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
           {Group({ title: "Batch & price", children: <>
             {F({ k: "batchTitle", label: "Batch title" })}
             {F({ k: "batchExams", label: "Exams / sub line" })}
-            <div className="grid grid-cols-3 gap-2">{F({ k: "price", label: "Price" })}{F({ k: "mrp", label: "MRP (cut)" })}{F({ k: "off", label: "Discount" })}</div>
+            <div className="grid grid-cols-1 gap-2 @[330px]:grid-cols-3">{F({ k: "price", label: "Price" })}{F({ k: "mrp", label: "MRP (cut)" })}{F({ k: "off", label: "Discount" })}</div>
             {d.layout === 4 && F({ k: "offerLabel", label: "Offer label" })}
           </> })}
 
           {Group({ title: "Buttons", children: <>
             {F({ k: "ctaPrimary", label: "Pay button" })}
             {F({ k: "ctaLink", label: "Pay button link", ph: "खाली = {{purchase_link}}", hint: <>खाली छोड़ें तो Student के अपने Batch का payment link (<code>{"{{purchase_link}}"}</code>)। या <code>{"{{exam_link}}"}</code> / https://… लिखें।</> })}
-            <div className="grid grid-cols-2 gap-2">{F({ k: "ctaSecondary", label: "Second button", ph: "खाली = नहीं दिखेगा" })}{F({ k: "appLink", label: "Second button link", ph: "https://…", hint: "खाली हो तो second button नहीं दिखेगा। जिस Student का payment link नहीं है, उसका Pay button भी यहीं जाएगा।" })}</div>
+            <div className="grid grid-cols-1 gap-2 @[330px]:grid-cols-2">{F({ k: "ctaSecondary", label: "Second button", ph: "खाली = नहीं दिखेगा" })}{F({ k: "appLink", label: "Second button link", ph: "https://…", hint: "खाली हो तो second button नहीं दिखेगा। जिस Student का payment link नहीं है, उसका Pay button भी यहीं जाएगा।" })}</div>
             {Switch(<><img src="/email-icons/play.png" alt="" className="h-4 w-4" />Second button पर Google Play icon</>, d.playIcon, (on) => put("playIcon", on), "play")}
             {F({ k: "micro", label: "Payment note (• से अलग करें, हर हिस्से को icon मिलेगा)", hint: "UPI, QR, PhonePe/GPay/Paytm, Card और तुरंत वाले हिस्सों को अपने-आप icon मिलता है।" })}
           </> })}
@@ -200,7 +200,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
               <div key={i} draggable onDragStart={(e) => { drag.current = i; e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { drag.current = null; setOver(null); }}
                 onDragOver={(e) => { if (drag.current === null) return; e.preventDefault(); if (over !== i) setOver(i); }} onDrop={(e) => { e.preventDefault(); dropAt(i); }}
                 className={`space-y-1.5 rounded-xl border bg-gray-50/70 p-2 transition ${over === i && drag.current !== i ? "border-indigo-400 ring-2 ring-indigo-200" : "border-line"}`}>
-                <div className="flex items-center gap-1.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-mute" aria-label="Drag to move" />
                   <button type="button" aria-label={`Tile ${i + 1} icon`} aria-expanded={pick === i} title="Icon बदलें" onClick={() => setPick(pick === i ? null : i)} className="grid h-7 w-7 shrink-0 place-items-center rounded-full ring-offset-1 hover:ring-2 hover:ring-indigo-300" style={{ background: `linear-gradient(135deg,${TILE_COLORS[t.color]?.[1]},${TILE_COLORS[t.color]?.[0]})` }}>
                     <img src={`/email-icons/tile-${t.icon}.png`} alt="" className="h-3.5 w-3.5" />
@@ -217,7 +217,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
                     {TILE_ICONS.map((x) => <button key={x} type="button" role="radio" aria-checked={t.icon === x} aria-label={x} title={x} onClick={() => { tile(i, { icon: x }); setPick(null); }} className={`grid h-7 w-7 place-items-center rounded-full ${t.icon === x ? "ring-2 ring-ink ring-offset-1" : ""}`} style={{ background: `linear-gradient(135deg,${TILE_COLORS[t.color]?.[1]},${TILE_COLORS[t.color]?.[0]})` }}><img src={`/email-icons/tile-${x}.png`} alt="" className="h-3.5 w-3.5" /></button>)}
                   </div>
                 )}
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-1 gap-1.5 @[330px]:grid-cols-2">
                   <input className={inp} aria-label={`Tile ${i + 1} title`} placeholder="Title" value={t.title} onChange={(e) => tile(i, { title: e.target.value })} {...track((v) => tile(i, { title: v }))} />
                   <input className={inp} aria-label={`Tile ${i + 1} sub`} placeholder="Sub line" value={t.sub} onChange={(e) => tile(i, { sub: e.target.value })} {...track((v) => tile(i, { sub: v }))} />
                 </div>
@@ -230,7 +230,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
 
           {Group({ title: "Style", note: "— रंग, size, alignment, bold, spacing", children: <>
             {TextRow("heading", "Heading", 26, "#0F172A")}
-            <div className="flex items-center gap-1.5"><span className="w-24 shrink-0 text-[11.5px] font-semibold text-copy">Heading रंगीन भाग</span>{Color("Heading colour part", look.accent, "#4F46E5", (v) => setLook("accent", v))}<span className="text-[11px] text-mute">{look.accent ? "" : "अभी gradient"}</span></div>
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5"><span className="w-24 shrink-0 text-[11.5px] font-semibold text-copy">Heading रंगीन भाग</span>{Color("Heading colour part", look.accent, "#4F46E5", (v) => setLook("accent", v))}<span className="text-[11px] text-mute">{look.accent ? "" : "अभी gradient"}</span></div>
             {TextRow("sub", "Message", 13, "#475569")}
             {TextRow("body", "Body", 13.5, "#334155")}
             {TextRow("tileTitle", "Tile title", 12.5, "#0F172A", false)}
@@ -256,14 +256,14 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
           {d.layout === 5 && (
             Group({ title: "3 Steps", note: "(Layout 5)", children: <>
               {d.steps.map(([a, b], i) => (
-                <div key={i} className="grid grid-cols-2 gap-1.5">
+                <div key={i} className="grid grid-cols-1 gap-1.5 @[330px]:grid-cols-2">
                   <input className={inp} aria-label={`Step ${i + 1} title`} value={a} onChange={(e) => put("steps", d.steps.map((s, j) => (j === i ? [e.target.value, s[1]] : s)))} {...track((v) => put("steps", d.steps.map((s, j) => (j === i ? [v, s[1]] : s))))} />
                   <input className={inp} aria-label={`Step ${i + 1} sub`} value={b} onChange={(e) => put("steps", d.steps.map((s, j) => (j === i ? [s[0], e.target.value] : s)))} {...track((v) => put("steps", d.steps.map((s, j) => (j === i ? [s[0], v] : s))))} />
                 </div>
               ))}
             </> })
           )}
-          {d.layout === 10 && Group({ title: "Refund box", note: "(Layout 10)", children: <><div className="grid grid-cols-2 gap-2">{F({ k: "refundTitle", label: "Title" })}{F({ k: "refundSub", label: "Text" })}</div></> })}
+          {d.layout === 10 && Group({ title: "Refund box", note: "(Layout 10)", children: <><div className="grid grid-cols-1 gap-2 @[330px]:grid-cols-2">{F({ k: "refundTitle", label: "Title" })}{F({ k: "refundSub", label: "Text" })}</div></> })}
 
           {Group({ title: "Helplines & footer", children: <>
             {F({ k: "helpLabel", label: "Helpline label" })}
@@ -280,14 +280,14 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
 
         <div className="min-w-0 @4xl:sticky @4xl:top-2 @4xl:self-start">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex rounded-full border border-line bg-white p-0.5" role="group" aria-label="Preview size">
+            <div className="inline-flex min-w-0 max-w-full rounded-xl border border-line bg-surface p-0.5" role="group" aria-label="Preview size">
               {([["desktop", "Desktop", Monitor], ["mobile", "Mobile", Smartphone]] as const).map(([k, l, I]) => (
-                <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-semibold ${view === k ? "bg-ink text-white" : "text-copy hover:text-ink"}`}><I className="h-3.5 w-3.5" />{l}</button>
+                <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`inline-flex min-h-9 min-w-0 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold @[360px]:px-3 ${view === k ? "bg-ink text-white" : "text-copy hover:text-ink"}`}><I className="h-3.5 w-3.5" />{l}</button>
               ))}
             </div>
-            <div className="inline-flex rounded-full border border-line bg-white p-0.5" role="group" aria-label="Preview text">
+            <div className="inline-flex min-w-0 max-w-full rounded-xl border border-line bg-surface p-0.5" role="group" aria-label="Preview text">
               {([[false, "Sample student", Eye], [true, "Short codes", Code2]] as const).map(([k, l, I]) => (
-                <button key={l} type="button" aria-pressed={codes === k} onClick={() => setCodes(k)} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-semibold ${codes === k ? "bg-ink text-white" : "text-copy hover:text-ink"}`}><I className="h-3.5 w-3.5" />{l}</button>
+                <button key={l} type="button" aria-pressed={codes === k} onClick={() => setCodes(k)} className={`inline-flex min-h-9 min-w-0 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold @[360px]:px-3 ${codes === k ? "bg-ink text-white" : "text-copy hover:text-ink"}`}><I className="h-3.5 w-3.5" />{l}</button>
               ))}
             </div>
           </div>

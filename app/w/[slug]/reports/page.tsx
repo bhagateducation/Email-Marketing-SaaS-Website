@@ -47,15 +47,31 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const by = async (label: string, join: string, group: string) =>
     (await q(`SELECT ${label} label, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l ${join} LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? GROUP BY ${group} ORDER BY a DESC LIMIT 12`, [id, since, until]))
       .map((r) => ({ label: String(r.label ?? "Not set").replace(/_/g, " "), a: Number(r.a), b: Number(r.b) }));
-  const bySource = await by("l.source", "", "l.source");
-  const byCourse = await by("c.name", "LEFT JOIN courses c ON c.id=l.course_id", "c.id, c.name");
   const bucket = days <= 30 ? "%d %b" : days <= 90 ? "Week %v" : "%b %Y";
-  const byDate = (await q(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ${zoneOffsetSql(ctx.ws.timezone, "l.created_at", since, until)}), ?) label, MIN(l.created_at) t, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? GROUP BY label ORDER BY t`, [bucket, id, since, until])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
-  const byCampaign = (await q(`SELECT c.name label, (SELECT COUNT(*) FROM messages m WHERE m.workspace_id=c.workspace_id AND m.campaign_id=c.id AND m.status='sent' AND m.sent_at >= ? AND m.sent_at < ?) a, (SELECT COUNT(*) FROM enrollments e WHERE e.workspace_id=c.workspace_id AND e.campaign_id=c.id AND e.status='active' AND e.created_at >= ? AND e.created_at < ?) b FROM campaigns c WHERE c.workspace_id=? AND c.status IN ('sent','sending') HAVING a > 0 OR b > 0 ORDER BY a DESC LIMIT 10`, [since, until, since, until, id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
-  const byOffer = (await q("SELECT name label, claimed_count a, redeemed_count b FROM offers WHERE workspace_id=? AND claimed_count > 0 ORDER BY claimed_count DESC LIMIT 10", [id])).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
-  const k = (await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') revenue", [id, since, until, id, since, until, id, since, until]))!;
   const pf = new Date(+since - (+until - +since));
-  const pk = await one("SELECT (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) leads, (SELECT COUNT(*) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') enr, (SELECT COALESCE(SUM(amount),0) FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active') revenue", [id, pf, since, id, pf, since, id, pf, since]).catch(() => null);
+  const totals = async (from: Date, to: Date) => (await one(`SELECT
+      (SELECT COUNT(*) FROM leads WHERE workspace_id=? AND created_at >= ? AND created_at < ?) leads,
+      COUNT(*) enr, COALESCE(SUM(amount),0) revenue
+    FROM enrollments WHERE workspace_id=? AND created_at >= ? AND created_at < ? AND status='active'`,
+    [id, from, to, id, from, to]))!;
+  const rows = async (sql: string, params: unknown[]) => (await q(sql, params)).map((r) => ({ label: r.label, a: Number(r.a), b: Number(r.b) }));
+  const [bySource, byCourse, byDate, byCampaign, byOffer, k, pk] = await Promise.all([
+    by("l.source", "", "l.source"),
+    by("c.name", "LEFT JOIN courses c ON c.id=l.course_id AND c.workspace_id=l.workspace_id", "c.id, c.name"),
+    rows(`SELECT DATE_FORMAT(CONVERT_TZ(l.created_at, '+00:00', ${zoneOffsetSql(ctx.ws.timezone, "l.created_at", since, until)}), ?) label, MIN(l.created_at) t, COUNT(DISTINCT l.id) a, COUNT(DISTINCT e.lead_id) b FROM leads l LEFT JOIN enrollments e ON e.lead_id=l.id AND e.workspace_id=l.workspace_id AND e.status='active' WHERE l.workspace_id=? AND l.created_at >= ? AND l.created_at < ? GROUP BY label ORDER BY t`, [bucket, id, since, until]),
+    // Aggregate each period once. Joining raw messages to enrollments would multiply both counts.
+    rows(`SELECT c.name label, COALESCE(m.sent,0) a, COALESCE(e.enr,0) b FROM campaigns c
+      LEFT JOIN (SELECT campaign_id, COUNT(*) sent FROM messages
+        WHERE workspace_id=? AND status='sent' AND sent_at >= ? AND sent_at < ? AND campaign_id IS NOT NULL
+        GROUP BY campaign_id) m ON m.campaign_id=c.id
+      LEFT JOIN (SELECT campaign_id, COUNT(*) enr FROM enrollments
+        WHERE workspace_id=? AND status='active' AND created_at >= ? AND created_at < ? AND campaign_id IS NOT NULL
+        GROUP BY campaign_id) e ON e.campaign_id=c.id
+      WHERE c.workspace_id=? AND c.status IN ('sent','sending') AND (m.sent>0 OR e.enr>0)
+      ORDER BY a DESC LIMIT 10`, [id, since, until, id, since, until, id]),
+    rows("SELECT name label, claimed_count a, redeemed_count b FROM offers WHERE workspace_id=? AND claimed_count > 0 ORDER BY claimed_count DESC LIMIT 10", [id]),
+    totals(since, until), totals(pf, since).catch(() => null),
+  ]);
   const chg = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : a > 0 ? Infinity : null);
   const conv = (e: number, l: number) => (l ? Math.round((e / l) * 100) : 0);
   const Block = ({ title, rows, note, icon, wide }: { title: string; rows: { label: string; a: number; b: number }[]; note: string; icon: ReactNode; wide?: boolean }) => (

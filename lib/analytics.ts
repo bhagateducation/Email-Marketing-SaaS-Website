@@ -3,21 +3,16 @@ import { q, pj } from "./db";
 import { appxStats, normalize, parseBody, parseWhen, type EventRow } from "./appx-map";
 import { appxRange } from "./appx-range";
 import { guessCategory } from "./insights";
-import { courseKind } from "./pure.ts";
+import { courseKind, todayIn } from "./pure.ts";
 import type { WsCtx } from "./auth";
 import { eventPages as eventRows } from "./event-pages";
-import { memo } from "./memo";
+import { memo, analyticsCache as CACHE, analyticsRunning as RUNNING, forgetReports } from "./memo";
 import { salesDays } from "./sales-days";
 
-type Loaded = Awaited<ReturnType<typeof compute>>;
-const CACHE = new Map<string, { at: number; val: Loaded }>();
-const RUNNING = new Map<string, Promise<Loaded>>();
+export type AnalyticsResult = Awaited<ReturnType<typeof compute>>;
 const FRESH = 60_000, STALE = 30 * 60_000;
 /** Discard cached and pending reports when workspace goals change or a refresh is requested. */
-export const clearAnalyticsCache = (wsId: number) => {
-  for (const k of CACHE.keys()) if (k.startsWith(`${wsId}|`)) CACHE.delete(k);
-  for (const k of RUNNING.keys()) if (k.startsWith(`${wsId}|`)) RUNNING.delete(k);
-};
+export const clearAnalyticsCache = forgetReports;
 
 /**
  * Everything the analytics and growth pages need, cached per workspace and filter.
@@ -31,19 +26,20 @@ export async function loadAnalytics(ctx: Pick<WsCtx, "ws">, sp: Record<string, s
   const [report, due] = await Promise.all([
     readAnalytics(ctx, sp, wait),
     wait || sp.tab === "metrics" || sp.tab === "revenue"
-      ? memo(`renew|${wsId}`, 600_000, () => renewalsDue(wsId), 1_800_000) : [],
+      ? memo(`renew|${wsId}|`, 600_000, () => renewalsDue(wsId), 1_800_000) : [],
   ]);
   return { ...report, renewals: due.filter((x) => +x.expires > Date.now()) };
 }
 
 async function readAnalytics(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>, wait: boolean) {
-  const key = `${ctx.ws.id}|${JSON.stringify([ctx.ws.timezone, ctx.ws.goals, sp.days || "1", sp.from || "", sp.to || "", sp.course || "", sp.category || "", sp.kind || ""])}`;
+  const today = todayIn(ctx.ws.timezone);
+  const key = `${ctx.ws.id}|${JSON.stringify([today, ctx.ws.timezone, ctx.ws.goals, sp.days || "1", sp.from || "", sp.to || "", sp.course || "", sp.category || "", sp.kind || ""])}`;
   const hit = CACHE.get(key), age = hit ? Date.now() - hit.at : Infinity;
   if (hit && age < FRESH) return hit.val;
   const run = () => {
     let p = RUNNING.get(key);
     if (!p) {
-      p = compute(ctx, sp).then((val) => {
+      p = compute(ctx, sp, today).then((val) => {
         if (RUNNING.get(key) !== p) return val; // a change invalidated this recount before it finished
         if (!CACHE.has(key) && CACHE.size >= 200) CACHE.delete(CACHE.keys().next().value!);
         CACHE.set(key, { at: Date.now(), val });
@@ -60,22 +56,29 @@ async function readAnalytics(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>,
  *  shortcut: the first 3 businesses; store daily totals in a table when more of them are busy. */
 export async function warmReports() {
   const { audienceCounts } = await import("./audience-counts");
-  for (const ws of await q("SELECT * FROM workspaces w WHERE EXISTS (SELECT 1 FROM inbound_events e WHERE e.workspace_id=w.id AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)) ORDER BY w.id LIMIT 3")) {
+  for (const ws of await q("SELECT w.id, w.timezone, w.goals FROM workspaces w WHERE EXISTS (SELECT 1 FROM inbound_events e WHERE e.workspace_id=w.id AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)) ORDER BY w.id LIMIT 3")) {
     for (const days of ["1", "7", "30"]) await loadAnalytics({ ws: ws as WsCtx["ws"] }, { days }, true);
     await audienceCounts(Number(ws.id));
   }
 }
 
-async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
+async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>, today: string) {
   const wsId = ctx.ws.id, tz = ctx.ws.timezone;
   const range = appxRange(sp, tz);
   const span = +range.to - +range.from, prevFrom = new Date(+range.from - span);
-  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: tz });
+  const month = today.slice(0, 7), monthStart = `${month}-01`;
   // The heavy reads do not depend on each other, so they run side by side.
-  const [published, events, monthRows, courseRows] = await Promise.all([
+  const [published, events, net, courseRows] = await Promise.all([
     q("SELECT payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event='course-published' ORDER BY id DESC LIMIT 2000", [wsId]),
     eventRows("SELECT id, event, created_at, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND status IN ('processed','logged') AND created_at >= ? AND created_at < ? ", [wsId, prevFrom, range.to]) as Promise<EventRow[]>,
-    eventRows("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 32 DAY)", [wsId]) as Promise<EventRow[]>,
+    // Share only the goal total across filters. Include a UTC day of slack for local midnight.
+    memo(`month-net|${wsId}|${tz}|${month}`, FRESH, async () => {
+      const lowerBound = new Date(Date.parse(`${monthStart}T00:00:00Z`) - 864e5);
+      const rows = await eventRows("SELECT id,event,created_at,payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event IN ('purchase','refund') AND status IN ('processed','logged') AND created_at >= ?", [wsId, lowerBound]) as EventRow[];
+      let total = 0;
+      for (const [day, d] of salesDays(rows, tz)) if (day.startsWith(month)) total += d.revenue - d.refunded;
+      return total;
+    }),
     q("SELECT name, description, kind FROM courses WHERE workspace_id=? ORDER BY name", [wsId]),
   ]);
   // Category per course: Appx sends it with "course published"; courses created from it keep it in the description.
@@ -105,10 +108,7 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>) {
 
 
   // This calendar month in your business's zone, for the revenue goal.
-  const today = fmt.format(new Date()), monthStart = `${today.slice(0, 7)}-01`;
   const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate(), dayOfMonth = Number(today.slice(8, 10));
-  let net = 0;
-  for (const [day, d] of salesDays(monthRows, tz)) if (day.startsWith(today.slice(0, 7))) net += d.revenue - d.refunded;
   const goals = pj<{ monthly?: number }>(ctx.ws.goals, {});
   const categories = [...new Set(Object.values(categoryOf))].sort();
   // Retain the count for the empty state, not every raw webhook payload for every filter.

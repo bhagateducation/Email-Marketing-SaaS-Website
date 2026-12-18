@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Code2, Monitor, RotateCcw, Smartphone } from "lucide-react";
 import { DEFAULT_CSS, LAYOUTS, LAYOUT_CODE, TOKEN_HELP, pastelDefaults, pastelHtml, type LayoutOverrides } from "@/lib/pastel";
-import { ActionButton, ActionForm, Submit, type Result } from "./client";
+import { ActionForm, Submit, type Result } from "./client";
 
 type Save = (prev: Result, fd: FormData) => Promise<Result>;
 
@@ -16,10 +16,20 @@ export function LayoutCodeEditor({ saved, action }: { saved: LayoutOverrides; ac
   const html = pastelHtml(sample, { css, layouts: { [String(n)]: code } }).replace(/\{\{\s*([a-z_]+)\s*(?:\|([^}]*))?\}\}/gi, (_m, k: string, fb?: string) => ({ first_name: "रोहित", institute: "Army Study" } as Record<string, string>)[k] || (fb ?? "").trim() || "#");
   const doc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}</style></head><body>${html}</body></html>`;
   const mono = "input font-mono text-[11.5px] leading-relaxed";
+  // The reset button disappears once the server removes an override. Update the
+  // editor before that rerender so the preview never keeps the old custom code.
+  const reset: Save = async (prev, fd) => {
+    const result = await action(prev, fd);
+    if (result?.ok) {
+      if (fd.get("intent") === "reset_css") setCss(DEFAULT_CSS);
+      else setCodes((old) => ({ ...old, [String(n)]: LAYOUT_CODE[n - 1] }));
+    }
+    return result;
+  };
 
   return (
-    <div className="space-y-3">
-      <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Layout">
+    <div className="@container/code min-w-0 space-y-3">
+      <div className="flex min-w-0 gap-1.5 overflow-x-auto overscroll-x-contain pb-1" role="tablist" aria-label="Layout">
         {LAYOUTS.map((l, i) => (
           <button key={l} type="button" role="tab" aria-selected={n === i + 1} onClick={() => setN(i + 1)}
             className={`shrink-0 rounded-full px-3 py-1.5 text-[11.5px] font-semibold ${n === i + 1 ? "bg-ink text-white" : "border border-line bg-white text-copy hover:text-ink"}`}>
@@ -27,35 +37,43 @@ export function LayoutCodeEditor({ saved, action }: { saved: LayoutOverrides; ac
           </button>
         ))}
       </div>
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
-        <div className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 @[900px]/code:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div className="min-w-0 space-y-3">
           <ActionForm action={action} className="space-y-2">
             <input type="hidden" name="layout" value={n} />
             <label className="block">
               <span className="label flex items-center gap-1.5"><Code2 className="h-3.5 w-3.5" />Layout {n} code {custom ? <span className="text-amber-700">(edited)</span> : <span className="text-mute">(built-in)</span>}</span>
               <textarea name="code" className={mono} rows={22} spellCheck={false} value={code} onChange={(e) => setCodes({ ...codes, [String(n)]: e.target.value })} />
             </label>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 max-sm:[&>button]:flex-1">
               <Submit>Save layout {n}</Submit>
               <button type="button" className="btn" onClick={() => setCodes({ ...codes, [String(n)]: LAYOUT_CODE[n - 1] })}><RotateCcw className="h-3.5 w-3.5" />Load built-in code</button>
-              {custom && <ActionButton action={action} fields={{ intent: "reset", layout: n }} confirm={`Layout ${n} को built-in code पर वापस ले आएँ?`} className="btn-danger">Reset layout {n}</ActionButton>}
             </div>
           </ActionForm>
+          {custom && <ActionForm key={n} action={reset}>
+            <input type="hidden" name="intent" value="reset" />
+            <input type="hidden" name="layout" value={n} />
+            <Submit confirm={`Layout ${n} को built-in code पर वापस ले आएँ?`} className="btn-danger max-sm:w-full">Reset layout {n}</Submit>
+          </ActionForm>}
           <ActionForm action={action} className="space-y-2">
             <input type="hidden" name="intent" value="css" />
             <label className="block"><span className="label">Shared CSS (all layouts: mobile rules, heading colour…)</span>
               <textarea name="css" className={mono} rows={10} spellCheck={false} value={css} onChange={(e) => setCss(e.target.value)} />
             </label>
-            <div className="flex flex-wrap gap-2"><Submit>Save CSS</Submit>{saved.css && <ActionButton action={action} fields={{ intent: "reset_css" }} confirm="Shared CSS को built-in पर वापस ले आएँ?" className="btn-danger">Reset CSS</ActionButton>}</div>
+            <Submit>Save CSS</Submit>
           </ActionForm>
+          {saved.css && <ActionForm action={reset}>
+            <input type="hidden" name="intent" value="reset_css" />
+            <Submit confirm="Shared CSS को built-in पर वापस ले आएँ?" className="btn-danger max-sm:w-full">Reset CSS</Submit>
+          </ActionForm>}
           <details className="rounded-xl border border-line bg-white p-3 text-[12px]">
             <summary className="cursor-pointer font-semibold text-ink">Tokens you can use</summary>
-            <dl className="mt-2 grid gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+            <dl className="mt-2 grid grid-cols-1 gap-x-3 gap-y-1 [overflow-wrap:anywhere] sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
               {TOKEN_HELP.map(([k, v]) => <div key={k} className="contents"><dt className="font-mono text-[11px] text-indigo-700">{k}</dt><dd className="text-copy">{v}</dd></div>)}
             </dl>
           </details>
         </div>
-        <div className="min-w-0 xl:sticky xl:top-2 xl:self-start">
+        <div className="min-w-0 @[900px]/code:sticky @[900px]/code:top-[calc(var(--topbar-h)+12px)] @[900px]/code:self-start">
           <div className="mb-2 inline-flex rounded-full border border-line bg-white p-0.5" role="group" aria-label="Preview size">
             {([["desktop", "Desktop", Monitor], ["mobile", "Mobile", Smartphone]] as const).map(([k, l, I]) => (
               <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-semibold ${view === k ? "bg-ink text-white" : "text-copy hover:text-ink"}`}><I className="h-3.5 w-3.5" />{l}</button>

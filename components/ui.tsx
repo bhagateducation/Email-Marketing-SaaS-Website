@@ -1,7 +1,8 @@
 import Link from "@/components/panel-link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { ChevronRight, Inbox, Lock, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
-import { CountUp, DataTable, InfoTip, LinkSpinner, type Bulk } from "./client";
+import { CountUp, InfoTip, LinkSpinner } from "./client";
+import { DataTable, type Bulk } from "./data-table";
 import { headIcon, iconFor, LabelIcon, toneOf } from "./icons";
 import { fmtMb, sentence } from "@/lib/fmt";
 import { Tick } from "@/components/tick";

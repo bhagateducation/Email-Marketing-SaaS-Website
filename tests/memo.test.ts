@@ -1,9 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gap } from "../lib/fmt.ts";
-import { forget, memo, memoTime } from "../lib/memo.ts";
+import { analyticsCache, analyticsRunning, forget, forgetStudents, memo, memoTime } from "../lib/memo.ts";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+test("editing a student clears only their workspace's cached and pending reports", async () => {
+  const read = (id: number, value: number) => Promise.all(["er", "course-performance", "renew", "month-net"].map(
+    (k) => memo(`${k}|${id}|today`, 60_000, async () => value)
+  ));
+  for (const id of [8, 80]) {
+    await read(id, 1);
+    analyticsCache.set(`${id}|today`, { at: Date.now(), val: {} as never });
+    analyticsRunning.set(`${id}|today`, new Promise<never>(() => {}));
+  }
+  forgetStudents(8);
+  assert.deepEqual(await read(8, 2), [2, 2, 2, 2]);
+  assert.deepEqual(await read(80, 2), [1, 1, 1, 1]);
+  for (const cache of [analyticsCache, analyticsRunning]) {
+    assert.equal(cache.has("8|today"), false);
+    assert.equal(cache.has("80|today"), true);
+  }
+  forgetStudents(8);
+  forgetStudents(80);
+});
 test("memo serves the old value while it reads the new one, and forget drops both", async () => {
   let n = 0;
   const read = () => memo("t|1", 20, async () => { const v = ++n; await wait(v > 1 ? 30 : 0); return v; }, 10_000);

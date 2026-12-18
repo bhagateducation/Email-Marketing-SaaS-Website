@@ -27,11 +27,11 @@ export function RecordForm({ action, submit, children }: {
   const cancel = useRef<HTMLButtonElement>(null);
   const close = () => cancel.current?.closest("dialog")?.close();
   return (
-    <ActionForm action={action} onOk={close} className="grid grid-cols-1 gap-4">
+    <ActionForm action={action} onOk={close} className="grid min-w-0 grid-cols-1 gap-4 [overflow-wrap:anywhere] [&_input]:min-w-0 [&_input]:max-w-full [&_select]:min-w-0 [&_select]:max-w-full">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">{children}</div>
       <div className="sticky -bottom-4 z-10 order-last -mx-4 -mb-4 flex justify-end gap-2 border-t border-line bg-surface px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
         <button ref={cancel} type="button" className="btn" onClick={close}>Cancel</button>
-        <Submit className="btn-primary max-sm:flex-1">{submit}</Submit>
+        <Submit className="btn-primary h-auto min-h-10 min-w-0 whitespace-normal py-1 max-sm:flex-1">{submit}</Submit>
       </div>
     </ActionForm>
   );

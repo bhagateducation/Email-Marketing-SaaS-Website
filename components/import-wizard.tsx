@@ -40,7 +40,7 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
 
   if (!file) {
     return (
-      <label className="flex cursor-pointer flex-col items-center rounded-xl border border-dashed border-line bg-gray-50/60 px-4 py-9 text-center hover:border-brand">
+      <label className="flex cursor-pointer flex-col items-center rounded-xl focus-within:ring-2 focus-within:ring-brand border border-dashed border-line bg-gray-50/60 px-4 py-9 text-center hover:border-brand">
         <span className="text-[13px] font-semibold text-ink">Choose a CSV file</span>
         <span className="text-[11.5px] text-mute">First row: column headings · up to 5,000 rows</span>
         <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
@@ -49,17 +49,17 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
     );
   }
   return (
-    <ActionForm action={action} className="space-y-3">
+    <ActionForm action={action} className="@container/import min-w-0 max-w-full space-y-3">
       <input type="hidden" name="csv" value={file.text} />
       <input type="hidden" name="filename" value={file.name} />
       <input type="hidden" name="mapping" value={JSON.stringify(map)} />
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-        <span><b className="text-ink">{file.name}</b> · {data.length.toLocaleString("en-IN")} rows</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]"><b className="text-ink">{file.name}</b> · {data.length.toLocaleString("en-IN")} rows</span>
         <button type="button" className="btn btn-sm" onClick={() => setFile(null)}>Choose another file</button>
       </div>
       <div>
         <h3 className="mb-1.5 text-[12.5px]">1. Match your columns</h3>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 @[340px]/import:grid-cols-2 @[560px]/import:grid-cols-3 [&>*]:min-w-0">
           {FIELDS.map(([k, label]) => (
             <label key={k} className="block">
               <span className="label">{label}</span>
@@ -78,18 +78,18 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
           <span className="chip bg-amber-50 text-amber-800">{stats.dup} duplicates in file</span>
           <span className="chip bg-red-50 text-red-700">{stats.invalid} invalid email</span>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-line">
+        <div className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-line" role="region" aria-label="CSV preview" tabIndex={0}>
           <table className="tbl">
             <thead><tr>{FIELDS.filter(([k]) => map[k] >= 0).map(([k, l]) => <th key={k}>{l.replace(" (required)", "")}</th>)}</tr></thead>
             <tbody>
               {data.slice(0, 5).map((r, i) => (
-                <tr key={i}>{FIELDS.filter(([k]) => map[k] >= 0).map(([k]) => <td key={k} className={`max-w-[200px] break-words ${k === "email" && !EMAIL.test((r[map.email] ?? "").trim()) ? "text-red-700" : ""}`}>{r[map[k]] || "—"}</td>)}</tr>
+                <tr key={i}>{FIELDS.filter(([k]) => map[k] >= 0).map(([k]) => <td key={k} className={`min-w-28 max-w-[200px] [overflow-wrap:anywhere] ${k === "email" && !EMAIL.test((r[map.email] ?? "").trim()) ? "text-red-700" : ""}`}>{r[map[k]] || "—"}</td>)}</tr>
               ))}
             </tbody>
           </table>
         </div>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 @[520px]/import:grid-cols-2 [&>*]:min-w-0">
         <label className="block"><span className="label"><LabelIcon text="Course interest for all rows" />Course interest for all rows</span>
           <select name="course_id" className="input"><option value="">None</option>{courses.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
         </label>
@@ -98,7 +98,7 @@ export function ImportWizard({ action, courses }: { action: (p: Result, fd: Form
         <input type="checkbox" name="consent" className="mt-0.5 h-3.5 w-3.5 accent-indigo-600" />
         <span>Everyone in this file agreed to receive marketing email from us. Leave unticked to import without consent; those leads will not be emailed.</span>
       </label>
-      <div className="flex items-center gap-2"><Submit>{`Import ${stats.valid.toLocaleString("en-IN")} leads`}</Submit><Note title="Import">Existing leads with the same email are updated, not duplicated. Rows that cannot be imported are listed in a downloadable report.</Note></div>
+      <div className="flex flex-wrap items-center gap-2"><Submit>{`Import ${stats.valid.toLocaleString("en-IN")} leads`}</Submit><Note title="Import">Existing leads with the same email are updated, not duplicated. Rows that cannot be imported are listed in a downloadable report.</Note></div>
     </ActionForm>
   );
 }

@@ -1,8 +1,14 @@
+import type { AnalyticsResult } from "./analytics";
+
 // Short in-memory cache for heavy dashboard reads. shortcut: per server process; move to a daily summary table if one institute outgrows it.
 // Holds the promise, so requests that arrive while the first one is still reading wait for it instead of running the same query again.
 type Entry = { at: number; keep: number; v: Promise<unknown>; next?: Promise<unknown>; later?: ReturnType<typeof setTimeout> };
 // On globalThis: Next loads this file once for pages and once for actions and routes, and forget() from one must reach the other.
-const g = globalThis as unknown as { __memo?: Map<string, Entry> };
+type Reports = Map<string, { at: number; val: AnalyticsResult }>;
+type Running = Map<string, Promise<AnalyticsResult>>;
+const g = globalThis as unknown as { __memo?: Map<string, Entry>; __appxCache?: Reports; __appxRunning?: Running };
+export const analyticsCache: Reports = (g.__appxCache ??= new Map());
+export const analyticsRunning: Running = (g.__appxRunning ??= new Map());
 const store = (g.__memo ??= new Map<string, Entry>());
 const plain = (_: string, v: unknown) => (v instanceof Map ? [...v] : v);
 /**
@@ -45,9 +51,19 @@ export function chartKey(kind: "lc" | "ec", wsId: number, zone: string, where: s
   return `${kind}|${wsId}|${JSON.stringify([zone, where, params.map(memoTime), memoTime(from), memoTime(to)])}`;
 }
 
+/** Invalidate prewarmed reports and any recounts still running in the same process. */
+export function forgetReports(wsId: number) {
+  for (const cache of [analyticsCache, analyticsRunning]) {
+    for (const key of cache.keys()) if (key.startsWith(`${wsId}|`)) cache.delete(key);
+  }
+  forget(`month-net|${wsId}|`);
+  forget(`renew|${wsId}|`);
+}
+
 /** A user just edited or deleted a student. Drop affected tiles and call suggestions immediately. */
 export function forgetStudents(wsId: number) {
-  const prefixes = ["lc", "ec", "ck", "aud", "ov", "hot", "course-performance"].map((name) => `${name}|${wsId}|`);
+  forgetReports(wsId);
+  const prefixes = ["lc", "ec", "ck", "aud", "ov", "hot", "course-performance", "er"].map((name) => `${name}|${wsId}|`);
   store.delete(`dcall|${wsId}`);
   for (const key of store.keys()) if (prefixes.some((prefix) => key.startsWith(prefix))) store.delete(key);
 }
