@@ -74,7 +74,7 @@ export default async function Enrollments({ params, searchParams }: { params: Pr
         </Modal>
         <FilterMenu bare />
       </PageHeader>
-      <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="metric-grid mb-3">
         <Stat href={`/${slug}/customers${qs({ tab: "customers" })}`} icon={<GraduationCapIcon />} tone="teal" label="Enrollments" value={n(sum.n)} sub={`${n(sum.students)} paying students`} />
         <Stat icon={<BadgeIndianRupee />} tone="green" label="Collected" value={money(total)} sub="After refunds" />
         <Stat icon={<Receipt />} tone="blue" label="Average order" value={money(kept ? Math.round(total / kept) : 0)} sub={`${n(kept)} kept orders`} />

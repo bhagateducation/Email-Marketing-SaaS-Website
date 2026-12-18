@@ -317,7 +317,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
       {(tab === "settings" || tab === "design") && <EmailNav slug={slug} section="settings" current={tab === "design" ? "design" : "delivery"} can={ctx.can} />}
       {tab === "design" && (ctx.can("settings.manage") ? <EmailDesignCards slug={slug} ws={ctx.ws} brand={ctx.brand} /> : <Empty title="Only people who manage settings can change the email design" />)}
       {t && sales && (
-        <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="metric-grid mb-3">
           <Stat href={logHref("sent")} icon={<MailCheck />} tone="green" label="Delivered" value={n(t.sent)} sub={`${n(t.auto)} automatic · ${n(t.campaign)} campaign`} />
           <Stat href={logHref("opened")} icon={<Eye />} tone="teal" label="Opened" value={n(t.opened)} sub={`${pct(t.opened, t.sent)}% of delivered`} />
           <Stat href={logHref("clicked")} icon={<MousePointerClick />} tone="orange" label="Clicked" value={n(t.clicked)} sub={`${pct(t.clicked, t.sent)}% of delivered`} />

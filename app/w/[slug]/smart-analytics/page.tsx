@@ -51,7 +51,7 @@ export default async function SmartAnalytics({ params, searchParams }: { params:
         info={<p>Sales count active enrollments with a positive payment. Free access and refunded orders are excluded. Each student counts once toward the paid share, even if they bought several courses.</p>}>
         <DateRange href={base} span={span} all presets={[["7", "Last 7 days"], ["30", "Last 30 days"]]} keep={{ top: String(top) }} />
       </PageHeader>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="metric-grid">
         <Stat label="Revenue" value={money(revenue)} sub={span?.label ?? "All time"} icon={<BadgeIndianRupee />} tone="green" />
         <Stat label="Average price" value={sales ? money(revenue / sales) : "—"} sub={`${num(sales)} paid orders`} icon={<ReceiptIndianRupee />} />
         <Stat label="Students who bought" value={num(buyers)} sub="Unique buyers" icon={<GraduationCap />} tone="purple" />
@@ -61,14 +61,14 @@ export default async function SmartAnalytics({ params, searchParams }: { params:
             <circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" className="text-brand" pathLength="100" strokeDasharray={`${Math.min(100, 100 * buyers / students)} 100`} strokeWidth="6" />
           </svg> : undefined} />
       </div>
-      <div className="my-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="insight-section-title">
         <h2 className="font-semibold text-ink">Course rankings</h2>
         <nav aria-label="Number of courses" className="flex gap-1">
           {[5, 10].map((n) => <Link key={n} aria-current={n === top ? "page" : undefined} className={n === top ? "btn-primary btn-sm" : "btn btn-sm"}
             href={`${base}?${new URLSearchParams({ ...spanParams(span), top: String(n) })}`} scroll={false}>Top {n}</Link>)}
         </nav>
       </div>
-      <div className="grid gap-3 xl:grid-cols-2">
+      <div className="insight-grid">
         <Ranking courses={courses.slice(0, top)} by="revenue" />
         <Ranking courses={bySales.slice(0, top)} by="sales" />
         <Card title="Most demo leads" icon={<MonitorPlay />} sub="Unique students per course">

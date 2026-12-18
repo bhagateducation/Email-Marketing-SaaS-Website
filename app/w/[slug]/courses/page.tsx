@@ -58,7 +58,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
         <RecordEditor title="Add course"><CourseForm slug={slug} /></RecordEditor>
         <FilterMenu bare />
       </PageHeader>
-      <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6" role="tablist" aria-label="Product type">
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6" role="tablist" aria-label="Product type">
         {TYPES.map(([k, label, Icon, tone]) => {
           const list = courses.filter((c) => inType(c, k)), on = type === k;
           const enrolled = list.reduce((a, c) => a + Number(c.enrolled), 0), leads = list.reduce((a, c) => a + Number(c.leads), 0), sales = list.reduce((a, c) => a + Number(c.sales), 0);
@@ -68,7 +68,7 @@ export default async function Courses({ params, searchParams }: { params: Promis
         })}
       </div>
       {shown.some((c) => Number(c.leads) || Number(c.enrolled)) && (
-        <div className="mb-3 grid gap-3 lg:grid-cols-2">
+        <div className="mb-3 grid gap-2.5 lg:grid-cols-2">
           <Card title="Students by course" icon={<CurrentIcon />} sub={`Enrolled, with how many of the interested leads that is · ${span ? span.label : "All time"}`} info={<ul><li>Enrollments per course that were not refunded, in the period picked at the top (All time, Today, Yesterday…), top 8.</li><li>The percentage beside it is those enrollments ÷ leads that have this course on their record. A low number means interest that is not turning into sales.</li><li>Use the tiles above to show one product type.</li></ul>}>
             <RankBars share color="#10b981" data={[...shown].sort((a, b) => Number(b.enrolled) - Number(a.enrolled)).slice(0, 8).map((c) => ({ key: String(c.id), label: String(c.name), value: Number(c.enrolled), sub: `· of ${Number(c.leads).toLocaleString("en-IN")} leads${Number(c.leads) ? ` (${((Number(c.enrolled) / Number(c.leads)) * 100).toFixed(Number(c.enrolled) / Number(c.leads) < 0.1 ? 1 : 0)}% convert)` : ""}` }))} />
           </Card>

@@ -80,13 +80,13 @@ export default async function Onboarding({ params, searchParams }: { params: Pro
       </div>
       <div className="mb-4 h-2 overflow-hidden rounded-full bg-gray-100" role="progressbar" aria-valuenow={pctDone} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${Math.max(4, pctDone)}%` }} /></div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[250px_1fr]">
-        <ol className="card space-y-0.5 p-2" aria-label="Setup steps">
+      <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <ol className="card flex gap-1 overflow-x-auto p-1.5 lg:block lg:space-y-0.5" aria-label="Setup steps">
           {STEPS.map(([k, t, m, d], i) => (
             <li key={k}>
-              <Link href={go(i)} aria-current={i === at ? "step" : undefined} className={cx("flex items-center gap-2.5 rounded-xl px-2 py-2 text-[12.5px] transition", i === at ? "bg-ink text-white" : "hover:bg-gray-50")}>
+              <Link href={go(i)} aria-current={i === at ? "step" : undefined} className={cx("flex min-w-max items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] transition lg:min-w-0", i === at ? "bg-ink text-white" : "hover:bg-gray-50")}>
                 <span className={cx("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold", done[k] ? "bg-emerald-600 text-white" : i === at ? "bg-white text-ink" : "bg-gray-100 text-copy")}>{done[k] ? <CheckIcon className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}</span>
-                <span className="min-w-0 flex-1"><span className="block break-words font-semibold">{t}</span><span className={cx("block break-words text-[11px]", i === at ? "text-white/70" : "text-mute")}>{d}</span></span>
+                <span className="min-w-0 flex-1"><span className="block break-words font-semibold">{t}</span><span className={cx("hidden break-words text-[11px] lg:block", i === at ? "text-white/70" : "text-mute")}>{d}</span></span>
                 {m > 0 && <span className={cx("shrink-0 text-[10.5px]", i === at ? "text-white/70" : "text-mute")}>{m} min</span>}
               </Link>
             </li>

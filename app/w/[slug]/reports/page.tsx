@@ -84,13 +84,13 @@ export default async function Reports({ params, searchParams }: { params: Promis
               <FilterMenu bare />
       </PageHeader>
       {tabs}
-      <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="metric-grid mb-3">
         <Stat href={`/${slug}/leads?${spanQuery(span)}`} icon={<UserPlus />} tone="blue" label="New leads" change={pk ? chg(Number(k.leads), Number(pk.leads)) : null} value={Number(k.leads).toLocaleString("en-IN")} />
         <Stat href={`/${slug}/enrollments?${spanQuery(span)}`} icon={<GraduationCap />} tone="green" label="Enrollments" change={pk ? chg(Number(k.enr), Number(pk.enr)) : null} value={Number(k.enr).toLocaleString("en-IN")} />
         <Stat icon={<Percent />} tone="teal" label="Conversion" change={pk && conv(Number(pk.enr), Number(pk.leads)) > 0 ? chg(conv(Number(k.enr), Number(k.leads)), conv(Number(pk.enr), Number(pk.leads))) : null} value={`${conv(Number(k.enr), Number(k.leads))}%`} />
         <Stat href={`/${slug}/enrollments?${spanQuery(span)}`} icon={<BadgeIndianRupee />} tone="green" label="Sales in app (net of refunds)" change={pk ? chg(Number(k.revenue), Number(pk.revenue)) : null} value={money(Number(k.revenue))} />
       </div>
-      <div className="grid items-start gap-3 lg:grid-cols-2">
+      <div className="insight-grid">
         <Block wide icon={<CalendarDays />} title="By date" rows={byDate} note="Leads added on each day, week or month of the period (light bar) and how many of those leads have an enrollment that was not refunded (dark bar), at any time so far." />
         <Block icon={<Share2 />} title="By source" rows={bySource} note="Leads added in the period grouped by source (a landing page's UTM source, the Appx event, an import column or manual entry), with how many of them have enrolled so far. Top 12." />
         <Block icon={<BookOpen />} title="By course" rows={byCourse} note="Leads added in the period grouped by the course on the lead record, with how many of them have enrolled so far. Top 12. A long light bar with a short dark one is interest that is not turning into sales." />

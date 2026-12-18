@@ -36,7 +36,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
     <>
       <PageHeader info={HELP.billing} icon={<CreditCardIcon />} tone="orange" title="Billing" desc={providerName() === "sandbox" ? "Payments run in sandbox mode: no real money moves." : providerName() === "none" ? "Online payments are not switched on yet. Contact us to activate a paid plan." : "Payments are handled by Razorpay's hosted checkout. Card details never reach this app."} />
       <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <Card title="Subscription">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="text-[12.5px]">
@@ -76,7 +76,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
               {[["monthly", "Monthly"], ["annual", "Yearly"]].map(([k, l]) => <a key={k} href={`?interval=${k}${sp.plan ? `&plan=${sp.plan}` : ""}`} aria-current={(k === "annual") === annual ? "true" : undefined} className={cx("rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold", (k === "annual") === annual ? "bg-ink text-white" : "text-copy")}>{l}</a>)}
             </div>}>
             {plans.length === 0 ? <Empty title="No plans are available right now" desc="Please contact support." /> : (
-              <div className="grid gap-2.5 md:grid-cols-3">
+              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                 {plans.map((p) => {
                   const isCurrent = live && p.id === ws.plan_id && annual === (ws.billing_interval === "annual");
                   return (
@@ -113,7 +113,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
             )}
           </Card>
         </div>
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <Card title="Usage" info={<p><b>Emails this month</b> counts sends since the 1st and resets on the date shown. The others count what you have now: contacts, team seats (pending invitations included), published pages, active workflows and storage. When a limit is full, adding more of that kind is blocked until you upgrade.</p>}>
             <div className="space-y-2.5">{(Object.keys(LIMIT_LABELS) as (keyof Limits)[]).map((k) => <Meter key={k} mb={k === "storage"} label={LIMIT_LABELS[k]} used={use[k]} limit={lim[k]} sub={k === "sends" ? `Resets ${fmtDate(resetDate(), tz)}` : undefined} />)}</div>
           </Card>

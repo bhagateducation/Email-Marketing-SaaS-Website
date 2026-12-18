@@ -49,7 +49,7 @@ export default async function RazorpayIntegration({ params }: { params: Promise<
         </ol>
       </details>
 
-      <div className="mb-3 grid gap-3 xl:grid-cols-3 [&>*]:min-w-0">
+      <div className="mb-3 insight-grid-three">
         <Card title="Webhook URL">
           <div className="space-y-2 text-[13px]">
             <div className="flex items-center justify-between gap-2"><span className="label mb-0"><LabelIcon text="Webhook URL" />Webhook URL</span><CopyButton text={url} label="Copy URL" /></div>

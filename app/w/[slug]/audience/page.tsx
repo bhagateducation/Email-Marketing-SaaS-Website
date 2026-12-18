@@ -47,12 +47,15 @@ export default async function Audience({ params, searchParams }: {
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
   const pageLink = (n: number) => `${base}?${qs}&page=${n}`;
   const json = JSON.stringify(rule, null, 2);
-  const filters = <Form key={qs} action={base} aria-label="Filter students by activity" className="grid grid-cols-2 items-end gap-3 lg:grid-cols-4 [&>*]:min-w-0">
+  const filters = <Form key={qs} action={base} aria-label="Filter students by activity" className="grid grid-cols-2 items-end gap-2.5 lg:grid-cols-4 [&>*]:min-w-0">
     <Select label="Course" name="course" blank="All courses" defaultValue={f.course} options={courses.map((c) => [c.id, c.name] as [number, string])} wrap="max-sm:col-span-2" />
     <Select label="Did what" name="did" blank="Any activity" defaultValue={f.did} options={activities} />
     <Select label="But did not" name="without" blank="No exclusion" defaultValue={f.without} options={activities} />
     <Select label="At least" name="min" defaultValue={f.min} options={minimums} />
     <AudiencePeriod range={f.range} from={f.from} to={f.to} />
+    <details className="col-span-full rounded-lg border border-line bg-page px-3 py-2" open={!!(f.joined || f.claim || f.answered || f.q || f.owners)}>
+      <summary className="cursor-pointer text-[12px] font-semibold text-copy">Additional filters</summary>
+      <div className="mt-2 grid grid-cols-2 items-end gap-2.5 lg:grid-cols-4 [&>*]:min-w-0">
     <Select label="Joined in range" name="joined" blank="Either" defaultValue={f.joined} options={yesNo} hint="When the student was added to this workspace." />
     <Select label="Offer claimed" name="claim" blank="Either" defaultValue={f.claim} options={yesNo} hint="Any previous claim for the selected course, including offers open to all courses." />
     <Select label="Answered call" name="answered" blank="Either" defaultValue={f.answered} options={yesNo} hint="A recorded call with a response in this period." />
@@ -60,7 +63,9 @@ export default async function Audience({ params, searchParams }: {
     <div className="col-span-2 flex min-h-10 items-center">
       <Check toggle name="owners" value="1" label="Include owners of the selected course" defaultChecked={!!f.owners} />
     </div>
-    <div className="flex items-center justify-end gap-2 max-sm:col-span-2">
+      </div>
+    </details>
+    <div className="col-span-full flex items-center justify-end gap-2">
       <Link className="btn max-sm:flex-1" href={base}>Reset</Link>
       <button type="submit" className="btn-primary max-sm:flex-1"><Search className="size-4" aria-hidden />Show</button>
     </div>
@@ -86,8 +91,8 @@ export default async function Audience({ params, searchParams }: {
       </Modal>}
     </PageHeader>
     <div className="space-y-3">
-      <Card>{filters}</Card>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Card title="Activity filters" sub="Choose activity and time period to find students.">{filters}</Card>
+      <div className="metric-grid">
         <Stat label="Students" value={total} icon={<UsersRound />} />
         <Stat label="Unpaid" value={total-paid} icon={<Wallet />} tone="amber" />
         <Stat label="Paid" value={paid} icon={<Banknote />} tone="green" />

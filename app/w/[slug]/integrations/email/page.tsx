@@ -41,7 +41,7 @@ export default async function EmailIntegration({ params }: { params: Promise<{ s
           </div>
         </div>
       </Card>
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+      <div className="insight-grid">
           <Card title="Email sender" actions={sender.verified ? <Badge tone="green">domain verified</Badge> : <Badge tone="orange">not verified</Badge>}>
       <ActionForm action={saveSender.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
         <Field label="From name" name="from_name" defaultValue={sender.from_name ?? ws.name} maxLength={80} />

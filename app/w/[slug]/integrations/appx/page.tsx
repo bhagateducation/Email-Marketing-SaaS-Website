@@ -92,7 +92,7 @@ export default async function Integrations({ params, searchParams }: { params: P
             const info = APPX_EVENTS[event];
             const refused = !!(rejected && lastBad && (!last || lastBad > last));
             const url = `${base}/${event}`;
-            return <li key={event} className="grid min-w-0 items-center gap-x-4 gap-y-2 px-4 py-3 text-sm lg:grid-cols-[minmax(0,1fr)_minmax(14rem,1fr)_auto]">
+            return <li key={event} className="grid min-w-0 items-center gap-x-3 gap-y-2 px-3 py-2.5 text-sm lg:grid-cols-[minmax(0,1fr)_minmax(12rem,1fr)_auto]">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <strong className="text-ink">{info.label}</strong>

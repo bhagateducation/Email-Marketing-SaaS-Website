@@ -34,8 +34,8 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
       </PageHeader>
       {/* Two columns on wide screens: the business form beside the domain card. Inside, each field gets the width its
           content needs (a colour picker or a phone number never spans the whole card). */}
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <div className="space-y-3">
+      <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="space-y-2.5">
         <Card title="Business and branding">
           <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-x-3 gap-y-3 sm:grid-cols-6">
             <Field label="Business name" name="name" required defaultValue={ws.name} maxLength={120} wrap="sm:col-span-4" />

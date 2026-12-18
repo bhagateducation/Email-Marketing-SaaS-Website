@@ -34,7 +34,7 @@ const BODY: Record<Body, () => React.ReactNode> = {
 };
 
 /** `stats`: how many number tiles the page opens with. `tabs`: it has a tab strip. */
-export function PageSkeleton({ body = "table", stats = 0, tabs }: { body?: Body; stats?: 0 | 4 | 6 | 8; tabs?: boolean }) {
+export function PageSkeleton({ body = "table", stats = 0, tabs }: { body?: Body; stats?: 0 | 3 | 4 | 6 | 8; tabs?: boolean }) {
   return (
     <div aria-busy="true" aria-label="Loading" role="status" className="sk">
       <div className="mb-4 flex min-h-[47px] items-center justify-between gap-3">
@@ -42,8 +42,8 @@ export function PageSkeleton({ body = "table", stats = 0, tabs }: { body?: Body;
         <Bar c="hidden h-9 w-32 sm:block" />
       </div>
       {tabs && <Bar c="mb-4 h-[42px] w-[420px] max-w-full" />}
-      {stats > 0 && <div className={`mb-3 grid grid-cols-2 gap-3 ${stats === 6 ? "md:grid-cols-3 xl:grid-cols-6" : "md:grid-cols-4"}`}>{times(stats).map((i) => (
-        <div key={i} className="card flex items-start gap-3 px-4 py-3.5"><Bar c="h-[38px] w-[38px] shrink-0 !rounded-[11px]" /><div className="min-w-0 flex-1 space-y-2"><Bar c="h-3 w-4/5" /><Bar c="h-5 w-1/2" /><Bar c="h-2.5 w-3/5" /></div></div>
+      {stats > 0 && <div className="metric-grid mb-3">{times(stats).map((i) => (
+        <div key={i} className="card flex flex-col gap-2 px-3 py-3"><div className="flex items-center gap-2"><Bar c="h-7 w-7 shrink-0 !rounded-lg" /><Bar c="h-3 w-3/5" /></div><Bar c="h-5 w-1/2" /><Bar c="h-2.5 w-3/5" /></div>
       ))}</div>}
       {BODY[body]()}
     </div>

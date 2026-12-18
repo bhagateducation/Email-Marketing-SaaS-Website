@@ -34,7 +34,7 @@ export default async function AiAgent({ params }: { params: Promise<{ slug: stri
         <IntegrationGuide k="agent" label="AI agent" href={`/${slug}/integrations/ai-agent`} />
       </PageHeader>
       <IntegrationsNav slug={slug} current="agent" status={status} />
-      <div className="grid gap-3 lg:grid-cols-2 [&>*]:min-w-0">
+      <div className="insight-grid">
         <Card title="Your private link" icon={<KeyRound />} actions={<Badge tone={STATE[me.state][1]}>{STATE[me.state][0]}</Badge>}>
           {!agent ? (
             <div className="space-y-3 text-[13px]"><p>Create a link, then add it once in your AI agent. You can remove it at any time.</p><ActionButton action={save} fields={{ intent: "create" }} className="btn-primary">Create link</ActionButton></div>

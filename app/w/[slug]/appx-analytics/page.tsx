@@ -138,7 +138,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         <Card><Empty title="No Appx events in this period" desc="Once your app sends webhooks, sales, products, signups and test results appear here."><Link href={`${base}/integrations`} className="btn btn-sm">Open Appx integration</Link></Empty></Card>
       ) : tab === "overview" ? (
         <>
-          <div className="stagger mb-3 grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-8">
+          <div className="metric-grid mb-3">
             <Stat href={qs({ tab: "revenue" })} icon={<BadgeIndianRupee />} tone="green" label="Net sales" value={money(s.net)} change={change(s.net, p.net)} spark={<Spark values={series.map((d) => d.revenue)} color="#10b981" />} />
             <Stat href={`${base}/enrollments`} icon={<ShoppingCart />} tone="purple" label="Purchases" value={n(c("purchase"))} change={change(c("purchase"), c("purchase", p))} sub={`${n(s.buyers.count)} buyers`} spark={<Spark values={series.map((d) => d.purchases)} color="#7c3a6e" />} />
             <Stat href={`${base}/leads?source=appx_signup`} icon={<UserPlus />} tone="blue" label="App signups" value={n(c("signup"))} change={change(c("signup"), c("signup", p))} spark={<Spark values={series.map((d) => d.signups)} color="#3b82f6" />} />
@@ -156,7 +156,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
               {s.byCategory.length === 0 ? <Empty title="No sales yet" /> : <Donut money data={s.byCategory.map((r) => ({ label: r.label, value: r.revenue }))} />}
             </Card>
           </div>
-          <div className="mt-3 grid gap-3 lg:grid-cols-3">
+          <div className="insight-grid-three mt-3">
             <Card title="Top courses" icon={<BookOpen />} info={<p>The 7 courses with the most sales in the selected dates (purchase amounts before refunds), with the number of orders. Click a course to filter the whole page to it.</p>}>{s.byCourse.length === 0 ? <Empty title="No course sales yet" /> : <RankBars money data={s.byCourse.filter((r) => r.revenue).slice(0, 7).map((r) => ({ key: r.label, label: <Link href={qs({ course: r.label })} className="hover:text-brand">{r.label}{isNew(r.label) && <> <NewBadge /></>}</Link>, value: r.revenue, sub: `· ${r.purchases}` }))} />}</Card>
             <Card title="Funnel" icon={<Users />} info={funnelInfo}>{funnel}</Card>
             <Card title="Top suggestions" icon={<Lightbulb />} info={<p>The 4 Growth plan suggestions most likely to bring in money, worked out from the same dates and filters. Press All to see every suggestion, each with a button that opens a ready campaign draft.</p>} actions={<Link href={`${base}/growth${qs({ tab: "" })}`} className="btn btn-sm">All</Link>}>
@@ -174,7 +174,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         <AllMetrics A={A} wsId={ctx.ws.id} base={base} />
       ) : tab === "revenue" ? (
         <>
-          <div className="stagger mb-3 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+          <div className="metric-grid mb-3">
             <Stat href={`${base}/enrollments`} icon={<BadgeIndianRupee />} tone="blue" label="Gross sales" value={money(s.gross)} change={change(s.gross, p.gross)} />
             <Stat href={`${base}/leads?smart=refunded`} icon={<RotateCcw />} tone="red" label="Refunds" value={money(s.refundAmt)} sub={`${n(c("refund"))} · ${pct(c("refund"), c("purchase"))}% of orders`} />
             <Stat icon={<Wallet />} tone="green" label="Net sales" value={money(s.net)} change={change(s.net, p.net)} />
@@ -197,7 +197,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
               {canEdit && <ActionForm action={saveGoal.bind(null, slug)} className="mt-3 flex items-end gap-2"><Field wrap="flex-1" label="Monthly net sales goal (₹)" name="monthly" type="number" min={0} step={1000} defaultValue={A.goals.monthly || ""} /><Submit className="btn">Save</Submit></ActionForm>}
             </Card>
           </div>
-          <div className="mt-3 grid gap-3 lg:grid-cols-3">
+          <div className="insight-grid-three mt-3">
             <Card title="Payment modes" icon={<Wallet />} info={<p>Purchase amounts in the selected dates by the payment mode your app reports (UPI, card...). “Not reported” means Appx did not send a mode.</p>}>{s.byMode.length === 0 ? <Empty title="Nothing reported yet" /> : <Donut money data={s.byMode.map((r) => ({ label: r.label, value: r.amt }))} />}</Card>
             <Card title="Product types" icon={<Package />} info={<p>Purchase amounts in the selected dates by the product type Appx sends with each purchase.</p>}>{s.byProduct.length === 0 ? <Empty title="Nothing reported yet" desc="Appx sends productType with purchases." /> : <Donut money data={s.byProduct.map((r) => ({ label: r.label, value: r.amt }))} />}</Card>
             <Card title="Coupons" icon={<Percent />} pad={false} info={<p>Coupon codes used on purchases in the selected dates, with the number of orders and the amount paid with each. Codes are counted in capitals, so “early50” and “EARLY50” are one coupon.</p>}>{s.byCoupon.length === 0 ? <Empty title="No coupons used" /> : <Table head={["Coupon", "Orders", "Sales"]}>{s.byCoupon.map((r) => <tr key={r.label}><td className="font-semibold text-ink">{r.label}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{money(r.amt)}</td></tr>)}</Table>}</Card>
@@ -266,17 +266,17 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         </>
       ) : tab === "students" ? (
         <>
-          <div className="stagger mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+          <div className="metric-grid mb-3">
             <Stat href={`${base}/leads`} icon={<Users />} tone="blue" label="Students reached" value={n(s.funnel.reached)} />
             <Stat href={`${base}/customers?tab=customers`} icon={<ShoppingCart />} tone="green" label="Buyers" value={n(s.buyers.count)} sub={`${n(s.buyers.repeat)} bought again`} />
             <Stat icon={<Timer />} tone="purple" label="Median time to buy" value={s.buyers.daysToBuy == null ? "—" : s.buyers.daysToBuy * 24 < 1 ? "under 1 h" : s.buyers.daysToBuy < 1 ? `${Math.round(s.buyers.daysToBuy * 24)} h` : `${s.buyers.daysToBuy.toFixed(1)} days`} sub="From first touch" />
             <Stat href={`${base}/leads?smart=cancelled_not_bought`} icon={<XCircle />} tone="orange" label="Not recovered" value={n(s.recovery.cancelled - s.recovery.recovered)} sub="Cancelled payments" />
           </div>
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="insight-grid">
             <Card title="Funnel" icon={<Users />} info={funnelInfo}>{funnel}</Card>
             <Card title="When students buy" icon={<Timer />} info={<p>Purchases in the selected dates by weekday and hour, in your timezone. Darker squares mean more purchases. Schedule campaigns a little before the dark squares.</p>} sub="Darker means more purchases; schedule campaigns just before">{c("purchase") === 0 ? <Empty title="No purchases yet" /> : heatmap}</Card>
           </div>
-          <div className="mt-3 grid gap-3 lg:grid-cols-3">
+          <div className="insight-grid-three mt-3">
             <Card title="Students by state or district" icon={<MapPin />} info={<p>Signups plus purchases in the selected dates by the state (or district when no state is sent) on the app event, top 10. The small number is how many of them were purchases.</p>}>{s.byPlace.length === 0 ? <Empty title="No location data yet" /> : <RankBars color="#5a63ea" data={s.byPlace.slice(0, 10).map((r) => ({ key: r.label, label: r.label, value: r.signups + r.purchases, sub: `· ${r.purchases} bought` }))} />}</Card>
             <Card title="Top students by purchase value" icon={<BadgeIndianRupee />} pad={false} info={<p>The 10 students who paid the most in the selected dates, with their number of orders. Good people to offer the next course or ask for a review.</p>}>{s.topSpenders.length === 0 ? <Empty title="No purchases yet" /> : <Table head={["Student", "Orders", "Net spend"]}>{s.topSpenders.map((r) => <tr key={r.email}><td className="max-w-[180px] break-words">{who(r.email)}</td><td className="tabular-nums">{n(r.n)}</td><td className="tabular-nums">{money(r.amt)}</td></tr>)}</Table>}</Card>
             <Card title="Lead status on cancelled payments" icon={<XCircle />} info={<p>The lead status Appx sends with each cancelled payment in the selected dates (for example “hot”). Hot students are the ones most worth a call.</p>}>{s.byStatus.length === 0 ? <Empty title="Nothing reported yet" /> : <Donut data={s.byStatus.map((r) => ({ label: r.label, value: r.n }))} />}</Card>
@@ -302,7 +302,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
         </>
       ) : (
         <>
-          <div className="stagger mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+          <div className="metric-grid mb-3">
             <Stat href={`${base}/leads?smart=test_takers`} icon={<ClipboardCheck />} tone="teal" label="Tests submitted" value={n(c("test-submitted"))} change={change(c("test-submitted"), c("test-submitted", p))} />
             <Stat href={`${base}/leads?smart=test_takers`} icon={<Users />} tone="blue" label="Test takers" value={n(s.buyers.testTakers)} />
             <Stat href={`${base}/leads?smart=test_takers&bought=yes`} icon={<ShoppingCart />} tone="green" label="Test takers who bought" value={`${pct(s.buyers.testTakersBought, s.buyers.testTakers)}%`} sub={`${n(s.buyers.testTakersBought)} students`} />

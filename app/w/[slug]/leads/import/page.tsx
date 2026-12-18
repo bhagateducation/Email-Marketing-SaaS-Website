@@ -15,9 +15,12 @@ export default async function Import({ params, searchParams }: { params: Promise
   const { slug } = await params;
   const ctx = await wsPage(slug, "leads.edit");
   const done = Number((await searchParams).done) || 0;
-  const last = done ? await one("SELECT * FROM imports WHERE id=? AND workspace_id=?", [done, ctx.ws.id]) : null;
-  const history = await q("SELECT i.*, u.name user FROM imports i LEFT JOIN users u ON u.id=i.user_id WHERE i.workspace_id=? ORDER BY i.id DESC LIMIT 10", [ctx.ws.id]);
-  const courses = (await q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [ctx.ws.id])).map((c) => [c.id, c.name] as [number, string]);
+  const [last, history, courseRows] = await Promise.all([
+    done ? one("SELECT * FROM imports WHERE id=? AND workspace_id=?", [done, ctx.ws.id]) : null,
+    q("SELECT i.*, u.name user FROM imports i LEFT JOIN users u ON u.id=i.user_id WHERE i.workspace_id=? ORDER BY i.id DESC LIMIT 10", [ctx.ws.id]),
+    q("SELECT id, name FROM courses WHERE workspace_id=? AND active=1 ORDER BY name", [ctx.ws.id]),
+  ]);
+  const courses = courseRows.map((c) => [c.id, c.name] as [number, string]);
   const base = `/${slug}/leads`;
   return (
     <>
@@ -29,8 +32,8 @@ export default async function Import({ params, searchParams }: { params: Promise
           {last.invalid_n > 0 && <a className="btn" href={`${base}/import/invalid?id=${last.id}`}><Download className="h-3.5 w-3.5" />Download skipped-rows report</a>}
         </div>
       )}
-      <div className="grid gap-3 lg:grid-cols-[1fr_340px]">
-        <Card title="New import" icon={<UploadIcon />}><ImportWizard action={importLeads.bind(null, slug)} courses={courses} /></Card>
+      <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]">
+        <Card title="New import" sub="CSV upload, column matching and preview" icon={<UploadIcon />}><ImportWizard action={importLeads.bind(null, slug)} courses={courses} /></Card>
         <Card title="Recent imports" icon={<History />} pad={false}>
           {history.length === 0 ? <Empty title="No imports yet" /> : (
             <Table head={["File", "New", "Updated", "Skipped"]}>

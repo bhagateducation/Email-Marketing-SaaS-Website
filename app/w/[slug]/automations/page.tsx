@@ -71,7 +71,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
       </PageHeader>
       <EmailNav slug={slug} section="campaigns" current={tab === "runs" ? "runs" : tab === "failed" ? "failed" : "workflows"} can={ctx.can} note={failed.length ? { failed: `(${failed.length}${failed.length === 50 ? "+" : ""})` } : undefined} />
       {!tab && (
-        <div className="mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-6" role="tablist" aria-label="Product type">
+        <div className="metric-grid mb-3" role="tablist" aria-label="Product type">
           {tiles.map(([k, label]) => {
             const mine = flows.filter((w) => k === "all" || (k === "general" ? !kindOf(w) : kindOf(w) === k)), on = mine.filter((w) => w.status === "active" && autoMailAllowed(ctx.ws.automail, w.trigger_type)).length;
             return (

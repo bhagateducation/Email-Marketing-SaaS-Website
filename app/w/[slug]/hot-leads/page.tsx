@@ -48,7 +48,7 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
         {ctx.can("leads.export") && <a href={`${base}/export${exportQs ? `?${exportQs}` : ""}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>
 
-      <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="metric-grid mb-3">
         <Stat href={`${base}?view=all`} icon={<Flame />} tone="red" label="Hot students" value={num(k?.hot)} sub="Score 50 or more" />
         <Stat href={base} icon={<PhoneCall />} tone="orange" label="Call now" value={num(k?.due)} sub="Due a call, with a number" />
         <Stat href={`${base}?view=called`} icon={<PhoneIncoming />} tone="blue" label="Calls today" value={num(calls?.today)} sub={`${num(calls?.answered)} answered`} />

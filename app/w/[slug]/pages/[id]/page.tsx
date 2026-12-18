@@ -30,9 +30,9 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
         <a href={`${live}?preview=${p.preview_token}`} target="_blank" rel="noreferrer" className="btn"><Eye className="h-3.5 w-3.5" />Preview draft</a>
         {p.status === "published" && <CopyButton text={live} label="Copy live link" />}
       </PageHeader>
-      <div className="grid gap-3 lg:grid-cols-[1fr_300px]">
+      <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(250px,28%)]">
         <Card title="Content">
-          <ActionForm action={savePage.bind(null, slug)} className="grid gap-3 sm:grid-cols-2">
+          <ActionForm action={savePage.bind(null, slug)} className="grid min-w-0 gap-2.5 sm:grid-cols-2">
             <input type="hidden" name="id" value={p.id} />
             <Field label="Internal title" name="title" defaultValue={p.title} maxLength={180} wrap="sm:col-span-2" />
             <Field label="Headline" name="headline" required defaultValue={d.headline} maxLength={160} wrap="sm:col-span-2" />
@@ -56,7 +56,7 @@ export default async function EditPage({ params }: { params: Promise<{ slug: str
             </div>
           </ActionForm>
         </Card>
-        <div className="space-y-3 lg:sticky lg:top-3 lg:self-start">
+        <div className="grid min-w-0 gap-2.5 sm:grid-cols-2 lg:sticky lg:top-3 lg:grid-cols-1 lg:self-start">
           <Card title="Page details" icon={<Info />}>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12.5px]">
               <dt className="text-mute">Type</dt><dd className="text-ink">{PAGE_TYPES[p.type]}</dd>

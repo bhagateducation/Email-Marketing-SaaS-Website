@@ -8,7 +8,7 @@ import { layoutOverrides } from "@/lib/email-layouts";
 import { q, type Row } from "@/lib/db";
 import { SMART_SEGMENTS } from "@/lib/domain";
 import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, Field, PageHeader, Select, Table, Note } from "@/components/ui";
+import { Badge, Card, Empty, Field, PageHeader, Select, Stat, Table, Note } from "@/components/ui";
 import { ActionButton, ActionForm, LinkSpinner, Modal, Submit, SwitchToggle } from "@/components/client";
 import { addStarterTemplates, applyNewDesigns, createCampaign, saveTemplate, toggleWorkflow, uploadEmailImage } from "@/app/actions/email";
 import { autoMailAllowed } from "@/lib/pure";
@@ -24,22 +24,23 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
   const { slug } = await params;
   const tab = (await searchParams).tab === "templates" ? "templates" : "campaigns";
   const ctx = await wsPage(slug, "campaigns.manage");
-  const layouts = await layoutOverrides();
   const id = ctx.ws.id, base = `/${slug}/campaigns`;
   // Campaign creation only needs template names. Avoid sending every saved email body on this page.
-  const templates = await q(`SELECT ${tab === "templates" ? "*" : "id,name"} FROM templates WHERE workspace_id=? ORDER BY name`, [id]);
-  // Which automations send an email with the same subject as a template: shown on the template with that automation's switch.
-  const flows = tab === "templates" ? await q("SELECT id, name, status, trigger_type, steps FROM workflows WHERE workspace_id=?", [id]) : [];
-  const usedBy = (subject: string) => flows.filter((w) => pj<{ type: string; subject?: string }[]>(w.steps, []).some((st) => st.type === "email" && st.subject === subject));
-  const isOn = (w: Row) => w.status === "active" && autoMailAllowed(ctx.ws.automail, String(w.trigger_type));
-  const courses = await q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id]);
-  const segs = await q("SELECT id, name FROM segments WHERE workspace_id=? ORDER BY name", [id]);
-  const campaigns = tab === "campaigns" ? await q(
+  const [layouts, templates, flows, courses, segs, campaigns] = await Promise.all([
+    layoutOverrides(),
+    q(`SELECT ${tab === "templates" ? "*" : "id,name"} FROM templates WHERE workspace_id=? ORDER BY name`, [id]),
+    tab === "templates" ? q("SELECT id, name, status, trigger_type, steps FROM workflows WHERE workspace_id=?", [id]) : [],
+    q("SELECT id, name FROM courses WHERE workspace_id=? ORDER BY name", [id]),
+    q("SELECT id, name FROM segments WHERE workspace_id=? ORDER BY name", [id]),
+    tab === "campaigns" ? q(
     `SELECT c.*, s.name segment,
        (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.status='sent') sent,
        (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.clicked_at IS NOT NULL) clicks,
        (SELECT COUNT(*) FROM messages m WHERE m.campaign_id=c.id AND m.status IN ('bounced','failed')) bad
-     FROM campaigns c LEFT JOIN segments s ON s.id=c.segment_id WHERE c.workspace_id=? ORDER BY c.id DESC`, [id]) : [];
+     FROM campaigns c LEFT JOIN segments s ON s.id=c.segment_id WHERE c.workspace_id=? ORDER BY c.id DESC`, [id]) : [],
+  ]);
+  const usedBy = (subject: string) => flows.filter((w) => pj<{ type: string; subject?: string }[]>(w.steps, []).some((st) => st.type === "email" && st.subject === subject));
+  const isOn = (w: Row) => w.status === "active" && autoMailAllowed(ctx.ws.automail, String(w.trigger_type));
 
   const TemplateForm = ({ t }: { t?: Row }) => (
     <ActionForm action={saveTemplate.bind(null, slug)} reset={!t} className="space-y-3">
@@ -84,6 +85,12 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
           )}
       </PageHeader>
       <EmailNav slug={slug} section="campaigns" current={tab === "templates" ? "templates" : "campaigns"} can={ctx.can} />
+      {tab === "campaigns" && <div className="metric-grid mb-3">
+        <Stat label="Campaigns" value={campaigns.length} />
+        <Stat label="Drafts" value={campaigns.filter((c) => c.status === "draft").length} tone="orange" />
+        <Stat label="Sent campaigns" value={campaigns.filter((c) => c.status === "sent").length} tone="green" />
+        <Stat label="Email clicks" value={campaigns.reduce((n, c) => n + Number(c.clicks), 0).toLocaleString("en-IN")} tone="purple" />
+      </div>}
       <Card pad={false}>
         {tab === "templates" ? (
           templates.length === 0 ? <Empty title="No templates yet" desc="Save a branded layout once and reuse it for every campaign." /> : (

@@ -1,13 +1,13 @@
 import Link from "@/components/panel-link";
 import { HELP } from "@/components/help";
-import { BarChart3, Smartphone } from "lucide-react";
+import { BarChart3, Smartphone, Workflow, Send, FileText } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { EmailNav } from "@/components/email-nav";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { readAutoMail } from "@/lib/pure";
 import { APPX_PACK, TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
-import { Badge, Card, Empty, PageHeader, Table, Upgrade } from "@/components/ui";
+import { Badge, Card, Empty, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
 import { ActionButton, SwitchToggle } from "@/components/client";
 import { appxPack, toggleWorkflow } from "@/app/actions/email";
 
@@ -40,6 +40,12 @@ export default async function AppxMarketing({ params }: { params: Promise<{ slug
     <>
       <PageHeader info={HELP.appxMarketing} icon={<Smartphone />} tone="blue" title="Automations · From your app" desc="Automations and audiences that run on what your Appx app reports: signups, demos, payments, tests and new courses." />
       <EmailNav slug={slug} section="campaigns" current="app" can={ctx.can} />
+      <div className="metric-grid mb-3">
+        <Stat label="Active workflows" value={pack.filter((t) => installed.get(t.name)?.status === "active").length} icon={<Workflow />} tone="green" />
+        <Stat label="Available workflows" value={pack.length} />
+        <Stat label="Emails sent" value={results.reduce((n, r) => n + Number(r.sent), 0).toLocaleString("en-IN")} icon={<Send />} tone="purple" />
+        <Stat label="Draft announcements" value={drafts.length} icon={<FileText />} tone="orange" />
+      </div>
       {(() => { const a = readAutoMail(ctx.ws.automail); const offTypes = pack.filter((t) => !a.on || !a.types[t.trigger_type]); return offTypes.length > 0 && (
         <div className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900" role="status">
           {a.on ? `${offTypes.length} of these automations will not email anyone until their email type is ticked` : "Automatic emails are off, so none of these automations will email anyone"}. <Link href={`${base}/email-automation`} className="font-semibold underline">Open Email automation</Link>

@@ -48,7 +48,7 @@ export default async function Webhooks({ params }: { params: Promise<{ slug: str
         </ol>
       </details>
 
-      <div className="mb-3 grid gap-3 xl:grid-cols-3 [&>*]:min-w-0">
+      <div className="mb-3 insight-grid-three">
         <Card title="Security">
           <div className="space-y-2.5 text-[13px]">
             {hook.secret ? (

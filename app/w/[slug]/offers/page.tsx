@@ -5,7 +5,7 @@ import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { fmtDate, toLocalInput } from "@/lib/pure";
-import { Badge, Card, Empty, PageHeader, Restricted, Table, Tabs, Upgrade } from "@/components/ui";
+import { Badge, Card, Empty, PageHeader, Restricted, Stat, Table, Tabs, Upgrade } from "@/components/ui";
 import { ActionButton, SwitchToggle } from "@/components/client";
 import { RecordEditor } from "@/components/record-editor";
 import { OfferForm } from "@/components/offer-form";
@@ -36,6 +36,12 @@ export default async function Offers({ params, searchParams }: { params: Promise
       <PageHeader info={HELP.offers} icon={<TagIcon />} tone="pink" title="Offers" desc="Student discounts and scholarships. These are separate from your subscription coupons.">
         {canManage && <RecordEditor title="New offer"><OfferForm slug={slug} tz={tz} courses={courses} /></RecordEditor>}
       </PageHeader>
+      {tab === "offers" && <div className="metric-grid mb-3">
+        <Stat label="Total offers" value={offers.length} icon={<TagIcon />} />
+        <Stat label="Active offers" value={offers.filter((o) => o.status === "active").length} tone="green" />
+        <Stat label="Claims" value={offers.reduce((n, o) => n + Number(o.claimed_count), 0).toLocaleString("en-IN")} tone="purple" />
+        <Stat label="Pending reviews" value={pending} tone="orange" />
+      </div>}
       {canManage && <Tabs current={tab === "scholarships" ? `${base}?tab=scholarships` : base} items={[[base, "Offers"], [`${base}?tab=scholarships`, `Scholarship review (${pending})`]]} />}
       <Card title={tab === "offers" ? "All offers" : "Scholarship applications"} sub={tab === "offers" ? `${offers.length} ${offers.length === 1 ? "offer" : "offers"}` : `${pending} waiting for a decision`} pad={false}>
         {tab === "offers" ? (

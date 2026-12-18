@@ -107,7 +107,7 @@ export default async function Customers({ params, searchParams }: { params: Prom
         {ctx.can("leads.export") && <a href={`${base}/leads/export?${new URLSearchParams(Object.entries({ q: search, ...spanParams(span), smart: tab === "customers" ? "buyers" : "" }).filter(([, v]) => v))}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
       </PageHeader>
 
-      <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="metric-grid mb-3">
         {tab !== "emails" ? <>
           <Stat href={`${base}/customers?tab=customers`} icon={<Crown />} tone="green" label="Paying customers" value={n(k.customers)} sub={`${n(k.new7)} new this week`} />
           <Stat href={`${base}/enrollments`} icon={<BadgeIndianRupee />} tone="purple" label="Lifetime revenue" value={money(Number(k.revenue))} />

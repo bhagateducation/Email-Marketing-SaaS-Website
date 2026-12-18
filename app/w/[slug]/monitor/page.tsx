@@ -75,9 +75,9 @@ export default async function Monitor({ params, searchParams }: {
       <MonitorRefresh />
       {ctx.can("settings.manage") && <Link className="btn" href={base + "/integrations/appx"}>AppX settings</Link>}
     </PageHeader>
-    <nav aria-label="Activity type" className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-5 xl:gap-3">
+    <nav aria-label="Activity type" className="mb-3 grid grid-cols-2 gap-2 min-[480px]:grid-cols-5">
       {tabs.map(([key, title, Icon]) => <Link key={key} prefetch={false} href={"?tab=" + key} aria-current={key === tab ? "page" : undefined}
-        className="card group flex min-w-0 flex-col justify-between gap-2 p-3 transition-colors last:col-span-2 hover:border-brand aria-current:border-brand aria-current:ring-1 aria-current:ring-brand md:last:col-span-1 xl:p-4">
+        className="card group flex min-w-0 flex-col justify-between gap-1.5 p-2.5 transition-colors last:col-span-2 hover:border-brand aria-current:border-brand aria-current:bg-brand/5 aria-current:ring-1 aria-current:ring-brand min-[480px]:last:col-span-1 xl:p-3">
         <span className="flex min-w-0 items-center justify-between gap-1.5 text-[13px] leading-tight font-semibold text-copy group-aria-current:text-brand">
           {title}
           <span className={`grid size-7 shrink-0 place-items-center rounded-lg ${({signup:"tone-blue", purchase:"bg-teal-50 text-teal-800", video:"tone-violet", "demo-lead":"bg-lime-50 text-lime-800", other:"tone-gray"})[key]}`}>

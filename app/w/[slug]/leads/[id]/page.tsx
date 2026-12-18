@@ -22,14 +22,17 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
   // Workspace id is part of every lookup: an id from another institute simply does not exist here.
   const lead = await one(`SELECT l.*, c.name course, ${SCORE_SQL} score FROM leads l LEFT JOIN courses c ON c.id=l.course_id WHERE l.id=? AND l.workspace_id=?`, [Number(id) || 0, ws]);
   if (!lead) notFound();
-  const acts = await q("SELECT type, detail, created_at FROM lead_activities WHERE lead_id=? AND workspace_id=? ORDER BY id DESC LIMIT 100", [lead.id, ws]);
-  const courses = await q("SELECT id, name, fee FROM courses WHERE workspace_id=? ORDER BY name", [ws]);
-  const batches = await q("SELECT id, name FROM batches WHERE workspace_id=? ORDER BY start_date DESC", [ws]);
-  const offers = await q("SELECT id, name FROM offers WHERE workspace_id=? AND status='active' ORDER BY name", [ws]);
-  const enrollments = await q("SELECT e.created_at, e.amount, e.source, e.status, c.name course FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=? AND e.workspace_id=? ORDER BY e.id DESC", [lead.id, ws]);
-  const runs = await q("SELECT r.status, r.note, r.created_at, w.name FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.lead_id=? AND r.workspace_id=? AND r.is_test=0 ORDER BY r.id DESC LIMIT 10", [lead.id, ws]);
-  const videos = await q("SELECT title, course, demo, views, last_at FROM video_views WHERE workspace_id=? AND lead_id=? ORDER BY last_at DESC LIMIT 100", [ws, lead.id]);
-  const interest = await interestOf(ctx.ws, lead.id), top = Math.max(1, ...interest.courses.map((c) => c.points));
+  const [acts, courses, batches, offers, enrollments, runs, videos, interest] = await Promise.all([
+    q("SELECT type, detail, created_at FROM lead_activities WHERE lead_id=? AND workspace_id=? ORDER BY id DESC LIMIT 100", [lead.id, ws]),
+    q("SELECT id, name, fee FROM courses WHERE workspace_id=? ORDER BY name", [ws]),
+    q("SELECT id, name FROM batches WHERE workspace_id=? ORDER BY start_date DESC", [ws]),
+    q("SELECT id, name FROM offers WHERE workspace_id=? AND status='active' ORDER BY name", [ws]),
+    q("SELECT e.created_at, e.amount, e.source, e.status, c.name course FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.lead_id=? AND e.workspace_id=? ORDER BY e.id DESC", [lead.id, ws]),
+    q("SELECT r.status, r.note, r.created_at, w.name FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id WHERE r.lead_id=? AND r.workspace_id=? AND r.is_test=0 ORDER BY r.id DESC LIMIT 10", [lead.id, ws]),
+    q("SELECT title, course, demo, views, last_at FROM video_views WHERE workspace_id=? AND lead_id=? ORDER BY last_at DESC LIMIT 100", [ws, lead.id]),
+    interestOf(ctx.ws, lead.id),
+  ]);
+  const top = Math.max(1, ...interest.courses.map((c) => c.points));
   const utm = pj<Record<string, string>>(lead.utm, {});
   const canEdit = ctx.can("leads.edit");
   const opts = (rows: Row[]) => rows.map((r) => [r.id, r.name] as [number, string]);
@@ -54,7 +57,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
         )}
         {canEdit && <ActionButton action={deleteLead.bind(null, slug)} fields={{ id: lead.id }} confirm="Delete this student completely: enrollments (revenue), emails and history are removed too. This cannot be undone. Opt-out records are kept." className="btn-danger"><Trash2 className="h-3.5 w-3.5" />Delete</ActionButton>}
       </PageHeader>
-      <div className="grid gap-3 lg:grid-cols-[340px_1fr]">
+      <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
         <div className="space-y-3">
           <Card title="Details" icon={<UserRoundIcon />}>
             <ActionForm action={saveLead.bind(null, slug)} className="space-y-2.5">

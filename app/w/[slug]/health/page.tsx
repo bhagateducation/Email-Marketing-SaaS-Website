@@ -65,13 +65,13 @@ export default async function Health({ params }: { params: Promise<{ slug: strin
     <PageHeader title="Health" icon={<HeartPulse />} desc={`Checked ${at(now)} · Updates every minute`}>
       <Link className="btn" href={`/${slug}/integrations`}>Integrations</Link>
     </PageHeader>
-    <section className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:gap-3" aria-label="Health summary">
+    <section className="metric-grid mb-3" aria-label="Health summary">
       {states.map((state) => {
         const Icon = indicator[state];
         return <Stat key={state} label={state === "OK" ? "Healthy" : state} value={checks.filter((s) => s === state).length} icon={<Icon />} tone={tone[state]} />;
       })}
     </section>
-    <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+    <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <Card title="AppX webhooks" icon={<Webhook />} pad={false} sub="Last 24 hours and the prior seven-day average."
         actions={<Link className="btn btn-sm" href={`/${slug}/integrations/appx`}>Setup</Link>}>
         <div aria-hidden className="hidden grid-cols-[minmax(0,1fr)_4rem_4rem_5rem] items-center gap-2 border-b border-line bg-page px-4 py-2 text-right text-xs font-semibold text-mute sm:grid">
@@ -79,7 +79,7 @@ export default async function Health({ params }: { params: Promise<{ slug: strin
         </div>
         <ul className="divide-y divide-line">
           {ordered.map(({ event, last, lastBad, state, detail, received, priorWeek }) =>
-            <li key={event} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-4 py-2.5 text-[13px] hover:bg-page sm:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem]">
+            <li key={event} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-2 text-[13px] hover:bg-page sm:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem]">
               <div className="min-w-0">
                 <Link prefetch={false} href={`/${slug}/integrations/appx?event=${event}#appx-log`} className="font-semibold text-ink hover:text-brand hover:underline">{APPX_EVENTS[event].label}</Link>
                 <p className="mt-0.5 text-xs text-mute">{lastBad && (!last || lastBad > last) ? `Rejected ${at(lastBad)}` : at(last)}</p>

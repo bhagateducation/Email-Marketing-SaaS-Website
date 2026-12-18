@@ -55,8 +55,8 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
         sub={manual ? "By hand: new students are collected here. Pick an email and a period, then press Send." : "Automatic (default): every email goes out by itself, on the waits set in the steps below."}>
         {(manual || Number(held.total) > 0) ? (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {periods.map((p, i) => <div key={p.key} className="rounded-xl bg-gray-50 p-2.5"><div className="text-[11.5px] text-mute">Collected · {p.label}</div><div className="text-[18px] font-bold tabular-nums text-ink">{Number(held[`c${i}`] ?? 0).toLocaleString("en-IN")}</div></div>)}
+            <div className="metric-grid">
+              {periods.map((p, i) => <div key={p.key} className="min-w-0 rounded-xl border border-line bg-page p-2.5"><div className="text-[11.5px] text-mute">Collected · {p.label}</div><div className="text-[18px] font-bold tabular-nums text-ink">{Number(held[`c${i}`] ?? 0).toLocaleString("en-IN")}</div></div>)}
             </div>
             {!manual && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900">{Number(held.total).toLocaleString("en-IN")} students were collected while sending by hand was on. Send them their emails below; new events now go automatically.</p>}
             {emails.length === 0 ? <p className="text-[12.5px] text-mute">Publish this workflow first: manual sends use its published emails.</p> : (

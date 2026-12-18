@@ -6,7 +6,7 @@ import { EmailNav } from "@/components/email-nav";
 import { q } from "@/lib/db";
 import { TRIGGERS } from "@/lib/domain";
 import { readAutoMail } from "@/lib/pure";
-import { Badge, Card, Check, PageHeader, Table, Upgrade } from "@/components/ui";
+import { Badge, Card, Check, PageHeader, Stat, Table, Upgrade } from "@/components/ui";
 import { ActionForm, Submit, SwitchToggle } from "@/components/client";
 import { saveAutoMail, toggleWorkflow } from "@/app/actions/email";
 
@@ -27,6 +27,12 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
     <>
       <PageHeader info={HELP.emailAutomation} icon={<ToggleRightIcon />} tone="green" title="Email campaigns · Automatic email switches" desc="Choose which emails go out automatically. Nothing is sent automatically until you switch it on here." />
       <EmailNav slug={slug} section="campaigns" current="switches" can={ctx.can} />
+      <div className="metric-grid mb-3">
+        <Stat label="Email sending" value={live ? "On" : "Off"} tone={live ? "green" : "orange"} />
+        <Stat label="Enabled types" value={Object.values(am.types).filter(Boolean).length} />
+        <Stat label="Workflows" value={flows.length} tone="purple" />
+        <Stat label="Sent in 30 days" value={[...sent.values()].reduce((a, b) => a + b, 0).toLocaleString("en-IN")} tone="green" />
+      </div>
       <ActionForm action={saveAutoMail.bind(null, slug)} className="space-y-3">
         <Card title="Main switch" actions={<Badge tone={live ? "green" : "orange"}>{live ? "Emails ON" : "Emails OFF"}</Badge>}>
           <Check toggle name="on" value="1" defaultChecked={am.on} label={<><b className="text-ink">Send automatic emails</b> for the types switched on below. Switch off to stop every automatic email at once.</>} />

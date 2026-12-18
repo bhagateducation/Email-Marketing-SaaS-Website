@@ -31,7 +31,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
   const GroupForm = ({ g }: { g?: Row }) => {
     const has = pj<string[]>(g?.permissions, []);
     return (
-      <ActionForm action={saveGroup.bind(null, slug)} reset={!g} className="space-y-3">
+      <ActionForm action={saveGroup.bind(null, slug)} reset={!g} className="space-y-2.5">
         {g && <input type="hidden" name="id" value={g.id} />}
         <Field label="Group name" name="name" required defaultValue={g?.name} maxLength={80} />
         <fieldset className="grid gap-1.5 sm:grid-cols-2"><legend className="label"><LabelIcon text="Permissions" />Permissions</legend>
@@ -47,15 +47,15 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
       <PageHeader info={HELP.team} icon={<UsersRoundIcon />} tone="purple" title="Team" desc={`${use.seats} of ${fmtLimit(lim.seats)} seats used, including pending invitations`}>
         <Modal label="New permission group" title="New permission group" className="btn" wide><GroupForm /></Modal>
         <Modal label={<><Plus className="h-3.5 w-3.5" />Invite member</>} title="Invite member" className="btn-primary">
-          <ActionForm action={inviteMember.bind(null, slug)} reset className="space-y-3">
+          <ActionForm action={inviteMember.bind(null, slug)} reset className="space-y-2.5">
             <Field label="Email" name="email" type="email" required />
             <RoleFields />
             <div className="flex items-center gap-2"><Submit>Send invitation</Submit><Note title="Invitations">Invitations expire after 7 days and can be withdrawn at any time.</Note></div>
           </ActionForm>
         </Modal>
       </PageHeader>
-      <div className="grid items-start gap-3 xl:grid-cols-[1fr_340px]">
-        <div className="space-y-3">
+      <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(260px,30%)]">
+        <div className="space-y-2.5">
         <Card title="Members" pad={false}>
           <Table head={["Member", "Role", "Status", "Since", ""]}>
             {members.map((m) => (
@@ -66,7 +66,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
                 <td><div className="flex justify-end gap-1.5">
                   {m.status === "active" && m.user_id !== ctx.user.id && (
                     <Modal label="Change role" title={`Role for ${m.name || m.email}`}>
-                      <ActionForm action={updateMember.bind(null, slug)} className="space-y-3"><input type="hidden" name="id" value={m.id} /><RoleFields m={m} /><Submit>Save role</Submit></ActionForm>
+                      <ActionForm action={updateMember.bind(null, slug)} className="space-y-2.5"><input type="hidden" name="id" value={m.id} /><RoleFields m={m} /><Submit>Save role</Submit></ActionForm>
                     </Modal>
                   )}
                   {m.user_id !== ctx.user.id && <ActionButton action={updateMember.bind(null, slug)} fields={{ id: m.id, intent: "remove" }} confirm={m.status === "invited" ? "Withdraw this invitation?" : "Remove this person? They lose access immediately."} className="btn-danger btn-sm">{m.status === "invited" ? "Withdraw" : "Remove"}</ActionButton>}
@@ -81,7 +81,7 @@ export default async function Team({ params }: { params: Promise<{ slug: string 
         </dl>
       </Card>
         </div>
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <Card title="Custom permission groups" pad={false}>
             {groups.length === 0 ? <Empty title="No custom groups" desc="Create a group when the built-in roles do not fit, for example a counsellor who can also review scholarships." /> : (
               <ul className="divide-y divide-line">

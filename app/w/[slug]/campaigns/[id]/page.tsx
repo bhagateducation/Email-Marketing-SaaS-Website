@@ -64,7 +64,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
       <PageHeader icon={<MailIcon />} tone="pink" title={c.name} desc={c.status === "sent" ? `Sent ${fmtDate(c.sent_at, tz, true)}` : c.status === "scheduled" ? `Scheduled for ${fmtDate(c.scheduled_at, tz, true)}` : "Draft"}><Badge>{c.status}</Badge>
         {Number(st.failed ?? 0) > 0 && <ActionButton action={sendControl.bind(null, slug)} fields={{ op: "resend", key: `${c.id}-0` }} className="btn-primary btn-sm" confirm={`Send ${Number(st.failed).toLocaleString("en-IN")} failed emails again? Each is rebuilt from this campaign with today's course name and payment link. Bounced addresses are skipped.`}>Resend failed ({Number(st.failed).toLocaleString("en-IN")})</ActionButton>}</PageHeader>
       {!draft && (
-        <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="metric-grid mb-3">
           <Stat icon={<MailCheck />} tone="green" label="Delivered" value={sent.toLocaleString("en-IN")} sub={`of ${Number(st.total ?? 0).toLocaleString("en-IN")} emails`} />
           <Stat icon={<Clock />} tone="blue" label="In queue" value={Number(st.queued ?? 0).toLocaleString("en-IN")} />
           <Stat icon={<Eye />} tone="teal" label="Opened" value={Number(st.opened ?? 0).toLocaleString("en-IN")} sub={`${rate(st.opened)}% of delivered`} />
