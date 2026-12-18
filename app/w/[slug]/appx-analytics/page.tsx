@@ -1,5 +1,6 @@
 import Link from "@/components/panel-link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { appxRange } from "@/lib/appx-range";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
 import { BadgeIndianRupee, BookOpen, ChartPie, ClipboardCheck, Download, Layers, Lightbulb, MousePointerClick, Package, Percent, Receipt, Repeat, RotateCcw, ShoppingCart, Target, Timer, TrendingUp, UserPlus, Users, Wallet, XCircle } from "lucide-react";
@@ -29,12 +30,52 @@ const NEW_DAYS = 14;
 const CAT_TONES = ["sky", "emerald", "amber", "rose", "slate"];
 
 export default async function Analytics({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string>> }) {
-  const { slug } = await params;
-  const sp = await searchParams;
+  const [{ slug }, sp, scope] = await Promise.all([params, searchParams, readScope()]);
   const ctx = await wsPage(slug, "reports.view");
+  const tz = ctx.ws.timezone, base = `/${slug}`, range = appxRange(sp, tz);
+  const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : "overview";
+  const toInput = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format;
+  const keep = { days: range.custom ? "" : String(range.days), from: range.custom ? sp.from ?? "" : "", to: range.custom ? sp.to ?? "" : "", course: sp.course ?? "", category: sp.category ?? "", tab };
+  const qs = (extra: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ ...keep, ...extra }).filter(([, v]) => v)).toString();
+  const yDay = toInput(new Date(Date.now() - 864e5));
+  const periods = ([["1", "Today"], ["y", "Yesterday"], ["7", "Weekly"], ["30", "Monthly"]] as const).map(([d, l]) => [d, l, qs(d === "y" ? { days: "", from: yDay, to: yDay } : { days: d, from: "", to: "" }), d === "y" ? range.custom && sp.from === yDay && sp.to === yDay : !range.custom && Number(d) === range.days] as const);
+  return (
+    <>
+      <PageHeader info={HELP.analytics} title="Analytics" icon={<ChartPie />} tone="purple" desc={`${fmtDate(range.from, tz)} to ${fmtDate(new Date(+range.to - 1), tz)}${sp.category ? ` · category “${sp.category}”` : ""}${sp.course ? ` · course “${sp.course}”` : ""}`}>
+        <div className="filters">
+          <PhonePeriod items={periods.map(([, l, href, on]) => ({ label: l, href, on }))} from={range.custom ? toInput(range.from) : ""} to={range.custom ? toInput(new Date(+range.to - 1)) : ""} custom={range.custom && !periods.some(([, , , on]) => on)}
+            action={`${base}/appx-analytics`} keep={Object.entries({ tab, course: sp.course, category: sp.category }).filter(([, v]) => v) as [string, string][]} />
+          <div className="period max-sm:!hidden" role="group" aria-label="Date range">
+            {/* One row: Today · Yesterday · Weekly · Monthly. Today is the "since midnight" preset; Yesterday is that one calendar day. */}
+            <PeriodPills items={periods.map(([, l, href, on]) => ({ label: l, href, on }))} />
+          </div>
+          <form className="filters max-sm:!hidden" aria-label="Custom dates">
+            <input type="hidden" name="tab" value={tab} />{sp.course && <input type="hidden" name="course" value={sp.course} />}{sp.category && <input type="hidden" name="category" value={sp.category} />}
+            <CustomDates from={toInput(range.from)} to={toInput(new Date(+range.to - 1))} on={range.custom} days={range.custom ? undefined : String(range.days)} apply />
+          </form>
+          <Suspense fallback={<span className="text-xs text-mute">Loading filters…</span>}>
+            <AnalyticsFilters ctx={ctx} sp={sp} scope={scope} tab={tab} range={range} />
+          </Suspense>
+        </div>
+        <ActionButton action={refreshAnalytics.bind(null, slug)} className="btn" title="Recount with the latest app data"><RefreshCw className="h-3.5 w-3.5" />Refresh data</ActionButton>
+        {ctx.can("leads.export") && <a href={`${base}/appx-analytics/export${qs({ tab: "" })}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
+      </PageHeader>
+
+
+      <nav className="seg-tabs" aria-label="Analytics sections">
+        {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
+      </nav>
+
+      <Suspense key={JSON.stringify([sp, scope])} fallback={<Card title="Analytics"><p role="status" className="text-sm text-mute">Loading analytics…</p></Card>}>
+        <AnalyticsContent slug={slug} sp={sp} ctx={ctx} scope={scope} />
+      </Suspense>
+    </>
+  );
+}
+
+async function AnalyticsContent({ slug, sp, ctx, scope }: { slug: string; sp: Record<string, string>; ctx: Awaited<ReturnType<typeof wsPage>>; scope: Awaited<ReturnType<typeof readScope>> }) {
   const tz = ctx.ws.timezone, base = `/${slug}`;
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab : "overview";
-  const scope = await readScope();
   const A = await loadAnalytics(ctx, { ...sp, kind: scope });
   const { range, s, p } = A;
   const c = (e: string, x = s) => x.count[e] ?? 0;
@@ -104,36 +145,6 @@ export default async function Analytics({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <PageHeader info={HELP.analytics} title="Analytics" icon={<ChartPie />} tone="purple" desc={`${fmtDate(range.from, tz)} to ${fmtDate(new Date(+range.to - 1), tz)}${A.opt.category ? ` · category “${A.opt.category}”` : ""}${A.opt.course ? ` · course “${A.opt.course}”` : ""}`}>
-        <div className="filters">
-          <PhonePeriod items={periods.map(([, l, href, on]) => ({ label: l, href, on }))} from={range.custom ? toInput(range.from) : ""} to={range.custom ? toInput(new Date(+range.to - 1)) : ""} custom={range.custom && !periods.some(([, , , on]) => on)}
-            action={`${base}/appx-analytics`} keep={Object.entries({ tab, course: A.opt.course, category: A.opt.category }).filter(([, v]) => v) as [string, string][]} />
-          <div className="period max-sm:!hidden" role="group" aria-label="Date range">
-            {/* One row: Today · Yesterday · Weekly · Monthly. Today is the "since midnight" preset; Yesterday is that one calendar day. */}
-            <PeriodPills items={periods.map(([, l, href, on]) => ({ label: l, href, on }))} />
-          </div>
-          <form className="filters max-sm:!hidden" aria-label="Custom dates">
-            <input type="hidden" name="tab" value={tab} />{A.opt.course && <input type="hidden" name="course" value={A.opt.course} />}{A.opt.category && <input type="hidden" name="category" value={A.opt.category} />}
-            <CustomDates from={toInput(range.from)} to={toInput(new Date(+range.to - 1))} on={range.custom} days={range.custom ? undefined : String(range.days)} apply />
-          </form>
-          <form className="filters" role="search" aria-label="Filter analytics">
-            <input type="hidden" name="tab" value={tab} />
-            {range.custom ? <><input type="hidden" name="from" value={toInput(range.from)} /><input type="hidden" name="to" value={toInput(new Date(+range.to - 1))} /></> : <input type="hidden" name="days" value={String(range.days)} />}
-            <FilterMenu count={[A.opt.course, A.opt.category].filter(Boolean).length} clearHref={qs({ course: "", category: "" })}>
-              {A.categories.length > 0 && <label className="block"><span className="label"><LabelIcon text="Category" />Category</span><select name="category" defaultValue={A.opt.category} className="input"><option value="">All categories</option>{A.categories.map((x) => <option key={x}>{x}</option>)}</select></label>}
-              <label className="block"><span className="label"><LabelIcon text="Course" />Course</span><select name="course" defaultValue={A.opt.course} className="input"><option value="">All courses</option>{A.courses.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
-            </FilterMenu>
-          </form>
-        </div>
-        <ActionButton action={refreshAnalytics.bind(null, slug)} className="btn" title="Recount with the latest app data"><RefreshCw className="h-3.5 w-3.5" />Refresh data</ActionButton>
-        {ctx.can("leads.export") && <a href={`${base}/appx-analytics/export${qs({ tab: "" })}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
-      </PageHeader>
-
-
-      <nav className="seg-tabs" aria-label="Analytics sections">
-        {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
-      </nav>
-
       {A.eventCount === 0 ? (
         <Card><Empty title="No Appx events in this period" desc="Once your app sends webhooks, sales, products, signups and test results appear here."><Link href={`${base}/integrations`} className="btn btn-sm">Open Appx integration</Link></Empty></Card>
       ) : tab === "overview" ? (
@@ -381,4 +392,17 @@ async function NotSelling({ wsId, slug, canEdit, tz }: { wsId: number; slug: str
       )}
     </Card>
   );
+}
+
+async function AnalyticsFilters({ ctx, sp, scope, tab, range }: { ctx: Awaited<ReturnType<typeof wsPage>>; sp: Record<string, string>; scope: Awaited<ReturnType<typeof readScope>>; tab: string; range: ReturnType<typeof appxRange> }) {
+  const A = await loadAnalytics(ctx, { ...sp, kind: scope });
+  const toInput = new Intl.DateTimeFormat("en-CA", { timeZone: ctx.ws.timezone }).format;
+  return <form className="filters" role="search" aria-label="Filter analytics">
+    <input type="hidden" name="tab" value={tab} />
+    {range.custom ? <><input type="hidden" name="from" value={toInput(range.from)} /><input type="hidden" name="to" value={toInput(new Date(+range.to - 1))} /></> : <input type="hidden" name="days" value={String(range.days)} />}
+    <FilterMenu count={[A.opt.course, A.opt.category].filter(Boolean).length} clearHref={`?${new URLSearchParams({ tab, days: String(range.days ?? 1) })}`}>
+      {A.categories.length > 0 && <label className="block"><span className="label"><LabelIcon text="Category" />Category</span><select name="category" defaultValue={A.opt.category} className="input"><option value="">All categories</option>{A.categories.map((x) => <option key={x}>{x}</option>)}</select></label>}
+      <label className="block"><span className="label"><LabelIcon text="Course" />Course</span><select name="course" defaultValue={A.opt.course} className="input"><option value="">All courses</option>{A.courses.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
+    </FilterMenu>
+  </form>;
 }
