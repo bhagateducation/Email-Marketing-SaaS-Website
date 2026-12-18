@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import Form from "next/form";
 import { redirect } from "next/navigation";
@@ -24,18 +25,10 @@ export default async function Sales({ params, searchParams }: { params: Promise<
   const { ws, can } = await wsPage(slug, "reports.view");
   const filters = salesFilters(sp, ws.timezone), { keep, span, page } = filters;
   const showStudent = can("leads.view"), allowExport = showStudent && can("leads.export");
-  const [rows, rules, mailed] = await Promise.all([
-    salesRows(ws.id, scope, filters, showStudent),
-    q("SELECT id,name FROM workflows WHERE workspace_id=? ORDER BY name,id", [ws.id]),
-    fast(`sm|${ws.id}|${memoTime(span?.from)}|${memoTime(span?.to)}`, ws.id, () => one(`SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='sent'${span ? " AND sent_at>=? AND sent_at<?" : ""}`, [ws.id, ...(span ? [span.from, span.to] : [])])),
-  ]);
-  const totals = rows[0], orders = Number(totals?.orders ?? 0), pages = Math.max(1, Math.ceil(orders / SALES_PER_PAGE));
-  const sent = Number(mailed?.n ?? 0), revenue = Number(totals?.revenue ?? 0), others = Number(totals?.buyers_other ?? 0);
-  const plain = !scope && !keep.source && !keep.type && !keep.workflow; // a filtered revenue must not be divided by every email sent
+  const rules = await q("SELECT id,name FROM workflows WHERE workspace_id=? ORDER BY name,id", [ws.id]);
   const base = `/${slug}/sales`, dates = spanParams(span);
   const query = new URLSearchParams({ ...dates, ...keep });
   const firstPage = `${base}?${query}`, reset = `${base}?${new URLSearchParams(dates)}`;
-  if (!totals && page > 1) redirect(firstPage);
   return (
     <>
       <PageHeader title="Sales" icon={<ShoppingBag />} desc="See which email students clicked before they paid."
@@ -52,8 +45,32 @@ export default async function Sales({ params, searchParams }: { params: Promise<
             <Select name="window" label="Time after click" defaultValue={keep.window} options={[["168", "7 days"], ["72", "72 hours"]]} />
           </FilterMenu>
         </Form>
-        {allowExport && orders > 0 && orders <= SALES_EXPORT_LIMIT && <a href={`${base}/export?${query}`} className="btn"><Download className="h-4 w-4" />Download CSV</a>}
       </PageHeader>
+      <Suspense key={query.toString() + page} fallback={<Card title="Attributed sales"><p role="status" className="text-sm text-mute">Loading sales attribution…</p></Card>}>
+        <SalesResults slug={slug} ws={ws} scope={scope} filters={filters} showStudent={showStudent} allowExport={allowExport} />
+      </Suspense>
+    </>
+  );
+}
+
+async function SalesResults({ slug, ws, scope, filters, showStudent, allowExport }: {
+  slug: string; ws: Awaited<ReturnType<typeof wsPage>>["ws"]; scope: Awaited<ReturnType<typeof readScope>>; filters: ReturnType<typeof salesFilters>; showStudent: boolean; allowExport: boolean;
+}) {
+  const { keep, span, page } = filters;
+  const [rows, mailed] = await Promise.all([
+    salesRows(ws.id, scope, filters, showStudent),
+    fast(`sm|${ws.id}|${memoTime(span?.from)}|${memoTime(span?.to)}`, ws.id, () => one(`SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='sent'${span ? " AND sent_at>=? AND sent_at<?" : ""}`, [ws.id, ...(span ? [span.from, span.to] : [])])),
+  ]);
+  const totals = rows[0], orders = Number(totals?.orders ?? 0), pages = Math.max(1, Math.ceil(orders / SALES_PER_PAGE));
+  const sent = Number(mailed?.n ?? 0), revenue = Number(totals?.revenue ?? 0), others = Number(totals?.buyers_other ?? 0);
+  const plain = !scope && !keep.source && !keep.type && !keep.workflow; // a filtered revenue must not be divided by every email sent
+  const base = `/${slug}/sales`, dates = spanParams(span);
+  const query = new URLSearchParams({ ...dates, ...keep });
+  const firstPage = `${base}?${query}`, reset = `${base}?${new URLSearchParams(dates)}`;
+  if (!totals && page > 1) redirect(firstPage);
+  return (
+    <>
+      {allowExport && orders > 0 && orders <= SALES_EXPORT_LIMIT && <div className="mb-3 flex justify-end"><a href={`${base}/export?${query}`} className="btn"><Download className="h-4 w-4" />Download CSV</a></div>}
       <div className="metric-grid mb-3">
         <Stat icon={<BadgeIndianRupee />} label="Sales from email" value={money(revenue)} tone="green" sub={`${num(orders)} ${orders === 1 ? "sale" : "sales"} within ${keep.window === "72" ? "72 hours" : "7 days"} of a click`} />
         <Stat icon={<CornerUpRight />} label="Bought another course" value={money(Number(totals?.revenue_other ?? 0))} tone="amber" sub={`${num(others)} ${others === 1 ? "sale" : "sales"} of a different course than the email`} />
