@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import { ArrowRight, FlaskConical, HeartPulse, Plug as PlugIcon, ShieldCheck } from "lucide-react";
 import { wsPage } from "@/lib/auth";
@@ -19,9 +20,24 @@ const TONE: Record<string, string> = {
 const GROUPS: [IntState, string][] = [["attention", "Needs attention"], ["connected", "Connected"], ["off", "Available to connect"]];
 const PILL: Record<IntState, string> = { connected: "Connected", attention: "Needs attention", off: "Not connected" };
 
-export default async function Integrations({ params }: { params: Promise<{ slug: string }> }) {
+export default async function Integrations({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ state?: string }> }) {
   const { slug } = await params;
   const ctx = await wsPage(slug, "settings.manage");
+  const sp = await searchParams;
+  const state = GROUPS.some(([key]) => key === sp.state) ? sp.state as IntState : "";
+  return (
+    <>
+      <PageHeader info={HELP.integrations} icon={<PlugIcon />} tone="teal" title="Integrations" desc="Manage event feeds, payment connections and email delivery.">
+        <Link href={`/${slug}/health`} className="btn"><HeartPulse className="size-4" />Health</Link>
+      </PageHeader>
+      <Suspense fallback={<section className="card p-4 text-sm text-mute" role="status">Loading connection health…</section>}>
+        <IntegrationCards slug={slug} ctx={ctx} state={state} />
+      </Suspense>
+    </>
+  );
+}
+
+async function IntegrationCards({ slug, ctx, state }: { slug: string; ctx: Awaited<ReturnType<typeof wsPage>>; state: IntState | "" }) {
   const status = await integrationStatus(ctx.ws);
   const count = (s: IntState) => status.filter((x) => x.state === s).length;
   // A quick test for each integration that has one: it runs the real receiver or login, never a fake check.
@@ -33,9 +49,6 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
   };
   return (
     <>
-      <PageHeader info={HELP.integrations} icon={<PlugIcon />} tone="teal" title="Integrations" desc="Manage event feeds, payment connections and email delivery.">
-        <Link href={`/${slug}/health`} className="btn"><HeartPulse className="size-4" />Health</Link>
-      </PageHeader>
       <section className="card mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3" aria-label="Connection health">
         <div className="min-w-[150px] max-w-md flex-1">
           <div className="mb-1.5 flex items-baseline gap-2 text-[13px]"><b className="text-[18px] font-semibold tabular-nums text-ink">{count("connected")}</b><span className="text-copy">of {status.length} connected</span></div>
@@ -50,7 +63,10 @@ export default async function Integrations({ params }: { params: Promise<{ slug:
         </ul>
         <p className="flex basis-full items-center gap-1.5 text-[12px] text-mute"><ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden />Saved secrets stay encrypted and hidden until you reveal them.</p>
       </section>
-      {GROUPS.map(([state, title]) => {
+      <nav className="seg-tabs" aria-label="Connection status">
+        {([["", "All"], ["attention", "Needs attention"], ["connected", "Connected"], ["off", "Not connected"]] as const).map(([key, label]) => <Link key={key} href={`/${slug}/integrations${key ? `?state=${key}` : ""}`} className="seg-tab" aria-current={state === key ? "page" : undefined}>{label} · {key ? count(key) : status.length}</Link>)}
+      </nav>
+      {GROUPS.filter(([key]) => !state || key === state).map(([state, title]) => {
         const items = status.filter((s) => s.state === state);
         if (!items.length) return null;
         return (
