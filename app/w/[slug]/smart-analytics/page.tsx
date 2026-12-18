@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import { BadgeIndianRupee, ChartNoAxesCombined, ChartPie, GraduationCap, MonitorPlay, ReceiptIndianRupee, ShoppingBag, TrendingDown, Trophy } from "lucide-react";
 import { Card, Empty, PageHeader, Stat, Table } from "@/components/ui";
@@ -41,16 +42,26 @@ export default async function SmartAnalytics({ params, searchParams }: { params:
   const [{ slug }, sp, scope] = await Promise.all([params, searchParams, readScope()]);
   const { ws } = await wsPage(slug, "reports.view");
   const span = spanOf(sp, ws.timezone, "7"), top = sp.top === "10" ? 10 : 5, base = `/${slug}/smart-analytics`;
-  const { courses, demos, students, buyers, sales, revenue } = await coursePerformance(ws.id, scope, span);
-  const bySales = [...courses].sort((a, b) => b.sales - a.sales || b.revenue - a.revenue);
-  const low = demos.filter((d) => d.demos >= 20).sort((a, b) => a.buyers / a.demos - b.buyers / b.demos);
-  const share = pct(buyers, students);
   return (
     <>
       <PageHeader title="Smart analytics" icon={<ChartNoAxesCombined />} desc="See which courses earn the most and which demos lead to purchases."
         info={<p>Sales count active enrollments with a positive payment. Free access and refunded orders are excluded. Each student counts once toward the paid share, even if they bought several courses.</p>}>
         <DateRange href={base} span={span} all presets={[["7", "Last 7 days"], ["30", "Last 30 days"]]} keep={{ top: String(top) }} />
       </PageHeader>
+      <Suspense key={JSON.stringify([span, scope, top])} fallback={<Card title="Course analytics"><p role="status" className="text-sm text-mute">Loading analytics…</p></Card>}>
+        <SmartResults base={base} id={ws.id} scope={scope} span={span} top={top} />
+      </Suspense>
+    </>
+  );
+}
+
+async function SmartResults({ base, id, scope, span, top }: { base: string; id: number; scope: Awaited<ReturnType<typeof readScope>>; span: ReturnType<typeof spanOf>; top: number }) {
+  const { courses, demos, students, buyers, sales, revenue } = await coursePerformance(id, scope, span);
+  const bySales = [...courses].sort((a, b) => b.sales - a.sales || b.revenue - a.revenue);
+  const low = demos.filter((d) => d.demos >= 20).sort((a, b) => a.buyers / a.demos - b.buyers / b.demos);
+  const share = pct(buyers, students);
+  return (
+    <>
       <div className="metric-grid">
         <Stat label="Revenue" value={money(revenue)} sub={span?.label ?? "All time"} icon={<BadgeIndianRupee />} tone="green" />
         <Stat label="Average price" value={sales ? money(revenue / sales) : "—"} sub={`${num(sales)} paid orders`} icon={<ReceiptIndianRupee />} />
