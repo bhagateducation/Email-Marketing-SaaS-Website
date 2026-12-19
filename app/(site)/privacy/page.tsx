@@ -21,32 +21,21 @@ export default async function Privacy() {
         <li><b>Business details</b>: institute name, logo, contact details, plan and billing records.</li>
         <li><b>Student data your business sends us</b>: name, email, phone, courses, purchases, payments, test results and app activity, received from your business&apos;s app (for example Appx) through webhooks, from imports, or from our landing-page forms (including the advert link a student came from).</li>
         <li><b>Email activity</b>: whether an email was delivered, opened or clicked, and unsubscribes.</li>
-        <li><b>Advertising data, only when an institute connects it</b>: from Meta (Facebook and Instagram) and Google Ads we read campaign names, spend, clicks, leads and purchases reported by the ad platform.</li>
         <li><b>Technical data</b>: IP address and browser for security, sign-in and abuse prevention.</li>
       </ul>
 
       <h2>How we use it</h2>
       <ul>
         <li>To run the panel: show reports, send the emails your business sets up, and track results.</li>
-        <li>To show your business what its ads really return, by comparing ad spend with the purchases recorded in its app.</li>
         <li>To keep accounts secure and to bill institutes for their plan.</li>
       </ul>
       <p>We do not sell personal data and we do not use student data for our own advertising.</p>
 
-      <h2>Meta (Facebook and Instagram)</h2>
-      <p>When an institute presses &ldquo;Continue with Facebook&rdquo; and approves, we receive an access token for the ad accounts and Pixels your business chooses. We use it to:</p>
-      <ul>
-        <li>read campaign results (spend, clicks, leads, purchases) from your business&apos;s own ad accounts (permission <code>ads_read</code>);</li>
-        <li>send purchase and lead events from your business&apos;s app to your business&apos;s own Pixel through the Conversions API, and keep your business&apos;s own Custom Audiences up to date, only if your business switches these on (permission <code>ads_management</code>);</li>
-        <li>list the ad accounts and Pixels your business&apos;s business owns so it can pick them (permission <code>business_management</code>).</li>
-      </ul>
-      <p>Emails and phone numbers sent to Meta are hashed (SHA-256) first. We never create, change or pause campaigns, budgets or ads. The token is stored encrypted and is used only for your business that connected it. Our use of information received from Meta follows the <a href="https://developers.facebook.com/terms/" target="_blank" rel="noreferrer">Meta Platform Terms</a>.</p>
-
+      <p>We no longer sync advertising accounts. For previously imported records or stored credentials, see our <a href="/data-deletion">deletion instructions</a>.</p>
       <h2>Who we share data with</h2>
       <ul>
         <li><b>Hosting and email</b>: our servers and outgoing mail are provided by Hostinger.</li>
         <li><b>Payments</b>: plan payments are handled by our payment provider; we do not store card numbers.</li>
-        <li><b>Meta and Google</b>: only for institutes that connect them, as described above.</li>
         <li>Authorities, when the law requires it.</li>
       </ul>
 
@@ -54,7 +43,7 @@ export default async function Privacy() {
       <p>We use only the cookies the panel needs: your sign-in session and your menu preferences (for example, keeping the sidebar open). We do not use advertising cookies on this website.</p>
 
       <h2>How long we keep data</h2>
-      <p>Account and institute data is kept while your business uses {b.name}. When an institute closes its account, its data is deleted within 30 days, except billing records we must keep by law. Disconnecting Meta or Google deletes the stored token straight away.</p>
+      <p>Account and institute data is kept while your business uses {b.name}. When an institute closes its account, its data is deleted within 30 days, except billing records we must keep by law.</p>
 
       <h2>Your choices and rights</h2>
       <ul>

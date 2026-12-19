@@ -1,5 +1,5 @@
 // Student categories (SMART_SEGMENTS) as one collapsible panel of cards, and as grouped <option>s for filters and audience pickers.
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { BadgeIndianRupee, ChevronDown, CircleX, ClipboardCheck, Flame, Gift, History, ListFilter, Mail, MailX, MousePointerClick, PlayCircle, Repeat, ShoppingBag, Smartphone, Snowflake, Sparkles, Sun, TrendingDown, Trophy, Undo2, UserX, Users, Link2, type LucideIcon } from "lucide-react";
 import { SEGMENT_GROUPS, SMART_SEGMENTS } from "@/lib/domain";
 
@@ -52,7 +52,7 @@ export function SegmentChips({ href, active, clear }: { href: (key: string) => s
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm [&::-webkit-details-marker]:hidden">
         <ListFilter className="h-4 w-4 text-brand" />
         <span className="font-semibold text-ink">Student category</span>
-        <span className="min-w-0 truncate rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold text-brand">{active && SMART_SEGMENTS[active] ? segTitle(active) : "All students"}</span>
+        <span className="min-w-0 break-words rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold text-brand">{active && SMART_SEGMENTS[active] ? segTitle(active) : "All students"}</span>
         <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-ink transition group-open:rotate-180" />
       </summary>
       <div className="space-y-4 border-t border-line/80 p-3">

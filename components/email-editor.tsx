@@ -44,8 +44,17 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
   useEffect(() => {
     const box = ed.current?.parentElement; // the positioned box around the editable area
     if (!img || !box || !img.isConnected) { setRect(null); return; }
-    const r = img.getBoundingClientRect(), w = box.getBoundingClientRect();
-    setRect({ l: r.left - w.left, t: r.top - w.top, w: r.width, h: r.height });
+    const canvas = ed.current!;
+    const update = () => {
+      const r = img.getBoundingClientRect(), w = box.getBoundingClientRect();
+      setRect({ l: r.left - w.left, t: r.top - w.top, w: r.width, h: r.height });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(canvas);
+    observer.observe(img);
+    canvas.addEventListener("scroll", update, { passive: true });
+    return () => { observer.disconnect(); canvas.removeEventListener("scroll", update); };
   }, [img, html, n]);
 
   const sync = () => { if (ed.current) set(ed.current.innerHTML); tick((x) => x + 1); };
@@ -60,25 +69,25 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
     e.preventDefault(); e.stopPropagation();
     const x0 = e.clientX, w0 = img.getBoundingClientRect().width, max = (ed.current?.clientWidth ?? 600) - 32;
     const move = (ev: PointerEvent) => size(img, Math.max(40, Math.min(max, w0 + ev.clientX - x0)));
-    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); sync(); };
-    addEventListener("pointermove", move); addEventListener("pointerup", up);
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); sync(); };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   };
 
-  if (disabled) return <label className="block"><span className="label">{label}</span><textarea className="input font-mono text-xs" rows={10} value={html} disabled readOnly /></label>;
+  if (disabled) return <label className="block"><span className="label">{label}</span><textarea className="input font-mono text-[12px]" rows={10} value={html} disabled readOnly /></label>;
 
   const Btn = ({ title, on, children }: { title: string; on: () => void; children: ReactNode }) => (
-    <button type="button" title={title} aria-label={title} className="btn btn-sm px-2" onMouseDown={(e) => e.preventDefault()} onClick={on}>{children}</button>
+    <button type="button" title={title} aria-label={title} className="btn btn-sm min-h-9 min-w-9 shrink-0 px-2" onMouseDown={(e) => e.preventDefault()} onClick={on}>{children}</button>
   );
-  const sel = "input h-7 w-auto py-0 text-xs";
+  const sel = "input h-9 w-auto min-w-0 max-w-full truncate py-0 text-[12px]";
 
   return (
-    <div ref={wrap} className="relative">
+    <div ref={wrap} className="@container/mail relative min-w-0 max-w-full">
       {name && <input type="hidden" name={name} value={html} />}
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
         <span className="label mb-0">{label}</span>
-        <div className="inline-flex rounded-full border border-line bg-white p-0.5" role="group" aria-label="Editor view">
+        <div className="grid w-full min-w-0 grid-cols-3 rounded-xl border border-line bg-surface p-0.5 @[390px]/mail:inline-flex @[390px]/mail:w-auto" role="group" aria-label="Editor view">
           {([["design", "Designer", Palette], ["visual", "Visual", Eye], ["html", "HTML + CSS", Code2]] as const).map(([k, l, I]) => (
-            <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${mode === k ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}><I className="h-3.5 w-3.5" />{l}</button>
+            <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={`inline-flex min-h-9 min-w-0 items-center justify-center gap-1 rounded-[9px] px-1 py-1 text-[12px] font-semibold transition @[390px]/mail:px-3 ${mode === k ? "bg-ink text-white shadow-sm" : "text-copy hover:text-ink"}`}><I className="hidden size-3.5 shrink-0 @[360px]/mail:block" aria-hidden />{l}</button>
           ))}
         </div>
       </div>
@@ -88,7 +97,7 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
       ) : mode === "html" ? (
         <div data-email-editor>
           <EmailToolbar upload={upload} color={color} />
-          <textarea className="input font-mono text-xs" rows={16} aria-label={label} value={html} onChange={(e) => set(e.target.value)} />
+          <textarea className="input font-mono text-[12px]" rows={16} aria-label={label} value={html} onChange={(e) => set(e.target.value)} />
         </div>
       ) : (
         <>
@@ -139,35 +148,42 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
           {icons && (
             <div className="mb-1.5 space-y-1.5 rounded-xl border border-line bg-white p-2 shadow-sm" role="group" aria-label="Icons">
               {ICONS.map(([g, list]) => (
-                <div key={g} className="flex flex-wrap items-center gap-0.5"><span className="mr-2 w-24 text-xs text-mute">{g}</span>
-                  {list.map((ic) => <button key={ic} type="button" className="h-8 w-8 rounded-lg text-xl hover:bg-gray-100" aria-label={`Insert ${ic}`} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(`<span style="font-size:22px;line-height:1">${ic}</span>&nbsp;`)}>{ic}</button>)}
+                <div key={g} className="flex flex-wrap items-center gap-0.5"><span className="mr-2 w-24 text-[11px] text-mute">{g}</span>
+                  {list.map((ic) => <button key={ic} type="button" className="h-8 w-8 rounded-lg text-[18px] hover:bg-gray-100" aria-label={`Insert ${ic}`} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(`<span style="font-size:22px;line-height:1">${ic}</span>&nbsp;`)}>{ic}</button>)}
                 </div>
               ))}
             </div>
           )}
           {img && (
-            <div className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-brand/40 bg-indigo-50/60 px-2.5 py-1.5 text-xs" role="group" aria-label="Picture size">
+            <div className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-brand/40 bg-indigo-50/60 px-2.5 py-1.5 text-[12px]" role="group" aria-label="Picture size">
               <b className="text-ink">Picture</b>
-              <label className="flex items-center gap-1.5">Width<input type="range" min={40} max={600} value={Math.round(img.getBoundingClientRect().width)} onChange={(e) => size(img, Number(e.target.value))} onPointerUp={sync} aria-label="Picture width" className="w-32" /><span className="w-12 tabular-nums">{Math.round(img.getBoundingClientRect().width)} px</span></label>
+              <label className="flex min-w-0 max-w-full items-center gap-1.5">Width<input type="range" min={40} max={600} value={Math.round(img.getBoundingClientRect().width)} onChange={(e) => size(img, Number(e.target.value))} onPointerUp={sync} aria-label="Picture width" className="w-32 min-w-0 flex-1" /><span className="w-12 shrink-0 tabular-nums">{Math.round(img.getBoundingClientRect().width)} px</span></label>
               {SIZES.map(([w, l]) => <button key={l} type="button" className="btn btn-sm" onClick={() => { size(img, w); sync(); }}>{l}</button>)}
               <Btn title="Picture left" on={() => align(img, "left")}><AlignLeft className="h-3.5 w-3.5" /></Btn>
               <Btn title="Picture centre" on={() => align(img, "center")}><AlignCenter className="h-3.5 w-3.5" /></Btn>
               <Btn title="Picture right" on={() => align(img, "right")}><AlignRight className="h-3.5 w-3.5" /></Btn>
-              <label className="flex items-center gap-1.5">Alt text<input className="input h-7 w-36 py-0 text-xs" defaultValue={img.alt} onChange={(e) => { img.alt = e.target.value; sync(); }} placeholder="Describe the picture" /></label>
+              <label className="flex min-w-0 flex-wrap items-center gap-1.5">Alt text<input className="input h-9 w-36 min-w-0 max-w-full py-0 text-[12px]" value={img.alt} onChange={(e) => { img.alt = e.target.value; sync(); }} placeholder="Describe the picture" /></label>
               <button type="button" className="btn btn-sm text-red-700" onClick={() => { img.remove(); setImg(null); sync(); }}><Trash2 className="h-3.5 w-3.5" />Remove</button>
             </div>
           )}
-          <div className="relative">
+          <div className="relative min-w-0 overflow-clip [overflow-clip-margin:8px]">
             <div
               ref={ed} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label={label} spellCheck
               onFocus={() => { document.execCommand("defaultParagraphSeparator", false, "p"); }}
               onInput={() => { remember(); sync(); }} onKeyUp={remember} onMouseUp={remember} onLoadCapture={() => tick((x) => x + 1)}
               onClick={(e) => { const t = e.target as HTMLElement; setImg(t.tagName === "IMG" ? (t as HTMLImageElement) : null); }}
-              className="email-canvas mx-auto min-h-[340px] w-full max-w-[640px] rounded-xl border border-line bg-white p-4 text-[15px] leading-relaxed text-gray-800 outline-none focus:border-brand [&_a]:text-brand [&_a]:underline [&_h1]:mb-2 [&_h1]:text-[24px] [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-[20px] [&_h2]:font-bold [&_h3]:mb-1.5 [&_h3]:text-[18px] [&_h3]:font-bold [&_img]:cursor-pointer [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6"
+              className="email-canvas mx-auto min-h-[min(340px,45dvh)] w-full max-w-[640px] overflow-x-auto overscroll-x-contain rounded-xl border border-line bg-white p-3 text-[16px] [overflow-wrap:anywhere] @[400px]/mail:p-4 @[400px]/mail:text-[15px] leading-relaxed text-gray-800 outline-none focus:border-brand [&_a]:text-brand [&_a]:underline [&_h1]:mb-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mb-1.5 [&_h3]:text-lg [&_h3]:font-bold [&_img]:cursor-pointer [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6"
             />
             {rect && img && (
               <div className="pointer-events-none absolute border-2 border-brand" style={{ left: rect.l, top: rect.t, width: rect.w, height: rect.h }}>
-                <span role="slider" aria-label="Drag to stretch or shrink the picture" aria-valuenow={Math.round(rect.w)} tabIndex={0} onPointerDown={drag} className="pointer-events-auto absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-brand shadow" />
+                <span role="slider" aria-label="Picture width" aria-valuemin={40} aria-valuemax={Math.max(600, Math.round(rect.w))} aria-valuenow={Math.round(rect.w)} tabIndex={0}
+                  onPointerDown={drag} onKeyDown={(e) => {
+                    if (!["ArrowLeft", "ArrowDown", "ArrowRight", "ArrowUp", "Home", "End"].includes(e.key)) return;
+                    e.preventDefault();
+                    const target = e.key === "Home" ? 40 : e.key === "End" ? 600 : rect.w + (["ArrowLeft", "ArrowDown"].includes(e.key) ? -10 : 10);
+                    size(img, Math.max(40, Math.min(600, target)));
+                    sync();
+                  }} className="pointer-events-auto absolute -bottom-2 -right-2 size-5 touch-none cursor-nwse-resize rounded-full border-2 border-white bg-brand shadow" />
               </div>
             )}
           </div>

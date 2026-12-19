@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { byCourse, didChips, filterHot, hotParams, topCourse, type HotRow } from "../lib/hot-leads.ts";
+import { byCourse, didChips, filterHot, hotParams, topCourse, type HotRow } from "../lib/hot-leads-rules.ts";
 import { HOT_MIN } from "../lib/intent.ts";
 
 const now = new Date("2026-12-16T12:00:00Z"); // 17:30 in India

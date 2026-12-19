@@ -125,7 +125,9 @@ export function flattenPayload(raw: string): Record<string, string> {
 
 /** A demo video, by the same rule as intent scoring (S1's isDemoVideo): the isDemo / demo / isFree flag, else "demo" or "free" in the title. */
 export function isDemoRow(b: Record<string, string>) {
-  return isDemoVideo(pick(b, "videoTitle", "videoName", "lectureName", "title"), ["demo", "free"], pick(b, "isDemo", "demo", "isFree"));
+  const flag = pick(b, "isDemo", "demo", "isFree").toLowerCase();
+  if (["true", "1", "yes"].includes(flag)) return true;
+  return isDemoVideo(pick(b, "videoTitle", "videoName", "lectureName", "title"), ["demo", "free"]);
 }
 
 const NAME = ["name", "userName", "studentName", "fullName"];

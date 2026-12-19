@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { CreditCard as CreditCardIcon } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -23,14 +23,14 @@ export default async function AdminBilling() {
         <Card title="Invoices" pad={false}>
           {invoices.length === 0 ? <Empty title="No invoices" /> : (
             <Table head={["Date", "Client", "Amount", "Status", "Reference"]}>
-              {invoices.map((i) => <tr key={i.id}><td className="whitespace-nowrap">{fmtDate(i.paid_at ?? i.created_at)}</td><td className="max-w-[180px] truncate"><Link href={`/admin/clients/${i.workspace_id}`} className="font-semibold text-ink hover:text-brand">{i.ws}</Link></td><td className="whitespace-nowrap">{money(i.amount, i.currency)}</td><td><Badge>{i.status}</Badge></td><td className="font-mono text-xs">{i.provider_invoice_id}</td></tr>)}
+              {invoices.map((i) => <tr key={i.id}><td className="whitespace-nowrap">{fmtDate(i.paid_at ?? i.created_at)}</td><td className="max-w-[180px] break-words"><Link href={`/admin/clients/${i.workspace_id}`} className="font-semibold text-ink hover:text-brand">{i.ws}</Link></td><td className="whitespace-nowrap">{money(i.amount, i.currency)}</td><td><Badge>{i.status}</Badge></td><td className="font-mono text-[11px]">{i.provider_invoice_id}</td></tr>)}
             </Table>
           )}
         </Card>
         <Card title="Payment webhooks (latest 50)" pad={false}>
           {events.length === 0 ? <Empty title="No webhook events yet" /> : (
             <Table head={["Received", "Event", "Client", "Result"]}>
-              {events.map((e) => <tr key={e.id}><td className="whitespace-nowrap">{fmtDate(e.created_at, "Asia/Kolkata", true)}</td><td className="font-mono text-xs">{e.type}</td><td className="max-w-[150px] truncate">{e.ws ?? "—"}</td><td><Badge>{e.status}</Badge>{e.note && e.note !== e.type && <span className="ml-1 text-xs text-mute">{e.note}</span>}</td></tr>)}
+              {events.map((e) => <tr key={e.id}><td className="whitespace-nowrap">{fmtDate(e.created_at, "Asia/Kolkata", true)}</td><td className="font-mono text-[11px]">{e.type}</td><td className="max-w-[150px] break-words">{e.ws ?? "—"}</td><td><Badge>{e.status}</Badge>{e.note && e.note !== e.type && <span className="ml-1 text-[11px] text-mute">{e.note}</span>}</td></tr>)}
             </Table>
           )}
         </Card>

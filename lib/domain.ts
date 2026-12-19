@@ -12,16 +12,14 @@ import { REVENUE_PACK } from "./revenue-automations.ts";
 import { timerHours } from "./pure";
 import { emailWorkReady } from "./sending-engine";
 export { timerHours };
-import { audienceSql, parseAudience } from "./audience";
 import { accessFor, autoMailAllowed, dayAtInZone, isEmail, nextTimeInZone, personalize, leadKindSql, courseKind, randomToken } from "./pure";
 import { searchSql } from "./search";
-import { callDecision } from "./calls-db";
-import { PLACEHOLDER_DOMAIN } from "./appx-map";
+import { audienceQuery, readAudience } from "./audience";
 
 export const LEAD_STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
 // ---------------------------------------------------------------- leads
-export type LeadFilter = { q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string; msg_campaign?: string; msg_state?: string; msg_workflow?: string; kind?: string; audience?: unknown };
+export type LeadFilter = { audience?: string; q?: string; status?: string; source?: string; course_id?: string; tag?: string; consent?: string; smart?: string; bought?: string; bought_course?: string; not_course?: string; created_from?: string; created_to?: string; msg_campaign?: string; msg_state?: string; msg_workflow?: string; kind?: string };
 
 const BOUGHT = "EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active')";
 const TAG = (t: string) => `FIND_IN_SET('${t}', l.tags)`; // constants only, never user input
@@ -33,16 +31,25 @@ export const RETARGET: Record<string, { label: string; sql: string; n: number }>
   clicked_not_bought: { label: "clicked, didn't buy", sql: `${RMSG("rm.clicked_at IS NOT NULL")} AND NOT ${BOUGHT}`, n: 1 },
   failed: { label: "failed to deliver", sql: RMSG("rm.status IN ('failed','bounced')"), n: 1 },
 };
+/** Points from what the student does in the app (lib/scores.ts), faded to this moment. */
+const intent = (alias: "si" | "h") => `${alias}.points * POW(0.5, GREATEST(0, TIMESTAMPDIFF(SECOND, ${alias}.at, UTC_TIMESTAMP())) / (${alias}.half_life * 86400))`;
+const scoreBase = (points: string) => `(COALESCE(${points}, 0) + (l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) * 10)`;
 /** The part of the lead score that needs no look at the emails. */
-export const SCORE_BASE = `((${TAG("cancelled-payment")} > 0) * 30 + (${TAG("appx:hot")} > 0) * 25 + (${TAG("demo")} > 0) * 20 + (${TAG("score:high")} > 0) * 15
-  + (${TAG("test-taker")} > 0) * 10 + (${TAG("app-user")} > 0) * 5 + (l.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) * 10)`;
+export const SCORE_BASE = scoreBase(`(SELECT ${intent("si")} FROM lead_scores si WHERE si.workspace_id = l.workspace_id AND si.lead_id = l.id)`);
+/** Emails add at most 20 points, so under this a student cannot be hot (50+): a cheap first filter. */
+export const HOT_BASE = 29.5;
 /**
- * Lead score 0-100: how likely a student is to buy soon. Built only from signals the app and emails give us.
+ * Lead score 0-100: how likely a student is to buy soon. Cancelled payments first, then demos, tests and videos in the app (fading every few days,
+ * and only for courses they do not have), being new this week, and opening or clicking our emails.
  * Hot >= 50, warm >= 25. Constants only, never user input.
  */
-export const SCORE_SQL = `LEAST(100, ${SCORE_BASE}
+const fullScore = (base: string) => `LEAST(100, ROUND(${base}
   + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 15
-  + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.opened_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 5)`;
+  + (EXISTS (SELECT 1 FROM messages sm WHERE sm.workspace_id = l.workspace_id AND sm.lead_id = l.id AND sm.opened_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))) * 5))`;
+export const SCORE_SQL = fullScore(SCORE_BASE);
+/** When the query already joins lead_scores h, use that row for both checks and for sorting. */
+export const JOINED_BASE = scoreBase(intent("h"));
+export const JOINED_SCORE = fullScore(JOINED_BASE);
 const LAPSED = "NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY))";
 // Building blocks for student categories. Constants only, never user input.
 const ACTIVE_BUY = "e.workspace_id = l.workspace_id AND e.lead_id = l.id AND e.status = 'active'";
@@ -62,10 +69,7 @@ const OPENED_30 = MSG("sm.opened_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
 const CLICKED_30 = MSG("sm.clicked_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)");
 const EVER_OPENED = MSG("sm.opened_at IS NOT NULL");
 const QUIET_90 = `NOT EXISTS (SELECT 1 FROM lead_activities a WHERE a.workspace_id = l.workspace_id AND a.lead_id = l.id AND a.created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY))`;
-const FROM_ADS = `(l.source REGEXP 'meta|facebook|instagram|google|youtube|ads' OR l.utm REGEXP 'facebook|instagram|meta|google|youtube|"fb"|"ig"')`;
-// A student who arrived with only a phone number has a placeholder address (lib/appx-map.ts PLACEHOLDER_DOMAIN): never mailable.
-const REAL_EMAIL = `l.email NOT LIKE '%@${PLACEHOLDER_DOMAIN}'`;
-const CAN_MAIL = `l.consent = 1 AND l.unsubscribed_at IS NULL AND l.bounced_at IS NULL AND ${REAL_EMAIL}`;
+const CAN_MAIL = "l.consent = 1 AND l.unsubscribed_at IS NULL AND l.bounced_at IS NULL";
 
 /** Section a category is listed under in filters and audience pickers. */
 export const SEGMENT_GROUPS = ["Buyers", "Not bought yet", "Hot, warm and cold", "Email engagement", "App activity", "Contact and source"] as const;
@@ -93,7 +97,7 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
     subject: "A new test is live", body: "A new test is live in the app. Attempt it this week and see where you stand." },
   app_users: { label: "All app signups", desc: "Everyone who signed up in your app", sql: TAG("app-user"), group: "App activity",
     subject: "News from {{institute}}", body: "Here is what is new in the app this week." },
-  hot_score_not_bought: { label: "Hot leads (score 50+), not bought", desc: "Most likely to buy soon: demos, cancelled payments, high scores, recent email clicks", sql: `${SCORE_BASE} >= 30 AND ${SCORE_SQL} >= 50 AND NOT ${BOUGHT}`, group: "Hot, warm and cold",
+  hot_score_not_bought: { label: "Hot leads (score 50+), not bought", desc: "Most likely to buy soon: recent videos, demos, tests, cancelled payments and email clicks", sql: `${SCORE_BASE} >= ${HOT_BASE} AND ${SCORE_SQL} >= 50 AND NOT ${BOUGHT}`, group: "Hot, warm and cold",
     subject: "{{first_name|Hi}}, your seat is waiting", body: "You are very close to joining. Reply to this email or call us and we will help you finish enrolling today." },
   lapsed_buyers: { label: "Past buyers, nothing in 90 days", desc: "Bought before but not in the last 90 days: ready for the next course or a renewal", sql: `${BOUGHT} AND ${LAPSED}`, group: "Buyers",
     subject: "Your next step after {{course}}", body: "You did great with your last course. Here is what our students take next, with a loyalty price for you." },
@@ -138,7 +142,7 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
     subject: "{{first_name|Hi}}, is this still useful for you?", body: "We will keep it short. Tell us if you still want updates about your exam." },
   never_emailed: { group: "Email engagement", label: "Never emailed, can email", desc: "Can receive email but we have never sent them one", sql: `NOT ${EMAILED} AND ${CAN_MAIL}`,
     subject: "Welcome to {{institute}}", body: "Here is who we are and how we help students clear their exam." },
-  unsubscribed: { group: "Email engagement", label: "Unsubscribed", desc: "Asked to stop emails: reach them by call or ads instead", sql: "l.unsubscribed_at IS NOT NULL",
+  unsubscribed: { group: "Email engagement", label: "Unsubscribed", desc: "Asked to stop emails: reach them by phone instead", sql: "l.unsubscribed_at IS NOT NULL",
     subject: "", body: "" },
   bounced: { group: "Email engagement", label: "Email bounced", desc: "Their email address does not work: call to get the right one", sql: "l.bounced_at IS NOT NULL",
     subject: "", body: "" },
@@ -146,17 +150,24 @@ export const SMART_SEGMENTS: Record<string, { label: string; desc: string; sql: 
     subject: "", body: "" },
   no_phone: { group: "Contact and source", label: "No phone number", desc: "Ask for a phone number in your next email", sql: "(l.phone IS NULL OR l.phone = '')",
     subject: "Get batch updates on WhatsApp", body: "Reply with your phone number and we will send batch dates and offers on WhatsApp." },
-  from_ads: { group: "Contact and source", label: "Came from ads", desc: "Came from Meta, Google or YouTube ads", sql: FROM_ADS,
-    subject: "Thanks for your interest, {{first_name|there}}", body: "You asked about our course. Here are the fees, batch dates and a free demo." },
-  from_ads_not_bought: { group: "Contact and source", label: "From ads, not bought", desc: "Ad leads who have not bought: follow up fast", sql: `${FROM_ADS} AND NOT ${BOUGHT}`,
-    subject: "Your free demo is ready", body: "Watch a free demo class and see how we teach before you decide." },
 };
 
 
 // One WHERE builder for the list, saved segments, exports and campaign audiences. Always workspace-scoped.
 export function leadWhere(wsId: number, f: LeadFilter = {}) {
   const w = ["l.workspace_id = ?"], p: unknown[] = [wsId];
-  if (f.smart && SMART_SEGMENTS[f.smart]) w.push(`(${SMART_SEGMENTS[f.smart].sql})`);
+  if (f.audience !== undefined) {
+    // Corrupt or unsupported rules must never broaden a campaign to everyone.
+    const rule = readAudience(f.audience);
+    if (!rule) w.push("1=0");
+    else {
+      const query = audienceQuery(wsId, rule);
+      w.push(`l.id IN (${query.ids})`);
+      p.push(...query.params);
+    }
+  }
+  // Never broaden a saved campaign when its original segment has been retired.
+  if (f.smart) w.push(Object.hasOwn(SMART_SEGMENTS, f.smart) ? `(${SMART_SEGMENTS[f.smart].sql})` : "0=1");
   if (f.q) { const sq = searchSql(f.q); if (sq) { w.push(`(${sq.sql})`); p.push(...sq.params); } } // indexed: email prefix, phone digits or full-text words (lib/search.ts)
   if (f.status) { w.push("l.status = ?"); p.push(f.status); }
   if (f.source) { w.push("l.source = ?"); p.push(f.source); }
@@ -177,13 +188,11 @@ export function leadWhere(wsId: number, f: LeadFilter = {}) {
   // Date filter: leads created in [created_from, created_to) (ISO times).
   if (f.created_from && !isNaN(Date.parse(f.created_from))) { w.push("l.created_at >= ?"); p.push(new Date(f.created_from)); }
   if (f.created_to && !isNaN(Date.parse(f.created_to))) { w.push("l.created_at < ?"); p.push(new Date(f.created_to)); }
-  // A segment saved from the Audience page ({ kind: "audience", audience: {...} }): its dates count back from now each time it is used.
-  if (f.audience) { const a = audienceSql(wsId, parseAudience(f.audience), new Date()); w.push(`l.id IN (SELECT aud.lead_id FROM (${a.sql}) aud)`); p.push(...a.params); }
   if (f.consent === "yes") w.push("l.consent = 1 AND l.unsubscribed_at IS NULL");
   if (f.consent === "no") w.push("(l.consent = 0 OR l.unsubscribed_at IS NOT NULL)");
   return { where: w.join(" AND "), params: p };
 }
-export const MAILABLE = `${CAN_MAIL} AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.workspace_id = l.workspace_id AND s.email = l.email)`;
+export const MAILABLE = "l.consent = 1 AND l.unsubscribed_at IS NULL AND l.bounced_at IS NULL AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.workspace_id = l.workspace_id AND s.email = l.email)";
 
 export const activity = (wsId: number, leadId: number, type: string, detail = "", c?: PoolConnection) =>
   run("INSERT INTO lead_activities (workspace_id, lead_id, type, detail) VALUES (?,?,?,?)", [wsId, leadId, type, detail.slice(0, 480)], c);
@@ -306,6 +315,7 @@ export async function enroll(wsId: number, e: { leadId: number; courseId: number
     await run("UPDATE workflow_runs SET status='cancelled', note='Lead enrolled in this course', finished_at=UTC_TIMESTAMP() WHERE id IN (?)", [ids]);
     await run("UPDATE messages SET status='skipped', error='Lead enrolled' WHERE run_id IN (?) AND status IN ('queued','paused')", [ids]);
   }
+  await (await import("./scores")).rescore(wsId, [e.leadId]); // what they bought no longer counts as interest
   await trigger(wsId, "enrollment.created", e.leadId, { courseId: e.courseId, key: `enr${id}` });
   return id;
 }
@@ -479,7 +489,7 @@ async function kindOfCourse(wsId: number, courseId?: number | null) {
 export async function deleteLeads(wsId: number, ids: number[]) {
   if (!ids.length) return 0;
   return tx(async (c) => {
-    for (const t of ["enrollments", "offer_claims", "scholarship_applications", "workflow_runs", "messages", "inbound_events", "lead_activities", "intent_signals", "call_logs"])
+    for (const t of ["enrollments", "offer_claims", "scholarship_applications", "workflow_runs", "messages", "inbound_events", "video_views", "intent_signals", "lead_scores", "call_logs", "call_state", "lead_activities"])
       await run(`DELETE FROM ${t} WHERE workspace_id=? AND lead_id IN (?)`, [wsId, ids], c);
     return (await run("DELETE FROM leads WHERE workspace_id=? AND id IN (?)", [wsId, ids], c)).affectedRows;
   });
@@ -493,10 +503,8 @@ export async function trigger(wsId: number, type: string, leadId: number, ctx: T
   // A course switched off (Courses page) gets no automatic emails.
   if (ctx.courseId && (await courseOff(wsId, ctx.courseId))) return;
   const flows = await q("SELECT id, trigger_config FROM workflows WHERE workspace_id=? AND trigger_type=? AND status='active'", [wsId, type]);
-  // A counsellor's call: "not interested" or "bought" for this course stops its sales automations here. An "interested" pause does
-  // not drop the event: the run starts and advanceRun holds its emails until the pause ends (lib/calls.ts autoDecision).
-  if (flows.length && !WELCOME_TRIGGERS.includes(type) && (await callDecision(wsId, leadId, ctx.courseId)).action === "stop") return;
-  const kind = flows.length ? await kindOfCourse(wsId, ctx.courseId) : null;
+  if (!flows.length || (await (await import("./call-log")).heldByCall(wsId, leadId, type, ctx.courseId))) return;
+  const kind = await kindOfCourse(wsId, ctx.courseId);
   // A product type with its own automation (say "Test series: payment recovery") gets only that one, not the "All products" one as well.
   const ownFlow = new Set(flows.map((f) => pj<Row>(f.trigger_config, {})).filter((c) => c.kind && (c.manual || auto)).map((c) => String(c.kind)));
   for (const f of flows) {
@@ -627,16 +635,6 @@ async function advanceRun(runId: number) {
       });
     }
     if (s.type === "email") {
-      // Sales emails follow the counsellor's calls: held while the student said "interested" (7 days), stopped for a course they
-      // turned down or bought. Welcome, expiry and refund emails always go.
-      if (!r.is_test && lead && !WELCOME_TRIGGERS.includes(wf.trigger_type)) {
-        const d = await callDecision(ws.id, lead.id, r.course_id);
-        if (d.action === "stop") return finish(runId, "cancelled", "Stopped by a call result");
-        if (d.action === "hold") return tx(async () => {
-          await run("UPDATE workflow_runs SET step_index=?, next_run_at=? WHERE id=?", [i, d.until, runId]);
-          await later(r, d.until, i, `:call${+d.until}`);
-        });
-      }
       const vars = await mergeVars(ws, lead, { ...ctx, timerHours: pj<Row>(wf.trigger_config, {}).timer_hours });
       await queueMessage({
         wsId: ws.id, leadId: r.is_test ? null : lead!.id, runId, to: r.is_test ? ctx.testTo! : lead!.email,

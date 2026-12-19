@@ -111,23 +111,36 @@ export const MIGRATIONS: Record<number, string[]> = {
   28: [
     "CREATE TABLE IF NOT EXISTS live_ver (workspace_id INT UNSIGNED NOT NULL PRIMARY KEY, v BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB",
   ],
-  // 29: buying intent (lib/intent.ts). One row per intent signal from Appx (video, demo, test, cancelled payment, website contact) with
-  // its weight as set when it arrived, so a later change of weights never rewrites the past. Scoring weights live in workspaces.scoring (JSON).
-  29: [
-    `CREATE TABLE IF NOT EXISTS intent_signals (${id}, ${ws}, lead_id BIGINT UNSIGNED NOT NULL, course_id BIGINT UNSIGNED NULL, kind VARCHAR(20) NOT NULL,
-      weight INT NOT NULL, ${ts}, KEY ws_lead (workspace_id, lead_id, created_at), KEY ws_course (workspace_id, course_id, created_at),
-      KEY ws_created (workspace_id, created_at, lead_id, weight)) ${T}`,
-    // ref: one signal per real-world event when two sources report it (an Appx cancelled payment and Razorpay's payment.failed).
-    "ALTER TABLE intent_signals ADD COLUMN IF NOT EXISTS ref VARCHAR(80) NULL",
-    "ALTER TABLE intent_signals ADD UNIQUE KEY IF NOT EXISTS ws_ref (workspace_id, lead_id, kind, ref)",
-    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS scoring LONGTEXT NULL",
+  // 32: stricter lead score (lib/intent.ts). Everyone is worked out again, and a business that saved the old standard points gets the new ones.
+  32: [
+    `UPDATE workspaces SET scoring = NULL WHERE scoring = '{"video":10,"demo":25,"test":15,"cancelled":75,"contact":20,"halfLife":7,"accessVideos":8}'`,
+    "INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT id, 'scores.rebuild', '{}', UTC_TIMESTAMP(), CONCAT('scores:v32:', id) FROM workspaces",
   ],
-  // 30: calls to hot students (lib/calls.ts). One row per call result; idem is the key each outcome form carries, so a double click
-  // or a resent form stores one row only. course_id is the course the call was about (null: the student in general).
+  // 31: Hot leads page. Each student's top course and last activity beside the score, and sales calls. The job fills the two new columns.
+  31: [
+    "ALTER TABLE lead_scores ADD COLUMN IF NOT EXISTS top_course VARCHAR(160) NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS seen_at DATETIME NULL",
+    `CREATE TABLE IF NOT EXISTS call_logs (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id BIGINT UNSIGNED NOT NULL, lead_id BIGINT UNSIGNED NOT NULL, course VARCHAR(160) NOT NULL DEFAULT '', outcome VARCHAR(16) NOT NULL,
+      note VARCHAR(400) NOT NULL DEFAULT '', user_id BIGINT UNSIGNED NULL, idem CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY ws_lead (workspace_id, lead_id), KEY ws_at (workspace_id, created_at)) ${T}`,
+    `CREATE TABLE IF NOT EXISTS call_state (workspace_id BIGINT UNSIGNED NOT NULL, lead_id BIGINT UNSIGNED NOT NULL, outcome VARCHAR(16) NOT NULL, last_at DATETIME NOT NULL, hide_until DATETIME NOT NULL,
+      misses SMALLINT UNSIGNED NOT NULL DEFAULT 0, PRIMARY KEY (workspace_id, lead_id)) ${T}`,
+    "INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT id, 'scores.rebuild', '{}', UTC_TIMESTAMP(), CONCAT('scores:v31:', id) FROM workspaces",
+  ],
+  // 30: how close each student is to buying (lib/scores.ts): the signals app events gave, and the points worked out from them.
+  // The last line queues one background job per business that fills both from the events already received.
   30: [
-    `CREATE TABLE IF NOT EXISTS call_logs (${id}, ${ws}, lead_id BIGINT UNSIGNED NOT NULL, course_id BIGINT UNSIGNED NULL, outcome VARCHAR(16) NOT NULL,
-      note VARCHAR(500) NULL, user_id BIGINT UNSIGNED NULL, idem CHAR(32) CHARACTER SET ascii NOT NULL, ${ts},
-      UNIQUE KEY ws_idem (workspace_id, idem), KEY ws_lead (workspace_id, lead_id, created_at), KEY ws_created (workspace_id, created_at)) ${T}`,
+    "ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS scoring LONGTEXT NULL",
+    `CREATE TABLE IF NOT EXISTS intent_signals (workspace_id BIGINT UNSIGNED NOT NULL, lead_id BIGINT UNSIGNED NOT NULL, day DATE NOT NULL, kind VARCHAR(12) NOT NULL, course VARCHAR(160) NOT NULL DEFAULT '',
+      at DATETIME NOT NULL, PRIMARY KEY (workspace_id, lead_id, day, kind, course), KEY ws_at (workspace_id, at)) ${T}`,
+    `CREATE TABLE IF NOT EXISTS lead_scores (workspace_id BIGINT UNSIGNED NOT NULL, lead_id BIGINT UNSIGNED NOT NULL, points DOUBLE NOT NULL, at DATETIME NOT NULL, half_life SMALLINT UNSIGNED NOT NULL,
+      PRIMARY KEY (workspace_id, lead_id)) ${T}`,
+    "INSERT IGNORE INTO jobs (workspace_id, type, payload, run_at, dedupe) SELECT id, 'scores.rebuild', '{\"backfill\":true}', UTC_TIMESTAMP(), CONCAT('scores:backfill:', id) FROM workspaces",
+  ],
+  // 29: videos watched in the app. One row per student and video with a count, not one per view: this is by far the busiest app event.
+  29: [
+    `CREATE TABLE IF NOT EXISTS video_views (workspace_id BIGINT UNSIGNED NOT NULL, lead_id BIGINT UNSIGNED NOT NULL, video_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      course_id BIGINT UNSIGNED NULL, course VARCHAR(160) NOT NULL DEFAULT '', title VARCHAR(190) NOT NULL, demo TINYINT NOT NULL DEFAULT 0, views INT UNSIGNED NOT NULL DEFAULT 1,
+      first_at DATETIME NOT NULL, last_at DATETIME NOT NULL, PRIMARY KEY (workspace_id, lead_id, video_key), KEY ws_last (workspace_id, last_at)) ${T}`,
   ],
   // Student search at any size (lib/search.ts): phone_key holds a number's last 10 digits, and a full-text index finds words in names and emails.
   // Generated columns fill themselves for every old and new row; nothing in the app writes them.

@@ -1,11 +1,11 @@
-// "All metrics" tab: 60+ measures from webhooks, the database and ad spend, each with its change and what to do about it.
-import { BadgeIndianRupee, Clock, Filter, GraduationCap, Mail, Megaphone, Package, Repeat, UserPlus, Users, XCircle } from "lucide-react";
+// "All metrics" tab: measures from webhooks and the database, each with its change and what to do about it.
+import { BadgeIndianRupee, Clock, Filter, GraduationCap, Mail, Package, Repeat, UserPlus, Users, XCircle } from "lucide-react";
 import { one } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { hour12 } from "@/lib/pure";
 import { SCORE_SQL } from "@/lib/domain";
 import type { loadAnalytics } from "@/lib/analytics";
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { Card, Table, change } from "@/components/ui";
 
 type A = Awaited<ReturnType<typeof loadAnalytics>>;
@@ -35,7 +35,6 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
   const avgScore = scored ? Math.round((s.scoreBuckets[0] * 10 + s.scoreBuckets[1] * 30 + s.scoreBuckets[2] * 50 + s.scoreBuckets[3] * 70 + s.scoreBuckets[4] * 90) / scored) : 0;
   const disc = s.published.filter((x) => x.mrp > x.price && x.price > 0);
   const unrecovered = s.recovery.cancelled - s.recovery.recovered;
-  const leadsFromSpend = A.spend.reduce((a, r) => a + Number(r.leads ?? 0), 0) || c("signup") + c("demo-lead") + c("contact");
   const renewVal = A.renewals.reduce((a, r) => a + r.amount, 0);
   const projected = A.month.dayOfMonth ? (A.month.net / A.month.dayOfMonth) * A.month.daysInMonth : 0;
 
@@ -48,7 +47,7 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
       { label: "Students reached", value: n(s.funnel.reached), now: s.funnel.reached, before: p.funnel.reached, hint: "Unique students who signed up, took a demo or contacted you." },
       { label: "New leads in panel", value: n(N("fresh", ld)), hint: "Added to the panel in this period, from any source." },
       { label: "Demo share of reach", value: `${pct(s.funnel.demo, s.funnel.reached)}%`, now: pct(s.funnel.demo, s.funnel.reached), before: pct(p.funnel.demo, p.funnel.reached), hint: "Higher means more serious enquiries." },
-      { label: "Top place", value: topPlace ? `${topPlace.label} (${n(topPlace.signups + topPlace.purchases)})` : "—", hint: "Where most students come from: target ads there." },
+      { label: "Top place", value: topPlace ? `${topPlace.label} (${n(topPlace.signups + topPlace.purchases)})` : "—", hint: "The location with the most signups and purchases." },
     ]],
     ["Funnel and conversion", Filter, [
       { label: "Reach → purchase", value: `${pct(s.funnel.bought, s.funnel.reached)}%`, now: pct(s.funnel.bought, s.funnel.reached), before: pct(p.funnel.bought, p.funnel.reached), hint: "Share of reached students who bought." },
@@ -120,12 +119,6 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
       { label: "Can be emailed", value: `${pct(N("mailable", ld), N("total", ld))}%`, hint: `${n(N("mailable", ld))} of ${n(N("total", ld))} students.` },
       { label: "Unsubscribed", value: n(N("unsub", ld)), invert: true, hint: "All time." },
     ]],
-    ["Ads", Megaphone, [
-      { label: "Ad spend", value: money(A.spendTotal), now: A.spendTotal, before: A.prevSpend, hint: "From Meta, Google and entries." },
-      { label: "Return on ad spend", value: A.spendTotal ? `${(s.net / A.spendTotal).toFixed(2)}×` : "—", hint: "Above 3× is healthy." },
-      { label: "Cost per lead", value: A.spendTotal && leadsFromSpend ? money(Math.round(A.spendTotal / leadsFromSpend)) : "—", invert: true, hint: "Spend ÷ leads." },
-      { label: "Cost per buyer", value: A.spendTotal && s.buyers.count ? money(Math.round(A.spendTotal / s.buyers.count)) : "—", invert: true, hint: "Keep below net per buyer." },
-    ]],
   ];
 
   // Dense tables, two groups side by side on wide screens: about three times the data of the old tile grid per screen.
@@ -138,7 +131,7 @@ export async function AllMetrics({ A, wsId, base }: { A: A; wsId: number; base: 
               const d = m.before == null ? null : change(Number(m.now), m.before), good = d != null && (m.invert ? d <= 0 : d >= 0);
               return (
                 <tr key={m.label}>
-                  <td className="max-w-[190px] truncate font-semibold text-ink" title={m.label}>{m.href ? <Link href={m.href} className="hover:text-brand">{m.label}</Link> : m.label}</td>
+                  <td className="max-w-[190px] break-words font-semibold text-ink" title={m.label}>{m.href ? <Link href={m.href} className="hover:text-brand">{m.label}</Link> : m.label}</td>
                   <td className="whitespace-nowrap text-right tabular-nums font-semibold text-ink">{m.value}</td>
                   <td className="whitespace-nowrap text-right tabular-nums">{d == null ? <span className="text-mute">—</span> : <span className={good ? "text-emerald-700" : "text-red-700"}>{Number.isFinite(d) ? `${d > 0 ? "+" : ""}${d}%` : "New"}</span>}</td>
                   <td className="min-w-[180px] text-xs text-mute">{m.hint}</td>

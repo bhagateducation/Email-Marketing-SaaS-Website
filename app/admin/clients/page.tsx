@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { Building2 as Building2Icon } from "lucide-react";
 import { Plus } from "lucide-react";
 import { adminCtx } from "@/lib/auth";
@@ -38,7 +38,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
           </Modal>
         )}
       </PageHeader>
-      {sp.deleted && <p role="status" className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Client deleted.</p>}
+      {sp.deleted && <p role="status" className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-[12.5px] text-emerald-800">Client deleted.</p>}
       <Card pad={false}>
         <form className="flex flex-wrap gap-2 border-b border-line p-2.5" role="search" aria-label="Search clients">
           <label className="min-w-[180px] flex-1"><span className="sr-only">Search clients</span><input name="q" defaultValue={sp.q} placeholder="Search by institute, URL name or member email" className="input" /></label>
@@ -49,8 +49,8 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
           <Table head={["Client", "Owner", "Plan", "Status", "Leads", "Seats", "Renews / trial ends", "Joined"]}>
             {rows.map((w) => (
               <tr key={w.id}>
-                <td className="max-w-[220px]"><Link href={`/admin/clients/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand">{w.name}</Link><span className="block truncate text-xs text-mute">/{w.slug}</span></td>
-                <td className="max-w-[200px] truncate">{w.owner ?? "—"}</td><td>{w.plan ?? "—"}</td><td><Badge>{w.status}</Badge></td><td>{w.leads}</td><td>{w.seats}</td>
+                <td className="max-w-[220px]"><Link href={`/admin/clients/${w.id}`} className="block break-words font-semibold text-ink hover:text-brand">{w.name}</Link><span className="block break-words text-[11px] text-mute">/{w.slug}</span></td>
+                <td className="max-w-[200px] break-words">{w.owner ?? "—"}</td><td>{w.plan ?? "—"}</td><td><Badge>{w.status}</Badge></td><td>{w.leads}</td><td>{w.seats}</td>
                 <td className="whitespace-nowrap">{fmtDate(w.status === "trialing" ? w.trial_ends_at : w.current_period_end)}</td><td className="whitespace-nowrap">{fmtDate(w.created_at)}</td>
               </tr>
             ))}

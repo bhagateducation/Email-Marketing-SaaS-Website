@@ -1,4 +1,4 @@
-// Everything that receives calls from outside (webhooks, the Google Ads script, AI agents) goes through these two guards.
+// Everything that receives calls from outside (webhooks, AI agents) goes through these two guards.
 //  - readBody (lib/body.ts): reads at most `max` bytes off the stream and stops there.
 //  - inboundGate / badToken: a cap per IP across every link, and a lockout for an IP that keeps trying links that do not
 //    exist, so nobody can guess endpoint tokens or flood one business's endpoint to slow the others.

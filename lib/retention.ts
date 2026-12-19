@@ -4,6 +4,7 @@
 // Every delete runs in batches of 5,000 rows on the (workspace_id, created_at) indexes, so the database is never locked for long
 // and other businesses are not slowed down.
 import { getSetting, q, run, setSetting } from "./db";
+import { forgetIntegrationEvents } from "./memo";
 import { RETENTION_DAYS, type Retention } from "./retention-rules";
 export { RETENTION_DAYS, readRetention, type Retention } from "./retention-rules";
 
@@ -58,17 +59,28 @@ export async function deleteYear(wsId: number, kind: keyof typeof ARCHIVE, year:
   let rows = 0, last = 0;
   do { last = (await run(`DELETE FROM ${a.table} WHERE workspace_id=? AND created_at >= ? AND created_at < ?${extra} LIMIT 5000`, [wsId, from, to])).affectedRows; rows += last; } while (last === 5000 && rows < max);
   forgetYearCounts(wsId);
+  if (kind === "events") forgetIntegrationEvents(wsId);
   return { rows, more: last === 5000 };
 }
 
 export const retentionOf = (wsId: number) => getSetting<Partial<Retention>>(`retention:${wsId}`, {}).then((v) => ({ bodies: 0, emails: 0, events: 0, ...v }) as Retention);
 export const saveRetention = (wsId: number, r: Retention) => setSetting(`retention:${wsId}`, r);
 
+export const VIDEO_DAYS = 180;
+/** Daily, for every business: videos not watched again for VIDEO_DAYS days go. Without this the table would only ever grow. */
+export async function sweepVideos() {
+  const cutoff = new Date(Date.now() - VIDEO_DAYS * 864e5);
+  for (const w of await q("SELECT id FROM workspaces"))
+    for (let i = 0, n = 5000; i < 10 && n === 5000; i++) n = (await run("DELETE FROM video_views WHERE workspace_id=? AND last_at < ? LIMIT 5000", [w.id, cutoff])).affectedRows;
+}
+
 /**
  * Daily, for every business that turned it on: clears what is older than its chosen age. At most 50,000 rows per business per
  * kind each day, so a first run on years of data spreads over several nights instead of one long, heavy night.
  */
 export async function retentionSweep() {
+  await sweepVideos();
+  await (await import("./scores")).sweepScores();
   const rows = await q("SELECT k, v FROM settings WHERE k LIKE 'retention:%'");
   for (const r of rows) {
     const wsId = Number(String(r.k).slice(10));
@@ -85,5 +97,6 @@ export async function retentionSweep() {
       for (let i = 0, n = 5000; i < 10 && n === 5000; i++) n = (await run(sql, [wsId, cutoff])).affectedRows;
     }
     forgetYearCounts(wsId);
+    if (v.events) forgetIntegrationEvents(wsId);
   }
 }

@@ -1,8 +1,8 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { cookies } from "next/headers";
 import { KeyRound, LifeBuoy, LogOut, TriangleAlert } from "lucide-react";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
-import { one, run } from "@/lib/db";
+import { one, pj, run } from "@/lib/db";
 import { canSend } from "@/lib/mail";
 import { ROLES } from "@/lib/perm";
 import { fmtDate, KINDS, PREMIUM_PAGES } from "@/lib/pure";
@@ -18,11 +18,10 @@ import { endSupport } from "@/app/actions/admin";
 import { SendProgress } from "@/components/send-progress";
 import { FREE_LIMITS } from "@/lib/plan-limits";
 
-/** Your business's own icon in the browser tab, when it uploaded one. Uses the request's wsCtx (no extra read); if that
- * fails (signed out, not found) the layout below raises the same redirect or 404. */
+/** Your business's own icon in the browser tab, when it uploaded one. */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
-  const ctx = await wsCtx((await params).slug).catch(() => null);
-  const icon = ctx?.brand.icon;
+  const w = await one("SELECT brand FROM workspaces WHERE slug=?", [(await params).slug]).catch(() => null);
+  const icon = pj<{ icon?: string }>(w?.brand, {}).icon;
   return icon ? { icons: { icon } } : {};
 }
 
@@ -31,18 +30,18 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const ctx = await wsCtx(slug);
   const { ws, user } = ctx;
   const base = `/${slug}`;
-  // The layout's own reads run side by side.
-  const [others, pwNotice, scope, failedNow] = await Promise.all([
+  // Only membership and grants must be known before starting these independent reads.
+  const [others, pwRow, failedNow, jar, scope] = await Promise.all([
     myWorkspaces(user.id),
-    // One-time alert after the platform owner reset this person's password: shown once, then cleared.
-    ctx.support ? null : one("SELECT password_notice FROM users WHERE id=? AND password_notice IS NOT NULL", [user.id]).catch((e) => { console.error("[layout] password notice", e); return null; }).then((r) => r?.password_notice as string | undefined), // a one-time notice; its check failing must not close the panel
-    readScope(),
-    // Alert when the mail account starts rejecting emails, so a stopped sender is noticed within the hour, not days later.
-    // The banner must never take the whole panel down, but a failed check is shown (and logged), not read as "no failures": -1 = could not check.
+    ctx.support ? null : one("SELECT password_notice FROM users WHERE id=? AND password_notice IS NOT NULL", [user.id])
+      .catch((e) => { console.error("[layout] password notice", e); return null; }),
+    // Failure to check is shown as a warning, never as zero rejected messages.
     ctx.can("campaigns.manage") ? one("SELECT COUNT(*) n FROM messages WHERE workspace_id=? AND status='failed' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)", [ws.id])
       .then((r) => Number(r?.n ?? 0), (e) => { console.error("[layout] failed-email check", e); return -1; }) : 0,
+    cookies(), readScope(),
   ]);
-  if (pwNotice) await run("UPDATE users SET password_notice=NULL WHERE id=?", [user.id]);
+  const pwNotice = pwRow?.password_notice as string | undefined;
+  if (pwNotice) await run("UPDATE users SET password_notice=NULL WHERE id=? AND password_notice=?", [user.id, pwNotice]);
   const tz = ws.timezone;
   // Menu from lib/nav.ts. A section the person can open only part of links to that part (landingHref); the section's own
   // path stays in `match` so it is still highlighted there.
@@ -50,26 +49,16 @@ export default async function WorkspaceLayout({ children, params }: { children: 
     group,
     items: items.map((e) => {
       const href = landingHref(e, ctx.can);
-      return { href, label: e.label, icon: e.icon, match: href === e.href ? e.match : [e.href, ...(e.match ?? [])], locked: ctx.access === "free" && e.href in PREMIUM_PAGES };
+      return { href, label: e.label, icon: e.icon, match: href === e.href ? e.match : [e.href, ...(e.match ?? []), ...(href === "/automations" ? ["/email-automation"] : [])], locked: ctx.access === "free" && e.href in PREMIUM_PAGES };
     }),
   }));
-  const jar = await cookies();
-
   const scopeLabel = KINDS.find(([k]) => k === scope)?.[1];
   const billingNote =
     ws.status === "pending" ? "Choose a plan to activate this workspace."
     : ws.status === "trialing" && ctx.access === "full" ? `Free trial ends ${fmtDate(ws.trial_ends_at, tz)}.`
     : ws.status === "past_due" && ctx.access === "full" ? `Your last payment failed. Update your payment method before ${fmtDate(ws.grace_ends_at, tz)} to avoid interruption.`
     : ws.cancel_at_period_end && ctx.access === "full" ? `Your subscription ends on ${fmtDate(ws.current_period_end, tz)}.`
-    : ctx.access === "free" ? `Free plan: ${FREE_LIMITS.contacts.toLocaleString("en-IN")} students, email sending without a plan cap, ${FREE_LIMITS.pages} landing page${FREE_LIMITS.pages === 1 ? "" : "s"}. Ads reports, automations and growth tools unlock with a paid plan.` : "";
-
-  const billingBad = !!billingNote && (ctx.access === "blocked" || ws.status === "past_due");
-  const billing = billingNote ? (
-    <div className="notice" data-tone={billingBad ? "bad" : "info"} role="status">
-      <TriangleAlert /><span>{billingNote}</span>
-      {ctx.can("billing.manage") && <Link href={`${base}/billing`} className={ctx.access === "free" ? "btn-primary btn-sm ml-auto" : "ml-auto font-semibold underline"}>{ctx.access === "free" ? "Upgrade now" : "Go to billing"}</Link>}
-    </div>
-  ) : null;
+    : ctx.access === "free" ? `Free plan: ${FREE_LIMITS.contacts.toLocaleString("en-IN")} students, email sending without a plan cap, ${FREE_LIMITS.pages} landing page${FREE_LIMITS.pages === 1 ? "" : "s"}. Automations and growth tools unlock with a paid plan.` : "";
 
   return (
     <><ThemeScript />
@@ -83,26 +72,15 @@ export default async function WorkspaceLayout({ children, params }: { children: 
         <>
           <div className="side-user">
             <span className="side-avatar" aria-hidden>{user.name.slice(0, 1).toUpperCase()}</span>
-            <div className="side-label min-w-0 flex-1"><div className="truncate text-sm font-bold text-ink">{user.name}</div><div className="truncate text-xs text-mute">{ctx.support ? "Platform support" : ROLES[ctx.role]?.label ?? ctx.role}</div></div>
-            {/* Account and Sign out sit beside the name, so the menu above gets their two rows. In a support view the person is
-                an owner: no client account page, and Sign out ends the owner session. */}
-            <div className="side-user-acts">
-              {!ctx.support && <Link href="/account" title="My account" aria-label="My account" className="icon-btn"><KeyRound aria-hidden /></Link>}
-              <form action={ctx.support ? ownerLogout : logout}><button title="Sign out" aria-label="Sign out" className="icon-btn"><LogOut aria-hidden /></button></form>
-            </div>
+            <div className="side-label min-w-0"><div className="break-words text-[13px] font-bold text-ink">{user.name}</div><div className="break-words text-[12px] text-mute">{ctx.support ? "Platform support" : ROLES[ctx.role]?.label ?? ctx.role}</div></div>
           </div>
+          {/* In a support view the person is an owner: no client account page, and Sign out ends the owner session. */}
+          {!ctx.support && <Link href="/account" aria-label="My account" title="My account" className="side-item"><KeyRound aria-hidden /><span className="side-label">My account</span></Link>}
+          <form action={ctx.support ? ownerLogout : logout}><button aria-label="Sign out" title="Sign out" className="side-item w-full"><LogOut aria-hidden /><span className="side-label">Sign out</span></button></form>
         </>
       }
       notices={
-        // Most serious first (Notices also sorts by tone and shows two): alerts, support view, warnings, then information.
         <Notices>
-          {failedNow >= 10 && (
-            <div className="notice" data-tone="bad" role="alert">
-              <TriangleAlert /><span><b>{failedNow} emails failed in the last hour.</b> Your email account may be blocked or out of limit. Check the reason, then retarget the students who missed out.</span>
-              <Link href={`${base}/reports?range=today`} className="btn-primary btn-sm ml-auto">See why</Link>
-            </div>
-          )}
-          {billingBad && billing}
           {ctx.support && (
             <div className="notice" data-tone="support" role="status">
               <LifeBuoy />
@@ -116,8 +94,16 @@ export default async function WorkspaceLayout({ children, params }: { children: 
               <Link href="/account" className="btn btn-sm ml-auto">Change password</Link>
             </div>
           )}
+          {scopeLabel && <ScopeBanner label={scopeLabel} />}
+          {ctx.can("campaigns.manage") && <SendProgress slug={slug} compact tz={ws.timezone} />}
           {failedNow === -1 && (
             <div className="notice" data-tone="warn" role="status"><TriangleAlert />Could not check for failed emails just now. Reload the page in a minute.</div>
+          )}
+          {failedNow >= 10 && (
+            <div className="notice" data-tone="bad" role="alert">
+              <TriangleAlert /><span><b>{failedNow} emails failed in the last hour.</b> Your email account may be blocked or out of limit. Check the reason, then retarget the students who missed out.</span>
+              <Link href={`${base}/reports?range=today`} className="btn-primary btn-sm ml-auto">See why</Link>
+            </div>
           )}
           {!canSend(ws) && (
             <div className="notice" data-tone="warn" role="status">
@@ -125,9 +111,12 @@ export default async function WorkspaceLayout({ children, params }: { children: 
               {ctx.can("settings.manage") && <Link href={`${base}/integrations/email`} className="btn-primary btn-sm ml-auto">Connect email</Link>}
             </div>
           )}
-          {ctx.can("campaigns.manage") && <SendProgress slug={slug} compact tz={ws.timezone} />}
-          {scopeLabel && <ScopeBanner label={scopeLabel} />}
-          {!billingBad && billing}
+          {billingNote && (
+            <div className="notice" data-tone={ctx.access !== "blocked" && ws.status !== "past_due" ? "info" : "bad"} role="status">
+              <TriangleAlert /><span>{billingNote}</span>
+              {ctx.can("billing.manage") && <Link href={`${base}/billing`} className={ctx.access === "free" ? "btn-primary btn-sm ml-auto" : "ml-auto font-semibold underline"}>{ctx.access === "free" ? "Upgrade now" : "Go to billing"}</Link>}
+            </div>
+          )}
         </Notices>
       }
     >

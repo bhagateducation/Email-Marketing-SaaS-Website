@@ -32,7 +32,7 @@ export default async function Staff() {
         <Table head={["Staff member", "Permissions", "MFA", "Status", ""]} empty={staff.length ? null : <Empty title="No staff yet" desc="Invite a staff member with the form on this page." />}>
           {staff.map((s) => (
             <tr key={s.id}>
-              <td className="max-w-[220px]"><span className="block truncate font-semibold text-ink">{s.name}{s.id === user.id && " (you)"}</span><span className="block truncate text-xs text-mute">{s.email}</span></td>
+              <td className="max-w-[220px]"><span className="block break-words font-semibold text-ink">{s.name}{s.id === user.id && " (you)"}</span><span className="block break-words text-[11px] text-mute">{s.email}</span></td>
               <td className="max-w-[360px]"><div className="flex flex-wrap gap-1">{pj<string[]>(s.platform_perms, []).map((p) => <Badge key={p} tone="gray">{p}</Badge>)}</div></td>
               <td>{s.totp_enabled ? <Badge tone="green">enrolled</Badge> : <Badge tone="orange">at next sign-in</Badge>}</td>
               <td><Badge tone={s.disabled ? "red" : "green"}>{s.disabled ? "disabled" : "active"}</Badge></td>

@@ -9,9 +9,9 @@ export const MD_PAGES = ["/", "/features", "/pricing", "/faq", "/about", "/conta
 const PAGES: [string, string][] = [["/", "Home"], ["/features", "Features"], ["/pricing", "Pricing"], ["/faq", "FAQs"], ["/about", "About"], ["/contact", "Contact"], ["/demo", "Book a demo"], ["/signup", "Start a free trial"], ["/privacy", "Privacy policy"]];
 
 export const WHAT = [
-  "Captures every signup, enquiry and purchase from your business's app, website forms and ads in one workspace per institute.",
+  "Captures every signup, enquiry and purchase from your business's app, and website forms in one workspace per institute.",
   "Sends automated emails and reminders (abandoned checkout, payment failed, follow-ups) from your business's own email account.",
-  "Shows sales, buyers, courses and categories in analytics, including buyers by Indian state, and links Meta and Google ads to the purchases they bring.",
+  "Shows sales, buyers, courses and categories in analytics, including buyers by Indian state.",
   "Builds landing pages and call lists of hot leads for the counselling team.",
 ];
 

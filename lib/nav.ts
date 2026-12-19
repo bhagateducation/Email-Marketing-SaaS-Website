@@ -17,7 +17,6 @@ export const GROUPS: NavGroup[] = ["Home", "Students", "Messaging", "Insights", 
 
 export const NAV_ENTRIES: NavEntry[] = [
   { href: "", label: "Overview", icon: "LayoutDashboard", perm: null, group: "Home" },
-  { href: "/getting-started", label: "Getting started", icon: "Rocket", perm: null, group: "Home" },
   { href: "/monitor", label: "Live monitor", icon: "Activity", perm: "leads.view", group: "Home" },
 
   { href: "/customers", label: "Students", icon: "Contact", perm: "leads.view", group: "Students" },
@@ -28,19 +27,19 @@ export const NAV_ENTRIES: NavEntry[] = [
   { href: "/leads/import", label: "Import", icon: "Upload", perm: "leads.edit", group: "Students" },
 
   // Email is visible to anyone who can run campaigns, view reports or manage automations; landingHref() opens the part they can use.
-  { href: "/emails", label: "Email", icon: "Mail", perm: null, anyOf: ["campaigns.manage", "reports.view", "automations.manage"], group: "Messaging", match: ["/campaigns", "/automations", "/email-automation", "/appx-marketing", "/reports"] },
-  { href: "/whatsapp", label: "WhatsApp", icon: "MessageCircle", perm: "campaigns.manage", group: "Messaging", ready: false },
+  { href: "/emails", label: "Email", icon: "Mail", perm: null, anyOf: ["campaigns.manage", "reports.view", "automations.manage"], group: "Messaging", match: ["/reports"] },
+  { href: "/campaigns", label: "Campaigns", icon: "Megaphone", perm: "campaigns.manage", group: "Messaging" },
+  { href: "/automations", label: "Rules & workflows", icon: "Workflow", perm: "automations.manage", group: "Messaging", match: ["/email-automation"] },
+  { href: "/appx-marketing", label: "App campaigns", icon: "Smartphone", perm: "campaigns.manage", group: "Messaging" },
+  { href: "/whatsapp", label: "WhatsApp", icon: "MessageCircle", perm: "campaigns.manage", group: "Messaging" },
   // Scholarship reviewers without offers.manage still need the Offers page (its scholarship tab).
   { href: "/offers", label: "Offers", icon: "Tag", perm: null, anyOf: ["offers.manage", "scholarships.review"], group: "Messaging" },
   { href: "/pages", label: "Landing pages", icon: "LayoutTemplate", perm: "pages.manage", group: "Messaging" },
 
   { href: "/appx-analytics", label: "Analytics", icon: "ChartPie", perm: "reports.view", group: "Insights" },
-  { href: "/smart-analytics", label: "Smart analytics", icon: "Sparkles", perm: "reports.view", group: "Insights" },
-  { href: "/sales", label: "Sales", icon: "BadgeIndianRupee", perm: "reports.view", group: "Insights", ready: false },
+  { href: "/smart-analytics", label: "Smart analytics", icon: "ChartNoAxesCombined", perm: "reports.view", group: "Insights" },
+  { href: "/sales", label: "Sales", icon: "BadgeIndianRupee", perm: "reports.view", group: "Insights" },
   { href: "/growth", label: "Growth plan", icon: "TrendingUp", perm: "reports.view", group: "Insights" },
-  { href: "/meta-ads", label: "Meta Ads", icon: "Megaphone", perm: "settings.manage", group: "Insights" },
-  { href: "/google-ads", label: "Google Ads", icon: "Search", perm: "settings.manage", group: "Insights" },
-  { href: "/ads", label: "Ad spend & ROI", icon: "Wallet", perm: "settings.manage", group: "Insights" },
 
   { href: "/courses", label: "Courses", icon: "BookOpen", perm: "courses.manage", group: "Setup" },
   { href: "/integrations", label: "Integrations", icon: "Plug", perm: "settings.manage", group: "Setup" },
@@ -48,13 +47,14 @@ export const NAV_ENTRIES: NavEntry[] = [
   { href: "/team", label: "Team", icon: "UsersRound", perm: "team.manage", group: "Setup" },
   { href: "/billing", label: "Billing", icon: "CreditCard", perm: "billing.manage", group: "Setup" },
   { href: "/storage", label: "Storage", icon: "Database", perm: "settings.manage", group: "Setup" },
+  { href: "/onboarding", label: "Setup guide", icon: "Rocket", perm: "settings.manage", group: "Setup" },
   { href: "/health", label: "Health", icon: "HeartPulse", perm: "settings.manage", group: "Setup" },
 ];
 
 export function navFor(can: (p: Perm) => boolean): { group: string; items: NavEntry[] }[] {
   return GROUPS.map((group) => ({
     group,
-    items: NAV_ENTRIES.filter((e) => e.group === group && e.ready !== false && (e.perm === null || can(e.perm)) && (!e.anyOf || e.anyOf.some(can))),
+    items: NAV_ENTRIES.filter((e) => e.group === group && !(e.href === "/automations" && !can("campaigns.manage") && !can("reports.view")) && e.ready !== false && (e.perm === null || can(e.perm)) && (!e.anyOf || e.anyOf.some(can))),
   })).filter((g) => g.items.length > 0);
 }
 

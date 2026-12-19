@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { CircleHelp, Clock3, Sparkles } from "lucide-react";
 import { Modal } from "@/components/client";
 import type { IntKey } from "@/lib/integration-status";
@@ -7,8 +7,8 @@ import type { IntKey } from "@/lib/integration-status";
 const GUIDES: Record<IntKey, { time: string; get: string[]; steps: string[]; tip?: string }> = {
   appx: {
     time: "About 5 minutes",
-    get: ["Every signup, demo lead and purchase from your app arrives here within seconds", "Cancelled payments start recovery emails; buyers stop getting reminders"],
-    steps: ["Open Integrations → Appx app and copy the Webhook URL of one event.", "In your Appx admin open Webhooks → Add Webhook, paste the URL and pick the same event.", "Keep Payload Type on Key-Value Based and add the keys shown for that event.", "Under Custom Headers add X-Webhook-Secret with the value from Security (press Show or Copy).", "Save, repeat for each event, then press Test on the Integrations page to see it arrive."],
+    get: ["Track signups, demo leads, class changes and purchases from Appx.", "Use enabled workflows to follow up on cancelled payments."],
+    steps: ["Open Integrations → Appx app and copy the URL of one event.", "In Appx open Webhooks → Add Webhook, paste the URL and pick the same event.", "Choose Key-Value Based and add the keys shown under Setup for that event.", "Under Custom Headers add X-Webhook-Secret with the value from Security when enabled.", "Save and repeat for each event. Check the latest activity here after a real event in the app."],
     tip: "Rejected events are listed with the reason and how to fix it.",
   },
   webhooks: {
@@ -26,16 +26,6 @@ const GUIDES: Record<IntKey, { time: string; get: string[]; steps: string[]; tip
     time: "About 2 minutes",
     get: ["Emails go from your own address, so they reach the inbox", "Bounced addresses are found and never mailed again"],
     steps: ["Open Integrations → Email sending.", "Enter your mailbox's SMTP host, port, username and password (Hostinger: smtp.hostinger.com, port 465).", "Gmail or Google Workspace: use an App Password, not your normal password.", "Press Check connection now: it logs in for real and tells you what is wrong if it fails.", "Add the SPF and DKIM records shown under Sending domain check for the best delivery."],
-  },
-  meta: {
-    time: "About 1 minute (login) or 5 minutes (token)",
-    get: ["Live Facebook and Instagram ad report: spend, leads, cost per sale", "Pause, start and change budgets from the panel; sales go back to your Pixel"],
-    steps: ["Open Integrations → Meta Ads.", "Easiest: press Continue with Facebook, allow access and choose your ad account and Pixel.", "Or create a System User token in Meta Business Settings (never expires) and paste it with your ad account ID.", "The last 30 days come in at once; open Meta Ads for the live report."],
-  },
-  google: {
-    time: "About 3 minutes",
-    get: ["Google Ads report: campaigns, keywords, search terms and cost", "Spend feeds Ad spend & ROI so you see what each rupee returns"],
-    steps: ["Open Integrations → Google Ads.", "Press Create my Google Ads script and copy it.", "In Google Ads open Tools → Bulk actions → Scripts, press +, paste and name it.", "Press Authorize, then Preview (it should say \"Panel replied 200\"), then Save and set it to run Hourly."],
   },
   agent: {
     time: "About 1 minute",

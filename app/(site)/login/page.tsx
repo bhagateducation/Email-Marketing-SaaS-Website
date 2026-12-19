@@ -14,7 +14,7 @@ const POINTS: [typeof ChartPie, string, string, string][] = [
   [ChartPie, "bg-indigo-500/15 text-indigo-300", "Live app analytics", "Sales, signups and tests from your app, as they happen."],
   [Flame, "bg-rose-500/15 text-rose-300", "Who to call today", "Every student scored, hottest unpaid ones first."],
   [Workflow, "bg-emerald-500/15 text-emerald-300", "Automatic follow-ups", "Welcome, demo, payment recovery and renewal emails."],
-  [Megaphone, "bg-amber-500/15 text-amber-300", "Real ad returns", "Meta and Google spend next to the sales they brought."],
+  [Megaphone, "bg-amber-500/15 text-amber-300", "Student follow-up", "See who needs a call and record the outcome."],
 ];
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ reset?: string }> }) {
@@ -34,7 +34,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <div className="relative">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[12px] font-semibold text-white/90 ring-1 ring-white/10"><ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />Admissions &amp; marketing panel</span>
           <h2 className="mt-4 text-[28px] font-bold leading-tight tracking-tight text-white">Every student, sale and campaign in one place.</h2>
-          <p className="mt-2 max-w-[400px] text-[14px] text-white/70">Sign in to see today&apos;s sales, follow up hot students and run the emails and ads that bring the next batch.</p>
+          <p className="mt-2 max-w-[400px] text-[14px] text-white/70">Sign in to see today&apos;s sales, follow up hot students and run the email campaigns that bring the next batch.</p>
           <ul className="mt-6 space-y-2.5">
             {POINTS.map(([Icon, tone, title, text]) => (
               <li key={title} className="flex items-start gap-3 rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/[0.08]">
@@ -59,7 +59,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={logo} alt="" className="h-11 w-11 max-w-none object-contain" />
               : <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500 text-[18px] font-bold text-white shadow-md">{name.slice(0, 1).toUpperCase()}</span>}
-            <div className="min-w-0"><div className="truncate text-[13px] font-semibold text-mute">{name}</div><h1 className="text-[22px] font-bold leading-tight tracking-tight">Welcome back</h1></div>
+            <div className="min-w-0"><div className="break-words text-[13px] font-semibold text-mute">{name}</div><h1 className="text-[22px] font-bold leading-tight tracking-tight">Welcome back</h1></div>
           </div>
           <p className="mt-2 text-center text-[13px] text-mute sm:text-left">Sign in with your work email to open your panel.</p>
           <div className="mt-3"><Notice r={sp.reset ? { ok: "Password updated. Sign in with your new password." } : undefined} /></div>

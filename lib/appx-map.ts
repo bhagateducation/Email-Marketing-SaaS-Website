@@ -1,5 +1,10 @@
 // Pure mapping for Appx webhooks: no database or framework imports, so it is unit-tested directly.
 
+const classChange = (label: string) => ({ label, hint: "Records the class, course, subject and date in the event log.", benefit: "Use the log to check timetable changes before updating students. This event sends no emails and leaves your course catalogue unchanged." });
+export const CLASS_EVENTS = {
+  "live-class-created": classChange("Live Class Created"), "recorded-class-created": classChange("Recorded Class Created"),
+  "live-class-deleted": classChange("Live Class Deleted"), "recorded-class-deleted": classChange("Recorded Class Deleted"),
+} as const;
 export const APPX_EVENTS = {
   signup: { label: "User Signup", hint: "Creates or updates the lead and starts “New enquiry” workflows.",
     benefit: "Every app install becomes a lead you can follow up. Powers the “signed up, not bought” audience and the signup trend in Analytics." },
@@ -21,8 +26,10 @@ export const APPX_EVENTS = {
     benefit: "Net sales and refund rate per course stay accurate, and refunded students get a feedback email instead of sales emails." },
   "video-watched": { label: "Video Watched", hint: "Logs the video on the student and adds to their intent score. Students with only a phone number are accepted.",
     benefit: "Shows who is actually studying: demo and free videos point to students close to buying, so they rise in Hot Leads." },
+  ...CLASS_EVENTS,
 } as const;
 export type AppxEvent = keyof typeof APPX_EVENTS;
+export const isAppxEvent = (value: unknown): value is AppxEvent => typeof value === "string" && Object.hasOwn(APPX_EVENTS, value);
 
 const same = (keys: string[]) => keys.map((k) => [k[0].toLowerCase() + k.slice(1), k] as [string, string]);
 const BASE: [string, string][] = [["name", "Name"], ["phone", "Number"], ["email", "Email"]];
@@ -39,6 +46,10 @@ export const APPX_KEYS: Record<AppxEvent, [string, string][]> = {
   contact: [...BASE, ["datetime", "Datetime"]],
   // userPhone on the User Phone field. Appx's own AdmitFlow refund webhook has userName there (R3); that still works, but the key is wrong.
   refund: [["transactionId", "TransactionId"], ["paymentAmount", "amount"], ["userPhone", "User Phone"], ["userEmail", "User Email"]],
+  "live-class-created": [["title", "Title"], ["courseName", "Course name"], ["category", "category"], ["subject", "Subject"], ["datetime", "Datetime"]],
+  "recorded-class-created": [["title", "Title"], ["courseName", "Course name"], ["category", "category"], ["subject", "Subject"], ["datetime", "Datetime"]],
+  "live-class-deleted": [["title", "Title"], ["courseName", "Course name"], ["category", "category"], ["subject", "Subject"], ["datetime", "Datetime"]],
+  "recorded-class-deleted": [["title", "Title"], ["courseName", "Course name"], ["category", "category"], ["subject", "Subject"], ["datetime", "Datetime"]],
   // AdmitFlow has no Video Watched webhook yet: these are the keys to add in Appx (lowercase Multiple-style keys work too).
   "video-watched": [["name", "Student Name"], ["phone", "Student Phone"], ["email", "Student Email"], ["itemName", "Course Name"], ["videoTitle", "Video Title"], ["isDemo", "Is Demo (only if your app offers it)"], ["watchedAt", "Timestamp"]],
 };
@@ -67,7 +78,8 @@ export function receivedAgo(last: Date | null, now: Date = new Date()) {
 export type EventStat = { event: string; last: Date | null; day: number; rejected: number };
 /** Per event: when it last arrived and how many in 24 hours; and how many of the events have arrived at least once. */
 export function connectionSummary(rows: EventStat[]) {
-  const events = Object.keys(APPX_EVENTS) as AppxEvent[];
+  // Class schedule notifications are shown in the event log, outside the ten core connection cards.
+  const events = (Object.keys(APPX_EVENTS).filter((e) => !(e in CLASS_EVENTS)) as AppxEvent[]);
   const by = Object.fromEntries(events.map((e) => [e, { last: null as Date | null, day: 0, rejected: 0 }])) as Record<AppxEvent, { last: Date | null; day: number; rejected: number }>;
   for (const r of rows) if (r.event in by) by[r.event as AppxEvent] = { last: r.last ? new Date(r.last) : null, day: Number(r.day) || 0, rejected: Number(r.rejected) || 0 };
   return { by, total: events.length, connected: events.filter((e) => by[e].last).length };
@@ -131,7 +143,7 @@ export const withScheme = (s: string) => (!s || /^https?:\/\//i.test(s) ? s : /^
 /** Score band used for tags and segments: under 40% low, under 70% mid, else high. */
 export const scoreBand = (marks: string, total: string) => {
   const m = Number(marks), t = Number(total);
-  if (!(t > 0) || !Number.isFinite(m)) return null;
+  if (!marks.trim() || !(t > 0) || !Number.isFinite(m)) return null;
   const pct = Math.round((m / t) * 100);
   return { pct, band: pct < 40 ? "low" : pct < 70 ? "mid" : "high" };
 };
@@ -161,10 +173,14 @@ export const parseWhen = (raw: string) => {
   else if (/^\d{9,13}$/.test(s)) d = new Date(Number(s) < 1e12 ? Number(s) * 1000 : Number(s));
   else if (/[T ]\d\d:\d\d.*(Z|[+-]\d\d:?\d\d)$/.test(s)) d = new Date(s);
   else {
-    const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:[ T](\d\d):(\d\d))?/); // Indian DD-MM-YYYY
-    const ymd = s.match(/^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d))?/);
-    const p = dmy ? [dmy[3], dmy[2], dmy[1], dmy[4], dmy[5]] : ymd ? [ymd[1], ymd[2], ymd[3], ymd[4], ymd[5]] : null;
-    d = p ? new Date(`${p[0]}-${p[1].padStart(2, "0")}-${p[2].padStart(2, "0")}T${p[3] ?? "00"}:${p[4] ?? "00"}:00+05:30`) : new Date(s); // no zone given: IST
+    const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:[ T](\d{1,2}):(\d\d)(?::(\d\d))?\s*([ap]m)?)?/i); // Indian DD-MM-YYYY
+    const ymd = s.match(/^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d{1,2}):(\d\d)(?::(\d\d))?\s*([ap]m)?)?/i);
+    const p = dmy ? [dmy[3], dmy[2], dmy[1], dmy[4], dmy[5], dmy[6], dmy[7]] : ymd ? [ymd[1], ymd[2], ymd[3], ymd[4], ymd[5], ymd[6], ymd[7]] : null;
+    if (p) {
+      let hour = Number(p[3] ?? 0); const suffix = p[6]?.toLowerCase();
+      if (suffix) hour = (hour % 12) + (suffix === "pm" ? 12 : 0);
+      d = new Date(`${p[0]}-${p[1].padStart(2, "0")}-${p[2].padStart(2, "0")}T${String(hour).padStart(2, "0")}:${p[4] ?? "00"}:${p[5] ?? "00"}+05:30`);
+    } else d = new Date(s); // no zone given: IST
   }
   return isNaN(+d) ? null : d;
 };
@@ -174,6 +190,8 @@ export const eventTime = (raw: string, received: Date = new Date()) => {
   return d && +d <= +received ? d : received;
 };
 export const amountOf =(s: string) => { const n = Number(s.replace(/[^0-9.]/g, "")); return Number.isFinite(n) ? Math.round(n) : 0; };
+export const paymentAmount = (b: Record<string, string>) => amountOf(pick(b, "paymentAmount", "amount", "price"));
+export const courseOfVideo = (name: string) => name.replace(/\s*\*\s*$/, "").trim();
 
 /** A phone number's last 10 digits (what leads.phone_key stores); "" when it has fewer than 8 digits. */
 export const phoneKey = (s: string) => { const d = String(s ?? "").replace(/\D/g, ""); return d.length >= 8 ? d.slice(-10) : ""; };
@@ -221,11 +239,11 @@ export function normalize(b: Record<string, string>, event = "") {
   const nameIsPhone = looksLikePhone(rawName);
   return {
     name: nameIsPhone ? "" : rawName,
-    email: pick(b, "email", "userEmail", "emailId").toLowerCase(),
-    phone: (pick(b, "phone", "userPhone", "number", "mobile", "phoneNumber") || (nameIsPhone ? rawName : "")).slice(0, 30),
+    email: pick(b, "email", "userEmail", "studentEmail", "emailId").toLowerCase(),
+    phone: (pick(b, "phone", "userPhone", "studentPhone", "number", "mobile", "phoneNumber") || (nameIsPhone ? rawName : "")).slice(0, 30),
     district: pick(b, "district", "city"),
     // Course names on video events end with a stray "*" (R2): trailing stars and spaces never belong to the name.
-    course: (video ? pick(b, "courseName", "itemName", "item") : pick(b, "courseName", "itemName", "item", "title", "testSeriesName")).replace(/[\s*]+$/, ""),
+    course: video ? courseOfVideo(pick(b, "courseName", "itemName", "item")) : pick(b, "courseName", "itemName", "item", "title", "testSeriesName"),
     courseId: pick(b, "courseId", "itemId"),
     // Appx sends the same text "free_course" for every free order: as an ID it made each one after the first look like a duplicate.
     txn: pick(b, "transactionId", "orderId", "invoiceNumber", "paymentId").replace(/^free_course$/i, ""),

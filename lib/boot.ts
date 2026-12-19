@@ -4,7 +4,7 @@ import { hashPassword, randomToken } from "./pure";
 import { ALL_PLATFORM } from "./perm";
 import { WORKFLOW_TEMPLATES, defaultPage } from "./domain";
 
-const SCHEMA_VERSION = 30;
+const SCHEMA_VERSION = 32;
 const g = globalThis as unknown as { __booted?: boolean; __booting?: Promise<void> };
 
 export async function boot() {
@@ -54,10 +54,11 @@ async function initialize() {
     setTimeout(loop, r.claimed > 0 ? 200 : 5000).unref();
   };
   setTimeout(loop, 5000).unref();
-  // Deploys empty the in-memory reports. Fill them before anyone opens a page, and keep them filled.
-  const { warmReports } = await import("./analytics");
-  const warm = () => warmReports().catch((e) => console.error("[warm]", e));
-  setTimeout(warm, 15_000).unref();
+  // Deploys empty the numbers kept in memory. Fill them before anyone opens a page, and keep them filled: first the dashboard
+  // and Hot leads, then the reports, never side by side.
+  const [{ warmPages }, { warmReports }] = await Promise.all([import("./warm"), import("./analytics")]);
+  const warm = () => warmPages().then(warmReports).catch((e) => console.error("[warm]", e));
+  setTimeout(warm, 1_000).unref();
   setInterval(warm, 20 * 60_000).unref();
 }
 

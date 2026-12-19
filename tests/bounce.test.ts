@@ -76,3 +76,30 @@ test("mailbox errors are explained in plain words", () => {
   assert.match(imapProblem({ message: "Socket timeout" }, "imap.example.com"), /did not answer on port 993/);
   assert.equal(imapProblem({ message: "Command failed", responseText: "Mailbox is locked" }, "h"), "Mailbox is locked");
 });
+
+test("a final MailChannels full-inbox failure is recorded without suppressing the recipient", () => {
+  const raw = postfix.replace("Status: 5.1.1", "Status: 4.2.2")
+    .replace(/Diagnostic-Code:[^\r]*\r\n[^\r]*/, "Diagnostic-Code: smtp; 452-4.2.2 The recipient's inbox is out of storage space.");
+  const b = parseBounce(raw)!;
+  assert.equal(b.status, "4.2.2");
+  assert.equal(b.delayed, false);
+  assert.equal(b.hard, false);
+  assert.match(b.reason, /out of storage space/);
+  const pending = parseBounce(raw.replace("Action: failed", "Action: delayed"))!;
+  assert.equal(pending.delayed, true);
+  assert.equal(pending.hard, false);
+  const unspecified = parseBounce(raw.replace("Action: failed\r\n", ""))!;
+  assert.equal(unspecified.delayed, true);
+});
+
+test("a terminal transient DNS or mailbox refusal is a failure, not a permanent suppression", () => {
+  for (const [status, diagnostic] of [
+    ["4.4.3", "X-Postfix; Host or domain name not found"],
+    ["4.7.1", "smtp; 450 4.7.1 mailbox unavailable"],
+  ]) {
+    const b = parseBounce(postfix.replace("Status: 5.1.1", `Status: ${status}`)
+      .replace(/Diagnostic-Code:[^\r]*\r\n[^\r]*/, `Diagnostic-Code: ${diagnostic}`))!;
+    assert.equal(b.delayed, false);
+    assert.equal(b.hard, false);
+  }
+});

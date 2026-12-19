@@ -18,7 +18,7 @@ export function emailAdvice(f: EmailFacts): Advice[] {
 }
 
 /** The audiences most likely to buy, best first. */
-const BEST = ["cancelled_not_bought", "hot_score_not_bought", "hot_not_bought", "demo_not_bought", "high_score_not_bought", "signup_not_bought"];
+export const BEST = ["cancelled_not_bought", "hot_score_not_bought", "hot_not_bought", "demo_not_bought", "high_score_not_bought", "signup_not_bought"];
 export function bestAudience(rows: { key: string; def: { label: string }; rested: number }[]) {
   const r = BEST.map((k) => rows.find((x) => x.key === k)).find((x) => x && x.rested > 0);
   return r ? { key: r.key, label: r.def.label, rested: r.rested } : null;

@@ -1,2 +1,3 @@
 import { PageSkeleton } from "@/components/skeleton";
-export default function Loading() { return <PageSkeleton kind="table" />; }
+
+export default function Loading() { return <PageSkeleton stats={4} />; }

@@ -65,7 +65,7 @@ export function personalize(tpl: string, vars: Record<string, string | null | un
 /** full: paid, trial or override. free: no live subscription, so the free plan's small limits apply and premium pages are locked. */
 export type Access = "full" | "free" | "blocked";
 /** Pages only paid plans open. Free workspaces see them in the menu with a lock and an upgrade card. */
-export const PREMIUM_PAGES: Record<string, string> = { "/meta-ads": "Meta Ads reports", "/google-ads": "Google Ads reports", "/ads": "Ads setup & ROI", "/automations": "Automations",
+export const PREMIUM_PAGES: Record<string, string> = { "/automations": "Automations",
   "/email-automation": "Automatic emails", "/appx-marketing": "App marketing", "/growth": "Growth plan", "/offers": "Offers & scholarships" };
 export type WsBilling = {
   status: string; trial_ends_at: Date | null; current_period_end: Date | null; cancel_at_period_end: number | boolean;
@@ -186,115 +186,22 @@ export function zoneOffsetSql(tz: string, column: string, from: Date, to: Date) 
   const initial = offset(start);
   return `(CASE ${changes.map((c) => `WHEN ${column} >= '${new Date(c.at).toISOString().slice(0, 19).replace("T", " ")}' THEN '${c.value}'`).reverse().join(" ")} ELSE '${initial}' END)`;
 }
-export const fmtDate = (d: Date | string | null | undefined, timeZone = "Asia/Kolkata", time = false) =>
-  d ? new Intl.DateTimeFormat("en-IN", { timeZone, dateStyle: "medium", ...(time ? { timeStyle: "short", hour12: true } : {}) }).format(new Date(d)).replace(/\b(am|pm)\b/, (x) => x.toUpperCase()) : "—";
+// Tables often format two timestamps per student. Cache the formatter, never the student's dates.
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+export function fmtDate(d: Date | string | null | undefined, timeZone = "Asia/Kolkata", time = false) {
+  if (!d) return "—";
+  const key = `${timeZone}|${time}`;
+  let fmt = dateFormats.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-IN", { timeZone, dateStyle: "medium", ...(time ? { timeStyle: "short", hour12: true } : {}) });
+    if (dateFormats.size < 64) dateFormats.set(key, fmt);
+  }
+  return fmt.format(d instanceof Date ? d : new Date(d)).replace(/\b(am|pm)\b/, (x) => x.toUpperCase());
+}
 /** Hour of the day (0-23) as "9 AM" / "12 PM" / "11 PM". */
 export const hour12 = (h: number) => `${((h % 24) + 24) % 24 % 12 || 12} ${((h % 24) + 24) % 24 < 12 ? "AM" : "PM"}`;
 
-/** Signed login state "ws.user.expiry.sig" for third-party logins (Facebook). Valid for 15 minutes. */
-export function signState(secret: string, wsId: number, userId: number, now = Date.now()) {
-  const body = `${wsId}.${userId}.${now + 15 * 60_000}`;
-  return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
-}
-export function readState(secret: string, state: string, now = Date.now()) {
-  const [ws, user, exp, sig] = state.split(".");
-  if (!sig) return null;
-  const want = createHmac("sha256", secret).update(`${ws}.${user}.${exp}`).digest("base64url");
-  if (want.length !== sig.length || !timingSafeEqual(Buffer.from(want), Buffer.from(sig)) || Number(exp) < now) return null;
-  return { wsId: Number(ws), userId: Number(user) };
-}
-
-/** Credits each app sale of a course to the ad campaigns promoting that course on the sale day (else the day before),
- *  split by each campaign's spend that day. Days are "YYYY-MM-DD"; course names match without case.
- *  Campaigns with no course promote the whole app: they get the sales no course campaign claimed.
- *  shortcut: counts every sale of the course while ads ran, organic ones too; exact per-student tracking needs utm_campaign links. */
-export function attributeSales(runs: { key: string; course: string; day: string; spend: number }[], sales: { course: string; day: string; n: number; amount: number }[], windowDays = 1) {
-  const out: Record<string, { sales: number; revenue: number }> = {};
-  const back = (d: string, k: number) => new Date(Date.parse(`${d}T00:00:00Z`) - k * 86_400_000).toISOString().slice(0, 10);
-  for (const s of sales) {
-    const c = s.course.toLowerCase();
-    let pool: typeof runs = [];
-    for (let k = 0; k <= windowDays && !pool.length; k++) { const d = back(s.day, k); pool = runs.filter((r) => r.course && r.course.toLowerCase() === c && r.day === d && r.spend > 0); }
-    for (let k = 0; k <= windowDays && !pool.length; k++) { const d = back(s.day, k); pool = runs.filter((r) => !r.course && r.day === d && r.spend > 0); }
-    const total = pool.reduce((a, r) => a + r.spend, 0);
-    for (const r of pool) {
-      const o = (out[r.key] ??= { sales: 0, revenue: 0 });
-      o.sales += (s.n * r.spend) / total; o.revenue += (s.amount * r.spend) / total;
-    }
-  }
-  return out;
-}
-
-/** Totals from one Meta insights row. Ratios are worked out from the totals, so they stay right after adding or scaling rows. */
-export type MetaNumbers = { spend: number; impressions: number; reach: number; clicks: number; linkClicks: number; leads: number; purchases: number; value: number; installs: number; landing: number;
-  signups: number; calls: number; messages: number; videoViews: number; thruplays: number; engagement: number;
-  frequency: number; ctr: number; cpc: number; cpm: number; cpl: number; cpp: number };
-const META_ACTS = {
-  leads: ["lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead", "complete_registration", "offsite_conversion.fb_pixel_complete_registration"],
-  purchases: ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase", "app_custom_event.fb_mobile_purchase", "onsite_web_purchase", "onsite_conversion.purchase"],
-  installs: ["mobile_app_install", "omni_app_install", "app_install"],
-  landing: ["landing_page_view", "omni_landing_page_view"],
-  signups: ["complete_registration", "omni_complete_registration", "offsite_conversion.fb_pixel_complete_registration", "app_custom_event.fb_mobile_complete_registration"],
-  calls: ["click_to_call_native_call_placed", "click_to_call_call_confirm", "onsite_conversion.call_confirm_grouped", "click_to_call_native_20s_call_connect"],
-  messages: ["onsite_conversion.messaging_conversation_started_7d", "onsite_conversion.total_messaging_connection", "onsite_conversion.messaging_first_reply"],
-  videoViews: ["video_view"],
-  engagement: ["post_engagement", "page_engagement"],
-};
-// Meta repeats one result under several action types, so take the largest, never the sum.
-const pickAct = (list: unknown, types: string[]) => (Array.isArray(list) ? list : []).filter((x) => types.includes(String(x?.action_type))).reduce((a: number, x) => Math.max(a, Number(x?.value) || 0), 0);
-function ratios(n: Omit<MetaNumbers, "frequency" | "ctr" | "cpc" | "cpm" | "cpl" | "cpp">): MetaNumbers {
-  const d = (a: number, b: number, k = 1) => (b > 0 ? (a / b) * k : 0);
-  return { ...n, frequency: d(n.impressions, n.reach), ctr: d(n.clicks, n.impressions, 100), cpc: d(n.spend, n.clicks), cpm: d(n.spend, n.impressions, 1000), cpl: d(n.spend, n.leads), cpp: d(n.spend, n.purchases) };
-}
-export function metaNumbers(r: Record<string, unknown>): MetaNumbers {
-  const num = (k: string) => Number(r[k]) || 0;
-  return ratios({ spend: num("spend"), impressions: num("impressions"), reach: num("reach"), clicks: num("clicks"), linkClicks: num("inline_link_clicks"),
-    leads: pickAct(r.actions, META_ACTS.leads), purchases: pickAct(r.actions, META_ACTS.purchases), value: pickAct(r.action_values, META_ACTS.purchases),
-    installs: pickAct(r.actions, META_ACTS.installs), landing: pickAct(r.actions, META_ACTS.landing),
-    signups: pickAct(r.actions, META_ACTS.signups), calls: pickAct(r.actions, META_ACTS.calls), messages: pickAct(r.actions, META_ACTS.messages),
-    videoViews: pickAct(r.actions, META_ACTS.videoViews), thruplays: pickAct(r.video_thruplay_watched_actions, ["video_view"]), engagement: pickAct(r.actions, META_ACTS.engagement) });
-}
-/** Results an ad produced, whatever its goal: purchases, installs, leads (incl. signups), calls and messages. */
-export const metaResults = (n: MetaNumbers) => n.purchases + n.installs + n.leads + n.calls + n.messages;
-export type AdPeriod = "today" | "yesterday" | "last_7d" | "last_14d" | "last_30d" | "this_month" | "last_month" | `c:${string}:${string}`;
-export const AD_PERIODS: [AdPeriod, string][] = [["today", "Today"], ["yesterday", "Yesterday"], ["last_7d", "Weekly"], ["last_14d", "14 days"], ["last_30d", "Monthly"], ["this_month", "This month"], ["last_month", "Last month"]];
-/** Dates (YYYY-MM-DD) a report period covers and the period just before it, of equal length, for "vs before".
- *  `today` is today's date in your business's zone. N-day periods end yesterday, like Ads Manager. */
-export function periodRange(p: AdPeriod, today: string) {
-  const t = Date.parse(`${today}T00:00:00Z`), D = 86_400_000;
-  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-  const monthStart = (ms: number, back = 0) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1); };
-  let a: number, b: number, pa: number, pb: number;
-  if (p.startsWith("c:")) { // custom dates: c:YYYY-MM-DD:YYYY-MM-DD, compared with the period just before, of equal length
-    const [, f, u] = p.split(":");
-    a = Date.parse(`${f}T00:00:00Z`); b = Date.parse(`${u}T00:00:00Z`); const len = b - a + D; pa = a - len; pb = a - D;
-  } else if (p === "today" || p === "yesterday") { a = b = p === "today" ? t : t - D; pa = pb = a - D; }
-  else if (p === "this_month") { a = monthStart(t); b = t; pa = monthStart(t, 1); pb = Math.min(pa + (b - a), a - D); }
-  else if (p === "last_month") { a = monthStart(t, 1); b = monthStart(t) - D; pa = monthStart(t, 2); pb = a - D; }
-  else { const n = p === "last_7d" ? 7 : p === "last_14d" ? 14 : 30; a = t - n * D; b = t - D; pa = a - n * D; pb = a - D; }
-  return { since: iso(a), until: iso(b), prevSince: iso(pa), prevUntil: iso(pb), days: Math.round((b - a) / D) + 1 };
-}
-/** The period picked in the URL: a preset (p=last_7d) or custom dates (from and to as YYYY-MM-DD, up to 92 days). */
-export function adPeriodOf(sp: Record<string, string | undefined>, def: AdPeriod): AdPeriod {
-  const ok = (d?: string) => !!d && /^\d{4}-\d\d-\d\d$/.test(d) && !isNaN(Date.parse(d));
-  if (ok(sp.from) && ok(sp.to) && sp.from! <= sp.to! && Date.parse(sp.to!) - Date.parse(sp.from!) <= 91 * 86_400_000) return `c:${sp.from}:${sp.to}`;
-  return AD_PERIODS.find(([k]) => k === sp.p)?.[0] ?? def;
-}
-export const vsLabel = (p: AdPeriod) => p === "today" ? "vs yesterday" : p === "yesterday" ? "vs day before" : p === "this_month" ? "vs same days last month" : p === "last_month" ? "vs month before" : "vs previous period";
-/** Today's date (YYYY-MM-DD) in a time zone. */
 export const todayIn = (tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
-
-export type PurchaseOrigin = "tracked" | "likely" | "general";
-const AD_SOURCES = /^(facebook|fb|instagram|ig|meta|meta_lead|google|gads|adwords|youtube)/i;
-/** Where one purchase came from. tracked: the student arrived through a tagged ad link or a Meta lead form.
- *  likely: a new app signup on a day ads were running, who bought within 30 days. general: everyone else
- *  (older students, renewals, imports, signups on days without ads). Days are "YYYY-MM-DD" in your business's zone. */
-export function purchaseOrigin(p: { source: string; utmSource?: string; signupDay: string; buyDay: string }, adDays: Set<string>): PurchaseOrigin {
-  if (AD_SOURCES.test(p.utmSource ?? "") || AD_SOURCES.test(p.source)) return "tracked";
-  if (p.source !== "appx_signup") return "general";
-  const gap = (Date.parse(`${p.buyDay}T00:00:00Z`) - Date.parse(`${p.signupDay}T00:00:00Z`)) / 86_400_000;
-  return adDays.has(p.signupDay) && gap >= 0 && gap <= 30 ? "likely" : "general";
-}
 
 /** CSS from an email design with the parts that can run code or pull in other files removed. Images over http(s) stay. */
 export function cleanCss(css: string) {

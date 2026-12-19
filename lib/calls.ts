@@ -1,106 +1,67 @@
-// Calls to hot students: what each call result means for the list and for automatic messages. Pure: no database here
-// (lib/calls-db.ts reads and writes call_logs; lib/domain.ts trigger() and advanceRun() ask autoDecision before sales emails).
-//   interested      -> no automatic sales message to the STUDENT for 7 days (any course): automations wait, then go on
-//   no_answer       -> hidden from the call list for 1 day; after 3 in a row, off the call list (gaveUp). Automatic offers still go.
-//   not_interested  -> that course is never offered again (a call about no course: nothing is)
-//   bought          -> same as not interested, for that course
-// The latest call decides: a later "interested" reopens a student, and an answered call resets the no-answer count.
+import { courseKey } from "./intent.ts";
+// What a sales call changes. Pure rules, no database: lib/call-log.ts stores the calls.
 
 export type Outcome = "interested" | "no_answer" | "not_interested" | "bought";
-export const OUTCOMES: Outcome[] = ["interested", "no_answer", "not_interested", "bought"];
-export const OUTCOME_LABEL: Record<Outcome, string> = { interested: "Interested", no_answer: "No answer", not_interested: "Not interested", bought: "Bought" };
-export const PAUSE_DAYS = 7;
-export const NO_ANSWER_HIDE_DAYS = 1;
-export const NO_ANSWER_MAX = 3;
+export const OUTCOMES: Record<Outcome, { label: string; tone: string; effect: string }> = {
+  interested: { label: "Interested", tone: "green", effect: "No automatic sales emails for 7 days. Back on the call list in 2 days." },
+  no_answer: { label: "No answer", tone: "orange", effect: "Back on the call list tomorrow. After 3 in a row, only when the student does something new in the app." },
+  not_interested: { label: "Not interested", tone: "gray", effect: "No automatic sales emails about this course any more, and what they did so far for it stops counting." },
+  bought: { label: "Bought", tone: "blue", effect: "This course stops counting and is not offered again. Record the enrollment on their page if it is missing." },
+};
+export type Call = { outcome: Outcome; course: string; at: Date };
+export const NEVER = new Date("9999-12-31T00:00:00Z");
+const DAY = 864e5, INTERESTED_PAUSE = 7, INTERESTED_BACK = 2, MISSES = 3;
 
-const DAY = 864e5;
-export type CallLog = { outcome: Outcome; at: Date };
-export type CallState = { hideUntil: Date | null; never: boolean; gaveUp: boolean; autoPauseUntil: Date | null };
-
-export const isOutcome = (v: unknown): v is Outcome => typeof v === "string" && (OUTCOMES as string[]).includes(v);
-
-export function callState(logs: CallLog[], now: Date): CallState {
-  void now; // the state is a fact about the calls; callers compare its dates with now
-  const sorted = logs.filter((l) => isOutcome(l.outcome) && !isNaN(+l.at)).sort((a, b) => +a.at - +b.at);
-  let never = false, noAnswers = 0, hideUntil: Date | null = null, autoPauseUntil: Date | null = null;
-  for (const l of sorted) {
-    if (l.outcome === "no_answer") {
-      noAnswers++;
-      hideUntil = new Date(+l.at + NO_ANSWER_HIDE_DAYS * DAY);
-    } else {
-      noAnswers = 0;
-      hideUntil = null;
-      if (l.outcome === "interested") { never = false; autoPauseUntil = new Date(+l.at + PAUSE_DAYS * DAY); }
-      else never = true;
-    }
-  }
-  return { hideUntil, never, gaveUp: noAnswers >= NO_ANSWER_MAX, autoPauseUntil };
+/** When the student is next due on the call list, and how many calls in a row went unanswered. `calls` may be in any order. */
+export function callState(calls: Call[]): { hideUntil: Date | null; misses: number; last: Call | null } {
+  const list = [...calls].sort((a, b) => +b.at - +a.at), last = list[0] ?? null;
+  let misses = 0;
+  while (list[misses]?.outcome === "no_answer") misses++;
+  if (!last) return { hideUntil: null, misses: 0, last };
+  if (last.outcome === "no_answer") return { hideUntil: misses >= MISSES ? NEVER : new Date(+last.at + DAY), misses, last };
+  // After "not interested" or "bought" that course scores nothing, so the student is only here again for something else they want.
+  return { hideUntil: new Date(+last.at + (last.outcome === "interested" ? INTERESTED_BACK : 1) * DAY), misses, last };
 }
 
-/** The calls that count for one course: those about that course and those about the student in general (no course). */
-export const forCourse = <T extends { courseId: number | null }>(logs: T[], courseId: number | null) => logs.filter((l) => l.courseId == null || l.courseId === courseId);
-
-export type AutoDecision = { action: "send" } | { action: "hold"; until: Date } | { action: "stop" };
-/**
- * Before an automatic sales message about `courseId` (null: about no course): "stop" when a call said not interested or bought for
- * that course (or about the student in general); "hold" until 7 days after the latest "interested" call about any course; else "send".
- * No answers never block: the offer may still go.
- */
-export function autoDecision(logs: (CallLog & { courseId: number | null })[], courseId: number | null, now: Date): AutoDecision {
-  if (callState(forCourse(logs, courseId), now).never) return { action: "stop" };
-  const until = callState(logs.filter((l) => l.outcome === "interested"), now).autoPauseUntil;
-  return until && +until > +now ? { action: "hold", until } : { action: "send" };
+/** True while automatic sales emails (about this course, if one is given) must not go to the student. */
+export function salesMailPaused(calls: Call[], course: string | null, now = new Date()): boolean {
+  const last = [...calls].sort((a, b) => +b.at - +a.at).find((c) => c.outcome !== "no_answer");
+  if (last?.outcome === "interested" && +now - +last.at < INTERESTED_PAUSE * DAY) return true;
+  const key = courseKey(course);
+  return !!key && calls.some((c) => (c.outcome === "not_interested" || c.outcome === "bought") && courseKey(c.course) === key);
 }
 
-const dayIn = (d: Date, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
-
-export type CallStatusKey = "call_now" | "retry" | "interested" | "bought" | "closed";
-/** The call column of Hot Leads: what to do next, and whether someone called today (in the workspace's timezone). */
-export function callStatus(logs: CallLog[], now: Date, tz: string): { key: CallStatusKey; label: string; calledToday: boolean; until: Date | null } {
-  const s = callState(logs, now), today = dayIn(now, tz);
-  const calledToday = logs.some((l) => !isNaN(+l.at) && dayIn(l.at, tz) === today);
-  const last = [...logs].sort((a, b) => +b.at - +a.at)[0];
-  if (s.never) return last?.outcome === "bought" ? { key: "bought", label: "Bought", calledToday, until: null } : { key: "closed", label: "Not interested", calledToday, until: null };
-  if (s.gaveUp) return { key: "closed", label: `No answer ×${NO_ANSWER_MAX}`, calledToday, until: null };
-  if (s.hideUntil && +s.hideUntil > +now) return { key: "retry", label: "No answer, try later", calledToday, until: s.hideUntil };
-  if (s.autoPauseUntil && +s.autoPauseUntil > +now) return { key: "interested", label: "Interested", calledToday, until: s.autoPauseUntil };
-  return { key: "call_now", label: "Call now", calledToday, until: null };
-}
-
-/** The key each outcome form carries so a double click or a resent form stores one call only (call_logs UNIQUE (workspace_id, idem)). */
-export const isIdem = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{32}$/.test(v);
-
-/** How a call is stored (lib/calls-db.ts recordCall): a second insert with the same (workspace_id, idem) is ignored. */
-export const RECORD_CALL_SQL = "INSERT IGNORE INTO call_logs (workspace_id, lead_id, course_id, outcome, note, user_id, idem, created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP())";
-
+// Append-only call log API used by Hot Leads forms and automated workflow checks.
+export const OUTCOME_LABEL = Object.fromEntries(Object.entries(OUTCOMES).map(([k, v]) => [k, v.label])) as Record<Outcome, string>;
+export const isOutcome = (v: unknown): v is Outcome => typeof v === "string" && Object.hasOwn(OUTCOMES, v);
+export type CallLog = { outcome: Outcome; at: Date; courseId: number | null };
 export type CallInput = { leadId: number; courseId: number | null; outcome: Outcome; note: string; idem: string };
-/** Reads the outcome form. */
+export type AutoDecision = { action: "send" } | { action: "hold"; until: Date } | { action: "stop" };
+export type CallStatusKey = "call_now" | "retry" | "interested" | "bought" | "closed";
+export const RECORD_CALL_SQL = "INSERT IGNORE INTO call_logs (workspace_id, lead_id, course_id, outcome, note, user_id, idem, created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP())";
+export const forCourse = <T extends { courseId: number | null }>(logs: T[], courseId: number | null) => logs.filter((l) => l.courseId == null || l.courseId === courseId);
+export function autoDecision(logs: CallLog[], courseId: number | null, now = new Date()): AutoDecision {
+  const scoped = forCourse(logs, courseId).sort((a, b) => +b.at - +a.at), last = scoped.find((c) => c.outcome !== "no_answer");
+  if (last?.outcome === "bought" || last?.outcome === "not_interested") return { action: "stop" };
+  if (last?.outcome === "interested" && +now - +last.at < 7 * DAY) return { action: "hold", until: new Date(+last.at + 7 * DAY) };
+  return { action: "send" };
+}
 export function parseCall(f: Record<string, unknown>): CallInput | { error: string } {
-  const str = (k: string) => String(f[k] ?? "").trim();
-  const leadId = Number(str("lead_id")), course = str("course_id"), courseId = course ? Number(course) : null;
-  if (!Number.isInteger(leadId) || leadId <= 0) return { error: "Student not found." };
-  if (courseId !== null && (!Number.isInteger(courseId) || courseId <= 0)) return { error: "Course not found." };
-  const outcome = str("outcome");
-  if (!isOutcome(outcome)) return { error: "Pick a call result." };
-  const idem = str("idem");
-  if (!isIdem(idem)) return { error: "This form is out of date. Reload the page and try again." };
-  return { leadId, courseId, outcome, note: str("note").slice(0, 500), idem };
+  const leadId = Number(f.lead_id), courseId = f.course_id == null || f.course_id === "" ? null : Number(f.course_id), outcome = f.outcome;
+  const note = String(f.note ?? "").trim().slice(0, 500), idem = String(f.idem ?? "");
+  if (!Number.isSafeInteger(leadId) || leadId < 1) return { error: "Choose a student." };
+  if (courseId !== null && (!Number.isSafeInteger(courseId) || courseId < 1)) return { error: "Choose a valid course." };
+  if (!isOutcome(outcome)) return { error: "Choose a call outcome." };
+  if (!/^[0-9a-f]{32}$/i.test(idem)) return { error: "Refresh the page and try again." };
+  return { leadId, courseId, outcome, note, idem };
+}
+export function callStatus(logs: CallLog[], now = new Date(), tz = "UTC") {
+  const ordered = [...logs].sort((a, b) => +b.at - +a.at), first = ordered[0] ?? null;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(now);
+  const calledToday = !!first && new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(first.at) === today;
+  const state = callState(ordered.map((x) => ({ outcome: x.outcome, course: "", at: x.at })));
+  const key: "call_now" | "retry" | "interested" | "bought" | "closed" = first?.outcome === "bought" ? "bought" : first?.outcome === "not_interested" ? "closed" : calledToday ? "interested" : state.misses ? "retry" : "call_now";
+  return { key, label: first ? OUTCOME_LABEL[first.outcome] : "Call now", calledToday, until: state.hideUntil };
 }
 
-/** A WhatsApp chat link for a phone number; a bare 10-digit number (or one with a leading 0) is taken as Indian (+91). */
-export function waLink(phone: string | null | undefined): string | null {
-  let d = String(phone ?? "").replace(/\D/g, "");
-  if (/^0\d{10}$/.test(d)) d = d.slice(1);
-  if (/^\d{10}$/.test(d)) d = `91${d}`;
-  return d.length >= 11 && d.length <= 15 ? `https://wa.me/${d}` : null;
-}
-
-/** "just now", "10m ago", "3h ago", "2d ago", or "never". */
-export function agoText(at: Date | null | undefined, now: Date): string {
-  if (!at || isNaN(+at)) return "never";
-  const s = Math.max(0, (+now - +at) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
-}
+// Compatibility helpers for the Hot Leads call form and its append-only call log.

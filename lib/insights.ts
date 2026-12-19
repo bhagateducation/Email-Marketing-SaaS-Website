@@ -14,15 +14,13 @@ const GROUPS: [RegExp, string][] = [
 /** A category guessed from a course name, or "" when nothing matches. */
 export const guessCategory = (name: string) => GROUPS.find(([re]) => re.test(name))?.[1] ?? "";
 
-export const AD_CHANNELS = ["Meta (Facebook / Instagram)", "Google Ads", "YouTube", "Telegram", "WhatsApp", "Influencer", "Offline / print", "Other"];
-
 type Stats = ReturnType<typeof appxStats>;
 export type Insight = { tone: "red" | "orange" | "green" | "blue" | "purple"; area: string; title: string; detail: string; impact: number; audience?: string; href?: string; cta?: string };
 const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)))((a / b) * 100) : 0); // one decimal under 10%, so 0.3% never shows as 0%
 const inr = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
 
 /** Ranked, data-backed suggestions. `impact` is a rough rupee or student count used only for ordering. */
-export function growthInsights(s: Stats, o: { spend?: number; goal?: number; monthNet?: number; dayOfMonth?: number; daysInMonth?: number } = {}): Insight[] {
+export function growthInsights(s: Stats, o: { goal?: number; monthNet?: number; dayOfMonth?: number; daysInMonth?: number } = {}): Insight[] {
   const out: Insight[] = [];
   const c = (e: string) => s.count[e] ?? 0;
   const aov = c("purchase") ? s.gross / c("purchase") : 0;
@@ -54,9 +52,6 @@ export function growthInsights(s: Stats, o: { spend?: number; goal?: number; mon
   const topCoupon = s.byCoupon[0];
   if (topCoupon && c("purchase") && pct(topCoupon.n, c("purchase")) >= 20) out.push({ tone: "purple", area: "Offers", title: `Coupon ${topCoupon.label} drives ${pct(topCoupon.n, c("purchase"))}% of sales`, impact: topCoupon.amt * 0.1,
     detail: "Your students respond to coupons. Run a short, dated offer for students who have not bought yet." });
-  if (o.spend) { const roas = s.net / o.spend;
-    out.push({ tone: roas >= 3 ? "green" : roas >= 1 ? "orange" : "red", area: "Ads", title: `Ads return ${roas.toFixed(1)}× what they cost`, impact: o.spend,
-      detail: roas >= 3 ? "Healthy return. Move budget toward the channel and course with the best return on the Ads & ROI tab." : `You spent ${inr(o.spend)} for ${inr(s.net)} in net sales. Pause the weakest channel and retarget students who signed up but did not buy.` }); }
   if (o.goal && o.dayOfMonth && o.daysInMonth) { const run = ((o.monthNet ?? 0) / o.dayOfMonth) * o.daysInMonth;
     out.push({ tone: run >= o.goal ? "green" : "orange", area: "Goal", title: run >= o.goal ? "On track for this month's goal" : `Projected ${pct(run, o.goal)}% of this month's goal`, impact: Math.abs(o.goal - run),
       detail: `At the current pace you reach ${inr(run)} of ${inr(o.goal)}.${run < o.goal ? ` You need about ${inr((o.goal - (o.monthNet ?? 0)) / Math.max(1, o.daysInMonth - o.dayOfMonth))} a day for the rest of the month.` : ""}` }); }

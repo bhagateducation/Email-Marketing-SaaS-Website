@@ -146,6 +146,29 @@ export const subscriptionAction = act(async (slug: string, _p: Result, fd: FormD
 });
 
 // ---------------------------------------------------------------- settings
+/** Points of the lead score. Every student's score is worked out again in the background. */
+export const saveScoring = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "settings.scoring");
+  if (s(fd, "intent") === "reset") {
+    await run("UPDATE workspaces SET scoring=NULL WHERE id=?", [ctx.ws.id]);
+  } else {
+    const raw: Record<string, number> = {};
+    for (const k of SIGNAL_KINDS) {
+      const v = n(fd, k);
+      if (v === null || v < 0 || v > WEIGHT_MAX) throw new Fail(`Each weight must be from 0 to ${WEIGHT_MAX} (decimals are rounded).`);
+      raw[k] = v;
+    }
+    const hl = n(fd, "halfLifeDays");
+    if (hl === null || hl < 1 || hl > HALF_LIFE_MAX) throw new Fail(`Half-life must be from 1 to ${HALF_LIFE_MAX} days.`);
+    raw.halfLifeDays = hl;
+    await run("UPDATE workspaces SET scoring=? WHERE id=?", [JSON.stringify(parseWeights(raw)), ctx.ws.id]);
+  }
+  await (await import("@/lib/scores")).queueRebuild(ctx.ws.id);
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.scoring_saved" });
+  revalidatePath(`/w/${slug}/settings`);
+  return { ok: "Saved. Scores are being updated; this takes a minute or two." };
+});
+
 export const saveSettings = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "settings.save");
   const name = s(fd, "name").slice(0, 120), tz = s(fd, "timezone"), color = s(fd, "color");
@@ -165,27 +188,6 @@ export const saveSettings = act(async (slug: string, _p: Result, fd: FormData) =
   await (await import("@/lib/sending-engine")).refreshSendingEngine(ctx.ws.id);
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.branding_saved" });
   revalidatePath(`/w/${slug}`, "layout");
-});
-
-/** Intent scoring weights (Settings). Each value is checked here; parseWeights then stores a complete, clean set. */
-export const saveScoring = act(async (slug: string, _p: Result, fd: FormData) => {
-  const ctx = await wsAction(slug, "settings.manage", "settings.scoring");
-  if (s(fd, "intent") === "reset") {
-    await run("UPDATE workspaces SET scoring=NULL WHERE id=?", [ctx.ws.id]);
-  } else {
-    const raw: Record<string, number> = {};
-    for (const k of SIGNAL_KINDS) {
-      const v = n(fd, k);
-      if (v === null || v < 0 || v > WEIGHT_MAX) throw new Fail(`Each weight must be from 0 to ${WEIGHT_MAX} (decimals are rounded).`);
-      raw[k] = v;
-    }
-    const hl = n(fd, "halfLifeDays");
-    if (hl === null || hl < 1 || hl > HALF_LIFE_MAX) throw new Fail(`Half-life must be from 1 to ${HALF_LIFE_MAX} days.`);
-    raw.halfLifeDays = hl;
-    await run("UPDATE workspaces SET scoring=? WHERE id=?", [JSON.stringify(parseWeights(raw)), ctx.ws.id]);
-  }
-  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.scoring_saved" });
-  revalidatePath(`/w/${slug}/settings`);
 });
 
 export const saveSender = act(async (slug: string, _p: Result, fd: FormData) => {
@@ -362,6 +364,7 @@ export const saveIntegration = act(async (slug: string, _p: Result, fd: FormData
   });
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.${intent || "settings"}` });
   revalidatePath(`/w/${slug}/integrations`);
+  revalidatePath(`/w/${slug}/integrations/appx`);
   return { ok: intent === "rotate_url" ? "New URLs created. Update every webhook in Appx: the old URLs stop working now." : intent === "rotate_secret" ? "New secret created. Update the header in every Appx webhook." : "Saved" };
 });
 
@@ -445,13 +448,13 @@ export const checkMailConnection = act(async (slug: string) => {
   return { ok: "Connection works: the mail server answered and accepted the login. Emails can go out." };
 });
 
-/** Sends a realistic sample through the real receiver, so institutes can see the whole path work before going live. */
+/** Exercise the receiver without adding a fake sale or changing the catalogue. */
 export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "integration.test");
-  const { integrationFor, handleAppx } = await import("@/lib/appx");
-  const { APPX_EVENTS } = await import("@/lib/appx-map");
+  const { integrationFor, previewWebhook } = await import("@/lib/appx");
+  const { APPX_EVENTS, isAppxEvent } = await import("@/lib/appx-map");
   const event = s(fd, "event");
-  if (!(event in APPX_EVENTS)) throw new Fail("Choose an event.");
+  if (!isAppxEvent(event)) throw new Fail("Choose an event.");
   const hookMode = s(fd, "source") === "webhook";
   const integ = hookMode ? await (await import("@/lib/appx")).hookFor(ctx.ws) : await integrationFor(ctx.ws);
   const course = await one("SELECT name FROM courses WHERE workspace_id=? ORDER BY id LIMIT 1", [ctx.ws.id]);
@@ -461,10 +464,9 @@ export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData
     transactionId: `TEST-${randomToken(4)}`, paymentAmount: "4999", price: "4999", purchaseLink: "https://example.test/course",
     testTitle: "Weekly Mock Test 1", marksObtained: "62", totalMarks: "100", status: "test",
   };
-  const r = await handleAppx(integ.token, event, JSON.stringify(sample), "application/json", integ.secret || null, hookMode ? "webhook" : "appx");
-  revalidatePath(`/w/${slug}`, "layout");
+  const r = await previewWebhook(integ, event, sample, hookMode ? "webhook" : "appx");
   if (r.status === "rejected") throw new Fail(`Sample rejected: ${r.note}`);
-  return { ok: `Sample ${APPX_EVENTS[event as keyof typeof APPX_EVENTS].label}: ${r.note}` };
+  return { ok: `${APPX_EVENTS[event].label} preview · ${r.note}. No sample data saved.` };
 });
 
 /**

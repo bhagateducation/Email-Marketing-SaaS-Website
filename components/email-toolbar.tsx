@@ -51,11 +51,11 @@ export function EmailToolbar({ upload, color = "#4f46e5" }: { upload?: Upload; c
             if (r && "url" in r && r.url) add(`<img src="${r.url}" alt="" width="560" style="max-width:100%;height:auto;border-radius:12px;display:block;margin:14px 0">\n`);
             else toast(r);
           }} />
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => file.current?.click()}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImageIcon className="h-3.5 w-3.5" />}Image</button>
+          <button type="button" className="btn btn-sm min-h-9 px-2.5" disabled={busy} onClick={() => file.current?.click()}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImageIcon className="h-3.5 w-3.5" />}Image</button>
         </>
       )}
-      {blocks.map(([l, Icon, html]) => <button key={l} type="button" className="btn btn-sm" onClick={() => add(html)}><Icon className="h-3.5 w-3.5" />{l}</button>)}
-      <select aria-label="Insert a personal field" className="input h-7 w-auto py-0 text-xs" value="" onChange={(e) => { if (e.target.value) add(e.target.value); }}>
+      {blocks.map(([l, Icon, html]) => <button key={l} type="button" className="btn btn-sm min-h-9 px-2.5" onClick={() => add(html)}><Icon className="h-3.5 w-3.5" />{l}</button>)}
+      <select aria-label="Insert a personal field" className="input h-9 w-auto min-w-0 max-w-full truncate py-0 text-[12px]" value="" onChange={(e) => { if (e.target.value) add(e.target.value); }}>
         <option value="">Personal field…</option>
         <option value="{{first_name|there}}">First name</option><option value="{{name}}">Full name</option><option value="{{course|our courses}}">Course</option>
         <option value="{{exam_link}}">Choose-your-exam link</option><option value="{{purchase_link}}">Purchase link</option><option value="{{institute}}">Institute</option><option value="{{score_percent}}">Test score %</option><option value="{{expiry_date}}">Access expiry date</option>

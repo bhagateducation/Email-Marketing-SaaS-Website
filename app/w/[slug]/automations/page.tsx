@@ -1,9 +1,9 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { EmailNav } from "@/components/email-nav";
 import { HELP } from "@/components/help";
 import { Workflow as WorkflowIcon, BookOpen, ClipboardCheck, FileText, Layers, Package, Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
-import { pj, q } from "@/lib/db";
+import { one, pj, q, type Row } from "@/lib/db";
 import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
 import { TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { autoMailAllowed, fmtDate, KINDS } from "@/lib/pure";
@@ -12,26 +12,36 @@ import { daysOf } from "@/lib/range";
 import { Mail as MailIcon } from "lucide-react";
 import { zoneOffsetSql } from "@/lib/pure";
 import { memo } from "@/lib/memo";
-import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tile, Upgrade } from "@/components/ui";
+import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Tile, Upgrade } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit, SwitchToggle, FilterMenu } from "@/components/client";
 import { addRevenuePack, bulkWorkflows, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
 import { readScope } from "@/lib/scope";
 
 export const metadata = { title: "Automations" };
 
-export default async function Automations({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string; kind?: string; trigger?: string }> }) {
+export default async function Automations({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string; kind?: string; trigger?: string; view?: string; page?: string }> }) {
   const { slug } = await params;
   const spx = await searchParams, tab = spx.tab ?? "";
   const ctx = await wsPage(slug, "automations.manage");
   if (ctx.access === "free") return <Upgrade slug={slug} feature="Automations" points={["Welcome, follow-up and win-back emails", "Runs by itself on app events"]} />;
   const id = ctx.ws.id, base = `/${slug}/automations`, tz = ctx.ws.timezone;
+  const page = Math.max(1, Math.min(1_000_000, Math.floor(Number(spx.page) || 1))), per = 50;
+  const insights = !tab && spx.view === "insights";
   // Run counts in one grouped pass over this business's runs, not two sub-queries per automation.
-  const flows = await q(
-    `SELECT w.*, COALESCE(c.runs,0) runs, COALESCE(c.running,0) running
-     FROM workflows w LEFT JOIN (SELECT workflow_id, COUNT(*) runs, SUM(status='running') running FROM workflow_runs WHERE workspace_id=? AND is_test=0 GROUP BY workflow_id) c ON c.workflow_id=w.id
-     WHERE w.workspace_id=? ORDER BY w.id`, [id, id]);
-  const failed = await q("SELECT * FROM jobs WHERE workspace_id=? AND status='failed' ORDER BY id DESC LIMIT 50", [id]);
-  const runs = tab === "runs" ? await q("SELECT r.*, w.name wf, l.email FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id LEFT JOIN leads l ON l.id=r.lead_id WHERE r.workspace_id=? ORDER BY r.id DESC LIMIT 100", [id]) : [];
+  const [workflows, runTotals] = tab === "runs" || tab === "failed" ? [[], []] : await Promise.all([
+    q(`SELECT id, name, status, trigger_type, trigger_config, NOT (steps <=> draft_steps) changed
+       FROM workflows WHERE workspace_id=? ORDER BY id`, [id]),
+    memo(`workflow-counts|${id}`, 10_000, () => q(
+      "SELECT workflow_id, COUNT(*) runs, SUM(status='running') running FROM workflow_runs WHERE workspace_id=? AND is_test=0 GROUP BY workflow_id", [id]), 30_000),
+  ]);
+  const totalsByWorkflow = new Map(runTotals.map((r) => [r.workflow_id, r]));
+  const flows: Row[] = workflows.map((w) => ({ ...w, runs: totalsByWorkflow.get(w.id)?.runs ?? 0, running: totalsByWorkflow.get(w.id)?.running ?? 0 }));
+  const [failed, runs, failedCount, runCount] = await Promise.all([
+    tab === "failed" ? q("SELECT id, type, attempts, last_error, created_at FROM jobs WHERE workspace_id=? AND status='failed' ORDER BY id DESC LIMIT ? OFFSET ?", [id, per, (page - 1) * per]) : [],
+    tab === "runs" ? q("SELECT r.id, r.workflow_id, r.is_test, r.status, r.step_index, r.note, r.created_at, w.name wf, l.email FROM workflow_runs r JOIN workflows w ON w.id=r.workflow_id LEFT JOIN leads l ON l.id=r.lead_id AND l.workspace_id=r.workspace_id WHERE r.workspace_id=? ORDER BY r.id DESC LIMIT ? OFFSET ?", [id, per, (page - 1) * per]) : [],
+    one("SELECT COUNT(*) n FROM jobs WHERE workspace_id=? AND status='failed'", [id]),
+    tab === "runs" ? one("SELECT COUNT(*) n FROM workflow_runs WHERE workspace_id=?", [id]) : null,
+  ]);
   const kindOf = (w: Record<string, unknown>) => pj<{ kind?: string }>(w.trigger_config as string, {}).kind ?? "";
   const scope = await readScope();
   const want = spx.kind ?? (scope || "all"); // all | general | course | test | digital | other
@@ -48,7 +58,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
   const [lim, use] = [await limitsFor(id), await usageFor(id)];
   // What the automations sent in the last 30 days: per day, and per workflow (test runs left out).
   const to30 = new Date(), from30 = new Date(+to30 - 30 * 864e5), d30 = daysOf(from30, to30, tz);
-  const [perDay, perFlow] = !tab ? await memo(`ac|${id}|${d30[0]}`, 60_000, () => Promise.all([
+  const [perDay, perFlow] = insights ? await memo(`ac|${id}|${d30[0]}`, 60_000, () => Promise.all([
     q(`SELECT DATE_FORMAT(CONVERT_TZ(m.created_at, '+00:00', ${zoneOffsetSql(tz, "m.created_at", from30, to30)}), '%Y-%m-%d') d, COALESCE(SUM(m.status='sent'),0) sent, COALESCE(SUM(m.status IN ('failed','bounced')),0) failed FROM messages m JOIN workflow_runs r ON r.id=m.run_id
        WHERE m.workspace_id=? AND r.is_test=0 AND m.created_at >= ? AND m.created_at < ? GROUP BY d`, [id, from30, to30]),
     q(`SELECT w.name label, COUNT(*) total, COALESCE(SUM(m.status='sent'),0) sent, COALESCE(SUM(m.opened_at IS NOT NULL),0) opened, COALESCE(SUM(m.clicked_at IS NOT NULL),0) clicked FROM messages m JOIN workflow_runs r ON r.id=m.run_id JOIN workflows w ON w.id=r.workflow_id
@@ -69,9 +79,13 @@ export default async function Automations({ params, searchParams }: { params: Pr
         </Modal>
               <FilterMenu bare />
       </PageHeader>
-      <EmailNav slug={slug} section="campaigns" current={tab === "runs" ? "runs" : tab === "failed" ? "failed" : "workflows"} can={ctx.can} note={failed.length ? { failed: `(${failed.length}${failed.length === 50 ? "+" : ""})` } : undefined} />
+      <EmailNav slug={slug} section="campaigns" current={tab === "runs" ? "runs" : tab === "failed" ? "failed" : "workflows"} can={ctx.can} note={Number(failedCount?.n) ? { failed: `(${Number(failedCount?.n).toLocaleString("en-IN")})` } : undefined} />
+      {!tab && <nav className="seg-tabs" aria-label="Automation views">
+        <Link href={`${base}?kind=${encodeURIComponent(want)}`} className="seg-tab" aria-current={!insights ? "page" : undefined}>Workflows</Link>
+        <Link href={`${base}?kind=${encodeURIComponent(want)}&view=insights`} className="seg-tab" aria-current={insights ? "page" : undefined}>Insights</Link>
+      </nav>}
       {!tab && (
-        <div className="mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-6" role="tablist" aria-label="Product type">
+        <div className="metric-grid mb-3" role="tablist" aria-label="Product type">
           {tiles.map(([k, label]) => {
             const mine = flows.filter((w) => k === "all" || (k === "general" ? !kindOf(w) : kindOf(w) === k)), on = mine.filter((w) => w.status === "active" && autoMailAllowed(ctx.ws.automail, w.trigger_type)).length;
             return (
@@ -80,7 +94,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
           })}
         </div>
       )}
-      {!tab && (perDay.length > 0 || perFlow.length > 0) && (
+      {insights && (perDay.length > 0 || perFlow.length > 0) && (
         <div className="mb-3 grid gap-3 xl:grid-cols-[1.7fr_1fr]">
           <Card title="Emails sent by automations" icon={<MailIcon />} sub="Last 30 days, test runs left out">
             <Chart kind="stacked" per="day" labels={d30.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[{ name: "Delivered", color: "#10b981", values: d30.map((d) => Number(dayMap.get(d)?.sent ?? 0)) }, { name: "Failed", color: "#ef4444", values: d30.map((d) => Number(dayMap.get(d)?.failed ?? 0)) }]} />
@@ -95,7 +109,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
           runs.length === 0 ? <Empty title="No runs yet" desc="Runs appear here when a trigger fires for a lead." /> : (
             <Table head={["Workflow", "Lead", "Status", "Steps done", "Note", "Started"]}>
               {runs.map((r) => (
-                <tr key={r.id}><td className="max-w-[200px]"><Link href={`${base}/${r.workflow_id}`} className="block truncate font-semibold text-ink hover:text-brand" title={r.wf}>{r.wf}</Link></td><td className="max-w-[200px] truncate" title={r.email ?? undefined}>{r.is_test ? "Test run" : r.email ?? "(removed)"}</td><td>{r.status === "manual" ? <Badge tone="orange">waiting for you</Badge> : <Badge>{r.status}</Badge>}</td><td>{r.step_index}</td><td className="max-w-[240px] truncate" title={r.note}>{r.note || "—"}</td><td className="whitespace-nowrap">{fmtDate(r.created_at, tz, true)}</td></tr>
+                <tr key={r.id}><td className="max-w-[200px]"><Link href={`${base}/${r.workflow_id}`} className="block break-words font-semibold text-ink hover:text-brand" title={r.wf}>{r.wf}</Link></td><td className="max-w-[200px] break-words" title={r.email ?? undefined}>{r.is_test ? "Test run" : r.email ?? "(removed)"}</td><td>{r.status === "manual" ? <Badge tone="orange">waiting for you</Badge> : <Badge>{r.status}</Badge>}</td><td>{r.step_index}</td><td className="max-w-[240px] break-words" title={r.note}>{r.note || "—"}</td><td className="whitespace-nowrap">{fmtDate(r.created_at, tz, true)}</td></tr>
               ))}
             </Table>
           )
@@ -103,7 +117,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
           failed.length === 0 ? <Empty title="No failed jobs" desc="Jobs that still fail after 4 attempts are listed here for review." /> : (
             <Table head={["Job", "Attempts", "Last error", "When", ""]}>
               {failed.map((j) => (
-                <tr key={j.id}><td className="font-semibold text-ink">{String(j.type).replace(".", " ")}</td><td>{j.attempts}</td><td className="max-w-[320px] truncate" title={j.last_error}>{j.last_error}</td><td className="whitespace-nowrap">{fmtDate(j.created_at, tz, true)}</td>
+                <tr key={j.id}><td className="font-semibold text-ink">{String(j.type).replace(".", " ")}</td><td>{j.attempts}</td><td className="max-w-[320px] break-words" title={j.last_error}>{j.last_error}</td><td className="whitespace-nowrap">{fmtDate(j.created_at, tz, true)}</td>
                   <td><div className="flex justify-end gap-1.5"><ActionButton action={retryJob.bind(null, slug)} fields={{ id: j.id, intent: "retry" }}>Retry</ActionButton><ActionButton action={retryJob.bind(null, slug)} fields={{ id: j.id, intent: "dismiss" }}>Dismiss</ActionButton></div></td></tr>
               ))}
             </Table>
@@ -121,12 +135,12 @@ export default async function Automations({ params, searchParams }: { params: Pr
               const on = isOn(w), kind = kindOf(w);
               return (
               <tr key={w.id} data-id={w.id}>
-                <td className="max-w-[280px]"><Link href={`${base}/${w.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>{w.status !== "draft" && w.steps !== w.draft_steps && <span className="text-xs text-amber-700">unpublished changes</span>}{pj<{ manual?: number }>(w.trigger_config, {}).manual ? <span className="ml-1 text-xs text-mute">· manual</span> : null}</td>
+                <td className="max-w-[280px]"><Link href={`${base}/${w.id}`} className="block break-words font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>{w.status !== "draft" && !!Number(w.changed) && <span className="text-[11px] text-amber-700">unpublished changes</span>}{pj<{ manual?: number }>(w.trigger_config, {}).manual ? <span className="ml-1 text-[11px] text-mute">· manual</span> : null}</td>
                 <td className="whitespace-nowrap">{TRIGGERS[w.trigger_type as keyof typeof TRIGGERS]?.label}</td>
-                <td>{kind ? <Badge tone="blue">{KINDS.find(([k]) => k === kind)?.[1]}</Badge> : <span className="text-xs text-mute" title="Runs for every product: courses, test series, digital and other. Open the editor and pick one product to limit it.">All products</span>}</td>
+                <td>{kind ? <Badge tone="blue">{KINDS.find(([k]) => k === kind)?.[1]}</Badge> : <span className="text-[12px] text-mute" title="Runs for every product: courses, test series, digital and other. Open the editor and pick one product to limit it.">All products</span>}</td>
                 <td><div className="flex items-center gap-2"><SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={on} label={`${w.name}: ${on ? "on" : "off"}`} confirmOn={kind ? "Switch this automation on? It will email students for new events from now on." : "Switch this automation on? It runs for every product, including test series. Pick one product in the editor to limit it."} />
-                  <span className={`text-xs font-semibold ${on ? "text-emerald-700" : "text-mute"}`}>{on ? "On" : w.status === "draft" ? "Draft" : "Off"}</span></div></td>
-                <td className="whitespace-nowrap text-sm">{Number(w.runs) ? <>{Number(w.runs).toLocaleString("en-IN")} students{Number(w.running) ? <span className="text-mute"> · {Number(w.running)} in progress</span> : null}</> : <span className="text-mute">Not run yet</span>}</td>
+                  <span className={`text-[12px] font-semibold ${on ? "text-emerald-700" : "text-mute"}`}>{on ? "On" : w.status === "draft" ? "Draft" : "Off"}</span></div></td>
+                <td className="whitespace-nowrap text-[12.5px]">{Number(w.runs) ? <>{Number(w.runs).toLocaleString("en-IN")} students{Number(w.running) ? <span className="text-mute"> · {Number(w.running)} in progress</span> : null}</> : <span className="text-mute">Not run yet</span>}</td>
                 <td className="text-right"><Link href={`${base}/${w.id}`} className="btn btn-sm">Edit</Link></td>
               </tr>
             ); })}
@@ -134,6 +148,13 @@ export default async function Automations({ params, searchParams }: { params: Pr
           </>
         )}
       </Card>
+      {(tab === "runs" || tab === "failed") && Number(tab === "runs" ? runCount?.n : failedCount?.n) > per && <nav aria-label="Automation history pages" className="mt-3 flex items-center justify-between gap-2 text-xs">
+        <span>Page {page} of {Math.ceil(Number(tab === "runs" ? runCount?.n : failedCount?.n) / per)}</span>
+        <div className="flex gap-2">
+          {page > 1 && <Link className="btn btn-sm" href={`${base}?tab=${tab}&page=${page - 1}`}>Previous</Link>}
+          {page * per < Number(tab === "runs" ? runCount?.n : failedCount?.n) && <Link className="btn btn-sm" href={`${base}?tab=${tab}&page=${page + 1}`}>Next</Link>}
+        </div>
+      </nav>}
     </>
   );
 }

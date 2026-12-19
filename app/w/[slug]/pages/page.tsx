@@ -1,26 +1,26 @@
-import Link from "next/link";
+import { Suspense } from "react";
+import { PageDirectory } from "./directory";
 import { HELP } from "@/components/help";
-import { LayoutTemplate as LayoutTemplateIcon } from "lucide-react";
-import { Eye, Plus } from "lucide-react";
+import { LayoutTemplate as LayoutTemplateIcon, Plus } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
-import { PAGE_TYPES, pageUrl } from "@/lib/domain";
-import { fmtDate } from "@/lib/pure";
-import { Badge, Card, Empty, Field, PageHeader, Select, Table } from "@/components/ui";
-import { ActionForm, CopyButton, Modal, Submit } from "@/components/client";
+import { PAGE_TYPES } from "@/lib/domain";
+import { Card, Field, PageHeader, Select } from "@/components/ui";
+import { ActionForm, Modal, Submit } from "@/components/client";
 import { createPage } from "@/app/actions/content";
 
 export const metadata = { title: "Landing pages" };
 
-export default async function Pages({ params }: { params: Promise<{ slug: string }> }) {
+export default async function Pages({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ status?: string; page?: string }> }) {
   const { slug } = await params;
   const ctx = await wsPage(slug, "pages.manage");
   const id = ctx.ws.id;
-  const pages = await q("SELECT p.*, c.name course, (SELECT COUNT(*) FROM lead_activities a WHERE a.workspace_id=p.workspace_id AND a.type='form.submitted' AND a.detail = CONCAT('Page: ', p.title)) submissions FROM pages p LEFT JOIN courses c ON c.id=p.course_id WHERE p.workspace_id=? ORDER BY p.id DESC", [id]);
+  const sp = await searchParams;
+  const status = sp.status === "published" || sp.status === "draft" ? sp.status : "";
+  const page = Math.max(1, Math.min(1_000_000, Math.floor(Number(sp.page) || 1)));
   const opt = async (t: string) => (await q(`SELECT id, name FROM ${t} WHERE workspace_id=? ORDER BY name`, [id])).map((r) => [r.id, r.name] as [number, string]);
-  const [courses, batches, offers] = [await opt("courses"), await opt("batches"), await opt("offers")];
-  const [lim, use] = [await limitsFor(id), await usageFor(id)];
+  const [courses, batches, offers, lim, use] = await Promise.all([opt("courses"), opt("batches"), opt("offers"), limitsFor(id), usageFor(id)]);
 
   return (
     <>
@@ -36,24 +36,9 @@ export default async function Pages({ params }: { params: Promise<{ slug: string
           </ActionForm>
         </Modal>
       </PageHeader>
-      <Card title="All landing pages" icon={<LayoutTemplateIcon />} sub={`${pages.length} ${pages.length === 1 ? "page" : "pages"}`} pad={false}>
-        {pages.length === 0 ? <Empty title="No landing pages yet" desc="Create a course, batch, demo, scholarship or offer page and share the link to capture enquiries." /> : (
-          <Table head={["Page", "Type", "Status", "Submissions", "Published", ""]}>
-            {pages.map((p) => (
-              <tr key={p.id}>
-                <td className="max-w-[260px]"><Link href={`/${slug}/pages/${p.id}`} className="block truncate font-semibold text-ink hover:text-brand" title={p.title}>{p.title}</Link><span className="block truncate text-xs text-mute">/{p.slug}{p.course ? ` · ${p.course}` : ""}</span></td>
-                <td>{PAGE_TYPES[p.type]}</td><td><Badge>{p.status}</Badge></td><td>{p.submissions}</td>
-                <td className="whitespace-nowrap">{p.published_at ? fmtDate(p.published_at, ctx.ws.timezone) : <span className="text-mute">Not yet</span>}</td>
-                <td><div className="flex justify-end gap-1.5">
-                  <a href={p.status === "published" ? pageUrl(slug, p.slug) : `${pageUrl(slug, p.slug)}?preview=${p.preview_token}`} target="_blank" rel="noreferrer" className="btn btn-sm" title={p.status === "published" ? "Open the live page" : "Open a private preview of this draft"}><Eye className="h-3.5 w-3.5" />{p.status === "published" ? "View" : "Preview"}</a>
-                  {p.status === "published" && <CopyButton text={pageUrl(slug, p.slug)} />}
-                  <Link href={`/${slug}/pages/${p.id}`} className="btn btn-sm">Edit</Link>
-                </div></td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Card>
+      <Suspense key={status + page} fallback={<Card title="Landing pages"><p role="status" className="text-sm text-mute">Loading pages…</p></Card>}>
+        <PageDirectory id={id} slug={slug} tz={ctx.ws.timezone} status={status} page={page} />
+      </Suspense>
     </>
   );
 }

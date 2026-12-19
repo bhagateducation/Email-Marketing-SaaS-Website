@@ -2,10 +2,10 @@ import { one, q, run, tx, pj, isDup, updateWsJson, type Row } from "./db";
 import { bump } from "./live";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
-import { APPX_EVENTS, applyMap, isDemoVideo, normalize, parseBody, phoneKey, razorpayEvent, parseWhen, resolveStudent, scoreBand, type AppxEvent } from "./appx-map";
+import { applyMap, CLASS_EVENTS, courseOfVideo, isAppxEvent, isDemoVideo, normalize, parseBody, pick, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
+import { addSignals, rescore } from "./scores";
 import { escapeHtml, hmac, isEmail, randomToken, safeEqual, sha256 } from "./pure";
 import { cleanHtml } from "./mail";
-import { addSignal } from "./intent-db";
 import { openSecret, sealSecret } from "./secret-box";
 export { openSecret, sealSecret };
 
@@ -29,16 +29,37 @@ export async function hookFor(ws: Row): Promise<Hook> {
 export async function integrationFor(ws: Row): Promise<Integration> {
   const cur = pj<Partial<Integration>>(ws.integration, {});
   if (cur.token) return { token: cur.token, secret: openSecret(cur.secret), consent: cur.consent ?? true };
-  const next = { token: randomToken(16), secret: randomToken(16), consent: true };
-  await run("UPDATE workspaces SET integration=? WHERE id=? AND integration IS NULL", [JSON.stringify({ ...next, secret: sealSecret(next.secret) }), ws.id]);
-  const saved = pj<Integration>((await one("SELECT integration FROM workspaces WHERE id=?", [ws.id]))?.integration, next);
-  return { ...saved, secret: openSecret(saved.secret) };
+  // Other providers may already occupy this JSON column. Merge only missing fields,
+  // and keep the first token even when several admins open setup at the same time.
+  const saved = await updateWsJson<Integration>(ws.id, "integration", (settings) => {
+    if (settings.token) return;
+    settings.token = randomToken(16);
+    settings.secret ??= sealSecret(randomToken(16));
+    settings.consent ??= false;
+  });
+  return { token: saved.token, secret: openSecret(saved.secret), consent: saved.consent ?? true };
 }
 
 type Out = { code: number; status: "processed" | "duplicate" | "rejected" | "logged" | "ignored"; note: string; leadId?: number | null };
 
+/** Exercise the actual receiver without retaining sample data, announcements, or queued sends.
+ * handleAppx uses the ambient transaction. A savepoint also works inside an existing transaction. */
+export async function previewWebhook(integ: Integration, event: AppxEvent, sample: Record<string, string>, source: "appx" | "webhook") {
+  return tx(async (c) => {
+    await c.query("SAVEPOINT sample_webhook");
+    try {
+      const { status, note } = await handleAppx(integ.token, event, JSON.stringify(sample), "application/json", integ.secret || null, source);
+      return { status, note };
+    } finally {
+      await c.query("ROLLBACK TO SAVEPOINT sample_webhook");
+      await c.query("RELEASE SAVEPOINT sample_webhook");
+    }
+  });
+}
+
 /** Receives one Appx webhook. The URL token identifies the workspace; the optional header secret proves it is Appx. */
 export async function handleAppx(token: string, event: string, raw: string, contentType: string, secretHeader: string | null, source: "appx" | "webhook" = "appx"): Promise<Out> {
+  if (event === "video-watched") return handleVideo(token, raw, contentType, secretHeader, source);
   try {
     return await tx(() => processAppx(token, event, raw, contentType, secretHeader, source));
   } catch (e) {
@@ -50,33 +71,106 @@ export async function handleAppx(token: string, event: string, raw: string, cont
   }
 }
 
+/** The endpoint's settings, and why this call must be refused (wrong secret, suspended business), if it must. */
+async function checkSender(ws: Row, secretHeader: string | null, source: "appx" | "webhook"): Promise<{ integ: Integration | Hook; deny: Out | null }> {
+  const stored = pj<Partial<Integration> & { hook?: { secret?: string } }>(ws.integration, {});
+  const integ = source === "webhook" ? await hookFor(ws) : { token: stored.token ?? "", secret: openSecret(stored.secret), consent: stored.consent ?? true };
+  // A secret that was set but can no longer be opened (app key changed without APP_SECRET_OLD) must not turn into "no secret".
+  const sealed: unknown = source === "webhook" ? stored.hook?.secret : stored.secret;
+  const no = (code: number, note: string) => ({ integ, deny: { code, status: "rejected", note } as Out });
+  if (typeof sealed === "string" && sealed.startsWith("v2.") && !openSecret(sealed)) return no(401, "the webhook secret cannot be read with the current app key: create a new secret");
+  if (integ.secret && !safeEqual(integ.secret, secretHeader)) return no(401, "missing or wrong X-Webhook-Secret header");
+  if (ws.status === "suspended") return no(403, "workspace suspended");
+  return { integ, deny: null };
+}
+
+/**
+ * "Video watched" arrives far more often than every other event together (thousands an hour in the evening), so it has its own light path:
+ * the business's row is not locked, so sales and signups never wait behind videos, and a view updates one row in video_views instead of
+ * adding a row to the event log that analytics reads. Refusals are logged, the same reason at most once in 10 minutes.
+ */
+async function handleVideo(token: string, raw: string, contentType: string, secretHeader: string | null, source: "appx" | "webhook"): Promise<Out> {
+  if (!/^[a-f0-9]{32}$/.test(token)) return { code: 404, status: "rejected", note: "unknown endpoint" };
+  const ws = await one(`SELECT id, status, integration FROM workspaces WHERE ${source === "webhook" ? "hook_token" : "appx_token"}=?`, [token]);
+  if (!ws) return { code: 404, status: "rejected", note: "unknown endpoint" };
+  const { integ, deny } = await checkSender(ws, secretHeader, source);
+  let out: Out;
+  if (deny) out = deny;
+  else if (raw.length > 64000) out = { code: 413, status: "rejected", note: "payload too large" };
+  else try {
+    const body = parseBody(raw, contentType);
+    return await recordVideo(ws, integ, normalize(source === "webhook" ? applyMap(body, (integ as Hook).map) : body, "video-watched"));
+  } catch (e) {
+    if (!(e instanceof Fail)) throw e;
+    out = { code: 200, status: "rejected", note: e.message };
+  }
+  const note = out.note.slice(0, 480);
+  if (!(await one("SELECT id FROM inbound_events WHERE workspace_id=? AND source=? AND status='rejected' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE) AND event='video-watched' AND note=? LIMIT 1", [ws.id, source, note]))) {
+    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, body_hash, payload) VALUES (?,?,'video-watched','rejected',?,?,?)", [ws.id, source, note, sha256("video-watched" + raw), out.code === 200 ? raw : ""]);
+    bump(ws.id);
+  }
+  return out;
+}
+
+async function recordVideo(ws: Row, integ: Integration, d: ReturnType<typeof normalize>): Promise<Out> {
+  const wsId = ws.id as number, title = d.video.slice(0, 190), digits = d.phone.replace(/\D/g, "").slice(-10);
+  if (!title) throw new Fail("No video title in payload (map videoTitle).");
+  let lead: Row | null = null;
+  if (isEmail(d.email)) lead = await one("SELECT id, phone FROM leads WHERE workspace_id=? AND email=?", [wsId, d.email]);
+  else if (digits.length === 10) {
+    // No email: the phone finds the student, but only when it belongs to exactly one (brothers and sisters share numbers).
+    const same = await q("SELECT id, phone FROM leads WHERE workspace_id=? AND phone_key=? LIMIT 2", [wsId, digits]);
+    if (same.length === 1) lead = same[0];
+  }
+  if (!lead) {
+    if (!isEmail(d.email)) throw new Fail("No valid email in payload (map email or userEmail).");
+    // Not tagged "app-user": someone who bought long ago would then count as "signed up, not bought" and get sales emails.
+    lead = await upsertLead(wsId, { email: d.email, name: d.name, phone: d.phone, source: "appx", tags: "video-watcher", consent: integ.consent,
+      consentText: "Collected in your business's Appx app (institute confirms students agreed to email)" });
+  } else if (!lead.phone && d.phone) await run("UPDATE leads SET phone=? WHERE id=? AND (phone IS NULL OR phone='')", [d.phone, lead.id]);
+  const name = courseOfVideo(d.course).slice(0, 160);
+  const course = name ? await one("SELECT id FROM courses WHERE workspace_id=? AND name=? ORDER BY id LIMIT 1", [wsId, name]) : null;
+  const sent = parseWhen(d.when), now = new Date(), at = sent && sent < now ? sent : now;
+  at.setMilliseconds(0); // DATETIME keeps whole seconds; a resend must compare as equal, not later
+  // Appx resends the same view on retry: only a later time counts as watching again. "views" comes first because MariaDB assigns left to right.
+  await run(`INSERT INTO video_views (workspace_id, lead_id, video_key, course_id, course, title, demo, first_at, last_at) VALUES (?,?,?,?,?,?,?,?,?)
+    ON DUPLICATE KEY UPDATE views = views + IF(VALUES(last_at) > last_at, 1, 0), course_id = COALESCE(VALUES(course_id), course_id), first_at = LEAST(first_at, VALUES(first_at)), last_at = GREATEST(last_at, VALUES(last_at))`,
+    [wsId, lead.id, sha256(`${name}\n${title}`.toLowerCase()), course?.id ?? null, name, title, isDemoVideo(title) ? 1 : 0, at, at]);
+  await rescore(wsId, [lead.id]);
+  return { code: 200, status: "processed", note: `Video watched: ${title}`, leadId: lead.id };
+}
+
 async function processAppx(token: string, event: string, raw: string, contentType: string, secretHeader: string | null, source: "appx" | "webhook"): Promise<Out> {
-  if (!(event in APPX_EVENTS)) return { code: 404, status: "rejected", note: "unknown event" };
+  if (!isAppxEvent(event)) return { code: 404, status: "rejected", note: "unknown event" };
   if (!/^[a-f0-9]{32}$/.test(token)) return { code: 404, status: "rejected", note: "unknown endpoint" };
   // Indexed, exact lookup: only this business's row is read and locked.
   const ws = await one(`SELECT * FROM workspaces WHERE ${source === "webhook" ? "hook_token" : "appx_token"}=? FOR UPDATE`, [token]);
   if (!ws) return { code: 404, status: "rejected", note: "unknown endpoint" };
-  const stored = pj<Partial<Integration>>(ws.integration, {});
-  const integ = source === "webhook" ? await hookFor(ws) : { token, secret: openSecret(stored.secret), consent: stored.consent ?? true };
-  // A secret that was set but can no longer be opened (app key changed without APP_SECRET_OLD) must not turn into "no secret".
-  const sealedButUnreadable = (v: unknown) => typeof v === "string" && v.startsWith("v2.") && !openSecret(v);
-  const unreadable = sealedButUnreadable(source === "webhook" ? pj<{ hook?: { secret?: string } }>(ws.integration, {}).hook?.secret : stored.secret);
-  const log = async (o: Out, payload = raw) => {
+  const { integ, deny } = await checkSender(ws, secretHeader, source);
+  const rawHash = sha256(event + raw);
+  const log = async (o: Out, payload = raw, hash = rawHash) => {
     bump(ws.id); // after the transaction commits, open pages of this business refresh
-    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, source, event, o.status, o.note.slice(0, 480), o.leadId ?? null, sha256(event + raw), payload]);
+    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, source, event, o.status, o.note.slice(0, 480), o.leadId ?? null, hash, payload]);
     return o;
   };
-  if (unreadable) return log({ code: 401, status: "rejected", note: "the webhook secret cannot be read with the current app key: create a new secret" }, "");
-  if (integ.secret && !safeEqual(integ.secret, secretHeader)) return log({ code: 401, status: "rejected", note: "missing or wrong X-Webhook-Secret header" }, "");
-  if (ws.status === "suspended") return log({ code: 403, status: "rejected", note: "workspace suspended" });
+  if (deny) return log(deny, deny.code === 401 ? "" : raw);
   if (raw.length > 64000) return log({ code: 413, status: "rejected", note: "payload too large" }, "");
-  // Appx resends the same body on retry: treat an identical body within 24 hours as already handled.
-  if (await one("SELECT id FROM inbound_events WHERE workspace_id=? AND body_hash=? AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)", [ws.id, sha256(event + raw)])) {
+  const parsed = parseBody(raw, contentType);
+  // Retries can arrive in a different key order or encoding. Keep checking the
+  // original raw hash too for deliveries received just before this deployment.
+  const hash = sha256(JSON.stringify([event, Object.keys(parsed).sort().map((k) => [k, parsed[k]])]));
+  if (await one("SELECT id FROM inbound_events WHERE workspace_id=? AND body_hash IN (?,?) AND source=? AND event=? AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY) LIMIT 1", [ws.id, hash, rawHash, source, event])) {
     return { code: 200, status: "duplicate", note: "already processed" };
   }
-    const body = source === "webhook" ? applyMap(parseBody(raw, contentType), (integ as Hook).map) : parseBody(raw, contentType);
-    // Analytics reads the stored payload, so a webhook's payload is kept under the panel's own field names.
-    return await log(await apply(ws, integ, event as AppxEvent, normalize(body, event)), source === "webhook" ? JSON.stringify(body) : raw);
+  const body = source === "webhook" ? applyMap(parsed, (integ as Hook).map) : parsed;
+  if (Object.hasOwn(CLASS_EVENTS, event)) {
+    const title = pick(body, "title", "classTitle");
+    if (!title) throw new Fail("No class title in payload (map title).");
+    const note = [title, pick(body, "courseName"), pick(body, "subject"), pick(body, "category"), pick(body, "datetime", "time")].filter(Boolean).join(" · ");
+    return log({ code: 200, status: "logged", note }, JSON.stringify(body), hash);
+  }
+  // Analytics reads the stored payload, so a webhook's payload is kept under the panel's own field names.
+  return log(await apply(ws, integ, event, normalize(body, event)), source === "webhook" ? JSON.stringify(body) : raw, hash);
 }
 
 async function courseFor(wsId: number, d: ReturnType<typeof normalize>, create: boolean) {
@@ -104,7 +198,7 @@ export async function refreshCourseLinks(wsId: number) {
   let links = 0, prices = 0;
   const events = await q("SELECT event, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook') AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 180 DAY) ORDER BY id DESC LIMIT 5000", [wsId]);
   for (const e of events) {
-    const d = normalize(parseBody(String(e.payload ?? "")), e.event);
+    const d = normalize(parseBody(String(e.payload ?? "")));
     const c = (d.courseId && byId.get(String(d.courseId))) || (d.course && byName.get(d.course.toLowerCase()));
     if (!c) continue;
     if (d.link && !seen.has(c.id)) {
@@ -130,6 +224,18 @@ async function draftAnnouncement(wsId: number, name: string, subject: string, ht
 }
 
 async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnType<typeof normalize>): Promise<Out> {
+  // Even a retry with different metadata must not create a second lead, edit a
+  // course, change a score or enqueue an ad conversion for an existing payment.
+  if (event === "purchase" && d.txn) {
+    const existing = await one("SELECT lead_id FROM enrollments WHERE workspace_id=? AND payment_ref=?", [ws.id, d.txn]);
+    if (existing) return { code: 200, status: "duplicate", note: `Transaction ${d.txn} already recorded`, leadId: existing.lead_id };
+  }
+  const out = await applyEvent(ws, integ, event, d);
+  if (out.leadId) await rescore(ws.id, [out.leadId]);
+  return out;
+}
+
+async function applyEvent(ws: Row, integ: Integration, event: AppxEvent, d: ReturnType<typeof normalize>): Promise<Out> {
   const wsId = ws.id as number;
   const ok = (note: string, leadId?: number | null): Out => ({ code: 200, status: "processed", note, leadId });
 
@@ -153,42 +259,20 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
     return { code: 200, status: "logged", note: `Test uploaded: ${d.test || "untitled"}${drafted ? " · announcement draft created in Campaigns" : ""}` };
   }
 
-  // A student may arrive with only a phone number (Appx often sends no email, above all on video events). resolveStudent (lib/appx-map.ts)
-  // picks the lead: by phone (leads.phone_key) when the name fits, else a placeholder address that is never emailed (lib/mail.ts, MAILABLE).
-  const pk = phoneKey(d.phone);
-  const samePhone = pk ? await q<{ id: number; email: string; name: string }>("SELECT id, email, name FROM leads WHERE workspace_id=? AND phone_key=? ORDER BY id DESC LIMIT 20", [wsId, pk]) : [];
-  const emailTaken = isEmail(d.email) && !!(await one("SELECT id FROM leads WHERE workspace_id=? AND email=?", [wsId, d.email]));
-  const who = resolveStudent(d, samePhone, emailTaken);
-  if (!who) throw new Fail("No valid email or phone in payload (map email or phone).");
-  if (who.upgradeFrom) {
-    // First seen with only a phone, now with a real email: the same student keeps their history under the real address.
-    try { await run("UPDATE leads SET email=? WHERE id=? AND workspace_id=?", [who.email, who.upgradeFrom, wsId]); }
-    catch (e) { if (!isDup(e)) throw e; } // the address was taken meanwhile: the event goes to that lead
-  }
-  const email = who.email;
+  if (!isEmail(d.email)) throw new Fail("No valid email in payload (map email or userEmail).");
   // Every event that names a course adds it to the catalogue, with the app's purchase link when Appx sends one.
   const course = await courseFor(wsId, d, ["purchase", "refund", "payment-cancelled", "demo-lead"].includes(event));
-  const source = { signup: "appx_signup", "demo-lead": "appx_demo", contact: "website_contact", "video-watched": "appx_video" }[event as string] ?? "appx";
-  const eventTag: Record<string, string> = { signup: "app-user", "demo-lead": "demo", "payment-cancelled": "cancelled-payment", purchase: "buyer", "test-submitted": "test-taker", refund: "refunded", contact: "website-contact", "video-watched": "video-watcher" };
+  const source = { signup: "appx_signup", "demo-lead": "appx_demo", contact: "website_contact" }[event as string] ?? "appx";
+  const eventTag: Record<string, string> = { signup: "app-user", "demo-lead": "demo", "payment-cancelled": "cancelled-payment", purchase: "buyer", "test-submitted": "test-taker", refund: "refunded", contact: "website-contact" };
   const tags = [eventTag[event], d.district && `district:${slugTag(d.district)}`, d.state && `state:${slugTag(d.state)}`, d.status && `appx:${slugTag(d.status)}`].filter(Boolean).join(",");
   const lead = await upsertLead(wsId, {
-    email, name: d.name, phone: d.phone, source, courseId: course?.id ?? null, tags, fillOnly: who.fillOnly,
-    // Consent only for an address the payload itself carried, never for one found by phone.
-    consent: who.consent && integ.consent, consentText: "Collected in your business's Appx app (institute confirms students agreed to email)",
+    email: d.email, name: d.name, phone: d.phone, source, courseId: course?.id ?? null, tags,
+    consent: integ.consent, consentText: "Collected in your business's Appx app (institute confirms students agreed to email)",
   });
   const L = lead.id;
-  // Buying intent (lib/intent.ts): video, demo-lead, test-submitted, payment-cancelled and contact each add one weighted signal.
-  // apply() only runs for a new event (an identical body within 24 hours is answered "duplicate" before this), so Appx retries add none.
-  // addSignal never throws. A signal is dated when the event happened (its own time, such as "16 Dec 2026, 10:11 PM" IST, R4); a missing,
-  // unreadable or future time (a demo booked for later) counts from now.
-  // A failed payment is often reported twice (Appx's cancelled payment and Razorpay's payment.failed, with different bodies and Appx sends no
-  // payment id), so it counts once per course per hour. Other events count once per transaction id when they carry one.
-  const signal = (kind: string = event, ref?: string | null) => addSignal(ws, kind, L, course?.id ?? null, parseWhen(d.when),
-    ref !== undefined ? ref : event === "payment-cancelled" ? `${course?.id ?? ""}-${new Date().toISOString().slice(0, 13)}` : d.txn ? `${course?.id ?? ""}-${d.txn}` : null);
+  await addSignals(wsId, L, event, d, course?.name ?? d.course);
   const extra: Record<string, string> = { test_title: d.test, marks: d.marks, total_marks: d.total, amount: d.amount ? String(d.amount) : "", purchase_link: d.link };
   const key = d.txn || d.when || "";
-  // Tell Meta about real purchases and leads (Conversions API), when switched on. Never fails the webhook.
-  try { await (await import("./ads")).queueMetaEvent(ws, event, d, JSON.stringify(d)); } catch { /* ads are optional */ }
 
   switch (event) {
     case "signup": {
@@ -198,20 +282,11 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
       if (lead.created && !(await one("SELECT 1 FROM workflows WHERE workspace_id=? AND trigger_type='app.signup' AND status='active'", [wsId]))) await trigger(wsId, "lead.created", L, { courseId: course?.id });
       return ok(lead.created ? "New lead created" : "Existing lead updated", L);
     }
-    case "video-watched": {
-      // A demo or free video is a demo signal, any other video a video signal. The same video at the same time counts once.
-      const demo = isDemoVideo(d.video, ["demo", "free"], d.isDemo);
-      await signal(demo ? "demo-lead" : "video", d.when ? `v-${course?.id ?? ""}-${sha256(`${d.course}|${d.video}|${d.when}`).slice(0, 24)}` : null);
-      await activity(wsId, L, "appx.video", [d.video || "Video", course?.name ?? d.course, demo && "demo video"].filter(Boolean).join(" · "));
-      return ok(`Video watched${d.video ? `: ${d.video}` : ""}${demo ? " (demo)" : ""}${lead.created ? " · new lead" : ""}`, L);
-    }
     case "contact":
-      await signal();
       if (d.note) await activity(wsId, L, "appx.contact", d.note);
       if (lead.created) await trigger(wsId, "lead.created", L, { courseId: course?.id });
       return ok(lead.created ? "New lead created" : "Existing lead updated", L);
     case "demo-lead": {
-      await signal();
       await run("UPDATE leads SET status='demo' WHERE id=? AND status IN ('new','contacted','qualified')", [L]);
       await activity(wsId, L, "appx.demo", [d.course, d.note].filter(Boolean).join(" · "));
       const at = parseWhen(d.when);
@@ -221,7 +296,6 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
     case "purchase": {
       if (!course) throw new Fail("No course in payload (map ItemName).");
       let note = `Enrolled in ${course.name}${d.amount ? ` · ₹${d.amount}` : ""}`;
-      if (d.txn && (await one("SELECT id FROM enrollments WHERE workspace_id=? AND payment_ref=?", [wsId, d.txn]))) return { code: 200, status: "duplicate", note: `Transaction ${d.txn} already recorded`, leadId: L };
       await activity(wsId, L, "appx.purchase", [course.name, d.amount ? `₹${d.amount}` : "", d.mode, d.coupon && `coupon ${d.coupon}`, d.txn].filter(Boolean).join(" · "));
       try {
         await enroll(wsId, { leadId: L, courseId: course.id, amount: d.amount, source: "appx", paymentRef: d.txn || null });
@@ -244,7 +318,6 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
       await activity(wsId, L, "appx.payment_cancelled", [d.course, d.status && `status ${d.status}`, d.amount ? `₹${d.amount}` : "", d.txn].filter(Boolean).join(" · "));
       // Do not chase someone who has since bought this course.
       if (course && (await one("SELECT 1 FROM enrollments WHERE workspace_id=? AND lead_id=? AND course_id=? AND status='active'", [wsId, L, course.id]))) return ok("Cancelled payment logged; lead already enrolled", L);
-      await signal(); // not for a course they already own: that is no sign they are about to buy
       await trigger(wsId, "payment.cancelled", L, { courseId: course?.id, key: `appx-cancel-${course?.id ?? ""}-${key || new Date().toISOString().slice(0, 13)}`, extra });
       return ok(`Cancelled payment logged${course ? `: ${course.name}` : ""}`, L);
     case "test-submitted": {
@@ -255,14 +328,14 @@ async function apply(ws: Row, integ: Integration, event: AppxEvent, d: ReturnTyp
         await run("UPDATE leads SET tags=? WHERE id=?", [[...cur, `score:${sb.band}`].join(",").slice(0, 490), L]);
         extra.score_percent = String(sb.pct);
       }
-      await signal();
       await activity(wsId, L, "appx.test_submitted", `${d.test || "Test"}${d.marks ? `: ${d.marks}${d.total ? `/${d.total}` : ""}` : ""}${sb ? ` (${sb.pct}%)` : ""}`);
       await trigger(wsId, "test.submitted", L, { courseId: course?.id, key: `appx-test-${sha256(d.test + key).slice(0, 16)}`, extra });
       return ok(`Test result logged${sb ? `: ${sb.pct}%` : ""}`, L);
     }
     case "refund": {
-      const enr = d.txn ? await one("SELECT id, course_id FROM enrollments WHERE workspace_id=? AND payment_ref=?", [wsId, d.txn])
+      const enr = d.txn ? await one("SELECT id, course_id, lead_id FROM enrollments WHERE workspace_id=? AND payment_ref=?", [wsId, d.txn])
         : course ? await one("SELECT id, course_id FROM enrollments WHERE workspace_id=? AND lead_id=? AND course_id=? AND status='active' ORDER BY id DESC LIMIT 1", [wsId, L, course.id]) : null;
+      if (enr && d.txn && Number(enr.lead_id) !== Number(L)) throw new Fail("Refund email does not match the enrolled student for this transaction.");
       await activity(wsId, L, "appx.refund", [d.course, d.amount ? `₹${d.amount}` : "", d.txn].filter(Boolean).join(" · "));
       await trigger(wsId, "payment.refunded", L, { courseId: enr?.course_id ?? course?.id, key: `refund-${d.txn || key || Date.now()}`, extra });
       if (!enr) return { code: 200, status: "logged", note: "Refund logged; no matching enrollment found", leadId: L };
@@ -324,5 +397,5 @@ async function processRazorpay(token: string, raw: string, signature: string | n
   if (!m) return { code: 200, status: "ignored", note: "event not used" }; // other Razorpay events are acknowledged and left alone
   event = m.event;
   if (await one("SELECT id FROM inbound_events WHERE workspace_id=? AND body_hash=? AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)", [ws.id, sha256(event + raw)])) return { code: 200, status: "duplicate", note: "already processed" };
-  return log(await apply(ws, integ, m.event, normalize(m.body, m.event)), JSON.stringify(m.body));
+  return log(await apply(ws, integ, m.event, normalize(m.body)), JSON.stringify(m.body));
 }

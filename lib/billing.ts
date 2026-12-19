@@ -26,7 +26,15 @@ export const isUnlimited = (v: number) => v >= UNLIMITED;
 export const fmtLimit = (v: number, k?: keyof Limits) => (isUnlimited(v) ? "Unlimited" : k === "storage" ? fmtMb(v) : Number(v ?? 0).toLocaleString("en-IN"));
 export const APP_URL = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 export const period = (d = new Date()) => d.toISOString().slice(0, 7);
-export const money = (amount: number, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
+const currencyFormats = new Map<string, Intl.NumberFormat>();
+export function money(amount: number, currency = "INR") {
+  let fmt = currencyFormats.get(currency);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 });
+    if (currencyFormats.size < 32) currencyFormats.set(currency, fmt);
+  }
+  return fmt.format(amount);
+}
 
 export async function limitsFor(wsId: number, c?: PoolConnection): Promise<Limits> {
   const r = await one("SELECT p.limits, w.status, w.override_until, w.billing_interval, w.cancel_at_period_end, w.current_period_end, w.trial_ends_at, w.grace_ends_at FROM workspaces w LEFT JOIN plans p ON p.id = w.plan_id WHERE w.id=?", [wsId], c);

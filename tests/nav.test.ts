@@ -10,19 +10,22 @@ test("navFor with all perms returns groups in order", () => {
   assert.deepEqual(groups, ["Home", "Students", "Messaging", "Insights", "Setup"]);
 });
 
-test("navFor drops entries that are not ready", () => {
+test("navFor exposes the configured tools without duplicate destinations", () => {
   const all = hrefs(navFor(() => true));
-  for (const h of NAV_ENTRIES.filter((e) => e.ready === false).map((e) => e.href)) assert.ok(!all.includes(h), h);
-  assert.ok(all.includes("/customers"));
-  for (const h of ["/getting-started", "/audience", "/smart-analytics", "/hot-leads", "/monitor", "/health"]) assert.ok(all.includes(h), h);
+  assert.equal(new Set(all).size, all.length);
+  for (const h of ["/onboarding", "/whatsapp", "/campaigns", "/automations"]) assert.ok(all.includes(h), h);
+  assert.ok(all.includes("/customers") && all.includes("/hot-leads"));
 });
 
-test("NAV_ENTRIES keeps not-ready entries with perm and group", () => {
-  const e = NAV_ENTRIES.find((x) => x.href === "/whatsapp");
+test("Audience, monitor and reports respect permissions", () => {
+  const e = NAV_ENTRIES.find((x) => x.href === "/audience");
   assert.ok(e);
-  assert.equal(e.perm, "campaigns.manage");
-  assert.equal(e.group, "Messaging");
-  assert.equal(e.ready, false);
+  assert.equal(e.perm, "leads.view");
+  assert.equal(e.group, "Students");
+  const visible = hrefs(navFor(role("viewer")));
+  for (const path of ["/monitor", "/audience", "/smart-analytics", "/sales"]) assert.ok(visible.includes(path));
+  for (const path of ["/health", "/campaigns", "/automations"]) assert.ok(!visible.includes(path));
+  assert.ok(hrefs(navFor(role("owner"))).includes("/health"));
 });
 
 test("leads.view role sees student items but no admin items", () => {
@@ -44,7 +47,7 @@ test("email stays visible with campaigns.manage or reports.view only", () => {
 });
 
 test("activeHref", () => {
-  assert.equal(activeHref("/campaigns/12", NAV_ENTRIES), "/emails");
+  assert.equal(activeHref("/campaigns/12", NAV_ENTRIES), "/campaigns");
   assert.equal(activeHref("/leads/import", NAV_ENTRIES), "/leads/import");
   assert.equal(activeHref("/leads", NAV_ENTRIES), "/leads");
   assert.equal(activeHref("/leads/5?x=1", NAV_ENTRIES), "/leads");
@@ -60,12 +63,12 @@ const role = (r: string) => (p: Perm) => ROLES[r].perms.includes(p);
 test("viewer (leads.view + reports.view) sees no manage-only items", () => {
   const h = hrefs(navFor(role("viewer")));
   for (const x of ["/customers", "/leads", "/appx-analytics", "/growth", "/emails"]) assert.ok(h.includes(x), x);
-  for (const x of ["/leads/import", "/enrollments", "/offers", "/pages", "/meta-ads", "/ads", "/courses", "/integrations", "/settings", "/team", "/billing", "/storage"]) assert.ok(!h.includes(x), x);
+  for (const x of ["/leads/import", "/enrollments", "/offers", "/pages", "/courses", "/integrations", "/settings", "/team", "/billing", "/storage"]) assert.ok(!h.includes(x), x);
 });
 
 test("role without reports.view or leads.view: insight and student items hidden", () => {
   const h = hrefs(navFor((p) => p === "billing.manage"));
-  assert.deepEqual(h, ["", "/getting-started", "/billing"]); // Getting started is open to every member
+  assert.deepEqual(h, ["", "/billing"]);
   // The Billing role also has reports.view: it sees insights but still no student pages.
   const b = hrefs(navFor(role("billing")));
   for (const x of ["/customers", "/leads", "/enrollments"]) assert.ok(!b.includes(x), x);
@@ -88,5 +91,5 @@ test("Email lands on the part the person can open", () => {
   assert.equal(landingHref(email, (p) => p === "automations.manage"), "/automations");
   assert.ok(hrefs(navFor((p) => p === "automations.manage")).includes("/emails"));
   assert.equal(activeHref("/reports", [{ href: "/reports", match: ["/emails", ...(email.match ?? [])] }]), "/reports");
-  assert.equal(activeHref("/campaigns/3", [{ href: "/reports", match: ["/emails", ...(email.match ?? [])] }]), "/reports");
+  assert.equal(activeHref("/reports/3", [{ href: "/reports", match: ["/emails", ...(email.match ?? [])] }]), "/reports");
 });

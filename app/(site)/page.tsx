@@ -20,7 +20,7 @@ const FEATURES: [typeof Users, string, string, string][] = [
   [Workflow, "bg-sky-500", "Automatic follow-ups", "Welcome, demo, low score, top scorer, renewal and win-back emails. Each type switches on or off on its own."],
   [Crosshair, "bg-teal-500", "Who to email next", "Every audience ranked by the sales one email is likely to bring, with the best time to send it."],
   [Palette, "bg-pink-500", "Beautiful branded emails", "Your logo, colours, images, buttons, coupons, signature and footer in every email, without code."],
-  [Megaphone, "bg-orange-500", "Meta and Google Ads", "Ad spend syncs automatically. Purchases go back to Meta so it finds more students who actually buy."],
+  [Megaphone, "bg-orange-500", "Live activity", "See new signups, course purchases and video activity as they arrive."],
   [Contact, "bg-violet-500", "Student database", "Every student with courses bought, total paid, mail status, opens and clicks. Bulk tag, status and delete."],
   [Rocket, "bg-lime-600", "Growth plan", "A ranked to-do list from your own numbers: what to fix first and how much it is worth."],
   [CalendarClock, "bg-cyan-600", "Renewals and cross-sell", "See whose access ends this month and which course buyers take next, then email exactly them."],
@@ -91,7 +91,7 @@ export default async function Home() {
   const sameAs = (b.profiles || "").split(/\s+/).filter(Boolean); // profile links from Super Admin > Site settings
   const ld = [
     { "@context": "https://schema.org", "@type": "SoftwareApplication", name, applicationCategory: "BusinessApplication", operatingSystem: "Web",
-      description: "Admissions and email marketing software for coaching institutes: captures app signups and enquiries, sends automated emails and reminders, and shows which ads bring paid students.",
+      description: "Admissions and email marketing software for coaching institutes: captures app signups and enquiries, sends automated emails and reminders, and shows which courses students buy.",
       offers: plans.filter((p) => p.price_monthly > 0 || p.price_lifetime > 0).map((p) => ({ "@type": "Offer", name: p.name, price: p.price_lifetime || p.price_monthly, priceCurrency: p.currency })) },
     { "@context": "https://schema.org", "@type": "Organization", name: b.company || name, url: APP_URL(),
       ...(b.email ? { email: b.email } : {}), ...(b.phone ? { telephone: b.phone } : {}),
@@ -138,7 +138,7 @@ export default async function Home() {
         <div className="mx-auto flex max-w-6xl items-center gap-6 px-4 py-6">
           <span className="shrink-0 text-[12px] text-mute">Works with</span>
           <Marquee className="min-w-0 flex-1">
-            {([["Appx app", Smartphone], ["Meta Ads", Megaphone], ["Google Ads", Target], ["Razorpay", CreditCard], ["Your email", Mail], ["WhatsApp calls", Phone], ["Daily reports", Bell]] as const).map(([l, I]) => <span key={l} className="inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-3.5 py-1.5 text-[13px] font-semibold text-copy transition hover:border-brand hover:text-ink"><I className="h-4 w-4 text-brand" />{l}</span>)}
+            {([["Appx app", Smartphone], ["Razorpay", CreditCard], ["Your email", Mail], ["WhatsApp calls", Phone], ["Daily reports", Bell]] as const).map(([l, I]) => <span key={l} className="inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-3.5 py-1.5 text-[13px] font-semibold text-copy transition hover:border-brand hover:text-ink"><I className="h-4 w-4 text-brand" />{l}</span>)}
           </Marquee>
         </div>
       </section>
@@ -190,7 +190,7 @@ export default async function Home() {
 
       <section className="bg-ink text-white">
         <Stagger className="mx-auto grid max-w-6xl gap-4 px-4 py-12 sm:grid-cols-2 lg:grid-cols-4">
-          {([[Users, "Every student", "Signups, demos, buyers and test takers in one database"], [Target, "Every audience", "14 ready audiences built from app behaviour"], [Mail, "Every email", "Delivery, opens, clicks and sales after each email"], [Megaphone, "Every rupee of ads", "Return on ad spend per channel and course"]] as const).map(([I, t, d]) => (
+          {([[Users, "Every student", "Signups, demos, buyers and test takers in one database"], [Target, "Every audience", "14 ready audiences built from app behaviour"], [Mail, "Every email", "Delivery, opens, clicks and sales after each email"], [Megaphone, "Every follow-up", "Call history, reminders and purchase signals"]] as const).map(([I, t, d]) => (
             <Item key={t} className="rounded-2xl border border-white/10 bg-white/5 p-4 transition-colors hover:border-emerald-300/40 hover:bg-white/10"><I className="mb-2 h-5 w-5 text-emerald-300" /><div className="text-[15px] font-bold">{t}</div><p className="mt-1 text-[12.5px] text-gray-300">{d}</p></Item>
           ))}
         </Stagger>

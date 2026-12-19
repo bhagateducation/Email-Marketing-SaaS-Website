@@ -1,2 +1,2 @@
 import { PageSkeleton } from "@/components/skeleton";
-export default function Loading() { return <PageSkeleton kind="form" />; }
+export default function Loading() { return <PageSkeleton body="form" />; }

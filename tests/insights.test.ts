@@ -20,9 +20,9 @@ test("stats group sales by category and month, and flag cancellations for growth
   assert.equal(s.published[0].category, "Defence");
   const only = appxStats(rows, { tz: "Asia/Kolkata", categoryOf: { "nda foundation": "Defence" }, category: "Defence" });
   assert.equal(only.count.purchase, 1);
-  const ins = growthInsights(s, { spend: 2000 });
+  const ins = growthInsights(s, { goal: 10000, monthNet: 1999, dayOfMonth: 10, daysInMonth: 30 });
   assert.ok(ins.some((i) => i.area === "Recovery" && i.audience === "cancelled_not_bought"));
-  assert.ok(ins.some((i) => i.area === "Ads"));
+  assert.ok(ins.some((i) => i.area === "Goal" && i.tone === "orange"));
 });
 
 import { readMailPrefs } from "../lib/pure.ts";

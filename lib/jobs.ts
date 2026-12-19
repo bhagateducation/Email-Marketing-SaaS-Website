@@ -21,7 +21,8 @@ async function handle(job: Row) {
     case "campaign.send": return (await import("./domain")).sendCampaignChunk(p.id, Number(p.after) || 0, p.version ?? 0, p.rank == null ? undefined : Number(p.rank));
     case "workflow.step": return (await import("./domain")).runStep(p.runId);
     case "workflow.manual_send": return (await import("./domain")).manualSendChunk(p as never);
-    case "meta.event": return (await import("./ads")).sendMetaEvent(p);
+    case "meta.event": return; // Acknowledge retired jobs without contacting the provider.
+    case "scores.rebuild": return (await import("./scores")).rebuildSlice(Number(job.workspace_id), p, Number(job.id));
     case "billing.cancel": {
       const paymentProvider = (await import("./billing")).provider();
       const subscription = await paymentProvider.getSubscription(String(p.ref));
@@ -128,14 +129,13 @@ async function periodic() {
   await run("INSERT IGNORE INTO rate_limits (k, n, reset_at) VALUES ('periodic', 0, UTC_TIMESTAMP())");
   const r = await run("UPDATE rate_limits SET n = n + 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 55 SECOND) WHERE k='periodic' AND reset_at <= UTC_TIMESTAMP()");
   if (!r.affectedRows) return; // another tick already ran this minute
-  // Each sweep on its own: one failing (a bad ads token, say) must not stop the others.
+  // Each sweep on its own: one failing must not stop the others.
   const safe = async (name: string, f: () => Promise<unknown>) => { try { await f(); } catch (e) { console.error(`[${name}]`, e); } };
   await safe("campaigns", async () => (await import("./domain")).scheduledScan());
   await safe("rescue", async () => (await import("./mail")).rescueSends());
   await safe("halt", async () => (await import("./halt")).haltSweep());
   await safe("bounces", async () => (await import("./bounce")).bounceSweep());
   await safe("reports", async () => (await import("./reports")).dailyReports());
-  await safe("ads", async () => (await import("./ads")).adsSync());
   // Daily housekeeping, once a day across all processes.
   await run("INSERT IGNORE INTO rate_limits (k, n, reset_at) VALUES ('billing-sweep', 0, UTC_TIMESTAMP())");
   if ((await run("UPDATE rate_limits SET n = n + 1, reset_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 DAY) WHERE k='billing-sweep' AND reset_at <= UTC_TIMESTAMP()")).affectedRows)

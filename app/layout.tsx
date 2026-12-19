@@ -1,23 +1,19 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import { getSetting, platformBrand, ROOT_META_KEY } from "@/lib/db";
-import { memo } from "@/lib/memo";
+import { getSetting, platformBrand } from "@/lib/db";
 import "./globals.css";
+import "./panel.css";
 
 // One font for text and headings; globals.css points --font-head at --font-app.
-const font = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-app", display: "swap" });
-// Every page reads live data (plans, sessions, tenant records), so nothing is prerendered at build time. Kept: without it
-// the build would prerender pages and read the database (this generateMetadata, public pages), which the build host may not reach.
+const font = Plus_Jakarta_Sans({ subsets: ["latin"], weight: "variable", variable: "--font-app", display: "swap" });
+// Every page reads live data (plans, sessions, tenant records), so nothing is prerendered at build time.
 export const dynamic = "force-dynamic";
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f4f6fb" };
 
 export async function generateMetadata(): Promise<Metadata> {
-  // Read on every page and every refresh: kept 60 s per process; saving Site settings (brand, seo) forgets it at once.
-  const [b, seo] = await memo(ROOT_META_KEY, 60_000, () => Promise.all([
-    platformBrand(),
-    getSetting("seo", { title: "", description: "", ogImage: "" }).catch(() => ({ title: "", description: "", ogImage: "" })),
-  ]));
+  const b = await platformBrand();
   const name = b.name;
+  const seo = await getSetting("seo", { title: "", description: "", ogImage: "" }).catch(() => ({ title: "", description: "", ogImage: "" }));
   const title = seo.title ? `${name}: ${seo.title}` : name;
   return {
     metadataBase: new URL(process.env.APP_URL || "http://localhost:3000"),

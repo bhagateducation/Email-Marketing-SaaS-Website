@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/panel-link";
 import { EmailEditor } from "@/components/email-editor";
 import { emailDocument, previewHtml } from "@/lib/mail";
 import { uploadEmailImage } from "@/app/actions/email";
@@ -22,50 +22,49 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
   const { slug, id } = await params;
   const ctx = await wsPage(slug, "campaigns.manage");
   const ws = ctx.ws, tz = ws.timezone;
-  // Independent reads run side by side (each one is a round trip to the database).
-  const [layouts, c] = await Promise.all([layoutOverrides(), one("SELECT * FROM campaigns WHERE id=? AND workspace_id=?", [Number(id) || 0, ws.id])]);
+  const c = await one("SELECT * FROM campaigns WHERE id=? AND workspace_id=?", [Number(id) || 0, ws.id]);
   if (!c) notFound();
   const draft = c.status === "draft";
+  const { where, params: p } = await campaignAudience(ws.id, c.segment_id);
+  const canSend = ctx.can("campaigns.send");
   // Best time to send: the weekday and hour your students bought most in the last 90 days; schedule about an hour before it.
   const offset = zoneOffsetSql(tz, "created_at", new Date(Date.now() - 91 * 86400000), new Date());
-  const [segments, { audience, sample, vars }, excluded, peak, st, unsub, problems, t0] = await Promise.all([
+  // Read live eligibility on every visit. Only drafts with a send action need the scheduling hint.
+  const [segments, layouts, eligible, blocked, peak, sample, stats, optOuts, problems] = await Promise.all([
     q("SELECT id, name FROM segments WHERE workspace_id=? ORDER BY name", [ws.id]),
-    (async () => {
-      const { where, params: p } = await campaignAudience(ws.id, c.segment_id);
-      const [aud, sample] = await Promise.all([
-        one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p),
-        one(`SELECT l.* FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT 1`, p),
-      ]);
-      return { audience: Number(aud!.n), sample, vars: await mergeVars(ws, sample ?? { name: ctx.user.name, email: ctx.user.email }, {}) };
-    })(),
-    one("SELECT COUNT(*) n FROM leads l WHERE l.workspace_id=? AND (l.consent=0 OR l.unsubscribed_at IS NOT NULL OR l.bounced_at IS NOT NULL)", [ws.id]).then((r) => Number(r!.n)),
-    one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ${offset})) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ${offset})) h, COUNT(*) n FROM inbound_events
-    WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [ws.id]),
+    layoutOverrides(),
+    one(`SELECT COUNT(*) n FROM leads l WHERE ${where}`, p),
+    one("SELECT COUNT(*) n FROM leads l WHERE l.workspace_id=? AND (l.consent=0 OR l.unsubscribed_at IS NOT NULL OR l.bounced_at IS NOT NULL)", [ws.id]),
+    draft && canSend ? one(`SELECT DAYOFWEEK(CONVERT_TZ(created_at, '+00:00', ${offset})) wd, HOUR(CONVERT_TZ(created_at, '+00:00', ${offset})) h, COUNT(*) n FROM inbound_events
+    WHERE workspace_id=? AND source='appx' AND event='purchase' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY) GROUP BY wd, h ORDER BY n DESC LIMIT 1`, [ws.id]) : null,
+    one(`SELECT l.name,l.email,l.course_id FROM leads l WHERE ${where} ORDER BY l.id DESC LIMIT 1`, p),
     one(
-      `SELECT COUNT(*) total, SUM(status='sent') sent, SUM(status='queued' OR status='sending') queued, SUM(status='bounced') bounced, SUM(status='failed') failed, SUM(status='skipped') skipped,
-            SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked FROM messages WHERE campaign_id=? AND workspace_id=?`, [c.id, ws.id]).then((r) => r!),
-    one("SELECT COUNT(DISTINCT l.id) n FROM messages m JOIN leads l ON l.id=m.lead_id AND l.workspace_id=m.workspace_id WHERE m.campaign_id=? AND m.workspace_id=? AND l.unsubscribed_at >= m.sent_at", [c.id, ws.id]).then((r) => Number(r!.n)),
+    `SELECT COUNT(*) total, MIN(IF(status='sent', sent_at, NULL)) first_sent, SUM(status='sent') sent, SUM(status='queued' OR status='sending') queued, SUM(status='bounced') bounced, SUM(status='failed') failed, SUM(status='skipped') skipped,
+            SUM(opened_at IS NOT NULL) opened, SUM(clicked_at IS NOT NULL) clicked FROM messages WHERE campaign_id=? AND workspace_id=?`, [c.id, ws.id]),
+    draft ? null : one("SELECT COUNT(DISTINCT l.id) n FROM messages m JOIN leads l ON l.id=m.lead_id AND l.workspace_id=m.workspace_id WHERE m.campaign_id=? AND m.workspace_id=? AND l.unsubscribed_at >= m.sent_at", [c.id, ws.id]),
     draft ? [] : q("SELECT to_email, status, error FROM messages WHERE campaign_id=? AND workspace_id=? AND status IN ('bounced','failed','skipped') ORDER BY id DESC LIMIT 25", [c.id, ws.id]),
-    // Results over time start at the first email that went out (none while nothing is sent: MIN over no rows is NULL).
-    draft ? null : one("SELECT MIN(sent_at) t FROM messages WHERE campaign_id=? AND workspace_id=? AND status='sent'", [c.id, ws.id]).then((r) => (r?.t as Date | null) ?? null),
   ]);
+  const audience = Number(eligible!.n), excluded = Number(blocked!.n);
+  const st = stats!, unsub = Number(optOuts?.n ?? 0);
   const bestTime = peak ? `${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][Number(peak.wd) - 1]} around ${hour12(Number(peak.h) + 23)}` : "";
   const sent = Number(st.sent ?? 0), rate = (v: unknown) => (sent ? Math.round((Number(v ?? 0) / sent) * 1000) / 10 : 0);
-  const canSend = ctx.can("campaigns.send");
-  // Results over time: opens and clicks in each hour after the first email went out (first 48 hours), and students credited as enrolled by this campaign.
-  const [hourly, enrolled] = t0 && sent > 0 ? await Promise.all([
-    Promise.all((["opened_at", "clicked_at"] as const).map(async (col) => new Map((await q(`SELECT FLOOR(TIMESTAMPDIFF(MINUTE, ?, ${col}) / 60) h, COUNT(*) n FROM messages WHERE campaign_id=? AND workspace_id=? AND ${col} IS NOT NULL AND ${col} >= ? GROUP BY h HAVING h < 48`, [t0, c.id, ws.id, t0])).map((r) => [Number(r.h), Number(r.n)] as const)))),
-    one("SELECT COUNT(DISTINCT lead_id) n FROM enrollments WHERE campaign_id=? AND workspace_id=? AND status='active'", [c.id, ws.id]).then((r) => Number(r?.n ?? 0)),
-  ]) : [null, 0] as const;
+  // The first delivery timestamp comes from the same scan as the totals.
+  const t0 = !draft && sent > 0 ? st.first_sent as Date | null : null;
+  const [vars, hourly, conversions] = await Promise.all([
+    mergeVars(ws, sample ?? { name: ctx.user.name, email: ctx.user.email }, {}),
+    t0 ? Promise.all((["opened_at", "clicked_at"] as const).map(async (col) => new Map((await q(`SELECT FLOOR(TIMESTAMPDIFF(MINUTE, ?, ${col}) / 60) h, COUNT(*) n FROM messages WHERE campaign_id=? AND workspace_id=? AND ${col} IS NOT NULL AND ${col} >= ? GROUP BY h HAVING h < 48`, [t0, c.id, ws.id, t0])).map((r) => [Number(r.h), Number(r.n)] as const)))) : null,
+    t0 ? one("SELECT COUNT(DISTINCT lead_id) n FROM enrollments WHERE campaign_id=? AND workspace_id=? AND status='active'", [c.id, ws.id]) : null,
+  ]);
+  const enrolled = Number(conversions?.n ?? 0);
   const lastHour = hourly ? Math.max(5, ...[...hourly[0].keys(), ...hourly[1].keys()]) : 0, hours = Array.from({ length: Math.min(47, lastHour) + 1 }, (_, h) => h);
 
   return (
     <>
-      <Link href={`/${slug}/campaigns`} className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All campaigns</Link>
+      <Link href={`/${slug}/campaigns`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All campaigns</Link>
       <PageHeader icon={<MailIcon />} tone="pink" title={c.name} desc={c.status === "sent" ? `Sent ${fmtDate(c.sent_at, tz, true)}` : c.status === "scheduled" ? `Scheduled for ${fmtDate(c.scheduled_at, tz, true)}` : "Draft"}><Badge>{c.status}</Badge>
         {Number(st.failed ?? 0) > 0 && <ActionButton action={sendControl.bind(null, slug)} fields={{ op: "resend", key: `${c.id}-0` }} className="btn-primary btn-sm" confirm={`Send ${Number(st.failed).toLocaleString("en-IN")} failed emails again? Each is rebuilt from this campaign with today's course name and payment link. Bounced addresses are skipped.`}>Resend failed ({Number(st.failed).toLocaleString("en-IN")})</ActionButton>}</PageHeader>
       {!draft && (
-        <div className="stagger mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="metric-grid mb-3">
           <Stat icon={<MailCheck />} tone="green" label="Delivered" value={sent.toLocaleString("en-IN")} sub={`of ${Number(st.total ?? 0).toLocaleString("en-IN")} emails`} />
           <Stat icon={<Clock />} tone="blue" label="In queue" value={Number(st.queued ?? 0).toLocaleString("en-IN")} />
           <Stat icon={<Eye />} tone="teal" label="Opened" value={Number(st.opened ?? 0).toLocaleString("en-IN")} sub={`${rate(st.opened)}% of delivered`} />
@@ -84,7 +83,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
           </Card>
         </div>
       )}
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Card title={draft ? "Compose" : "Content"} icon={<PenLine />}>
           <ActionForm action={saveCampaign.bind(null, slug)} className="space-y-3">
             <input type="hidden" name="id" value={c.id} />
@@ -105,7 +104,7 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
                   <div className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
                     <Field label={`Or schedule (${tz})`} name="scheduled_at" type="datetime-local" min={toLocalInput(new Date(), tz)} wrap="flex-1 min-w-[190px]" />
                     <button name="intent" value="schedule" className="btn">Schedule</button>
-                    {bestTime && <p className="w-full rounded-lg bg-sky-50 px-2.5 py-1.5 text-xs text-sky-900">Best time to send: <b>{bestTime}</b>, an hour before your students usually buy (last 90 days).</p>}
+                    {bestTime && <p className="w-full rounded-lg bg-sky-50 px-2.5 py-1.5 text-[12px] text-sky-900">Best time to send: <b>{bestTime}</b>, an hour before your students usually buy (last 90 days).</p>}
                   </div>
                 )}
                 <p className="hint">Daily quota and sending hours from Email settings apply. Larger campaigns continue automatically over the allowed days.{!canSend && " Your role can prepare campaigns but not send them."}</p>
@@ -116,18 +115,18 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
         </Card>
         <div className="space-y-3">
           <Card title="Preview" icon={<Eye />}>
-            <p className="mb-2 text-xs text-mute">Shown as {sample ? `${sample.name || sample.email} would` : "you would"} see it. Reflects the last saved version.</p>
+            <p className="mb-2 text-[11.5px] text-mute">Shown as {sample ? `${sample.name || sample.email} would` : "you would"} see it. Reflects the last saved version.</p>
             <div className="rounded-lg border border-line">
-              <div className="border-b border-line bg-gray-50 px-3 py-2 text-sm"><span className="text-mute">Subject: </span><b className="break-words text-ink">{personalize(c.subject || "(no subject)", vars, false)}</b></div>
+              <div className="border-b border-line bg-gray-50 px-3 py-2 text-[12.5px]"><span className="text-mute">Subject: </span><b className="break-words text-ink">{personalize(c.subject || "(no subject)", vars, false)}</b></div>
               {/* Content was sanitised on save; personalize() escapes merged values. */}
               <EmailFrame html={emailDocument(previewHtml(personalize(c.html ?? "", vars), ws))} />
-              <div className="border-t border-line px-3 py-2 text-xs text-mute">You are receiving this because you asked {ws.name} for information. Unsubscribe</div>
+              <div className="border-t border-line px-3 py-2 text-[11px] text-mute">You are receiving this because you asked {ws.name} for information. Unsubscribe</div>
             </div>
           </Card>
           {problems.length > 0 && (
             <Card title="Not delivered" icon={<CircleX />} pad={false} sub="Latest 25">
               <Table head={["Recipient", "Result", "Reason"]}>
-                {problems.map((m, i) => <tr key={i}><td className="max-w-[180px] truncate" title={m.to_email}>{m.to_email}</td><td><Badge>{m.status}</Badge></td><td className="max-w-[260px] truncate" title={m.error}>{m.error}</td></tr>)}
+                {problems.map((m, i) => <tr key={i}><td className="max-w-[180px] break-words" title={m.to_email}>{m.to_email}</td><td><Badge>{m.status}</Badge></td><td className="max-w-[260px] break-words" title={m.error}>{m.error}</td></tr>)}
               </Table>
             </Card>
           )}

@@ -1,6 +1,6 @@
 import mysql, { type Pool, type PoolConnection, type ResultSetHeader } from "mysql2/promise";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { forget } from "./memo.ts";
+import { forget, memo } from "./memo.ts";
 
 const g = globalThis as unknown as { __pool?: Pool; __writeHooks?: Map<string, (table: string) => void> };
 const transactionConnection = new AsyncLocalStorage<PoolConnection>();
@@ -18,6 +18,13 @@ export function pool(): Pool {
 }
 
 type Q = Pool | PoolConnection;
+const WATCHED_TABLE = /^\s*(?:UPDATE|DELETE\s+FROM|INSERT\s+(?:IGNORE\s+)?INTO|REPLACE\s+INTO)\s+`?(workspaces|memberships|permission_groups|support_sessions)\b/i;
+/** Tables whose writes can change sign-in or workspace access decisions. */
+export const watchedTable = (sql: string) => WATCHED_TABLE.exec(sql)?.[1]?.toLowerCase() ?? null;
+const writeHooks = (g.__writeHooks ??= new Map());
+const wroteInTx = new WeakSet<PoolConnection>();
+export function onWatchedWrite(name: string, fn: (table: string) => void) { writeHooks.set(name, fn); }
+function reportWrite(table: string) { for (const fn of writeHooks.values()) { try { fn(table); } catch (e) { console.error("[db] write hook", e); } } }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string, any>;
 
@@ -32,37 +39,19 @@ export function neverSent(e: unknown) {
   const x = e as { code?: string; syscall?: string; message?: string; fatal?: boolean };
   return (x?.code === "ECONNRESET" && x.syscall === "write") || x?.code === "EPIPE" || /closed state/i.test(String(x?.message ?? ""));
 }
-// Development only: DB_FAKE_LATENCY_MS adds a delay before every query, to feel a remote database (Hostinger MySQL) on a local one.
-// Never set it in production.
-const fakeLatency = Number(process.env.DB_FAKE_LATENCY_MS) || 0;
-
-/**
- * Writes to the tables behind sign-in and workspace access (lib/auth.ts keeps a 15-second copy of them) are reported here,
- * so the copy is dropped at once whatever code made the change. Inside a transaction they are reported again after commit,
- * so a request that read the old row meanwhile cannot keep it.
- */
-const WATCHED = /^\s*(?:UPDATE|DELETE\s+FROM|INSERT\s+(?:IGNORE\s+)?INTO|REPLACE\s+INTO)\s+`?(workspaces|memberships|permission_groups|support_sessions)\b/i;
-// On globalThis like the pool: Next can load this file more than once (pages, route handlers), and a write seen by any copy must reach every listener.
-const writeHooks = (g.__writeHooks ??= new Map());
-const wroteInTx = new WeakSet<PoolConnection>();
-/** Registers (or replaces, by name) a listener for writes to the watched tables. */
-export function onWatchedWrite(name: string, fn: (table: string) => void) { writeHooks.set(name, fn); }
-function reportWrite(table: string) { for (const fn of writeHooks.values()) { try { fn(table); } catch (e) { console.error("[db] write hook", e); } } }
-export const watchedTable = (sql: string) => WATCHED.exec(sql)?.[1]?.toLowerCase() ?? null;
-
 async function send(sql: string, params: unknown[], c: Q) {
-  if (fakeLatency > 0) await new Promise((r) => setTimeout(r, fakeLatency));
   const table = watchedTable(sql);
-  let out;
   try {
-    out = (await c.query(sql, params))[0];
+    const out = (await c.query(sql, params))[0];
+    if (table) { reportWrite(table); if (c !== g.__pool) wroteInTx.add(c as PoolConnection); }
+    return out;
   } catch (e) {
     if (c !== g.__pool || !neverSent(e)) throw e; // a transaction's connection, or an error after the server got it
     console.warn("[db] connection was closed, sending again:", (e as Error).message);
-    out = (await pool().query(sql, params))[0];
+    const out = (await pool().query(sql, params))[0];
+    if (table) reportWrite(table);
+    return out;
   }
-  if (table) { reportWrite(table); if (c !== g.__pool) wroteInTx.add(c as PoolConnection); }
-  return out;
 }
 export async function q<T = Row>(sql: string, params: unknown[] = [], c: Q = connection()): Promise<T[]> {
   return (await send(sql, params, c)) as T[];
@@ -104,16 +93,16 @@ export function pj<T>(v: unknown, fallback: T): T {
 export const isDup = (e: unknown) => (e as { code?: string })?.code === "ER_DUP_ENTRY";
 
 export async function getSetting<T>(k: string, fallback: T): Promise<T> {
-  const r = await one("SELECT v FROM settings WHERE k=?", [k]);
+  // Public branding is read on every page, including metadata generation.
+  const read = () => one("SELECT v FROM settings WHERE k=?", [k]);
+  const r = (k === "brand" || k === "seo") ? await memo(`public-setting|${k}|`, 60_000, read) : await read();
   return r ? pj(r.v, fallback) : fallback;
 }
-export const setSetting = async (k: string, v: unknown) => {
-  const r = await run("INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v=VALUES(v)", [k, JSON.stringify(v)]);
-  if (k === "brand" || k === "seo") forget(ROOT_META_KEY); // the site-wide title and icon show the change at once
-  return r;
-};
-/** memo() key of the root layout's brand + SEO read (app/layout.tsx). */
-export const ROOT_META_KEY = "root:meta";
+export async function setSetting(k: string, v: unknown) {
+  const result = await run("INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v=VALUES(v)", [k, JSON.stringify(v)]);
+  if (k === "brand" || k === "seo") forget(`public-setting|${k}|`);
+  return result;
+}
 
 export type PlatformBrand = { name: string; logo: string; icon: string; company: string; email: string; phone: string; address: string; website: string; profiles: string };
 /** The owner's brand from Site settings; the name falls back to NEXT_PUBLIC_PRODUCT_NAME. Never throws. */
@@ -122,7 +111,7 @@ export async function platformBrand(): Promise<PlatformBrand> {
   return { name: b.name || process.env.NEXT_PUBLIC_PRODUCT_NAME || "AdmitFlow", logo: b.logo ?? "", icon: b.icon ?? "", company: b.company ?? "", email: b.email ?? "", phone: b.phone ?? "", address: b.address ?? "", website: b.website ?? "", profiles: b.profiles ?? "" };
 }
 
-const WS_JSON = ["mailprefs", "integration", "ads", "sender", "brand", "automail"] as const;
+const WS_JSON = ["mailprefs", "integration", "sender", "brand", "automail"] as const;
 /**
  * Changes one JSON settings column of a workspace without losing a change saved at the same moment by someone else (a background sync,
  * another tab): the write only lands if the column still holds what was read; otherwise it reads again and re-applies `change` (up to 6 tries).
