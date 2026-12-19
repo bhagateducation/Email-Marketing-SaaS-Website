@@ -4,10 +4,7 @@ import type { Perm } from "@/lib/perm";
 import { LinkSpinner } from "@/components/client";
 
 type Tab = [key: string, href: string, label: string, icon: typeof Mail, perm: Perm];
-/**
- * The Email Marketing menu has five places; each one's pages are tabs here, so every email feature is reachable in two clicks.
- * Live dashboard and Email logs are single pages; the others group their pages below.
- */
+
 export const EMAIL_SECTIONS = {
   reports: [
     ["summary", "/emails?tab=overview", "Summary", PieChart, "campaigns.manage"],
@@ -26,19 +23,16 @@ export const EMAIL_SECTIONS = {
   ],
 } satisfies Record<string, Tab[]>;
 
-/** Everything automatic lives under one Automations tab; its parts are a second, smaller row. */
+/** Automation destinations share the same navigation strip as campaign pages. */
 export const AUTOMATION_TABS: Tab[] = [
   ["workflows", "/automations", "Workflows", Workflow, "automations.manage"],
+  ["insights", "/automations?view=insights", "Insights", PieChart, "automations.manage"],
   ["app", "/appx-marketing", "From your app", Smartphone, "campaigns.manage"],
-  ["switches", "/email-automation", "On/off by email type", ToggleRight, "automations.manage"],
+  ["switches", "/email-automation", "Email types", ToggleRight, "automations.manage"],
   ["runs", "/automations?tab=runs", "Runs", Bot, "automations.manage"],
   ["failed", "/automations?tab=failed", "Failed jobs", TriangleAlert, "automations.manage"],
 ];
 
-/**
- * The five places of Email Marketing, always the first row on every email page (the sidebar has one "Email" item).
- * [key, href, label, icon, permission]; Campaigns opens Automations for someone who only manages automations.
- */
 const PLACES: [key: string, href: string, label: string, icon: typeof Mail, perm: Perm][] = [
   ["live", "/emails", "Live dashboard", Radio, "campaigns.manage"],
   ["reports", "/reports", "Reports", BarChart3, "reports.view"],
@@ -48,28 +42,37 @@ const PLACES: [key: string, href: string, label: string, icon: typeof Mail, perm
 ];
 
 export function EmailNav({ slug, section, current, can, note }: { slug: string; section: keyof typeof EMAIL_SECTIONS | "live" | "log"; current?: string; can: (p: Perm) => boolean; note?: Record<string, string> }) {
-  const places = PLACES.flatMap(([k, href, label, Icon, p]): [string, string, string, typeof Mail][] =>
-    can(p) ? [[k, href, label, Icon]] : k === "campaigns" && can("automations.manage") ? [[k, "/automations", label, Icon]] : []);
-  const tabs = section === "live" || section === "log" ? [] : (EMAIL_SECTIONS[section] as Tab[]).filter(([, , , , p]) => can(p));
-  const auto = section === "campaigns" && AUTOMATION_TABS.some(([k]) => k === current);
-  const sub = auto ? AUTOMATION_TABS.filter(([, , , , p]) => can(p)) : [];
+  const places = PLACES.flatMap(([key, href, label, Icon, perm]): [string, string, string, typeof Mail][] =>
+    can(perm) ? [[key, href, label, Icon]] : key === "campaigns" && can("automations.manage") ? [[key, "/automations", label, Icon]] : []);
+  const tabs = section === "live" || section === "log" ? [] : (EMAIL_SECTIONS[section] as Tab[]).filter(([, , , , perm]) => can(perm));
+  const isAutomation = section === "campaigns" && AUTOMATION_TABS.some(([key]) => key === current);
+  const automationTabs = isAutomation ? AUTOMATION_TABS.filter(([, , , , perm]) => can(perm)) : [];
+
   return (
-    <div className="mb-4 space-y-2">
+    <nav className="email-nav" aria-label="Email Marketing navigation">
       {places.length > 1 && (
-        <nav className="seg-tabs !mb-0" aria-label="Email Marketing">
-          {places.map(([k, href, label, Icon]) => <Link key={k} href={`/${slug}${href}`} aria-current={k === section ? "page" : undefined} className="seg-tab"><Icon />{label}<LinkSpinner /></Link>)}
-        </nav>
+        <div className="email-nav__primary" aria-label="Email sections">
+          {places.map(([key, href, label, Icon]) => (
+            <Link key={key} href={`/${slug}${href}`} aria-current={key === section ? "page" : undefined} className="email-nav__place">
+              <Icon aria-hidden />{label}<LinkSpinner />
+            </Link>
+          ))}
+        </div>
       )}
-      {tabs.length > 1 && (
-        <nav className="sub-pills" aria-label={`Email ${section}`}>
-          {tabs.map(([k, href, label, Icon]) => <Link key={k} href={`/${slug}${href}`} aria-current={k === (auto ? "automations" : current) ? "page" : undefined} className="sub-pill"><Icon aria-hidden />{label}{note?.[k] ? ` ${note[k]}` : ""}<LinkSpinner /></Link>)}
-        </nav>
+      {(tabs.length > 1 || automationTabs.length > 0) && (
+        <div className="email-nav__context" aria-label={isAutomation ? "Campaign and automation pages" : `Email ${section} pages`}>
+          <div className="email-nav__links">
+            {tabs.map(([key, href, label, Icon]) => {
+              const selected = isAutomation ? key === "automations" : key === current;
+              return <Link key={key} href={`/${slug}${href}`} aria-current={selected ? "page" : undefined} className="email-nav__link" data-parent={selected && isAutomation ? "true" : undefined}><Icon aria-hidden />{label}<LinkSpinner /></Link>;
+            })}
+            {automationTabs.length > 0 && <span className="email-nav__divider" aria-hidden />}
+            {automationTabs.map(([key, href, label, Icon]) => (
+              <Link key={key} href={`/${slug}${href}`} aria-current={key === current ? "page" : undefined} className="email-nav__link"><Icon aria-hidden />{label}{note?.[key] && <span className="email-nav__count">{note[key]}</span>}<LinkSpinner /></Link>
+            ))}
+          </div>
+        </div>
       )}
-      {sub.length > 0 && (
-        <nav className="sub-pills" aria-label="Automations">
-          {sub.map(([k, href, label, Icon]) => <Link key={k} href={`/${slug}${href}`} aria-current={k === current ? "page" : undefined} className="sub-pill"><Icon aria-hidden />{label}{note?.[k] ? ` ${note[k]}` : ""}<LinkSpinner /></Link>)}
-        </nav>
-      )}
-    </div>
+    </nav>
   );
 }

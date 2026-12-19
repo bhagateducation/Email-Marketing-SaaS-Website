@@ -508,6 +508,31 @@ html[data-theme="dark"] .int-pill, html[data-theme="dark"] .int-meter > span:not
 .sub-pill:hover { color: var(--color-ink); border-color: color-mix(in oklab, var(--color-brand) 30%, var(--color-line)); }
 .sub-pill[aria-current] { background: var(--color-brand); border-color: var(--color-brand); color: #fff; }
 html[data-theme="dark"] .sub-pill[aria-current] { background: var(--color-brand-fill); border-color: var(--color-brand-fill); }
+
+/* Email area: two tidy navigation levels instead of stacked pill rows. */
+.email-nav { display: grid; gap: 5px; min-width: 0; margin: 0 0 12px; }
+.email-nav__primary, .email-nav__context { display: flex; width: max-content; max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; }
+.email-nav__primary::-webkit-scrollbar, .email-nav__context::-webkit-scrollbar { display: none; }
+.email-nav__primary { gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 11px; background: var(--card); }
+.email-nav__place { display: inline-flex; height: 32px; flex: 0 0 auto; align-items: center; gap: 7px; border-radius: 8px; padding: 0 10px; color: var(--ink2); font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: background-color .16s, color .16s, transform .16s; }
+.email-nav__place > svg:first-child, .email-nav__link > svg:first-child { width: 15px; height: 15px; flex: 0 0 auto; stroke-width: 1.9; }
+.email-nav__place:hover { background: var(--soft); color: var(--ink); }
+.email-nav__place[aria-current] { background: var(--primary-soft); color: var(--primary-ink); }
+.email-nav__context { align-items: center; gap: 4px; min-height: 34px; padding: 2px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--card) 78%, var(--soft)); }
+.email-nav__links { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; }
+.email-nav__link { display: inline-flex; height: 28px; flex: 0 0 auto; align-items: center; gap: 6px; border-radius: 7px; padding: 0 9px; color: var(--ink2); font-size: 12px; font-weight: 550; white-space: nowrap; transition: background-color .16s, color .16s; }
+.email-nav__link:hover { background: var(--soft); color: var(--ink); }
+.email-nav__link[aria-current] { background: var(--primary); color: #fff; }
+.email-nav__link[aria-current][data-parent="true"] { background: var(--primary-soft); color: var(--primary-ink); }
+.email-nav__divider { width: 1px; height: 18px; flex: 0 0 auto; margin: 0 3px; background: var(--border); }
+.email-nav__count { border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); padding: 1px 5px; font-size: 10px; line-height: 1.3; }
+@media (max-width: 640px) {
+  .email-nav { gap: 4px; margin-bottom: 10px; }
+  .email-nav__primary, .email-nav__context { width: 100%; scroll-snap-type: x proximity; }
+  .email-nav__place, .email-nav__link { scroll-snap-align: start; }
+  .email-nav__place { height: 34px; padding-inline: 9px; font-size: 12px; }
+  .email-nav__link { height: 30px; padding-inline: 8px; font-size: 11.5px; }
+}
 /* Live updates chip in the top bar. */
 .live-chip { display: inline-flex; flex-shrink: 0; align-items: center; gap: .375rem; height: 28px; border-radius: 999px; padding: 0 .625rem; font-size: 11.5px; font-weight: 600; color: var(--color-emerald-800); background: var(--color-emerald-50); border: 1px solid color-mix(in oklab, var(--color-emerald-500) 25%, transparent); transition: background-color .3s, color .3s; }
 .live-chip-dot { position: relative; width: 7px; height: 7px; border-radius: 999px; background: var(--color-emerald-500); }
