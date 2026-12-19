@@ -522,7 +522,7 @@ html[data-theme="dark"] .sub-pill[aria-current] { background: var(--color-brand-
 .email-nav__links { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; }
 .email-nav__link { display: inline-flex; height: 28px; flex: 0 0 auto; align-items: center; gap: 6px; border-radius: 7px; padding: 0 9px; color: var(--ink2); font-size: 12px; font-weight: 550; white-space: nowrap; transition: background-color .16s, color .16s; }
 .email-nav__link:hover { background: var(--soft); color: var(--ink); }
-.email-nav__link[aria-current] { background: var(--primary); color: #fff; }
+.email-nav__link[aria-current] { background: var(--primary); color: var(--on-primary); }
 .email-nav__link[aria-current][data-parent="true"] { background: var(--primary-soft); color: var(--primary-ink); }
 .email-nav__divider { width: 1px; height: 18px; flex: 0 0 auto; margin: 0 3px; background: var(--border); }
 .email-nav__count { border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); padding: 1px 5px; font-size: 10px; line-height: 1.3; }

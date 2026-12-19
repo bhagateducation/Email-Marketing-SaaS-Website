@@ -28,7 +28,7 @@ export const AUTOMATION_TABS: Tab[] = [
   ["workflows", "/automations", "Workflows", Workflow, "automations.manage"],
   ["insights", "/automations?view=insights", "Insights", PieChart, "automations.manage"],
   ["app", "/appx-marketing", "From your app", Smartphone, "campaigns.manage"],
-  ["switches", "/email-automation", "Email types", ToggleRight, "automations.manage"],
+  ["switches", "/email-automation", "Email switches", ToggleRight, "automations.manage"],
   ["runs", "/automations?tab=runs", "Runs", Bot, "automations.manage"],
   ["failed", "/automations?tab=failed", "Failed jobs", TriangleAlert, "automations.manage"],
 ];
@@ -41,7 +41,7 @@ const PLACES: [key: string, href: string, label: string, icon: typeof Mail, perm
   ["settings", "/emails?tab=settings", "Settings", Settings2, "campaigns.manage"],
 ];
 
-export function EmailNav({ slug, section, current, can, note }: { slug: string; section: keyof typeof EMAIL_SECTIONS | "live" | "log"; current?: string; can: (p: Perm) => boolean; note?: Record<string, string> }) {
+export function EmailNav({ slug, section, current, can, note, hrefs }: { slug: string; section: keyof typeof EMAIL_SECTIONS | "live" | "log"; current?: string; can: (p: Perm) => boolean; note?: Record<string, string>; hrefs?: Record<string, string> }) {
   const places = PLACES.flatMap(([key, href, label, Icon, perm]): [string, string, string, typeof Mail][] =>
     can(perm) ? [[key, href, label, Icon]] : key === "campaigns" && can("automations.manage") ? [[key, "/automations", label, Icon]] : []);
   const tabs = section === "live" || section === "log" ? [] : (EMAIL_SECTIONS[section] as Tab[]).filter(([, , , , perm]) => can(perm));
@@ -64,11 +64,11 @@ export function EmailNav({ slug, section, current, can, note }: { slug: string; 
           <div className="email-nav__links">
             {tabs.map(([key, href, label, Icon]) => {
               const selected = isAutomation ? key === "automations" : key === current;
-              return <Link key={key} href={`/${slug}${href}`} aria-current={selected ? "page" : undefined} className="email-nav__link" data-parent={selected && isAutomation ? "true" : undefined}><Icon aria-hidden />{label}<LinkSpinner /></Link>;
+              return <Link key={key} href={`/${slug}${hrefs?.[key] ?? href}`} aria-current={selected ? "page" : undefined} className="email-nav__link" data-parent={selected && isAutomation ? "true" : undefined}><Icon aria-hidden />{label}<LinkSpinner /></Link>;
             })}
             {automationTabs.length > 0 && <span className="email-nav__divider" aria-hidden />}
             {automationTabs.map(([key, href, label, Icon]) => (
-              <Link key={key} href={`/${slug}${href}`} aria-current={key === current ? "page" : undefined} className="email-nav__link"><Icon aria-hidden />{label}{note?.[key] && <span className="email-nav__count">{note[key]}</span>}<LinkSpinner /></Link>
+              <Link key={key} href={`/${slug}${hrefs?.[key] ?? href}`} aria-current={key === current ? "page" : undefined} className="email-nav__link"><Icon aria-hidden />{label}{note?.[key] && <span className="email-nav__count">{note[key]}</span>}<LinkSpinner /></Link>
             ))}
           </div>
         </div>
