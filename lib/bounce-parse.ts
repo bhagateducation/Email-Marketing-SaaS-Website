@@ -32,8 +32,10 @@ export function parseBounce(raw: string): Bounce | null {
   const action = /^action:\s*(\w+)/im.exec(text)?.[1]?.toLowerCase() ?? "";
   const diag = /^diagnostic-code:\s*(?:smtp;\s*)?(.+)$/im.exec(text)?.[1] ?? /\b(5\d\d[ -][^\r\n]{4,})/.exec(text)?.[1] ?? "";
   const reason = (diag || (status ? `Status ${status}` : "Returned by the receiving mail server")).replace(/\s+/g, " ").trim().slice(0, 300);
-  const delayed = action === "delayed" || status.startsWith("4.") || (!status && /delay|will retry|still trying/i.test(subject));
-  const hard = !delayed && missingRecipient(`${status} ${diag}`);
+  // A final DSN can retain a transient SMTP status after the relay stops retrying.
+  const delayed = action !== "failed" && (action === "delayed" || status.startsWith("4.") || (!status && /delay|will retry|still trying/i.test(subject)));
+  // A transient status does not prove the recipient is permanently invalid.
+  const hard = !delayed && !status.startsWith("4.") && missingRecipient(`${status} ${diag}`);
   return { recipients: [...recipients], ids, status, reason, hard, delayed };
 }
 
