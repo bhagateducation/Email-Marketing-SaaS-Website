@@ -3,12 +3,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { resolveTxt } from "node:dns/promises";
 import { one, pj, run, updateWsJson, type Row } from "@/lib/db";
-import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
+import { act, audit, bumpAuth, Fail, n, s, wsAction, type Result } from "@/lib/auth";
 import { APP_URL, logSub, provider, reconcile, startLifetimeCheckout, startSubscriptionCheckout, startTrial, withLimit } from "@/lib/billing";
 import { button, canSend, decrypt, encrypt, mailConnection, sendSystem } from "@/lib/mail";
 import { issueToken } from "@/lib/tokens";
 import { PERMS, ROLES } from "@/lib/perm";
 import { escapeHtml, isEmail, randomToken } from "@/lib/pure";
+import { HALF_LIFE_MAX, parseWeights, SIGNAL_KINDS, WEIGHT_MAX } from "@/lib/intent";
 import { defaultPage, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { cleanDomain, domainLive, domainPointsHere, forgetHost, mainHost } from "@/lib/host";
 import { platformBrand } from "@/lib/db";
@@ -57,6 +58,7 @@ export const updateMember = act(async (slug: string, _p: Result, fd: FormData) =
     if (m.role === "owner" && m.status === "active" && (await lastOwner(ctx.ws.id, id))) throw new Fail("A workspace needs at least one owner.");
     // Access is checked against this row on every request, so the change is immediate. Pending invites die with it.
     await run("UPDATE memberships SET status='revoked' WHERE id=? AND workspace_id=?", [id, ctx.ws.id]);
+    bumpAuth(ctx.ws.id); // the removed member's cached access goes now, not in 15 s
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: m.status === "invited" ? "team.invite_revoked" : "team.removed", target: m.invited_email ?? `user:${m.user_id}` });
     revalidatePath(`/w/${slug}/team`);
     return { ok: m.status === "invited" ? "Invitation withdrawn" : "Access removed immediately" };
@@ -65,6 +67,7 @@ export const updateMember = act(async (slug: string, _p: Result, fd: FormData) =
   await assertRole(ctx, role, groupId);
   if (m.role === "owner" && role !== "owner" && (await lastOwner(ctx.ws.id, id))) throw new Fail("A workspace needs at least one owner.");
   await run("UPDATE memberships SET role=?, group_id=? WHERE id=? AND workspace_id=?", [role, groupId, id, ctx.ws.id]);
+  bumpAuth(ctx.ws.id); // new role applies on the member's next click
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "team.role_changed", target: m.invited_email ?? `user:${m.user_id}`, meta: { from: m.role, to: role } });
   revalidatePath(`/w/${slug}/team`);
   return { ok: "Role updated" };
@@ -82,6 +85,7 @@ export const saveGroup = act(async (slug: string, _p: Result, fd: FormData) => {
     if (id) await run("UPDATE permission_groups SET name=?, permissions=? WHERE id=? AND workspace_id=?", [name, JSON.stringify(perms), id, ctx.ws.id]);
     else await run("INSERT INTO permission_groups (workspace_id, name, permissions) VALUES (?,?,?)", [ctx.ws.id, name, JSON.stringify(perms)]);
   }
+  bumpAuth(ctx.ws.id); // group permissions are part of the cached access
   await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "team.group_saved", target: name || `group:${id}` });
   revalidatePath(`/w/${slug}/team`);
 });
@@ -145,11 +149,23 @@ export const subscriptionAction = act(async (slug: string, _p: Result, fd: FormD
 /** Points of the lead score. Every student's score is worked out again in the background. */
 export const saveScoring = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "settings.scoring");
-  const { readScoring, SCORING } = await import("@/lib/intent");
-  const next = readScoring(Object.fromEntries(Object.keys(SCORING).map((k) => [k, s(fd, k)])));
-  await run("UPDATE workspaces SET scoring=? WHERE id=?", [JSON.stringify(next), ctx.ws.id]);
+  if (s(fd, "intent") === "reset") {
+    await run("UPDATE workspaces SET scoring=NULL WHERE id=?", [ctx.ws.id]);
+  } else {
+    const raw: Record<string, number> = {};
+    for (const k of SIGNAL_KINDS) {
+      const v = n(fd, k);
+      if (v === null || v < 0 || v > WEIGHT_MAX) throw new Fail(`Each weight must be from 0 to ${WEIGHT_MAX} (decimals are rounded).`);
+      raw[k] = v;
+    }
+    const hl = n(fd, "halfLifeDays");
+    if (hl === null || hl < 1 || hl > HALF_LIFE_MAX) throw new Fail(`Half-life must be from 1 to ${HALF_LIFE_MAX} days.`);
+    raw.halfLifeDays = hl;
+    await run("UPDATE workspaces SET scoring=? WHERE id=?", [JSON.stringify(parseWeights(raw)), ctx.ws.id]);
+  }
   await (await import("@/lib/scores")).queueRebuild(ctx.ws.id);
-  revalidatePath(`/${slug}`, "layout");
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: "settings.scoring_saved" });
+  revalidatePath(`/w/${slug}/settings`);
   return { ok: "Saved. Scores are being updated; this takes a minute or two." };
 });
 
@@ -444,9 +460,9 @@ export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData
   const course = await one("SELECT name FROM courses WHERE workspace_id=? ORDER BY id LIMIT 1", [ctx.ws.id]);
   const sample = {
     name: "Sample Student", email: `sample.student+${randomToken(3)}@example.test`, phone: "+91 90000 00000", district: "Sample City",
-    itemName: course?.name ?? "Sample Course", courseName: course?.name ?? "Sample Course", title: course?.name ?? "Sample Course",
+    itemName: course?.name ?? "Sample Course", courseName: course?.name ?? "Sample Course", title: course?.name ?? "Sample Course", videoTitle: "Demo class 1",
     transactionId: `TEST-${randomToken(4)}`, paymentAmount: "4999", price: "4999", purchaseLink: "https://example.test/course",
-    testTitle: "Weekly Mock Test 1", videoTitle: "Demo Class 1", marksObtained: "62", totalMarks: "100", status: "test",
+    testTitle: "Weekly Mock Test 1", marksObtained: "62", totalMarks: "100", status: "test",
   };
   const r = await previewWebhook(integ, event, sample, hookMode ? "webhook" : "appx");
   if (r.status === "rejected") throw new Fail(`Sample rejected: ${r.note}`);

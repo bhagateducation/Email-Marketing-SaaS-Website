@@ -1,19 +1,13 @@
 // Pure mapping for Appx webhooks: no database or framework imports, so it is unit-tested directly.
 
-const classChange = (label: string) => ({
-  label, hint: "Records the class, course, subject and date in the event log.",
-  benefit: "Use the log to check timetable changes before updating students. This event sends no emails and leaves your course catalogue unchanged.",
-});
+const classChange = (label: string) => ({ label, hint: "Records the class, course, subject and date in the event log.", benefit: "Use the log to check timetable changes before updating students. This event sends no emails and leaves your course catalogue unchanged." });
 export const CLASS_EVENTS = {
-  "live-class-created": classChange("Live Class Created"),
-  "recorded-class-created": classChange("Recorded Class Created"),
-  "live-class-deleted": classChange("Live Class Deleted"),
-  "recorded-class-deleted": classChange("Recorded Class Deleted"),
+  "live-class-created": classChange("Live Class Created"), "recorded-class-created": classChange("Recorded Class Created"),
+  "live-class-deleted": classChange("Live Class Deleted"), "recorded-class-deleted": classChange("Recorded Class Deleted"),
 } as const;
-
 export const APPX_EVENTS = {
-  signup: { label: "User Signup", hint: "Creates or updates a lead with a valid email and checks the enabled signup workflows.",
-    benefit: "Track signups in Analytics and find students who signed up without buying." },
+  signup: { label: "User Signup", hint: "Creates or updates the lead and starts “New enquiry” workflows.",
+    benefit: "Every app install becomes a lead you can follow up. Powers the “signed up, not bought” audience and the signup trend in Analytics." },
   purchase: { label: "Successful Purchase", hint: "Records the enrollment, stops admission reminders and starts welcome workflows.",
     benefit: "Revenue, course and category sales, average order and repeat buyers in Analytics. Stops sales emails to students who already paid." },
   "payment-cancelled": { label: "Cancelled Payment", hint: "Logs the attempt and starts “Payment cancelled” recovery workflows.",
@@ -24,14 +18,14 @@ export const APPX_EVENTS = {
     benefit: "Score bands (low, mid, high) let you send study plans to low scorers and upsell top scorers." },
   "course-published": { label: "New Course Published", hint: "Adds or updates the course with its price and purchase link.",
     benefit: "Keeps your course list, prices and categories in sync, so Analytics can split sales by category and mark new courses." },
-  "test-uploaded": { label: "Test Uploaded", hint: "Logs the test and creates a draft announcement in Campaigns when a title is supplied.",
+  "test-uploaded": { label: "Test Uploaded", hint: "Logged for reference.",
     benefit: "Lets you announce new tests to test takers and track how many tests you publish." },
   contact: { label: "Website Contact Submission", hint: "Creates the lead and starts “New enquiry” workflows.",
     benefit: "Website enquiries land in the same lead list and funnel as app signups." },
-  "video-watched": { label: "Video Watched By Student", hint: "Saves which class the student watched, once per video with a count. Creates the student if new.",
-    benefit: "See what each student is really studying, and who is watching demo classes but has not bought yet." },
-  refund: { label: "Payment Refund", hint: "Marks a matching enrollment as refunded and stops its renewal reminders.",
-    benefit: "Track net sales and refunds per course. Enable the refund workflow to request feedback." },
+  refund: { label: "Payment Refund", hint: "Marks the enrollment as refunded.",
+    benefit: "Net sales and refund rate per course stay accurate, and refunded students get a feedback email instead of sales emails." },
+  "video-watched": { label: "Video Watched", hint: "Logs the video on the student and adds to their intent score. Students with only a phone number are accepted.",
+    benefit: "Shows who is actually studying: demo and free videos point to students close to buying, so they rise in Hot Leads." },
   ...CLASS_EVENTS,
 } as const;
 export type AppxEvent = keyof typeof APPX_EVENTS;
@@ -39,26 +33,57 @@ export const isAppxEvent = (value: unknown): value is AppxEvent => typeof value 
 
 const same = (keys: string[]) => keys.map((k) => [k[0].toLowerCase() + k.slice(1), k] as [string, string]);
 const BASE: [string, string][] = [["name", "Name"], ["phone", "Number"], ["email", "Email"]];
-const ORDER: [string, string][] = [["name", "Name"], ["phone", "Number"], ["email", "E-mail"]];
-const CLASS_KEYS: [string, string][] = [["title", "Title"], ["courseName", "Course name"], ["category", "category"], ["subject", "Subject"], ["datetime", "Datetime"]];
-// Appx "Key-Value Based" payload: [Key Name, the Appx field picked in its Select box].
+const INFO = same(["District", "State", "Info1", "Info2", "Info3", "Info4", "Info5", "Datetime"]);
+// Appx "Key-Value Based" payload: [Key Name, the Appx field picked in its Select box]. Field lists match what Appx's CMS offers per event (checked Nov 2026).
 export const APPX_KEYS: Record<AppxEvent, [string, string][]> = {
-  signup: [...BASE, ...same(["District", "State", "Info1", "Info2", "Info3", "Info4", "Info5", "Datetime"])],
-  purchase: [...ORDER, ["state", "State"], ["itemName", "Item Name"], ["transactionId", "Transaction ID"], ["paymentAmount", "Payment Amount"], ["currency", "Currency"], ["paymentMode", "Payment Mode"], ["purchaseDate", "Purchase Date"], ["expiryDate", "Expiry Date"], ["invoiceNumber", "Invoice Number"], ["couponCode", "Coupon Code"], ["productType", "Product Type"]],
-  "payment-cancelled": [...ORDER, ["itemName", "Item Name"], ["status", "Status"], ["purchaseLink", "Purchase Link"]],
-  "demo-lead": [...ORDER, ["itemName", "Item Name"], ["purchaseLink", "Purchase Link"]],
-  "test-submitted": [["userName", "Student Name"], ["userEmail", "Student Email"], ["userPhone", "Student Phone"], ["testTitle", "Test Title"], ["marksObtained", "Marks Obtained"], ["totalMarks", "Total Marks"], ["submittedAt", "Submitted At"]],
-  "course-published": [["courseId", "Course ID"], ["title", "Course Title"], ["price", "Price"], ["mrp", "MRP"], ["validity", "Validity"], ["category", "Category"], ["thumbnail", "Thumbnail URL"], ["publishedAt", "Published At"]],
-  "test-uploaded": [["testTitle", "Test Title"], ["testSeriesName", "Test Series Name"], ["type", "Test Type"], ["uploadedBy", "Uploaded By"], ["totalQuestions", "Total Questions"], ["totalMarks", "Total Marks"], ["duration", "Duration (minutes)"], ["scheduledAt", "Scheduled At"], ["publishedAt", "Published At"]],
+  signup: [...BASE, ...INFO],
+  purchase: [...BASE, ["state", "State"], ...same(["ItemName", "TransactionId", "PaymentAmount", "Currency", "PaymentMode", "PurchaseDate", "ExpiryDate", "InvoiceNumber", "CouponCode", "productType"])],
+  "payment-cancelled": [...BASE, ...same(["ItemName", "Status", "PurchaseLink"])],
+  "demo-lead": [...BASE, ...same(["ItemName", "PurchaseLink"])],
+  "test-submitted": same(["userName", "userEmail", "userPhone", "testTitle", "marksObtained", "totalMarks", "submittedAt"]),
+  "course-published": same(["courseId", "title", "price", "mrp", "validity", "category", "thumbnail", "publishedAt"]),
+  "test-uploaded": [["testTitle", "title"], ...same(["testSeriesName", "type", "uploadedBy", "totalQuestions", "totalMarks", "duration", "scheduledAt", "publishedAt"])],
   contact: [...BASE, ["datetime", "Datetime"]],
-  "video-watched": [["name", "Student Name"], ["email", "Student Email"], ["phone", "Student Phone"], ["courseName", "Course Name"], ["videoTitle", "Video Title"], ["timestamp", "Timestamp"]],
-  // Refunds carry no student name: Appx only offers the phone and the email.
-  refund: [["transactionId", "Transaction ID"], ["paymentAmount", "Amount"], ["userPhone", "User Phone"], ["userEmail", "User Email"]],
-  "live-class-created": CLASS_KEYS,
-  "recorded-class-created": CLASS_KEYS,
-  "live-class-deleted": CLASS_KEYS,
-  "recorded-class-deleted": CLASS_KEYS,
+  // userPhone on the User Phone field. Appx's own AdmitFlow refund webhook has userName there (R3); that still works, but the key is wrong.
+  refund: [["transactionId", "TransactionId"], ["paymentAmount", "amount"], ["userPhone", "User Phone"], ["userEmail", "User Email"]],
+  "live-class-created": [["title", "Title"], ["courseName", "Course name"], ["category", "category"], ["subject", "Subject"], ["datetime", "Datetime"]],
+  "recorded-class-created": [["title", "Title"], ["courseName", "Course name"], ["category", "category"], ["subject", "Subject"], ["datetime", "Datetime"]],
+  "live-class-deleted": [["title", "Title"], ["courseName", "Course name"], ["category", "category"], ["subject", "Subject"], ["datetime", "Datetime"]],
+  "recorded-class-deleted": [["title", "Title"], ["courseName", "Course name"], ["category", "category"], ["subject", "Subject"], ["datetime", "Datetime"]],
+  // AdmitFlow has no Video Watched webhook yet: these are the keys to add in Appx (lowercase Multiple-style keys work too).
+  "video-watched": [["name", "Student Name"], ["phone", "Student Phone"], ["email", "Student Email"], ["itemName", "Course Name"], ["videoTitle", "Video Title"], ["isDemo", "Is Demo (only if your app offers it)"], ["watchedAt", "Timestamp"]],
 };
+
+const STUDENT = ["name", "phone", "email", "userName", "userEmail", "userPhone"];
+const CONTACT_KEYS = new Set(["phone", "email", "userEmail", "userPhone"]);
+// Keys the receiver cannot do without; every student event also needs an email or a phone.
+const REQUIRED: Partial<Record<AppxEvent, string[]>> = { purchase: ["itemName"], "course-published": ["title"] };
+/** The rows of an event's card on the Appx page: key to type, the Appx field to pick, and whether it must be there. */
+export function appxKeyRows(event: AppxEvent): { key: string; field: string; need: "required" | "email or phone" | "optional" }[] {
+  const keys = APPX_KEYS[event], student = keys.some(([k]) => STUDENT.includes(k));
+  return keys.map(([key, field]) => ({ key, field, need: REQUIRED[event]?.includes(key) ? "required" : student && CONTACT_KEYS.has(key) ? "email or phone" : "optional" }));
+}
+
+/** "Last received 5 min ago" / "Not received yet", for the event cards. */
+export function receivedAgo(last: Date | null, now: Date = new Date()) {
+  if (!last) return "Not received yet";
+  const s = Math.max(0, (+now - +last) / 1000);
+  if (s < 60) return "Last received just now";
+  if (s < 3600) return `Last received ${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `Last received ${Math.floor(s / 3600)} h ago`;
+  const d = Math.floor(s / 86400);
+  return `Last received ${d} day${d === 1 ? "" : "s"} ago`;
+}
+
+export type EventStat = { event: string; last: Date | null; day: number; rejected: number };
+/** Per event: when it last arrived and how many in 24 hours; and how many of the events have arrived at least once. */
+export function connectionSummary(rows: EventStat[]) {
+  // Class schedule notifications are shown in the event log, outside the ten core connection cards.
+  const events = (Object.keys(APPX_EVENTS).filter((e) => !(e in CLASS_EVENTS)) as AppxEvent[]);
+  const by = Object.fromEntries(events.map((e) => [e, { last: null as Date | null, day: 0, rejected: 0 }])) as Record<AppxEvent, { last: Date | null; day: number; rejected: number }>;
+  for (const r of rows) if (r.event in by) by[r.event as AppxEvent] = { last: r.last ? new Date(r.last) : null, day: Number(r.day) || 0, rejected: Number(r.rejected) || 0 };
+  return { by, total: events.length, connected: events.filter((e) => by[e].last).length };
+}
 
 /** Accepts a JSON body or a key=value form body. */
 /** What a webhook from any other tool can be mapped to: [field the panel reads, label]. */
@@ -118,62 +143,118 @@ export const withScheme = (s: string) => (!s || /^https?:\/\//i.test(s) ? s : /^
 /** Score band used for tags and segments: under 40% low, under 70% mid, else high. */
 export const scoreBand = (marks: string, total: string) => {
   const m = Number(marks), t = Number(total);
-  if (!marks.trim() || !(t > 0) || !Number.isFinite(t) || !Number.isFinite(m)) return null;
+  if (!marks.trim() || !(t > 0) || !Number.isFinite(m)) return null;
   const pct = Math.round((m / t) * 100);
   return { pct, band: pct < 40 ? "low" : pct < 70 ? "mid" : "high" };
 };
-/** Appx dates arrive as ISO strings, "YYYY-MM-DD HH:mm:ss" or epoch seconds/ms. */
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+/** "16 Dec 2026, 10:11 PM" (Appx's own format, in IST), also with a full month name or a 24-hour time. */
+const parseDayMonthName = (s: string) => {
+  const m = s.match(/^(\d{1,2})[\s-]+([a-z]{3,9})\.?[\s,-]+(\d{4})(?:\s*,?\s*(\d{1,2}):(\d\d)(?::\d\d)?\s*([ap]\.?m\.?)?)?$/i);
+  if (!m) return undefined;
+  const w = m[2].toLowerCase(), mon = MONTHS.findIndex((x) => x === w || x.slice(0, 3) === w || (w === "sept" && x === "september"));
+  const day = Number(m[1]), year = Number(m[3]), min = Number(m[5] ?? 0);
+  // 31 Feb and the like are refused, not rolled over into March.
+  if (mon < 0 || day < 1 || new Date(Date.UTC(year, mon, day)).getUTCDate() !== day || min > 59) return null;
+  let h = Number(m[4] ?? 0);
+  const ap = m[6]?.[0]?.toLowerCase();
+  if (ap) { if (h < 1 || h > 12) return null; h = (h % 12) + (ap === "p" ? 12 : 0); }
+  else if (h > 23) return null;
+  const pad = (n: number | string) => String(n).padStart(2, "0");
+  return new Date(`${year}-${pad(mon + 1)}-${pad(day)}T${pad(h)}:${pad(min)}:00+05:30`);
+};
+/** Appx dates arrive as ISO strings, "YYYY-MM-DD HH:mm:ss", "16 Dec 2026, 10:11 PM" (IST) or epoch seconds/ms. */
 export const parseWhen = (raw: string) => {
   const s = (raw || "").trim();
   if (!s) return null;
   let d: Date;
-  if (/^\d{9,13}$/.test(s)) d = new Date(Number(s) < 1e12 ? Number(s) * 1000 : Number(s));
+  const named = parseDayMonthName(s);
+  if (named !== undefined) d = named ?? new Date(NaN);
+  else if (/^\d{9,13}$/.test(s)) d = new Date(Number(s) < 1e12 ? Number(s) * 1000 : Number(s));
   else if (/[T ]\d\d:\d\d.*(Z|[+-]\d\d:?\d\d)$/.test(s)) d = new Date(s);
   else {
-    // Preserve seconds. Two different video views can arrive in the same minute.
-    const iso = s.replace(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?=$|[ T])/, "$3-$2-$1");
-    const p = iso.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d\d)(?::(\d\d)(?:\.\d+)?)?\s*(am|pm)?)?$/i);
+    const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:[ T](\d{1,2}):(\d\d)(?::(\d\d))?\s*([ap]m)?)?/i); // Indian DD-MM-YYYY
+    const ymd = s.match(/^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d{1,2}):(\d\d)(?::(\d\d))?\s*([ap]m)?)?/i);
+    const p = dmy ? [dmy[3], dmy[2], dmy[1], dmy[4], dmy[5], dmy[6], dmy[7]] : ymd ? [ymd[1], ymd[2], ymd[3], ymd[4], ymd[5], ymd[6], ymd[7]] : null;
     if (p) {
-      const hour = Number(p[4] ?? 0), suffix = p[7]?.toLowerCase();
-      if (suffix && (hour < 1 || hour > 12)) return null;
-      const h = suffix ? hour % 12 + (suffix === "pm" ? 12 : 0) : hour;
-      d = new Date(`${p[1]}-${p[2].padStart(2, "0")}-${p[3].padStart(2, "0")}T${String(h).padStart(2, "0")}:${p[5] ?? "00"}:${p[6] ?? "00"}+05:30`); // no zone given: IST
-    } else d = new Date(s);
+      let hour = Number(p[3] ?? 0); const suffix = p[6]?.toLowerCase();
+      if (suffix) hour = (hour % 12) + (suffix === "pm" ? 12 : 0);
+      d = new Date(`${p[0]}-${p[1].padStart(2, "0")}-${p[2].padStart(2, "0")}T${String(hour).padStart(2, "0")}:${p[4] ?? "00"}:${p[5] ?? "00"}+05:30`);
+    } else d = new Date(s); // no zone given: IST
   }
   return isNaN(+d) ? null : d;
 };
+/** When an event happened: its own time when it has a readable one that is not in the future, else when it was received (R4). */
+export const eventTime = (raw: string, received: Date = new Date()) => {
+  const d = parseWhen(raw);
+  return d && +d <= +received ? d : received;
+};
 export const amountOf =(s: string) => { const n = Number(s.replace(/[^0-9.]/g, "")); return Number.isFinite(n) ? Math.round(n) : 0; };
 export const paymentAmount = (b: Record<string, string>) => amountOf(pick(b, "paymentAmount", "amount", "price"));
-
-/** In "video watched" events Appx ends the course name with a "*" that purchases and demo leads do not have. */
 export const courseOfVideo = (name: string) => name.replace(/\s*\*\s*$/, "").trim();
-/** Appx does not say which videos are demos, so the word in the title decides. */
-export const isDemoVideo = (title: string) => /\bdemo\b/i.test(title);
 
-/** A phone number in a name field (older refund webhooks map userName to Appx's "User Phone"). */
-const isPhone = (s: string) => /^\+?[\d\s()-]+$/.test(s) && s.replace(/\D/g, "").length >= 10;
+/** A phone number's last 10 digits (what leads.phone_key stores); "" when it has fewer than 8 digits. */
+export const phoneKey = (s: string) => { const d = String(s ?? "").replace(/\D/g, ""); return d.length >= 8 ? d.slice(-10) : ""; };
+/** Text that is only a phone number (8+ digits once +, spaces, dashes, dots and brackets are removed). */
+const looksLikePhone = (s: string) => /^\+?[\d\s\-().]+$/.test(s) && s.replace(/\D/g, "").length >= 8;
+/** Students who arrive with only a phone number are stored under this address. It is never emailed (lib/mail.ts and MAILABLE skip it). */
+export const PLACEHOLDER_DOMAIN = "noemail.invalid";
+export const placeholderEmail = (phone: string) => { const k = phoneKey(phone); return k ? `${k}@${PLACEHOLDER_DOMAIN}` : ""; };
+export const isPlaceholderEmail = (email: string) => String(email ?? "").toLowerCase().endsWith(`@${PLACEHOLDER_DOMAIN}`);
+/**
+ * Which lead an Appx event belongs to (Review Focus 2). An email in the payload wins: that address may get consent, and a placeholder lead
+ * of the same phone (and name) takes it over when no lead has it yet. Without an email, a lead with the same phone is used only when its
+ * name is empty or the same (siblings and parents share phones); else the phone's placeholder. Without an email nothing is ever consented
+ * and stored names and phones are only filled in. Null: neither a valid email nor a phone.
+ */
+export function resolveStudent(p: { email: string; phone: string; name: string }, samePhone: { id: number; email: string; name: string }[], emailTaken: boolean):
+  { email: string; consent: boolean; fillOnly: boolean; upgradeFrom: number | null } | null {
+  const email = String(p.email ?? "").trim().toLowerCase(), valid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 190 && !isPlaceholderEmail(email);
+  const ph = placeholderEmail(p.phone), norm = (s: string) => String(s ?? "").trim().toLowerCase();
+  const fits = (stored: string) => !norm(stored) || !norm(p.name) || norm(stored) === norm(p.name);
+  if (valid) {
+    const old = ph && !emailTaken ? samePhone.find((l) => l.email === ph && fits(l.name)) : undefined;
+    return { email, consent: true, fillOnly: false, upgradeFrom: old?.id ?? null };
+  }
+  if (!ph) return null;
+  const match = [...samePhone].sort((a, b) => Number(isPlaceholderEmail(a.email)) - Number(isPlaceholderEmail(b.email)) || b.id - a.id).find((l) => fits(l.name));
+  return { email: match?.email ?? ph, consent: false, fillOnly: true, upgradeFrom: null };
+}
+/** A demo or free video: the isDemo flag says so, or the title has one of the words (default "demo", "free"). */
+export function isDemoVideo(title: string, words: string[] = ["demo", "free"], flag = "") {
+  if (/^(1|true|yes|y)$/i.test(flag.trim())) return true;
+  const t = ` ${String(title ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `;
+  return words.some((w) => w && t.includes(` ${w.toLowerCase().trim()} `));
+}
 
-export function normalize(b: Record<string, string>, event?: string) {
-  const name = pick(b, "name", "userName", "studentName", "fullName"), numberAsName = isPhone(name);
+/**
+ * The fields the panel reads, from a webhook body in either Appx key style (R1): AdmitFlow camelCase (phone, itemName, paymentAmount, userPhone…)
+ * or Multiple lowercase (number, item, coursename, amount, mode, time, testname…). Keys match in any case. `event` settles the keys whose meaning
+ * depends on it: on a video event `title` is the video, on a test upload it is the test.
+ */
+export function normalize(b: Record<string, string>, event = "") {
+  const video = event === "video-watched";
+  const rawName = pick(b, "name", "userName", "studentName", "fullName");
+  // Appx's refund webhook maps userName to the User Phone field (R3): a "name" that is only a phone number is the phone.
+  const nameIsPhone = looksLikePhone(rawName);
   return {
-    name: numberAsName ? "" : name,
+    name: nameIsPhone ? "" : rawName,
     email: pick(b, "email", "userEmail", "studentEmail", "emailId").toLowerCase(),
-    phone: (pick(b, "phone", "userPhone", "studentPhone", "mobile", "phoneNumber", "number") || (numberAsName ? name : "")).slice(0, 30),
+    phone: (pick(b, "phone", "userPhone", "studentPhone", "number", "mobile", "phoneNumber") || (nameIsPhone ? rawName : "")).slice(0, 30),
     district: pick(b, "district", "city"),
-    course: pick(b, "courseName", "itemName", "item", "courseTitle") ||
-      (event === "video-watched" || event === "test-uploaded" ? pick(b, "testSeriesName") : pick(b, "title", "testSeriesName")),
+    // Course names on video events end with a stray "*" (R2): trailing stars and spaces never belong to the name.
+    course: video ? courseOfVideo(pick(b, "courseName", "itemName", "item")) : pick(b, "courseName", "itemName", "item", "title", "testSeriesName"),
     courseId: pick(b, "courseId", "itemId"),
     // Appx sends the same text "free_course" for every free order: as an ID it made each one after the first look like a duplicate.
     txn: pick(b, "transactionId", "orderId", "invoiceNumber", "paymentId").replace(/^free_course$/i, ""),
-    amount: paymentAmount(b),
+    amount: amountOf(pick(b, "paymentAmount", "amount", "price")),
     price: amountOf(pick(b, "price", "mrp")),
     link: withScheme(pick(b, "purchaseLink", "link", "url")),
     mrp: amountOf(pick(b, "mrp")),
     status: pick(b, "status").toLowerCase().slice(0, 30),
     expiry: pick(b, "expiryDate", "validTill"),
-    when: pick(b, "scheduledAt", "purchaseDate", "submittedAt", "datetime", "timestamp", "publishedAt", "time"),
-    test: pick(b, "testTitle", "testName") || (event === "test-uploaded" ? pick(b, "title") : "") || pick(b, "testSeriesName"),
-    video: pick(b, "videoTitle", "videoName", "lectureName") || (event === "video-watched" ? pick(b, "title") : ""),
+    when: pick(b, "scheduledAt", "purchaseDate", "submittedAt", "watchedAt", "datetime", "timestamp", "time", "publishedAt"),
+    test: event === "test-uploaded" ? pick(b, "testTitle", "testName", "title", "testSeriesName") : pick(b, "testTitle", "testName", "testSeriesName"),
     marks: pick(b, "marksObtained"),
     total: pick(b, "totalMarks"),
     note: ["info1", "info2", "info3", "info4", "info5", "message"].map((k) => pick(b, k)).filter(Boolean).join(" · ").slice(0, 400),
@@ -183,18 +264,18 @@ export function normalize(b: Record<string, string>, event?: string) {
     mode: pick(b, "paymentMode", "mode"),
     coupon: pick(b, "couponCode", "coupon"),
     product: pick(b, "productType"),
+    video: (video ? pick(b, "videoTitle", "videoName", "lectureName", "title") : pick(b, "videoTitle", "videoName", "lectureName")).slice(0, 190),
+    isDemo: pick(b, "isDemo", "demo", "isFree"),
   };
 }
 
 
 /** What to do about a refused webhook call, from the reason stored with it. */
 export function rejectFix(note: string) {
-  if (/No class title/i.test(note)) return "Map the title key to Title in Appx and resend this class event.";
-  if (/Refund email does not match/i.test(note)) return "Check the transaction ID and student email against the original purchase before resending the refund.";
   if (/X-(Webhook-Secret|Razorpay-Signature)/i.test(note)) return "Copy the secret from this page into the webhook in the sending tool.";
-  if (/valid email/i.test(note)) return "Check the email key in the webhook. For a phone-only signup, confirm the student’s email before adding them in Leads.";
+  if (/valid email or phone/i.test(note)) return "The student has no valid email or phone, or both keys are missing in the webhook. Add the email or phone key (phone, or number), then send the event again.";
+  if (/valid email/i.test(note)) return "The student has no valid email, or the email key is missing in the webhook. Check the key, then add the student by hand in Leads.";
   if (/No course/i.test(note)) return "Add the course name key (itemName, or title for a new course) to the webhook.";
-  if (/No video title/i.test(note)) return "Add the video title key (videoTitle) to the webhook.";
   if (/limit reached/i.test(note)) return "Your plan is full. Upgrade it on Billing or remove old leads.";
   return "Check the reason, correct it in the sending tool and send the event again.";
 }
@@ -249,13 +330,18 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
   const firstTouch = new Map<string, Date>(), firstBuy = new Map<string, Date>(), buyCount = new Map<string, number>(), spend = new Map<string, number>();
   const bought = new Map<string, Date[]>(); // email|course -> purchase times
   const txnCourse = new Map<string, string>(); // Appx refunds carry only the transaction ID
-  const cancels: { email: string; name: string; phone: string; course: string; link: string; status: string; at: Date }[] = [];
+  const shown = new Map<string, string>(); // student key -> the address to show
+  const cancels: { who: string; email: string; name: string; phone: string; course: string; link: string; status: string; at: Date }[] = [];
   const purchases: { email: string; name: string; course: string; amount: number; mode: string; coupon: string; at: Date }[] = [];
   const tests: { email: string; name: string; test: string; marks: string; total: string; at: Date }[] = [];
   const best = new Map<string, { email: string; name: string; test: string; pct: number; at: Date }>(); // each student's best score in the period
 
   for (const r of rows) {
-    const d = normalize(parseBody(r.payload || ""));
+    const d = normalize(parseBody(r.payload || ""), r.event);
+    // One student is one key: their phone when sent (so phone-only and email events of the same person count once), else their email.
+    const pk = phoneKey(d.phone), who = pk ? `ph:${pk}` : d.email;
+    if (!d.email) d.email = placeholderEmail(d.phone); // shown as the lead is stored
+    if (who && d.email && (!shown.has(who) || isPlaceholderEmail(shown.get(who)!))) shown.set(who, d.email);
     const at = new Date(r.created_at);
     if (r.event === "purchase" && d.txn) txnCourse.set(d.txn, d.course);
     const courseName = d.course || (r.event === "refund" ? txnCourse.get(d.txn) ?? "" : "");
@@ -266,8 +352,8 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
     const CB = { purchases: 0, revenue: 0, cancelled: 0, refunds: 0, refunded: 0, demos: 0, courses: 0 };
     if (COURSE_EVENTS.has(r.event) && courseName) { catCourses.set(cat, (catCourses.get(cat) ?? new Set()).add(courseName)); }
     count[r.event] = (count[r.event] ?? 0) + 1;
-    if (d.email && emails[r.event]) emails[r.event].add(d.email);
-    if (d.email && r.event !== "purchase" && r.event !== "refund" && !firstTouch.has(d.email)) firstTouch.set(d.email, at);
+    if (who && emails[r.event]) emails[r.event].add(who);
+    if (who && r.event !== "purchase" && r.event !== "refund" && !firstTouch.has(who)) firstTouch.set(who, at);
     const L = local(at);
     const loc = d.state || d.district;
     if (r.event === "signup") { inc(series, opt.hourly ? `${L.day} ${String(L.hour).padStart(2, "0")}` : L.day, S, { signups: 1 }); if (loc) inc(place, loc, { signups: 0, purchases: 0 }, { signups: 1 }); if (d.state) inc(stateMap, d.state, ST, { signups: 1 }); }
@@ -279,19 +365,19 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
       inc(course, courseName || "Unknown", C, { purchases: 1, revenue: d.amount });
       inc(category, cat, CB, { purchases: 1, revenue: d.amount });
       inc(month, L.day.slice(0, 7), { revenue: 0, refunded: 0, purchases: 0 }, { revenue: d.amount, purchases: 1 });
-      if (d.email) { courseBuyers.set(courseName || "Unknown", (courseBuyers.get(courseName || "Unknown") ?? new Set()).add(d.email)); catBuyers.set(cat, (catBuyers.get(cat) ?? new Set()).add(d.email)); }
+      if (who) { courseBuyers.set(courseName || "Unknown", (courseBuyers.get(courseName || "Unknown") ?? new Set()).add(who)); catBuyers.set(cat, (catBuyers.get(cat) ?? new Set()).add(who)); }
       inc(mode, d.mode || "Not reported", { n: 0, amt: 0 }, { n: 1, amt: d.amount });
       if (d.coupon) inc(coupon, d.coupon.toUpperCase(), { n: 0, amt: 0 }, { n: 1, amt: d.amount });
       if (d.product) inc(product, d.product, { n: 0, amt: 0 }, { n: 1, amt: d.amount });
       if (loc) inc(place, loc, { signups: 0, purchases: 0 }, { purchases: 1 });
       if (d.state) inc(stateMap, d.state, ST, { purchases: 1, revenue: d.amount });
       if (L.wd >= 0) heat[L.wd][L.hour]++;
-      if (d.email) {
-        if (!firstBuy.has(d.email)) firstBuy.set(d.email, at);
-        buyCount.set(d.email, (buyCount.get(d.email) ?? 0) + 1);
-        spend.set(d.email, (spend.get(d.email) ?? 0) + d.amount);
+      if (who) {
+        if (!firstBuy.has(who)) firstBuy.set(who, at);
+        buyCount.set(who, (buyCount.get(who) ?? 0) + 1);
+        spend.set(who, (spend.get(who) ?? 0) + d.amount);
       }
-      const key = `${d.email}|${courseName}`;
+      const key = `${who}|${courseName}`;
       const list = bought.get(key); if (list) list.push(at); else bought.set(key, [at]);
       purchases.push({ email: d.email, name: d.name, course: courseName, amount: d.amount, mode: d.mode, coupon: d.coupon, at });
     }
@@ -300,14 +386,14 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
       inc(category, cat, CB, { cancelled: 1 });
       inc(series, opt.hourly ? `${L.day} ${String(L.hour).padStart(2, "0")}` : L.day, S, { cancelled: 1 });
       if (d.status) status.set(d.status, (status.get(d.status) ?? 0) + 1);
-      cancels.push({ email: d.email, name: d.name, phone: d.phone, course: courseName, link: d.link, status: d.status, at });
+      cancels.push({ who, email: d.email, name: d.name, phone: d.phone, course: courseName, link: d.link, status: d.status, at });
     }
     if (r.event === "refund") {
       refundAmt += d.amount;
       inc(course, courseName || "Unknown", C, { refunds: 1, refunded: d.amount });
       inc(category, cat, CB, { refunds: 1, refunded: d.amount });
       inc(month, L.day.slice(0, 7), { revenue: 0, refunded: 0, purchases: 0 }, { refunded: d.amount });
-      if (d.email) spend.set(d.email, (spend.get(d.email) ?? 0) - d.amount);
+      if (who) spend.set(who, (spend.get(who) ?? 0) - d.amount);
     }
     if (r.event === "test-submitted") {
       const sb = scoreBand(d.marks, d.total);
@@ -316,17 +402,17 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
       const cur = test.get(d.test || "Untitled") ?? { n: 0, pct: 0, best: 0, low: 0 };
       test.set(d.test || "Untitled", { n: cur.n + 1, pct: cur.pct + pct, best: Math.max(cur.best, pct), low: cur.low + (sb?.band === "low" ? 1 : 0) });
       tests.push({ email: d.email, name: d.name, test: d.test, marks: d.marks, total: d.total, at });
-      if (sb && d.email && pct >= (best.get(d.email)?.pct ?? -1)) best.set(d.email, { email: d.email, name: d.name, test: d.test || "Untitled", pct: Math.round(pct), at });
+      if (sb && who && pct >= (best.get(who)?.pct ?? -1)) best.set(who, { email: d.email, name: d.name, test: d.test || "Untitled", pct: Math.round(pct), at });
     }
   }
   // A cancelled payment is recovered when the same student later buys the same course.
-  const recovered = cancels.filter((c) => (bought.get(`${c.email}|${c.course}`) ?? []).some((t) => t >= c.at));
+  const recovered = cancels.filter((c) => (bought.get(`${c.who}|${c.course}`) ?? []).some((t) => t >= c.at));
   const rec = new Set(recovered), open = cancels.filter((c) => !rec.has(c)).reverse();
   const reach = new Set([...emails.signup, ...emails["demo-lead"], ...emails.contact]);
   const demoed = new Set(emails["demo-lead"]);
   const buyers = emails.purchase, testTakers = emails["test-submitted"];
   // Each student once: an open cancelled payment, or reached the funnel and never bought.
-  const winBack = new Set([...open.map((c) => c.email).filter(Boolean), ...[...reach].filter((e) => !buyers.has(e))]).size;
+  const winBack = new Set([...open.map((c) => c.who).filter(Boolean), ...[...reach].filter((e) => !buyers.has(e))]).size;
   const days = [...firstBuy].filter(([e, t]) => firstTouch.has(e) && firstTouch.get(e)! <= t).map(([e, t]) => (+t - +firstTouch.get(e)!) / 864e5);
   return {
     count, gross, refundAmt, net: gross - refundAmt,
@@ -336,7 +422,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
       count: buyers.size, repeat: [...buyCount.values()].filter((n) => n > 1).length, perBuyer: buyers.size ? Math.round((gross - refundAmt) / buyers.size) : 0,
       daysToBuy: median(days), testTakers: testTakers.size, testTakersBought: [...testTakers].filter((e) => buyers.has(e)).length,
     },
-    topSpenders: [...spend.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([email, amt]) => ({ email, amt, n: buyCount.get(email) ?? 0 })),
+    topSpenders: [...spend.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([w, amt]) => ({ email: shown.get(w) ?? w, amt, n: buyCount.get(w) ?? 0 })),
     byCourse: sorted(course, (v) => v.revenue + v.purchases + v.cancelled + v.demos, 50).map((c) => ({ ...c, buyers: courseBuyers.get(c.label)?.size ?? 0, category: catOf(c.label) })),
     byCategory: sorted(category, (v) => v.revenue + v.purchases + v.demos, 30).map((c) => ({ ...c, buyers: catBuyers.get(c.label)?.size ?? 0, courses: catCourses.get(c.label)?.size ?? 0 })),
     months: [...month.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([label, v]) => ({ label, ...v, net: v.revenue - v.refunded })),
@@ -350,7 +436,7 @@ export function appxStats(rows: EventRow[], opt: { course?: string; tz?: string;
     series: [...series.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([label, v]) => ({ label, ...v })),
     recentPurchases: purchases.reverse().slice(0, 25), recentTests: tests.reverse().slice(0, 25),
     // 70%+ best score and no purchase in the period; the page also drops anyone with an active enrollment.
-    topScorers: [...best.values()].filter((x) => x.pct >= 70 && !buyers.has(x.email)).sort((a, b) => b.pct - a.pct || +b.at - +a.at).slice(0, 200),
+    topScorers: [...best].filter(([w, x]) => x.pct >= 70 && !buyers.has(w)).map(([, x]) => x).sort((a, b) => b.pct - a.pct || +b.at - +a.at).slice(0, 200),
   };
 }
 

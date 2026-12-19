@@ -49,28 +49,28 @@ const GROUP_TONE: Record<string, string> = {
 export function SegmentChips({ href, active, clear }: { href: (key: string) => string; active?: string; clear?: string }) {
   return (
     <details className="group mb-3 rounded-2xl border border-line bg-white" aria-label="Student categories">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[12.5px] [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm [&::-webkit-details-marker]:hidden">
         <ListFilter className="h-4 w-4 text-brand" />
         <span className="font-semibold text-ink">Student category</span>
         <span className="min-w-0 break-words rounded-full bg-brand/10 px-2.5 py-0.5 font-semibold text-brand">{active && SMART_SEGMENTS[active] ? segTitle(active) : "All students"}</span>
         <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-ink transition group-open:rotate-180" />
       </summary>
       <div className="space-y-4 border-t border-line/80 p-3">
-        {clear && <Link href={clear} aria-current={!active ? "page" : undefined} className="inline-block rounded-xl border border-line px-3 py-1.5 text-[12.5px] font-semibold text-ink hover:border-brand aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-white">All students</Link>}
+        {clear && <Link href={clear} aria-current={!active ? "page" : undefined} className="inline-block rounded-xl border border-line px-3 py-1.5 text-sm font-semibold text-ink hover:border-brand aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-white">All students</Link>}
         {SEGMENT_GROUPS.map((g) => {
           const list = Object.entries(SMART_SEGMENTS).filter(([, d]) => (d.group ?? "App activity") === g);
           return list.length ? (
             <section key={g}>
-              <h3 className="mb-2 flex items-center gap-2 text-[12px] font-semibold text-ink">{g}<span className="rounded-full bg-gray-100 px-1.5 py-px text-[10.5px] font-semibold text-mute">{list.length}</span><span className="h-px flex-1 bg-line/70" /></h3>
+              <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold text-ink">{g}<span className="rounded-full bg-gray-100 px-1.5 py-px text-xs font-semibold text-mute">{list.length}</span><span className="h-px flex-1 bg-line/70" /></h3>
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {list.map(([k, d]) => { const I = iconFor(k); return (
                   <Link key={k} href={href(k)} aria-current={active === k ? "page" : undefined}
                     className="group/c flex items-start gap-3 rounded-2xl border border-line bg-white p-3 transition hover:-translate-y-px hover:border-brand/50 hover:shadow-md aria-[current=page]:border-brand aria-[current=page]:bg-brand/5 aria-[current=page]:ring-1 aria-[current=page]:ring-brand/30">
                     <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ico text-white ${GROUP_TONE[g] ?? GROUP_TONE["Contact and source"]}`}><I className="h-[18px] w-[18px]" strokeWidth={2.3} /></span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-semibold leading-snug text-ink">{segTitle(k)}</span>
-                      <span className="mt-0.5 block text-[11.5px] leading-snug text-mute">{d.desc}</span>
-                      <span className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${TONE[segAbout(k)]}`}>{segAbout(k)}</span>
+                      <span className="block text-sm font-semibold leading-snug text-ink">{segTitle(k)}</span>
+                      <span className="mt-0.5 block text-xs leading-snug text-mute">{d.desc}</span>
+                      <span className={`mt-2 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${TONE[segAbout(k)]}`}>{segAbout(k)}</span>
                     </span>
                   </Link>
                 ); })}

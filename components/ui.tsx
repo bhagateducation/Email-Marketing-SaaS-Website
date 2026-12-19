@@ -238,11 +238,13 @@ export function Bars({ rows }: { rows: { label: string; a: number; b: number }[]
   );
 }
 
-export function Tabs({ items, current }: { items: [string, string][]; current: string }) {
+type TabItem = [string, string] | { key: string; href: string; label: string; icon?: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>; extra?: ReactNode };
+export function Tabs({ items, current, active, label, className = "", size }: { items: TabItem[]; current?: string; active?: string; label?: string; className?: string; size?: string }) {
+  const selected = active ?? current ?? "";
   return (
-    <nav className="seg-tabs mb-3" aria-label="Sections">
-      {items.map(([href, label]) => { const I = headIcon(label); return (
-        <Link key={href} href={href} aria-current={href === current ? "page" : undefined} className="seg-tab"><I aria-hidden />{label}<LinkSpinner /></Link>
+    <nav className={`seg-tabs mb-3 ${className}`} aria-label={label ?? "Sections"} data-size={size}>
+      {items.map((item) => { const [href, title, key, Icon, extra] = Array.isArray(item) ? [item[0], item[1], item[0], undefined, undefined] : [item.href, item.label, item.key, item.icon, item.extra]; const I = Icon ?? headIcon(title); const isActive = selected === key || selected === href; return (
+        <Link key={key} href={href} aria-current={isActive ? "page" : undefined} className="seg-tab">{I && <I aria-hidden />}{title}{extra}<LinkSpinner /></Link>
       ); })}
     </nav>
   );

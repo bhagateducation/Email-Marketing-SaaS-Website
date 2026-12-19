@@ -24,9 +24,9 @@ export function EmailDesignCards({ slug, ws, brand }: { slug: string; ws: Row; b
                 <label className="block"><span className="label"><LabelIcon text="Background colour" />Background</span><input type="color" name="bg" defaultValue={brand.mail?.bg ?? "#f5f6fb"} className="h-8 w-full cursor-pointer rounded-lg border border-line" /></label>
               </div>
               <div data-email-editor><span className="label" id="sig-label"><LabelIcon text="Email signature" />Signature</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
-                <textarea name="signature" aria-labelledby="sig-label" rows={4} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.signature ?? `<p style="margin:0">Warm regards,<br><b>Team ${ws.name}</b><br>📞 ${brand.phone ?? "Your phone"}</p>`} /></div>
+                <textarea name="signature" aria-labelledby="sig-label" rows={4} className="input h-auto py-2 font-mono text-xs" defaultValue={brand.mail?.signature ?? `<p style="margin:0">Warm regards,<br><b>Team ${ws.name}</b><br>📞 ${brand.phone ?? "Your phone"}</p>`} /></div>
               <div data-email-editor><span className="label" id="footer-label"><LabelIcon text="Footer note" />Footer</span><EmailToolbar upload={uploadEmailImage.bind(null, slug)} color={brand.mail?.accent ?? brand.color} />
-                <textarea name="footer" aria-labelledby="footer-label" rows={3} className="input h-auto py-2 font-mono text-[12px]" defaultValue={brand.mail?.footer ?? ""} placeholder='<p>Follow us: <a href="https://instagram.com/...">Instagram</a> · <a href="https://youtube.com/...">YouTube</a></p>' /></div>
+                <textarea name="footer" aria-labelledby="footer-label" rows={3} className="input h-auto py-2 font-mono text-xs" defaultValue={brand.mail?.footer ?? ""} placeholder='<p>Follow us: <a href="https://instagram.com/...">Instagram</a> · <a href="https://youtube.com/...">YouTube</a></p>' /></div>
               <Submit>Save email design</Submit>
             </ActionForm>
             <div>

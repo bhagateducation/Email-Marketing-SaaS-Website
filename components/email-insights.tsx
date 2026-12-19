@@ -19,12 +19,12 @@ export function NextSteps({ slug, items, audience, retry }: { slug: string; item
     : a.act === "clicks" ? <Link href={`/${slug}/reports`} className="btn btn-sm">Compare emails</Link> : null;
   return (
     <Card title="What to do next" icon={<ListChecks />} pad={false}>
-      {items.length === 0 ? <p className="px-4 py-6 text-center text-[12.5px] text-mute">Nothing needs you now. Emails are arriving and the queue fits today&apos;s quota.</p> : (
+      {items.length === 0 ? <p className="px-4 py-6 text-center text-sm text-mute">Nothing needs you now. Emails are arriving and the queue fits today&apos;s quota.</p> : (
         <ul className="grid lg:grid-cols-2">
           {items.map((a) => (
             <li key={a.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line/70 px-4 py-3 sm:flex-nowrap">
               <span className={`h-2.5 w-2.5 shrink-0 self-start rounded-full ${DOT[a.tone]} mt-1.5`} aria-hidden />
-              <span className="min-w-0 flex-1 basis-[200px]"><b className="block text-[13px] text-ink">{a.title}</b><span className="block text-[12px] leading-snug text-copy">{a.detail}</span></span>
+              <span className="min-w-0 flex-1 basis-[200px]"><b className="block text-sm text-ink">{a.title}</b><span className="block text-xs leading-snug text-copy">{a.detail}</span></span>
               <span className="shrink-0 max-sm:ml-5">{cta(a)}</span>
             </li>
           ))}

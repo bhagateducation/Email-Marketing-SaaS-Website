@@ -11,6 +11,21 @@ export const analyticsCache: Reports = (g.__appxCache ??= new Map());
 export const analyticsRunning: Running = (g.__appxRunning ??= new Map());
 const store = (g.__memo ??= new Map<string, Entry>());
 const plain = (_: string, v: unknown) => (v instanceof Map ? [...v] : v);
+
+/** Small bounded-by-use TTL cache for synchronous lookups such as auth checks. */
+export function ttlCache<K, V>(ttlMs: number, now: () => number = Date.now) {
+  const values = new Map<K, { expires: number; value: V }>();
+  return {
+    get(key: K): V | undefined {
+      const hit = values.get(key);
+      if (!hit) return undefined;
+      if (now() >= hit.expires) { values.delete(key); return undefined; }
+      return hit.value;
+    },
+    set(key: K, value: V) { values.set(key, { value, expires: now() + ttlMs }); },
+    drop(match: (key: K) => boolean) { for (const key of values.keys()) if (match(key)) values.delete(key); },
+  };
+}
 /**
  * Under `ttlMs` old: served as is. Up to `staleMs` old: served at once and read again in the background; `changed` runs when that brought different data.
  * With `changed`, an answer served while still fresh is also read once more when its time is up: the page may have been redrawn for a change

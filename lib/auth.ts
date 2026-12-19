@@ -83,6 +83,9 @@ export const currentUser = cache(() => readSession(false));
 /** The signed-in owner/staff account, from the owner cookie. */
 export const currentOwner = cache(() => readSession(true));
 
+/** Auth context is request-scoped via React cache, so permission writes are visible on the next request. */
+export function bumpAuth(_wsId: number) { /* request cache expires at the end of this request */ }
+
 export async function requireUser() {
   const u = await currentUser();
   if (!u) redirect("/login");

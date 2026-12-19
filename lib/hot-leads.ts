@@ -61,3 +61,6 @@ export function hotReads(id: number, f: HotFilter, scope: string, today: Date, p
     courses: () => fast(key("courses"), id, () => q("SELECT top_course c, COUNT(*) n FROM lead_scores WHERE workspace_id=? AND top_course <> '' GROUP BY top_course ORDER BY n DESC LIMIT 100", [id])),
   };
 }
+
+export { byCourse, didChips, filterHot, hotParams, topCourse } from './hot-leads-rules.ts';
+export type { HotRow } from './hot-leads-rules.ts';

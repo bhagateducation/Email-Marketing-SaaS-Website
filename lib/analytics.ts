@@ -90,7 +90,7 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>, today
     if (m) categoryOf[String(r.name).toLowerCase()] = m[1].trim();
   }
   for (const r of published) {
-    const d = normalize(parseBody(r.payload || ""));
+    const d = normalize(parseBody(r.payload || ""), "course-published");
     if (d.course && d.category) categoryOf[d.course.toLowerCase()] ??= d.category;
   }
   const allCourses = courseRows.map((r) => String(r.name));
@@ -121,7 +121,7 @@ async function compute(ctx: Pick<WsCtx, "ws">, sp: Record<string, string>, today
 async function renewalsDue(wsId: number) {
   const latest = new Map<string, { email: string; name: string; phone: string; course: string; amount: number; expires: Date }>();
   for (const r of await eventRows("SELECT id, payload FROM inbound_events WHERE workspace_id=? AND source IN ('appx','webhook','razorpay') AND event='purchase' AND status IN ('processed','logged') AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 800 DAY) ", [wsId])) {
-    const d = normalize(parseBody(r.payload || "")), exp = parseWhen(d.expiry);
+    const d = normalize(parseBody(r.payload || ""), "purchase"), exp = parseWhen(d.expiry);
     if (d.email && exp) latest.set(`${d.email}|${d.course}`, { email: d.email, name: d.name, phone: d.phone, course: d.course, amount: d.amount, expires: exp });
   }
   const soon = Date.now() + 30 * 864e5;

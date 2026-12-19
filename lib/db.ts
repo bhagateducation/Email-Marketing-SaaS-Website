@@ -2,7 +2,7 @@ import mysql, { type Pool, type PoolConnection, type ResultSetHeader } from "mys
 import { AsyncLocalStorage } from "node:async_hooks";
 import { forget, memo } from "./memo.ts";
 
-const g = globalThis as unknown as { __pool?: Pool };
+const g = globalThis as unknown as { __pool?: Pool; __writeHooks?: Map<string, (table: string) => void> };
 const transactionConnection = new AsyncLocalStorage<PoolConnection>();
 const connection = () => transactionConnection.getStore() ?? pool();
 
@@ -18,6 +18,13 @@ export function pool(): Pool {
 }
 
 type Q = Pool | PoolConnection;
+const WATCHED_TABLE = /^\s*(?:UPDATE|DELETE\s+FROM|INSERT\s+(?:IGNORE\s+)?INTO|REPLACE\s+INTO)\s+`?(workspaces|memberships|permission_groups|support_sessions)\b/i;
+/** Tables whose writes can change sign-in or workspace access decisions. */
+export const watchedTable = (sql: string) => WATCHED_TABLE.exec(sql)?.[1]?.toLowerCase() ?? null;
+const writeHooks = (g.__writeHooks ??= new Map());
+const wroteInTx = new WeakSet<PoolConnection>();
+export function onWatchedWrite(name: string, fn: (table: string) => void) { writeHooks.set(name, fn); }
+function reportWrite(table: string) { for (const fn of writeHooks.values()) { try { fn(table); } catch (e) { console.error("[db] write hook", e); } } }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string, any>;
 
@@ -33,12 +40,17 @@ export function neverSent(e: unknown) {
   return (x?.code === "ECONNRESET" && x.syscall === "write") || x?.code === "EPIPE" || /closed state/i.test(String(x?.message ?? ""));
 }
 async function send(sql: string, params: unknown[], c: Q) {
+  const table = watchedTable(sql);
   try {
-    return (await c.query(sql, params))[0];
+    const out = (await c.query(sql, params))[0];
+    if (table) { reportWrite(table); if (c !== g.__pool) wroteInTx.add(c as PoolConnection); }
+    return out;
   } catch (e) {
     if (c !== g.__pool || !neverSent(e)) throw e; // a transaction's connection, or an error after the server got it
     console.warn("[db] connection was closed, sending again:", (e as Error).message);
-    return (await pool().query(sql, params))[0];
+    const out = (await pool().query(sql, params))[0];
+    if (table) reportWrite(table);
+    return out;
   }
 }
 export async function q<T = Row>(sql: string, params: unknown[] = [], c: Q = connection()): Promise<T[]> {
@@ -62,8 +74,10 @@ export async function tx<T>(fn: (c: PoolConnection) => Promise<T>): Promise<T> {
   try {
     const out = await transactionConnection.run(c, () => fn(c));
     await c.commit();
+    if (wroteInTx.has(c)) { wroteInTx.delete(c); reportWrite("commit"); }
     return out;
   } catch (e) {
+    wroteInTx.delete(c);
     await c.rollback();
     throw e;
   } finally {

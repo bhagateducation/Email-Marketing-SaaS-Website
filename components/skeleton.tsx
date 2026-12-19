@@ -34,7 +34,7 @@ const BODY: Record<Body, () => React.ReactNode> = {
 };
 
 /** `stats`: how many number tiles the page opens with. `tabs`: it has a tab strip. */
-export function PageSkeleton({ body = "table", stats = 0, tabs }: { body?: Body; stats?: 0 | 3 | 4 | 6 | 8; tabs?: boolean }) {
+export function PageSkeleton({ body = "table", stats = 0, tabs, kind }: { body?: Body; stats?: 0 | 3 | 4 | 6 | 8; tabs?: boolean; kind?: string }) {
   return (
     <div aria-busy="true" aria-label="Loading" role="status" className="sk">
       <div className="mb-4 flex min-h-[47px] items-center justify-between gap-3">

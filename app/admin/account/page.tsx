@@ -21,7 +21,7 @@ export default async function OwnerAccount() {
         <Card title="Sign-in email" icon={<Mail />}>
           {to ? (
             <>
-              <p className="mb-2 text-[12.5px]">We sent a 6-digit code to <b className="text-ink">{to}</b>. Your email changes once you enter it.</p>
+              <p className="mb-2 text-sm">We sent a 6-digit code to <b className="text-ink">{to}</b>. Your email changes once you enter it.</p>
               <ActionForm action={ownerEmailVerify} className="space-y-3">
                 <Field label="Code from the email" name="code" inputMode="numeric" pattern="[0-9 ]{6,7}" maxLength={7} autoComplete="one-time-code" required />
                 <Submit className="btn-primary">Confirm new email</Submit>
@@ -30,7 +30,7 @@ export default async function OwnerAccount() {
             </>
           ) : (
             <ActionForm action={ownerEmailStart} reset className="space-y-3">
-              <p className="text-[12.5px]">Now: <b className="text-ink">{user.email}</b></p>
+              <p className="text-sm">Now: <b className="text-ink">{user.email}</b></p>
               <Field label="New email" name="email" type="email" required autoComplete="email" />
               <Field label="Current password" name="current" type="password" required autoComplete="current-password" />
               <div className="flex items-center gap-2"><Submit className="btn-primary">Send code to new email</Submit><Note title="Sign-in email">Only the owner panel email changes. Other owner sessions are signed out and the old address gets an alert.</Note></div>

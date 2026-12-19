@@ -1,6 +1,6 @@
 import type { PoolConnection } from "mysql2/promise";
 import { one, q, run, tx, pj, isDup, getSetting, type Row } from "./db";
-import { Fail, audit } from "./auth";
+import { Fail, audit, bumpAuth } from "./auth";
 import { accessFor, discounted, hmac, randomToken, sha256, verifyHmac } from "./pure";
 import { fmtMb, storageOf, storageOverride, usedMb } from "./storage";
 
@@ -217,6 +217,7 @@ async function activateLifetime(cs: Row, paymentId: string) {
   const oldSub = ws.provider_subscription_id as string | null;
   await run(`UPDATE workspaces SET status=IF(status='suspended','suspended','active'), plan_id=?, billing_interval='lifetime', provider_subscription_id=NULL,
     override_until=DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${LIFETIME_YEARS} YEAR), override_reason='Unlimited Use (paid online)', current_period_end=NULL, cancel_at_period_end=0, grace_ends_at=NULL, trial_ends_at=NULL, pending_plan_id=NULL WHERE id=?`, [cs.plan_id, ws.id]);
+  bumpAuth(ws.id);
   await run("INSERT IGNORE INTO invoices (workspace_id, provider_invoice_id, amount, currency, status, description, paid_at) VALUES (?,?,?,?, 'paid', ?, UTC_TIMESTAMP())", [
     ws.id, paymentId, cs.amount, cs.currency ?? "INR", `Unlimited Use plan (3 years)`,
   ]);
@@ -231,6 +232,7 @@ export async function startTrial(ws: Row, planId: number) {
   const used = await one("SELECT id FROM subscription_events WHERE workspace_id=? AND type='trial.started'", [ws.id]);
   if (used) throw new Fail("This workspace has already used its trial.");
   await run("UPDATE workspaces SET status='trialing', plan_id=?, trial_ends_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY) WHERE id=?", [plan.id, plan.trial_days, ws.id]);
+  bumpAuth(ws.id);
   await logSub(ws.id, "trial.started", { plan: plan.code, days: plan.trial_days });
 }
 
@@ -267,6 +269,7 @@ export async function reconcile(wsId: number, subRef?: string) {
   set.status = status;
   const keys = Object.keys(set);
   await run(`UPDATE workspaces SET ${keys.map((k) => `${k}=?`).join(", ")} WHERE id=?`, [...keys.map((k) => set[k]), wsId]);
+  bumpAuth(wsId); // subscription status decides access
   if (status !== ws.status) await logSub(wsId, `status.${status}`, { from: ws.status, provider: s.status });
 }
 
@@ -375,6 +378,7 @@ export async function billingSweep() {
   );
   for (const w of expired) {
     await run("UPDATE workspaces SET status='expired' WHERE id=? AND status=?", [w.id, w.status]);
+    bumpAuth(w.id);
     await logSub(w.id, "status.expired", { from: w.status });
     await audit({ type: "system", ws: w.id, action: "billing.expired", meta: { from: w.status } });
   }

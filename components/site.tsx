@@ -13,7 +13,7 @@ export function Section({ eyebrow, title, desc, children, className }: { eyebrow
     <section className={cx("mx-auto max-w-6xl px-4 py-12", className)}>
       <div className="mx-auto mb-7 max-w-2xl text-center">
         {eyebrow && <div className="mb-2 text-[12px] font-semibold text-brand">{eyebrow}</div>}
-        <h2 className="text-2xl leading-tight sm:text-[28px]">{title}</h2>
+        <h2 className="text-[24px] leading-tight sm:text-[28px]">{title}</h2>
         {desc && <p className="mt-2 text-[14.5px]">{desc}</p>}
       </div>
       {children}

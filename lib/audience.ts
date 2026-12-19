@@ -35,6 +35,15 @@ export function readAudience(json: string) {
   try { return schema.safeParse(JSON.parse(json)).data; } catch { return undefined; }
 }
 
+/** Compatibility for the segment action: retain the canonical rule in JSON while exposing its selected course ID. */
+export function parseAudience(input: unknown): AudienceRule & { readonly courseId: number | null } {
+  let rule: AudienceRule | undefined;
+  try { rule = schema.safeParse(typeof input === "string" ? JSON.parse(input) : input).data; } catch { /* use a safe default */ }
+  rule ??= audienceRule({}, "", "UTC")!;
+  Object.defineProperty(rule, "courseId", { value: rule.filters.course ? Number(rule.filters.course) : null, enumerable: false });
+  return rule as AudienceRule & { readonly courseId: number | null };
+}
+
 export function activityWindow(rule: AudienceRule, now: Date) {
   const { filters: f, tz } = rule;
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(now);
