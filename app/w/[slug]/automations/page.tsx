@@ -79,11 +79,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
         </Modal>
               <FilterMenu bare />
       </PageHeader>
-      <EmailNav slug={slug} section="campaigns" current={tab === "runs" ? "runs" : tab === "failed" ? "failed" : "workflows"} can={ctx.can} note={Number(failedCount?.n) ? { failed: `(${Number(failedCount?.n).toLocaleString("en-IN")})` } : undefined} />
-      {!tab && <nav className="seg-tabs" aria-label="Automation views">
-        <Link href={`${base}?kind=${encodeURIComponent(want)}`} className="seg-tab" aria-current={!insights ? "page" : undefined}>Workflows</Link>
-        <Link href={`${base}?kind=${encodeURIComponent(want)}&view=insights`} className="seg-tab" aria-current={insights ? "page" : undefined}>Insights</Link>
-      </nav>}
+      <EmailNav slug={slug} section="campaigns" current={tab === "runs" ? "runs" : tab === "failed" ? "failed" : insights ? "insights" : "workflows"} can={ctx.can} note={Number(failedCount?.n) ? { failed: `(${Number(failedCount?.n).toLocaleString("en-IN")})` } : undefined} />
       {!tab && (
         <div className="metric-grid mb-3" role="tablist" aria-label="Product type">
           {tiles.map(([k, label]) => {
