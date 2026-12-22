@@ -72,7 +72,7 @@ async function IntegrationCards({ slug, ctx, state }: { slug: string; ctx: Await
         return (
           <section key={state} className="mb-4" aria-labelledby={`int-${state}`}>
             <h2 id={`int-${state}`} className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink">{title} <span className="rounded-md bg-bar px-1.5 text-xs text-copy tabular-nums">{items.length}</span></h2>
-            <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))]">
+            <div className="int-grid grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))]">
               {items.map((s) => <IntCard key={s.key} slug={slug} s={s} test={s.state === "off" ? undefined : test[s.key]} />)}
             </div>
           </section>
@@ -85,7 +85,7 @@ async function IntegrationCards({ slug, ctx, state }: { slug: string; ctx: Await
 function IntCard({ slug, s, test }: { slug: string; s: IntStatus; test?: { action: Parameters<typeof ActionButton>[0]["action"]; fields?: Record<string, string>; confirm?: string } }) {
   const i = INTEGRATIONS[s.key], I = i.icon, href = `/${slug}/integrations/${i.path}`;
   return (
-    <article className="card flex min-w-0 flex-col gap-2.5 p-3 transition-colors hover:border-field">
+    <article className="int-card card flex min-w-0 flex-col gap-2.5 p-3 transition-colors hover:border-field">
       <div className="flex flex-wrap items-center gap-2.5">
         <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-[10px] [&>svg]:size-[19px] ${TONE[i.tone]}`}><I /></span>
         <h3 className="min-w-0 flex-1 text-sm font-semibold text-ink"><Link href={href} className="hover:text-brand focus-visible:text-brand">{i.label}</Link></h3>
