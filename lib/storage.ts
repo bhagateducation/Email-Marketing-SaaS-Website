@@ -19,7 +19,7 @@ const TTL = 10 * 60_000;
 async function readStorage(): Promise<Map<number, StorageUse>> {
   const out = new Map<number, StorageUse>();
   const get = (id: number) => { let u = out.get(id); if (!u) out.set(id, (u = { files: 0, fileCount: 0, data: 0, parts: {} })); return u; };
-  for (const r of await q("SELECT workspace_id w, COUNT(*) n, COALESCE(SUM(IF(in_r2=1, bytes, LENGTH(data))),0) b FROM assets WHERE workspace_id IS NOT NULL GROUP BY workspace_id")) {
+  for (const r of await q("SELECT workspace_id w, COUNT(*) n, COALESCE(SUM(LENGTH(data)),0) b FROM assets WHERE workspace_id IS NOT NULL GROUP BY workspace_id")) {
     const u = get(Number(r.w)); u.files = Number(r.b); u.fileCount = Number(r.n); u.parts.Files = Number(r.b);
   }
   const tables = await q(`SELECT c.TABLE_NAME t, GREATEST(COALESCE(t.AVG_ROW_LENGTH,0), 200) avg FROM information_schema.COLUMNS c

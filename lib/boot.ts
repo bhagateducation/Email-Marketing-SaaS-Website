@@ -4,7 +4,7 @@ import { hashPassword, randomToken } from "./pure";
 import { ALL_PLATFORM } from "./perm";
 import { WORKFLOW_TEMPLATES, defaultPage } from "./domain";
 
-const SCHEMA_VERSION = 33;
+const SCHEMA_VERSION = 32;
 const g = globalThis as unknown as { __booted?: boolean; __booting?: Promise<void> };
 
 export async function boot() {

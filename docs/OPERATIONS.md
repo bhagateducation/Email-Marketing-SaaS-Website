@@ -29,17 +29,6 @@ A time-limited access override from Super Admin grants full access over read-onl
 - `audit_logs`, `webhook_events`, `subscription_events` and `invoices` are kept for at least 8 years for accounting and dispute purposes.
 - Recommended: purge `messages.html` bodies older than 180 days, keeping the delivery rows.
 
-## Cloud storage (R2)
-
-Hostinger limits each database (3-6 GB depending on the plan) and stops new writes when it is full, so the bulky parts can live in Cloudflare R2 instead.
-
-- **What goes there:** uploaded images (logos, icons; `/a/<hash>`), and past years of the email log and app events saved as compressed CSV (`archives/w<workspace id>/<kind>-<year>.csv.gz`). Students, enrollments, sales and the latest data stay in the database, so the panel stays fast.
-- **Connect:** set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` in the hosting environment and restart. Nothing is stored in the database. Without them everything works as before.
-- **Admin -> Storage -> Cloud storage:** status, *Test connection* (writes, reads and deletes a tiny file), and *Move images to cloud* (100 per click; each image is checked in R2 before its bytes leave the database).
-- **Clients -> Storage -> Data by year:** *Save to cloud* stores a year, and a past year can be deleted only after a complete cloud copy exists (or the person says they already downloaded it). Downloads of a saved year are audited.
-- **If R2 is down:** new uploads fall back to the database; images already in R2 answer 502/503 with `no-store` (browsers do not cache the error) until it is back.
-- **Freeing the space:** deleting rows does not shrink the file on disk. If Hostinger still shows the database as full after a delete, run `OPTIMIZE TABLE` on that table from phpMyAdmin when there is free room (it needs temporary space about the size of the table), or ask Hostinger support.
-
 ## Export and deletion
 
 - Institute users with **Export leads** can download CSV exports. Every export is audited with the filter used.
