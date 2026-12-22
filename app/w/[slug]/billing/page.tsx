@@ -39,7 +39,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
   return (
     <>
       <PageHeader info={HELP.billing} icon={<CreditCardIcon />} tone="orange" title="Billing" desc={providerName() === "sandbox" ? "Payments run in sandbox mode: no real money moves." : providerName() === "none" ? "Online payments are not switched on yet. Contact us to activate a paid plan." : "Payments are handled by Razorpay's hosted checkout. Card details never reach this app."} />
-      <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[1fr_320px]">
         <div className="space-y-2.5">
           <Card title="Subscription">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -80,7 +80,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
               {[["monthly", "Monthly"], ["annual", "Yearly"]].map(([k, l]) => <a key={k} href={`?interval=${k}${sp.plan ? `&plan=${sp.plan}` : ""}`} aria-current={(k === "annual") === annual ? "true" : undefined} className={cx("rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold", (k === "annual") === annual ? "bg-ink text-white" : "text-copy")}>{l}</a>)}
             </div>}>
             {plans.length === 0 ? <Empty title="No plans are available right now" desc="Please contact support." /> : (
-              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="plan-row grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                 {plans.map((p) => {
                   const isCurrent = live && p.id === ws.plan_id && annual === (ws.billing_interval === "annual");
                   return (

@@ -37,22 +37,22 @@ export default async function Settings({ params }: { params: Promise<{ slug: str
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="space-y-2.5">
         <Card title="Business and branding">
-          <ActionForm action={saveSettings.bind(null, slug)} className="grid gap-x-3 gap-y-3 sm:grid-cols-6">
-            <Field label="Business name" name="name" required defaultValue={ws.name} maxLength={120} wrap="sm:col-span-4" />
-            <label className="block sm:col-span-2"><span className="label"><LabelIcon text="Brand colour" />Brand colour</span>
+          <ActionForm action={saveSettings.bind(null, slug)} className="grid grid-cols-2 gap-x-2.5 gap-y-2.5 sm:grid-cols-6 sm:gap-x-3 sm:gap-y-3">
+            <Field label="Business name" name="name" required defaultValue={ws.name} maxLength={120} wrap="col-span-2 sm:col-span-4" />
+            <label className="block col-span-2 sm:col-span-2"><span className="label"><LabelIcon text="Brand colour" />Brand colour</span>
               <span className="flex h-8 items-center gap-2 rounded-lg border border-line bg-surface px-1.5"><input type="color" name="color" defaultValue={brand.color ?? "#4f46e5"} aria-label="Brand colour" className="h-6 w-9 shrink-0 cursor-pointer rounded-md border-0 bg-transparent p-0" /><span className="break-words text-[12px] text-mute">Buttons, links and pages</span></span>
             </label>
-            <Field label="Tagline" name="tagline" defaultValue={brand.tagline ?? ""} maxLength={120} wrap="sm:col-span-4" hint="Shown under your name on landing pages." />
-            <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES.includes(ws.timezone) ? TIMEZONES : [ws.timezone, ...TIMEZONES]} hint="Used for schedules, reminders and dates." wrap="sm:col-span-2" />
-            <ImagePick label="Logo" name="logo" value={brand.logo} wrap="sm:col-span-3" hint="Square PNG, JPG or WebP, up to 500 KB. Shown in the sidebar and on landing pages." />
-            <ImagePick label="Browser tab icon" name="icon" value={brand.icon} wrap="sm:col-span-3" hint="Small square image (64 × 64 works well). Shown in the browser tab." />
-            <div className="sm:col-span-6 mt-1 border-t border-line pt-3 text-[12.5px] font-semibold text-ink"><LabelIcon text="Institute" />Business details</div>
-            <Field label="Phone" name="phone" defaultValue={brand.phone ?? ""} maxLength={30} wrap="sm:col-span-2" />
-            <Field label="Support email" name="email" type="email" defaultValue={brand.email ?? ""} wrap="sm:col-span-2" />
-            <Field label="Website" name="website" type="url" defaultValue={brand.website ?? ""} placeholder="https://" wrap="sm:col-span-2" />
-            <Area label="Address" name="address" defaultValue={brand.address ?? ""} rows={3} maxLength={300} wrap="sm:col-span-3" hint="Added to the footer of marketing emails, which helps them reach the inbox." />
-            <Area label="About your business" name="about" defaultValue={brand.about ?? ""} rows={3} maxLength={600} wrap="sm:col-span-3" />
-            <div className="sm:col-span-6"><Submit>Save</Submit></div>
+            <Field label="Tagline" name="tagline" defaultValue={brand.tagline ?? ""} maxLength={120} wrap="col-span-2 sm:col-span-4" hint="Shown under your name on landing pages." />
+            <Select label="Timezone" name="timezone" defaultValue={ws.timezone} options={TIMEZONES.includes(ws.timezone) ? TIMEZONES : [ws.timezone, ...TIMEZONES]} hint="Used for schedules, reminders and dates." wrap="col-span-2 sm:col-span-2" />
+            <ImagePick label="Logo" name="logo" value={brand.logo} wrap="col-span-1 sm:col-span-3" hint="Square PNG, JPG or WebP, up to 500 KB. Shown in the sidebar and on landing pages." />
+            <ImagePick label="Browser tab icon" name="icon" value={brand.icon} wrap="col-span-1 sm:col-span-3" hint="Small square image (64 × 64 works well). Shown in the browser tab." />
+            <div className="col-span-2 sm:col-span-6 mt-1 border-t border-line pt-3 text-[12.5px] font-semibold text-ink"><LabelIcon text="Institute" />Business details</div>
+            <Field label="Phone" name="phone" defaultValue={brand.phone ?? ""} maxLength={30} wrap="col-span-1 sm:col-span-2" />
+            <Field label="Support email" name="email" type="email" defaultValue={brand.email ?? ""} wrap="col-span-1 sm:col-span-2" />
+            <Field label="Website" name="website" type="url" defaultValue={brand.website ?? ""} placeholder="https://" wrap="col-span-2 sm:col-span-2" />
+            <Area label="Address" name="address" defaultValue={brand.address ?? ""} rows={3} maxLength={300} wrap="col-span-2 sm:col-span-3" hint="Added to the footer of marketing emails, which helps them reach the inbox." />
+            <Area label="About your business" name="about" defaultValue={brand.about ?? ""} rows={3} maxLength={600} wrap="col-span-2 sm:col-span-3" />
+            <div className="col-span-2 sm:col-span-6"><Submit>Save</Submit></div>
           </ActionForm>
         </Card>
         <div id="score" className="scroll-mt-20"><Card title="Lead score" icon={<Flame />} info={<><p>How many points each thing a student does in your app adds to their lead score. <b>50 or more is hot</b>, 25 to 49 is warm.</p><ul><li>Points fade: after the number of days you choose, they are worth half.</li><li>A cancelled payment or contact form counts once per course, the newest one.</li><li>Demos, tests and videos count together up to the limit you set, so looking around alone does not make a student hot.</li><li>A course the student already has adds nothing.</li><li>Joining this week adds 10, and opening or clicking your emails up to 20.</li></ul></>}>

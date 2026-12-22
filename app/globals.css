@@ -657,3 +657,7 @@ html:has(.jump-dialog[open]) { overflow: hidden; }
   .side .side-foot { margin-top: 4px; padding-top: 4px; }
   .side .side-brand { margin-bottom: 4px; }
 }
+
+/* The "Choose file" button follows the theme (it was white on white in the dark theme). */
+input[type="file"]::file-selector-button { margin-right: 10px; padding: 5px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+input[type="file"]::file-selector-button:hover { background: var(--soft); }
