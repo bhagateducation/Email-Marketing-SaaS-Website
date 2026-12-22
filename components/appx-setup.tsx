@@ -1,6 +1,6 @@
 "use client";
 
-import { ListChecks } from "lucide-react";
+import { ListChecks } from "@/components/ico";
 import { CopyButton, Modal } from "./client";
 import type { AppxEvent } from "@/lib/appx-map";
 

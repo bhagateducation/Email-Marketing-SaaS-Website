@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { BadgeIndianRupee, ChartPie, Flame, Lock, Mail, Megaphone, ShieldCheck, Workflow } from "lucide-react";
+import { BadgeIndianRupee, ChartPie, Flame, Lock, Mail, Megaphone, ShieldCheck, Workflow } from "@/components/ico";
 import { Field } from "@/components/ui";
 import { ActionForm, Notice, Submit } from "@/components/client";
 import { login } from "@/app/actions/auth";

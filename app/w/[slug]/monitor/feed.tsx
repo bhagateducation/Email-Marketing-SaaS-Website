@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Activity, PlayCircle, ShoppingCart, Target, UserPlus, Zap } from "lucide-react";
+import { Activity, PlayCircle, ShoppingCart, Target, UserPlus, Zap } from "@/components/ico";
 import { DataTable } from "@/components/data-table";
 import { Badge, Empty, PageHeader, Tabs } from "@/components/ui";
 import { MONITOR_TABS, cellsFor, type MonitorRow, type MonitorTab } from "@/lib/monitor";

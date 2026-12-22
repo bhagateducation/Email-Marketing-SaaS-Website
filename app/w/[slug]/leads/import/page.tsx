@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Upload as UploadIcon } from "lucide-react";
-import { ArrowLeft, Download, History } from "lucide-react";
+import { Upload as UploadIcon } from "@/components/ico";
+import { ArrowLeft, Download, History } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { fmtDate } from "@/lib/pure";

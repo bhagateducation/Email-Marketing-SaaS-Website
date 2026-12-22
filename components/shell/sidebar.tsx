@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "@/components/ico";
 import { NavList, type ShellGroup } from "./nav-list";
 
 /** The saved width reserves space. Hover previews the menu over the page. */

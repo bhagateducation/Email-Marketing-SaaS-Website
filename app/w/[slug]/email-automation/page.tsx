@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { memo } from "@/lib/memo";
 import Link from "@/components/panel-link";
 import { HELP } from "@/components/help";
-import { AlertTriangle, CheckCircle2, Info, ToggleRight as ToggleRightIcon } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, ToggleRight as ToggleRightIcon } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { EmailNav } from "@/components/email-nav";
 import { q } from "@/lib/db";

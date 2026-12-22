@@ -1,4 +1,4 @@
-import { KeyRound, Mail, UserRound } from "lucide-react";
+import { KeyRound, Mail, UserRound } from "@/components/ico";
 import { adminCtx } from "@/lib/auth";
 import { Card, Field, Note, PageHeader } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";

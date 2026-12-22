@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "@/components/ico";
 import { one, run } from "@/lib/db";
 import { money, providerName, sandboxCharge, sandboxEmit } from "@/lib/billing";
 import { randomToken } from "@/lib/pure";

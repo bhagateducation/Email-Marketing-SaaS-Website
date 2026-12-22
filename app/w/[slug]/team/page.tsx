@@ -1,4 +1,4 @@
-import { Plus, ShieldCheck, UsersRound as UsersRoundIcon } from "lucide-react";
+import { Plus, ShieldCheck, UsersRound as UsersRoundIcon } from "@/components/ico";
 import { HELP } from "@/components/help";
 import { wsPage } from "@/lib/auth";
 import { q, pj, type Row } from "@/lib/db";

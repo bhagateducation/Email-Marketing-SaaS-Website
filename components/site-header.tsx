@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, CircleHelp, IndianRupee, LayoutGrid, Menu, PhoneCall, X } from "lucide-react";
+import { ArrowRight, CircleHelp, IndianRupee, LayoutGrid, Menu, PhoneCall, X } from "@/components/ico";
 
 const NAV: [string, string, typeof Menu][] = [["/features", "Features", LayoutGrid], ["/pricing", "Pricing", IndianRupee], ["/faq", "FAQs", CircleHelp], ["/demo", "Book a demo", PhoneCall]];
 

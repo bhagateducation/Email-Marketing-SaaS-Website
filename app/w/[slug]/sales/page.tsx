@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import Form from "next/form";
 import { redirect } from "next/navigation";
-import { BadgeIndianRupee, CornerUpRight, Download, Mail, ShoppingBag } from "lucide-react";
+import { BadgeIndianRupee, CornerUpRight, Download, Mail, ShoppingBag } from "@/components/ico";
 import { DateRange } from "@/components/date-range";
 import { SaleEmailCell, SaleType } from "@/components/sale-cells";
 import { Card, Empty, PageHeader, Select, Stat, Table } from "@/components/ui";

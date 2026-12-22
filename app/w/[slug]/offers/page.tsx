@@ -1,6 +1,6 @@
 import Link from "@/components/panel-link";
 import { HELP } from "@/components/help";
-import { Tag as TagIcon } from "lucide-react";
+import { Tag as TagIcon } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";

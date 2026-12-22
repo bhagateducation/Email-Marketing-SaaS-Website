@@ -1,4 +1,4 @@
-import { CornerUpRight, MousePointerClick, Target } from "lucide-react";
+import { CornerUpRight, MousePointerClick, Target } from "@/components/ico";
 import { fmtDate } from "@/lib/pure";
 import { gap } from "@/lib/fmt";
 import { matchLabel, saleSource, type SaleEmail } from "@/lib/sales-report";

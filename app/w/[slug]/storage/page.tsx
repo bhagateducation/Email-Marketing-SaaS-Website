@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "@/components/panel-link";
-import { HardDrive, Image as ImageIcon, Database, Trash2, Eraser, CalendarRange, Download, Timer } from "lucide-react";
+import { HardDrive, Image as ImageIcon, Database, Trash2, Eraser, CalendarRange, Download, Timer } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { limitsFor, isUnlimited } from "@/lib/billing";

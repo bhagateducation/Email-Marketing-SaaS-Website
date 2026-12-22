@@ -1,6 +1,6 @@
 "use client";
 import { useRef, type ReactNode } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus } from "@/components/ico";
 import { ActionForm, Modal, Submit, type Result } from "@/components/client";
 
 /** One compact edit control for table rows. The accessible name identifies the row even on phones. */

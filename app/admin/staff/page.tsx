@@ -1,5 +1,5 @@
-import { Plus } from "lucide-react";
-import { ShieldCheck as ShieldCheckIcon } from "lucide-react";
+import { Plus } from "@/components/ico";
+import { ShieldCheck as ShieldCheckIcon } from "@/components/ico";
 import { adminCtx } from "@/lib/auth";
 import { q, pj, type Row } from "@/lib/db";
 import { PLATFORM_PERMS } from "@/lib/perm";

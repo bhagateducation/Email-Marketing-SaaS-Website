@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, RotateCcw } from "lucide-react";
+import { Loader2, RotateCcw } from "@/components/ico";
 import { reloadIfStale } from "@/components/client";
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {

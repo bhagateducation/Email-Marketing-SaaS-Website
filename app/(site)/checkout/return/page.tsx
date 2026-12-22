@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleX, Clock } from "lucide-react";
+import { CircleX, Clock } from "@/components/ico";
 import { Tick } from "@/components/tick";
 import { one } from "@/lib/db";
 import { AuthCard } from "@/components/site";

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { CalendarDays, Tag } from "lucide-react";
+import { CalendarDays, Tag } from "@/components/ico";
 import { one, run, pj, type Row } from "@/lib/db";
 import { act, clientIp, Fail, rateLimit, s, type Result } from "@/lib/auth";
 import { money } from "@/lib/billing";

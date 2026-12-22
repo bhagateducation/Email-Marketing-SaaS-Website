@@ -1,4 +1,4 @@
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "@/components/ico";
 
 /** The owner sign-in frame, shared by sign-in and the owner password reset. */
 export function OwnerCard({ title, desc, children }: { title: string; desc: string; children: React.ReactNode }) {

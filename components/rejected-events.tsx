@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "@/components/ico";
 import { q, type Row } from "@/lib/db";
 import { APPX_EVENTS, normalize, parseBody, rejectFix, type AppxEvent } from "@/lib/appx-map";
 import { fmtDate } from "@/lib/pure";

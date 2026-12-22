@@ -1,7 +1,7 @@
 import Link from "@/components/panel-link";
-import { Building2 as Building2Icon } from "lucide-react";
+import { Building2 as Building2Icon } from "@/components/ico";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BadgeIndianRupee, CalendarClock, ExternalLink, KeyRound, Mail, Settings2, StickyNote, Trash2, Users } from "lucide-react";
+import { ArrowLeft, BadgeIndianRupee, CalendarClock, ExternalLink, KeyRound, Mail, Settings2, StickyNote, Trash2, Users } from "@/components/ico";
 import { adminCtx } from "@/lib/auth";
 import { getSetting, one, pj, q } from "@/lib/db";
 import { LIMIT_LABELS, limitsFor, money, providerName, usageFor, type Limits } from "@/lib/billing";

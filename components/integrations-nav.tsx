@@ -1,7 +1,7 @@
 import Link from "@/components/panel-link";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui";
-import { Bot, CreditCard, Mail, MessagesSquare, Plug, LayoutGrid, Webhook } from "lucide-react";
+import { Bot, CreditCard, Mail, MessagesSquare, Plug, LayoutGrid, Webhook } from "@/components/ico";
 import { LinkSpinner } from "@/components/client";
 import type { IntKey, IntStatus } from "@/lib/integration-status";
 

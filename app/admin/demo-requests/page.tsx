@@ -1,5 +1,5 @@
 import { adminCtx } from "@/lib/auth";
-import { Inbox as InboxIcon } from "lucide-react";
+import { Inbox as InboxIcon } from "@/components/ico";
 import { q } from "@/lib/db";
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, PageHeader, Table } from "@/components/ui";

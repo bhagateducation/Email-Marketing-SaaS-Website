@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "@/components/panel-link";
-import { ArrowRight, FlaskConical, HeartPulse, Plug as PlugIcon, ShieldCheck } from "lucide-react";
+import { ArrowRight, FlaskConical, HeartPulse, Plug as PlugIcon, ShieldCheck } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { integrationStatus, type IntKey, type IntState, type IntStatus } from "@/lib/integration-status";
 import { Badge, PageHeader } from "@/components/ui";

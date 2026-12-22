@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { MessageCircle, Workflow } from "lucide-react";
+import { MessageCircle, Workflow } from "@/components/ico";
 import { PageHeader } from "@/components/ui";
 import { wsPage } from "@/lib/auth";
 import { WhatsAppComposer } from "./composer";

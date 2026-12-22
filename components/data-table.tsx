@@ -1,7 +1,7 @@
 "use client";
 import { Children, cloneElement, isValidElement, useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Building2, ChevronDown, ChevronRight, Columns3, Copy, Download, Grid3x3, Loader2, Phone, RotateCcw, Rows3, SlidersHorizontal, SquareCheck, UserRound, type LucideIcon } from "lucide-react";
+import { Building2, ChevronDown, ChevronRight, Columns3, Copy, Download, Grid3x3, Loader2, Phone, RotateCcw, Rows3, SlidersHorizontal, SquareCheck, UserRound, type LucideIcon } from "@/components/ico";
 import { publicPathname } from "@/lib/paths";
 import { csvCell } from "@/lib/csv";
 import { iconFor } from "./icons";

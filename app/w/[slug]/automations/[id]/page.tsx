@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { ArrowLeft, Hand, Send, Workflow as WorkflowIcon } from "lucide-react";
+import { ArrowLeft, Hand, Send, Workflow as WorkflowIcon } from "@/components/ico";
 import { notFound } from "next/navigation";
 import { wsPage } from "@/lib/auth";
 import { layoutOverrides } from "@/lib/email-layouts";

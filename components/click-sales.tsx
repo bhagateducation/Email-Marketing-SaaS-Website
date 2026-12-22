@@ -1,4 +1,4 @@
-import { ShoppingCart } from "lucide-react";
+import { ShoppingCart } from "@/components/ico";
 import { money } from "@/lib/billing";
 import type { ClickSales } from "@/lib/email-sales";
 import { Card, Empty, Table } from "@/components/ui";

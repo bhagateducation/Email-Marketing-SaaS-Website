@@ -6,7 +6,7 @@ import {
   Activity, BadgeIndianRupee, BookOpen, Building2, ChartPie, Circle, Contact, CreditCard, Database, Flame, GraduationCap, HardDrive, HeartPulse,
   Inbox, LayoutDashboard, LayoutTemplate, Lock, Mail, Megaphone, MessageCircle, PhoneCall, Plug, Rocket, ScrollText, Search, Settings, ShieldCheck,
   ChartNoAxesCombined, ChevronDown, Smartphone, Workflow, Tag, Ticket, TrendingUp, Upload, Users, UsersRound, Wallet, type LucideIcon,
-} from "lucide-react";
+} from "@/components/ico";
 import { activeHref } from "@/lib/nav";
 import { publicPathname } from "@/lib/paths";
 

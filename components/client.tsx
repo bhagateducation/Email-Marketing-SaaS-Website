@@ -6,7 +6,7 @@ import Link from "@/components/panel-link";
 import { useLinkStatus } from "next/link";
 import { publicPathname } from "@/lib/paths";
 import { headIcon, toneOf } from "./icons";
-import { CalendarRange, CircleX, Info, ChevronDown, CircleAlert, Copy, Download, Loader2, MoreVertical, SlidersHorizontal, X, Sun, Moon, Monitor, Eye, EyeOff } from "lucide-react";
+import { CalendarRange, CircleX, Info, ChevronDown, CircleAlert, Copy, Download, Loader2, MoreVertical, SlidersHorizontal, X, Sun, Moon, Monitor, Eye, EyeOff } from "@/components/ico";
 import { ScopeField, useScope } from "@/components/scope-picker";
 import { Tick } from "@/components/tick";
 import { Sidebar } from "@/components/shell/sidebar";
@@ -360,8 +360,8 @@ export function Shell({ groups, base, name, brand, mark, footer, search, switche
       <Sidebar groups={groups} base={base} brand={brand} footer={footer} initialRail={initialRail} />
       <div className="flex min-w-0 flex-1 flex-col pb-[var(--mobile-bar-h)]">
         <div className="sticky top-0 z-30">
-          <Topbar mark={mark} crumb={current && group?.group !== current.label ? group?.group : undefined} title={current?.label ?? name} switcher={switcher}
-            actions={<><QuickJump groups={groups} base={base} search={search} />{liveSlug && active !== "/monitor" && active !== "/health" && <LiveSync key={liveSlug} slug={liveSlug} every={active === "/emails" || active === "" ? 5000 : 15000} />}<ThemeToggle /><InstallApp /></>} />
+          <Topbar mark={mark} crumb={current && group?.group !== current.label ? group?.group : undefined} title={current?.label ?? name} icon={current?.icon} group={group?.group} switcher={switcher}
+            actions={<><QuickJump groups={groups} base={base} search={search} />{liveSlug && active !== "/monitor" && active !== "/health" && <LiveSync key={liveSlug} slug={liveSlug} every={active === "/emails" || active === "" ? 5000 : 15000} />}<span className="top-extra"><ThemeToggle /><InstallApp /></span></>} />
         </div>
         {notices}
         <main className="mx-auto w-full min-w-0 max-w-[1600px] px-3 pb-12 pt-4 sm:px-5 sm:pb-[60px] sm:pt-5 xl:px-7">{children}</main>
@@ -369,6 +369,7 @@ export function Shell({ groups, base, name, brand, mark, footer, search, switche
       <MobileBar items={tabs} all={all} base={base} more={
         <>
           <div className="side-brand pr-10">{brand}</div>
+          <div className="more-quick sm:hidden"><span>Theme and app</span><ThemeToggle /><InstallApp /></div>
           {switcher && <div className="mb-3 px-1.5 sm:hidden">{switcher}</div>}
           <NavList groups={groups} base={base} />
           {footer && <div className="side-foot">{footer}</div>}

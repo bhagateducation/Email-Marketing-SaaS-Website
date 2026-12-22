@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Code2, Monitor, RotateCcw, Smartphone } from "lucide-react";
+import { Code2, Monitor, RotateCcw, Smartphone } from "@/components/ico";
 import { DEFAULT_CSS, LAYOUTS, LAYOUT_CODE, TOKEN_HELP, pastelDefaults, pastelHtml, type LayoutOverrides } from "@/lib/pastel";
 import { ActionForm, Submit, type Result } from "./client";
 

@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { Check, Lock } from "lucide-react";
+import { Check, Lock } from "@/components/ico";
 
 export type Method = {
   key: string; title: string; tag?: string; desc: string; pros: string[]; cons?: string[];

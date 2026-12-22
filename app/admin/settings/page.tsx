@@ -1,5 +1,5 @@
 import { adminCtx } from "@/lib/auth";
-import { Settings as SettingsIcon } from "lucide-react";
+import { Settings as SettingsIcon } from "@/components/ico";
 import { getSetting } from "@/lib/db";
 import { Area, Badge, Card, Field, ImagePick, PageHeader } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/client";

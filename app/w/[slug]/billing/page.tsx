@@ -1,7 +1,7 @@
 import Link from "@/components/panel-link";
 import { wsPage } from "@/lib/auth";
 import { HELP } from "@/components/help";
-import { CreditCard as CreditCardIcon } from "lucide-react";
+import { CreditCard as CreditCardIcon } from "@/components/ico";
 import { one, q } from "@/lib/db";
 import { LIMIT_LABELS, fmtLimit, limitsFor, money, providerName, resetDate, usageFor, type Limits } from "@/lib/billing";
 import { getPlans, LifetimeCard } from "@/components/site";

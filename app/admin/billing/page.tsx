@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { CreditCard as CreditCardIcon } from "lucide-react";
+import { CreditCard as CreditCardIcon } from "@/components/ico";
 import { adminCtx } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";

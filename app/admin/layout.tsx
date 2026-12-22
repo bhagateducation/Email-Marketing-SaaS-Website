@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { KeyRound, LogOut } from "lucide-react";
+import { KeyRound, LogOut } from "@/components/ico";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 import { currentOwner } from "@/lib/auth";

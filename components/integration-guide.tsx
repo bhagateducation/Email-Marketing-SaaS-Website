@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { CircleHelp, Clock3, Sparkles } from "lucide-react";
+import { CircleHelp, Clock3, Sparkles } from "@/components/ico";
 import { Modal } from "@/components/client";
 import type { IntKey } from "@/lib/integration-status";
 

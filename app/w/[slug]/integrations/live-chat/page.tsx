@@ -1,5 +1,5 @@
 import { IntegrationGuide } from "@/components/integration-guide";
-import { KeyRound, ListChecks, MessagesSquare, ShieldCheck } from "lucide-react";
+import { KeyRound, ListChecks, MessagesSquare, ShieldCheck } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { chatOf } from "@/lib/chat-link";
 import { integrationStatus } from "@/lib/integration-status";

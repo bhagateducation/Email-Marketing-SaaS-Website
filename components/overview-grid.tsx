@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { ArrowUpRight, CheckCircle2, ChevronRight } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, ChevronRight, Sparkles, TrendingDown, TrendingUp } from "@/components/ico";
 import Link from "@/components/panel-link";
 import { Count } from "@/components/count";
 import type { DayActivity } from "@/lib/app-activity";
@@ -26,8 +26,10 @@ function Delta({ value, old, inverse = false }: { value: number; old: number; in
   if (!old && !value) return null;
   const change = old ? Math.round(100 * (value - old) / old) : null;
   const up = value > old;
-  return <span className="ov-delta" data-result={change === 0 ? "same" : up !== inverse ? "good" : "bad"}
-    title={"Previous period · " + n(old)}>{change === null ? "New" : (change > 0 ? "+" : "") + n(change || 0) + "%"}</span>;
+  const label = change === null ? "New" : change === 0 ? "0%" : Math.abs(change) > 999 ? "999%+" : (change > 0 ? "+" : "−") + n(Math.abs(change)) + "%";
+  const Arrow = change === null ? Sparkles : change === 0 ? null : up ? TrendingUp : TrendingDown;
+  return <span className="ov-delta" data-result={change === 0 ? "same" : up !== inverse ? "good" : "bad"} data-dir={change === null ? "new" : up ? "up" : "down"}
+    title={"Previous period · " + n(old)}>{Arrow && <Arrow className="h-3 w-3" />}{label}</span>;
 }
 
 function Title({ children, href, end }: { children: ReactNode; href?: string; end?: ReactNode }) {

@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Columns2, Heading, Image as ImageIcon, Loader2, Minus, MousePointerClick, Sparkles, Ticket, Timer } from "lucide-react";
+import { Columns2, Heading, Image as ImageIcon, Loader2, Minus, MousePointerClick, Sparkles, Ticket, Timer } from "@/components/ico";
 import { liveTimer } from "@/lib/email-templates";
 import { toast, type Result } from "./client";
 

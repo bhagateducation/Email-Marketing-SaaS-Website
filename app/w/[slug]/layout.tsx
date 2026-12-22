@@ -1,6 +1,6 @@
 import Link from "@/components/panel-link";
 import { cookies } from "next/headers";
-import { KeyRound, LifeBuoy, LogOut, TriangleAlert } from "lucide-react";
+import { KeyRound, LifeBuoy, LogOut, TriangleAlert } from "@/components/ico";
 import { myWorkspaces, wsCtx } from "@/lib/auth";
 import { one, pj, run } from "@/lib/db";
 import { canSend } from "@/lib/mail";

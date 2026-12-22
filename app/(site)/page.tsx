@@ -2,7 +2,7 @@ import Link from "next/link";
 import {
   ArrowRight, BadgeIndianRupee, BarChart3, Bell, Bot, CalendarClock, ChartPie, Contact, CreditCard, Crosshair, Flame, Gauge, GraduationCap, Mail, Megaphone,
   MousePointerClick, Palette, Phone, PlugZap, Rocket, ShoppingCart, Smartphone, Sparkles, Target, UserPlus, Users, Workflow, XCircle, Zap,
-} from "lucide-react";
+} from "@/components/ico";
 import { Faqs, PlanCards, Section, getPlans, FAQS } from "@/components/site";
 import { PRODUCT } from "@/components/ui";
 import { platformBrand } from "@/lib/db";

@@ -1,7 +1,7 @@
 import Link from "@/components/panel-link";
 import { Suspense } from "react";
 import Form from "next/form";
-import { BookmarkPlus, Download, Search, UsersRound } from "lucide-react";
+import { BookmarkPlus, Download, Search, UsersRound } from "@/components/ico";
 import { CopyButton, Modal } from "@/components/client";
 import { RecordForm } from "@/components/record-editor";
 import { Card, Check, Empty, Field, PageHeader, Select } from "@/components/ui";

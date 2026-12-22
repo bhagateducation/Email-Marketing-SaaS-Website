@@ -1,6 +1,6 @@
 "use client";
 import Link from "@/components/panel-link";
-import { Phone, UserRound } from "lucide-react";
+import { Phone, UserRound } from "@/components/ico";
 import { Badge, Table } from "@/components/ui";
 
 type Match = {

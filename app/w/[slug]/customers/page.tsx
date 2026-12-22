@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { StudentTable, CustomerTable, MailTable } from "@/components/customer-tables";
 import { StudentTabs } from "@/components/student-tabs";
 import { LabelIcon } from "@/components/icons";
-import { BadgeIndianRupee, Ban, Contact, Crown, Download, MailCheck, MailX, Repeat, Search, Users } from "lucide-react";
+import { BadgeIndianRupee, Ban, Contact, Crown, Download, MailCheck, MailX, Repeat, Search, Users } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { memo, memoTime } from "@/lib/memo";

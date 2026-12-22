@@ -92,7 +92,8 @@ html:not([data-theme="dark"]):has(.panel-shell) {
 .ov-big { font-size: clamp(25px,3cqw,36px); }
 .ov-big + .ov-caption { margin-top: -4px; }
 .ov-num { font-size: 26px; }
-.ov-delta { padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; background: var(--soft); }
+.ov-delta { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ov-delta[data-dir=new] { background: color-mix(in srgb, var(--ok-soft) 70%, var(--primary-soft)); color: var(--primary-ink); }
 .ov-delta[data-result=good] { background: var(--ok-soft); color: var(--ok-ink); }
 .ov-delta[data-result=bad] { background: var(--bad-soft); color: var(--bad-ink); }
 .ov-series { position: relative; min-height: 78px; flex: 1; margin: 2px 0 19px; cursor: crosshair; }
@@ -519,15 +520,6 @@ path.geo-s[data-pulse] { animation: geo-pulse 1.1s ease-out 2; }
   .panel-shell .tbl.cards tr > td[data-menu]:has(> div > :nth-child(2)) > div { flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
 }
 
-/* Phones: one lone secondary button (Filters, Health, Setup guide…) sits beside the page title instead of taking its own full-width row. */
-@media (max-width: 639px) {
-  .panel-shell .panel-heading { position: relative; }
-  .panel-shell .panel-heading:has(> .ph-actions > :is(a.btn, button.btn):only-child:not(.btn-primary)) > .ph-actions { position: absolute; top: -5px; right: 0; width: auto; }
-  .panel-shell .panel-heading:has(> .ph-actions > :is(a.btn, button.btn):only-child:not(.btn-primary)) > .ph-actions > * { flex: none; min-height: 30px; height: 30px; padding-inline: 10px; font-size: 12.5px; }
-  .panel-shell .panel-heading:has(> .ph-actions > :is(a.btn, button.btn):only-child:not(.btn-primary)) .ph-description { padding-right: 0; }
-  .panel-shell .panel-heading:has(> .ph-actions > :is(a.btn, button.btn):only-child:not(.btn-primary)) h1 { max-width: calc(100vw - 190px); }
-}
-
 /* Phones: the table options button rides in the card's header (right side) instead of a row of its own above the first record.
    A card whose header already has its own buttons keeps the row, so nothing overlaps. */
 @media (max-width: 639px) {
@@ -540,4 +532,71 @@ path.geo-s[data-pulse] { animation: geo-pulse 1.1s ease-out 2; }
   .panel-shell section.card.ctl-in-head .tbl-ctl { position: absolute; top: -41px; right: 50px; z-index: 3; border: 0; padding: 0; }
   .panel-shell section.card.ctl-in-head .tbl-ctl .btn { height: 28px; }
   .panel-shell section.card.ctl-in-head .card-actions .btn { min-width: 34px; padding-inline: 8px; }
+}
+
+/* One surface per control: the toolbar groups in a page header carry no box of their own (the buttons and pills inside already do),
+   and a filter group inside another is never a second box. On phones the controls share one wrapping row, so Today, Filters,
+   refresh and export sit together instead of each group taking a line. */
+.panel-shell .ph-actions .filters,
+.panel-shell .filters .filters,
+.panel-shell .ph-actions .period { background: none; border: 0; box-shadow: none; padding: 0; }
+@media (max-width: 639px) {
+  .panel-shell .ph-actions { gap: 6px; }
+  .panel-shell .ph-actions .filters { display: contents; }
+  .panel-shell .ph-actions > :is(.btn, .btn-primary, .period, .filters > *) { flex: 0 0 auto; }
+  .panel-shell .ph-actions .filters > :first-child { margin-right: 0; }
+}
+
+/* Phones: the page title is centred - icon and name on one line, the description under them, the buttons in a centred row. */
+@media (max-width: 639px) {
+  .panel-shell .panel-heading { text-align: center; justify-content: center; margin-bottom: 10px; gap: 8px; }
+  .panel-shell .panel-heading > div:first-child { display: grid; grid-template-columns: 1fr auto auto 1fr; align-items: center; column-gap: 8px; row-gap: 2px; width: 100%; }
+  .panel-shell .panel-heading > div:first-child > .ph-icon { grid-column: 2; }
+  .panel-shell .panel-heading > div:first-child > div > h1 { grid-column: 3; }
+  .panel-shell .panel-heading > div:first-child:not(:has(> .ph-icon)) > div > h1 { grid-column: 2 / 4; }
+  .panel-shell .panel-heading > div:first-child > div { display: contents; }
+  .panel-shell .panel-heading h1 { justify-content: center; }
+  .panel-shell .panel-heading .ph-description { grid-column: 1 / -1; text-align: center; width: 0; min-width: 100%; margin-inline: auto; overflow-wrap: anywhere; }
+  .panel-shell .panel-heading .ph-icon { width: 36px; height: 36px; }
+  .panel-shell .ph-actions { justify-content: center; }
+}
+
+/* ───────── Top bar ─────────
+   Frosted bar; the page's own icon sits in a gem in its section colour, with the section name small above the page name.
+   The search is a wide pill; the live dot, theme and install buttons sit at the right. */
+.panel-shell .topbar { --tg: var(--gem-blue); height: 60px; gap: 12px; background: color-mix(in srgb, var(--card) 78%, transparent); -webkit-backdrop-filter: saturate(1.5) blur(14px); backdrop-filter: saturate(1.5) blur(14px); border-bottom: 1px solid color-mix(in srgb, var(--border) 85%, transparent); }
+.panel-shell .topbar[data-group="Students"] { --tg: var(--gem-green); } .panel-shell .topbar[data-group="Messaging"] { --tg: var(--gem-violet); }
+.panel-shell .topbar[data-group="Insights"] { --tg: var(--gem-amber); } .panel-shell .topbar[data-group="Setup"] { --tg: var(--gem-gray); }
+.top-title { display: flex; min-width: 0; flex: 1 1 auto; align-items: center; gap: 10px; }
+.top-gem { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 11px; color: #fff;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--tg) 72%, #fff), var(--tg)); box-shadow: 0 5px 12px -5px var(--tg), inset 0 1px 0 rgb(255 255 255 / .35); }
+.top-gem > svg { width: 19px; height: 19px; }
+.top-crumb { display: none; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--muted); line-height: 1.1; }
+.top-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 760; letter-spacing: -.02em; color: var(--text); line-height: 1.2; }
+.top-actions { display: flex; flex: none; align-items: center; gap: 6px; }
+.top-extra { display: none; align-items: center; gap: 6px; }
+@media (min-width: 640px) { .top-extra { display: flex; } }
+@media (min-width: 1024px) { .top-crumb { display: block; } .top-name { font-size: 17px; } }
+.panel-shell .topbar .jump-trigger { border-radius: 999px; height: 38px; }
+.panel-shell .topbar .icon-btn { border-radius: 999px; }
+.more-quick { display: flex; align-items: center; gap: 8px; margin: 0 6px 10px; padding: 6px 8px 6px 12px; border-radius: 12px; background: var(--card2); border: 1px solid var(--border); font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.more-quick > span { margin-right: auto; }
+
+/* Phones: brand at the left, title centred, search and the live dot at the right. */
+@media (max-width: 639px) {
+  .panel-shell .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); height: 54px; padding-inline: 10px; gap: 6px; }
+  .panel-shell .topbar .top-mark { justify-self: start; }
+  .panel-shell .topbar .top-title { flex: none; justify-content: center; max-width: 56vw; }
+  .panel-shell .topbar .top-gem { width: 28px; height: 28px; border-radius: 9px; }
+  .panel-shell .topbar .top-gem > svg { width: 16px; height: 16px; }
+  .panel-shell .topbar .top-name { font-size: 15px; }
+  .panel-shell .topbar .top-actions { justify-self: end; }
+}
+
+/* Student details: shorter fields, so the whole form fits a phone screen. */
+.lead-compact .input { min-height: 36px; height: 36px; padding-block: 0; font-size: 13.5px; }
+.lead-compact label, .lead-compact .label { margin-bottom: 2px; font-size: 12px; }
+@media (max-width: 639px) {
+  .lead-compact .btn-primary { min-height: 38px; }
+  .panel-shell .card-body dl { row-gap: 4px; }
 }

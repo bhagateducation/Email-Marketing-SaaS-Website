@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { BarChart3, Filter, ListChecks } from "lucide-react";
+import { BarChart3, Filter, ListChecks } from "@/components/ico";
 import { emailAudience } from "@/app/actions/email";
 import { sendControl } from "@/app/actions/sendcontrol";
 import { ActionButton } from "@/components/client";

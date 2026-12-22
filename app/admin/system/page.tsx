@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { adminCtx, ipFrom } from "@/lib/auth";
-import { Activity as ActivityIcon } from "lucide-react";
+import { Activity as ActivityIcon } from "@/components/ico";
 import { one, pj, q, type Row } from "@/lib/db";
 import { providerName } from "@/lib/billing";
 import { smtpConfigured } from "@/lib/mail";

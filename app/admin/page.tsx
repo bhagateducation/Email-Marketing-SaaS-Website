@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { BadgeIndianRupee, Building2, CalendarClock, CircleAlert, Crown, Inbox, LayoutDashboard as LayoutDashboardIcon, Repeat, TriangleAlert, UserPlus, Wallet } from "lucide-react";
+import { BadgeIndianRupee, Building2, CalendarClock, CircleAlert, Crown, Inbox, LayoutDashboard as LayoutDashboardIcon, Repeat, TriangleAlert, UserPlus, Wallet } from "@/components/ico";
 import { adminCtx } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { money, providerName } from "@/lib/billing";

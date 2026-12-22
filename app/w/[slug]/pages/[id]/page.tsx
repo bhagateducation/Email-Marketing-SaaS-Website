@@ -1,7 +1,7 @@
 import Link from "@/components/panel-link";
-import { LayoutTemplate as LayoutTemplateIcon } from "lucide-react";
+import { LayoutTemplate as LayoutTemplateIcon } from "@/components/ico";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Eye, Info, Share2, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Eye, Info, Share2, SlidersHorizontal } from "@/components/ico";
 import { money } from "@/lib/billing";
 import { wsPage } from "@/lib/auth";
 import { one, pj } from "@/lib/db";

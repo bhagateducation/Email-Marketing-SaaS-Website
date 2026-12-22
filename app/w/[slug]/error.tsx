@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CircleAlert, Loader2, RotateCcw } from "lucide-react";
+import { CircleAlert, Loader2, RotateCcw } from "@/components/ico";
 import { reloadIfStale } from "@/components/client";
 
 /** Shown inside the panel (sidebar stays) when a page fails to load. */

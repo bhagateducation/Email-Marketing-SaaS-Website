@@ -1,7 +1,7 @@
 import Link from "@/components/panel-link";
 import { EmailNav } from "@/components/email-nav";
 import { HELP } from "@/components/help";
-import { Workflow as WorkflowIcon, BookOpen, ClipboardCheck, FileText, Layers, Package, Plus } from "lucide-react";
+import { Workflow as WorkflowIcon, BookOpen, ClipboardCheck, FileText, Layers, Package, Plus } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { one, pj, q, type Row } from "@/lib/db";
 import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
@@ -9,7 +9,7 @@ import { TRIGGERS, WORKFLOW_TEMPLATES } from "@/lib/domain";
 import { autoMailAllowed, fmtDate, KINDS } from "@/lib/pure";
 import { Chart, RankBars } from "@/components/charts";
 import { daysOf } from "@/lib/range";
-import { Mail as MailIcon } from "lucide-react";
+import { Mail as MailIcon } from "@/components/ico";
 import { zoneOffsetSql } from "@/lib/pure";
 import { memo } from "@/lib/memo";
 import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Tile, Upgrade } from "@/components/ui";

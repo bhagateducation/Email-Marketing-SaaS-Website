@@ -3,14 +3,14 @@ import Link from "@/components/panel-link";
 import { wsPage } from "@/lib/auth";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
-import { Settings as SettingsIcon } from "lucide-react";
+import { Settings as SettingsIcon } from "@/components/ico";
 import { TIMEZONES } from "@/lib/perm";
 import { Area, Badge, Card, Check, Field, ImagePick, PageHeader, Select, Note } from "@/components/ui";
 import { ActionButton, ActionForm, Submit } from "@/components/client";
 import { customDomain, saveScoring, saveSettings } from "@/app/actions/account";
 import { readScoring, SCORING_LIMITS, type Scoring } from "@/lib/intent";
 import { domainLive, mainHost, targetIps } from "@/lib/host";
-import { ChevronRight, CreditCard, Flame, Globe, HardDrive, Palette, Plug, Rocket, UsersRound } from "lucide-react";
+import { ChevronRight, CreditCard, Flame, Globe, HardDrive, Palette, Plug, Rocket, UsersRound } from "@/components/ico";
 
 export const metadata = { title: "Settings" };
 

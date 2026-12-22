@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "@/components/panel-link";
-import { CircleCheck, CirclePause, CircleX, Database, HeartPulse, Mail, Receipt, TriangleAlert, Webhook, Workflow } from "lucide-react";
+import { CircleCheck, CirclePause, CircleX, Database, HeartPulse, Mail, Receipt, TriangleAlert, Webhook, Workflow } from "@/components/ico";
 import { AutoRefresh } from "@/components/client";
 import { Badge, Card, PageHeader, Stat } from "@/components/ui";
 import { wsPage } from "@/lib/auth";

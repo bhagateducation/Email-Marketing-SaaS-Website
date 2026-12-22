@@ -4,7 +4,7 @@ import {
   KeyRound, Layers, Link2, ListChecks, Lock, Mail, MapPin, Megaphone, MessageSquare, Palette, Percent, Phone, Plug, Receipt, Repeat, Rocket, Search, Send, Settings, ShieldCheck,
   ShoppingCart, Sparkles, MousePointerClick, MailOpen, Radio, Zap, Activity, Gift, LogIn, Gauge, Crown, Eye, Tag, Target, Ticket, Timer, ToggleRight, TrendingUp, Type, UserRound, Users, UsersRound, Wallet, Workflow, XCircle,
   History, RefreshCw, ListFilter, LayoutTemplate, BadgeCheck, Cpu, LayoutGrid, type LucideIcon,
-} from "lucide-react";
+} from "@/components/ico";
 
 const MAP: [RegExp, LucideIcon][] = [
   // Table columns and short labels first, so they beat the broader rules below.

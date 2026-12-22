@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { appxRange } from "@/lib/appx-range";
 import { LabelIcon } from "@/components/icons";
 import { HELP } from "@/components/help";
-import { BadgeIndianRupee, BookOpen, ChartPie, ClipboardCheck, Download, Layers, Lightbulb, MousePointerClick, Package, Percent, Receipt, Repeat, RotateCcw, ShoppingCart, Target, Timer, TrendingUp, UserPlus, Users, Wallet, XCircle } from "lucide-react";
+import { BadgeIndianRupee, BookOpen, ChartPie, ClipboardCheck, Download, Layers, Lightbulb, MousePointerClick, Package, Percent, Receipt, Repeat, RotateCcw, ShoppingCart, Target, Timer, TrendingUp, UserPlus, Users, Wallet, XCircle } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { money } from "@/lib/billing";
@@ -20,7 +20,7 @@ import { refreshAnalytics, saveGoal } from "@/app/actions/growth";
 import { draftFor } from "@/app/actions/email";
 import { setCallStatus } from "@/app/actions/leads";
 import { SMART_SEGMENTS } from "@/lib/domain";
-import { CalendarClock, Check, ListChecks, Mail, MapPin, PackageX, RefreshCw, Shuffle, Trophy, X } from "lucide-react";
+import { CalendarClock, Check, ListChecks, Mail, MapPin, PackageX, RefreshCw, Shuffle, Trophy, X } from "@/components/ico";
 import { AllMetrics } from "./metrics";
 
 export const metadata = { title: "Analytics" };

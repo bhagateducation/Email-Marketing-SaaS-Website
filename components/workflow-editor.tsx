@@ -6,7 +6,7 @@ import { restyle as restyleHtml, type LayoutOverrides, type Style } from "@/lib/
 import { kitForTrigger } from "@/lib/pastel-kits";
 import { KINDS as PRODUCT_KINDS } from "@/lib/kinds";
 import { useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Clock, GitBranch, Mail, Plus, Tag, Trash2, UserCheck, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, GitBranch, Mail, Plus, Tag, Trash2, UserCheck, Zap } from "@/components/ico";
 import { ActionForm, toast, type Result } from "./client";
 import { LabelIcon } from "./icons";
 

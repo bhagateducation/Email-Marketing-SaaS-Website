@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { CircleAlert, Database, HardDrive, Image as ImageIcon, RefreshCw } from "lucide-react";
+import { CircleAlert, Database, HardDrive, Image as ImageIcon, RefreshCw } from "@/components/ico";
 import { adminCtx } from "@/lib/auth";
 import { getSetting, q } from "@/lib/db";
 import { isUnlimited, limitsFor } from "@/lib/billing";

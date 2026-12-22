@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Link2, Plus, Trash2 } from "lucide-react";
+import { Link2, Plus, Trash2 } from "@/components/ico";
 import { SOCIALS, type Foot } from "@/lib/kinds";
 
 /** Rows for the email footer: text links (label + address) and social icons (platform + address). Submitted as repeated fields. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { CircleUserRound, ExternalLink, FileText, History, MessageCircle, Save, Search, Trash2 } from "lucide-react";
+import { CircleUserRound, ExternalLink, FileText, History, MessageCircle, Save, Search, Trash2 } from "@/components/ico";
 import { Badge, Card, Check, Field } from "@/components/ui";
 import { chatLink, readDrafts, readLaunches, starters, waPreview, whatsAppPhone, type Contact, type Launch, type WaDraft } from "@/lib/whatsapp";
 import { findRecipients } from "./actions";

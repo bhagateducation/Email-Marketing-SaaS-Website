@@ -1,6 +1,6 @@
 import Link from "@/components/panel-link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
-import { ChevronRight, Inbox, Lock, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
+import { ChevronRight, Inbox, Lock, TrendingDown, TrendingUp, type LucideIcon } from "@/components/ico";
 import { CountUp, InfoTip, LinkSpinner } from "./client";
 import { Count } from "@/components/count";
 import { DataTable, type Bulk } from "./data-table";
@@ -114,7 +114,7 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
       <div className="@container"><div className="stat-value" style={fit}>{animated(value)}</div></div>
       {(sub || change != null) && (
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] leading-snug text-mute">
-          {change != null && (Number.isFinite(change) ? <span className={cx("chip px-2 py-0.5", (invert ? change <= 0 : change >= 0) ? "tone-green" : "tone-red")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span> : <span className={cx("chip px-2 py-0.5", invert ? "tone-amber" : "tone-green")} title="Nothing in the period before">New</span>)}
+          {change != null && (Number.isFinite(change) ? <span className={cx("chip px-2 py-0.5", (invert ? change <= 0 : change >= 0) ? "tone-green" : "tone-red")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{Math.abs(change) > 999 ? "999%+" : `${change > 0 ? "+" : change < 0 ? "−" : ""}${Math.abs(change)}%`}</span> : <span className={cx("chip px-2 py-0.5", invert ? "tone-amber" : "tone-green")} title="Nothing in the period before">New</span>)}
           {sub && <span className="min-w-0 break-words">{sub}</span>}
         </div>
       )}

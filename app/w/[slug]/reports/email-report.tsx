@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { ActionForm, Submit } from "@/components/client";
 import { RETARGET } from "@/lib/domain";
 import { retargetCampaign, retryWorkflowFailed } from "@/app/actions/email";
-import { AtSign, CalendarClock, CircleX, Clock, Eye, Mail, MailCheck, MousePointerClick, ShoppingCart, UserMinus, Users } from "lucide-react";
+import { AtSign, CalendarClock, CircleX, Clock, Eye, Mail, MailCheck, MousePointerClick, ShoppingCart, UserMinus, Users } from "@/components/ico";
 import { bestSendTime } from "@/lib/send-times";
 import { q } from "@/lib/db";
 import { BOUGHT_AFTER_CLICK, clickSales } from "@/lib/email-sales";

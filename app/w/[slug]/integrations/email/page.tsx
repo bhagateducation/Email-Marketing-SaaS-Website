@@ -1,6 +1,6 @@
 import Link from "@/components/panel-link";
 import { IntegrationGuide } from "@/components/integration-guide";
-import { Inbox, Mail, PlugZap, Unplug } from "lucide-react";
+import { Inbox, Mail, PlugZap, Unplug } from "@/components/ico";
 import { bounceCfg, imapHostFor } from "@/lib/bounce";
 import { fmtDate } from "@/lib/pure";
 import { wsPage } from "@/lib/auth";

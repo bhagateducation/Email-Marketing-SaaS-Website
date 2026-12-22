@@ -1,6 +1,6 @@
 import Link from "@/components/panel-link";
 import { LabelIcon } from "@/components/icons";
-import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Building2, CalendarClock, Check as CheckIcon, FileUp, Mail, PartyPopper, Phone, Plug, Rocket as RocketIcon, Sparkles, Users, Webhook, Workflow } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Building2, CalendarClock, Check as CheckIcon, FileUp, Mail, PartyPopper, Phone, Plug, Rocket as RocketIcon, Sparkles, Users, Webhook, Workflow } from "@/components/ico";
 import { redirect } from "next/navigation";
 import { wsPage } from "@/lib/auth";
 import { q, one } from "@/lib/db";

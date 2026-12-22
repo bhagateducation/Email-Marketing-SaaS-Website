@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Mail } from "lucide-react";
+import { Mail } from "@/components/ico";
 import { currentUser } from "@/lib/auth";
 import { AuthCard } from "@/components/site";
 import { Field } from "@/components/ui";

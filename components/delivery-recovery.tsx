@@ -1,7 +1,7 @@
 "use client";
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, RotateCw, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, RotateCw, Trash2 } from "@/components/ico";
 import { ActionButton, ActionForm, Modal, MoreMenu, Submit } from "./client";
 import { DELETE_ASK } from "@/lib/bounce-parse";
 

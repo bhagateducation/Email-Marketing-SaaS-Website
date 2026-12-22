@@ -3,7 +3,7 @@ import { appxMarketingResults } from "@/lib/appx-marketing-results";
 import type { Row } from "@/lib/db";
 import Link from "@/components/panel-link";
 import { HELP } from "@/components/help";
-import { BarChart3, Smartphone, Workflow, Send, FileText } from "lucide-react";
+import { BarChart3, Smartphone, Workflow, Send, FileText } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { EmailNav } from "@/components/email-nav";
 import { q } from "@/lib/db";

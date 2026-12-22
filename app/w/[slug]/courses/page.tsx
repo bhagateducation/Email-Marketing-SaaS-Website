@@ -1,6 +1,6 @@
 import Link from "@/components/panel-link";
 import { Suspense } from "react";
-import { ChartNoAxesCombined, List, BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Package, RefreshCw } from "lucide-react";
+import { ChartNoAxesCombined, List, BookOpen, FileText, ClipboardCheck, Link2Off, Layers, Package, RefreshCw } from "@/components/ico";
 import { HELP } from "@/components/help";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";

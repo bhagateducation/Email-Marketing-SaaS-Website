@@ -4,7 +4,7 @@ import Link from "@/components/panel-link";
 import { LabelIcon } from "@/components/icons";
 import { EmailNav } from "@/components/email-nav";
 import { HELP } from "@/components/help";
-import { LayoutTemplate, Mail as MailIcon, Megaphone, Plus, Sparkles } from "lucide-react";
+import { LayoutTemplate, Mail as MailIcon, Megaphone, Plus, Sparkles } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { layoutOverrides } from "@/lib/email-layouts";
 import { q, type Row } from "@/lib/db";

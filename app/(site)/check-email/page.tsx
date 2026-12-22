@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MailCheck } from "lucide-react";
+import { MailCheck } from "@/components/ico";
 import { AuthCard } from "@/components/site";
 import { ActionForm, Submit } from "@/components/client";
 import { resendVerification } from "@/app/actions/auth";

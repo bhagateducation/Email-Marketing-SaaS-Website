@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import Link from "@/components/panel-link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Activity, Archive, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, Loader2, MailX, Pause, Play, Power, Radio, RotateCw, Search, Send, SkipForward, Square, Trash2, TriangleAlert, Users, Wrench } from "lucide-react";
+import { Activity, Archive, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, Loader2, MailX, Pause, Play, Power, Radio, RotateCw, Search, Send, SkipForward, Square, Trash2, TriangleAlert, Users, Wrench } from "@/components/ico";
 import { sendProgress, type Batch, type Feed, type Item, type Person, type Progress, type Tab, type View } from "@/app/actions/progress";
 import { sendControl } from "@/app/actions/sendcontrol";
 import { ActionButton, CountUp, reloadIfStale } from "@/components/client";

@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { UserRound as UserRoundIcon } from "lucide-react";
+import { UserRound as UserRoundIcon } from "@/components/ico";
 import { notFound } from "next/navigation";
-import { PhoneCall, ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { PhoneCall, ArrowLeft, Plus, Trash2 } from "@/components/ico";
 import { money } from "@/lib/billing";
 import { wsPage } from "@/lib/auth";
 import { one, q, pj, type Row } from "@/lib/db";
@@ -55,12 +55,12 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
             </ActionForm>
           </Modal>
         )}
-        {canEdit && <ActionButton action={deleteLead.bind(null, slug)} fields={{ id: lead.id }} confirm="Delete this student completely: enrollments (revenue), emails and history are removed too. This cannot be undone. Opt-out records are kept." className="btn-danger"><Trash2 className="h-3.5 w-3.5" />Delete</ActionButton>}
+        {canEdit && <ActionButton action={deleteLead.bind(null, slug)} fields={{ id: lead.id }} confirm="Delete this student completely: enrollments (revenue), emails and history are removed too. This cannot be undone. Opt-out records are kept." className="btn-danger max-sm:!min-w-0 max-sm:!flex-none max-sm:!px-3" title="Delete student"><Trash2 className="h-3.5 w-3.5" /><span className="max-sm:sr-only">Delete</span></ActionButton>}
       </PageHeader>
-      <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
-        <div className="space-y-3">
-          <Card title="Details" icon={<UserRoundIcon />}>
-            <ActionForm action={saveLead.bind(null, slug)} className="space-y-2.5">
+      <div className="grid items-start gap-2.5 max-lg:flex max-lg:flex-col lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
+        <div className="space-y-3 max-lg:contents">
+          <Card title="Details" icon={<UserRoundIcon />} className="max-lg:order-1">
+            <ActionForm action={saveLead.bind(null, slug)} className="space-y-2.5 lead-compact max-lg:grid max-lg:grid-cols-2 max-lg:gap-x-2 max-lg:gap-y-2 max-lg:space-y-0 [&>:nth-child(6)]:max-lg:col-span-2 [&>:nth-child(7)]:max-lg:col-span-2">
               <input type="hidden" name="id" value={lead.id} />
               <Field label="Name" name="name" defaultValue={lead.name} disabled={!canEdit} maxLength={120} />
               <Field label="Phone" name="phone" defaultValue={lead.phone ?? ""} disabled={!canEdit} maxLength={30} />
@@ -71,7 +71,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
             </ActionForm>
           </Card>
           {interest.courses.length > 0 && (
-            <Card title="Course interest" info={<><p>Points from videos, demos, tests and cancelled payments in your app. They halve every few days, so this shows what the student wants now.</p><ul><li>A course they already have gets no points.</li><li><b>Has the course</b>: not bought here, but they watch so many of its classes that they must have it, for example from before this panel.</li><li>Change the points in Settings.</li></ul></>}>
+            <Card className="max-lg:order-3" title="Course interest" info={<><p>Points from videos, demos, tests and cancelled payments in your app. They halve every few days, so this shows what the student wants now.</p><ul><li>A course they already have gets no points.</li><li><b>Has the course</b>: not bought here, but they watch so many of its classes that they must have it, for example from before this panel.</li><li>Change the points in Settings.</li></ul></>}>
               <ul className="space-y-2.5 text-[12.5px]">
                 {interest.courses.slice(0, 8).map((c) => (
                   <li key={c.course || "-"}>
@@ -84,7 +84,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
               </ul>
             </Card>
           )}
-          <Card title="Consent and source">
+          <Card className="max-lg:order-3" title="Consent and source">
             <dl className="grid grid-cols-[92px_1fr] gap-y-1.5 text-[12.5px]">
               <dt className="text-mute">Email</dt><dd>{lead.bounced_at ? <Badge tone="red">bounced</Badge> : lead.unsubscribed_at ? <Badge tone="orange">unsubscribed {fmtDate(lead.unsubscribed_at, tz)}</Badge> : lead.consent ? <Badge tone="green">consented</Badge> : <Badge tone="gray">no consent</Badge>}</dd>
               <dt className="text-mute">Recorded</dt><dd>{lead.consent_at ? `${fmtDate(lead.consent_at, tz, true)}` : "—"}</dd>
@@ -95,7 +95,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
             </dl>
           </Card>
           {(enrollments.length > 0 || runs.length > 0) && (
-            <Card title="Enrollments and automations">
+            <Card className="max-lg:order-3" title="Enrollments and automations">
               <ul className="space-y-1.5 text-[12.5px]">
                 {enrollments.map((e, i) => <li key={`e${i}`} className="flex items-center justify-between gap-2"><span className="min-w-0 break-words" title={`${e.course} · ${fmtDate(e.created_at, tz)}`}><b className="text-ink">{e.course}</b> · {money(Number(e.amount))}</span>{e.status === "refunded" ? <Badge tone="red">refunded</Badge> : <Badge tone={e.source === "manual" ? "blue" : "green"}>{e.source === "appx" ? "Appx purchase" : e.source === "checkout" ? "verified checkout" : "manual"}</Badge>}</li>)}
                 {runs.map((r, i) => <li key={`r${i}`} className="flex justify-between gap-2"><span className="min-w-0 break-words" title={r.note ?? ""}>{r.name}{r.note ? ` · ${r.note}` : ""}</span><Badge>{r.status}</Badge></li>)}
@@ -103,7 +103,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
             </Card>
           )}
           {videos.length > 0 && (
-            <Card title={`Videos watched (${videos.length === 100 ? "latest 100" : videos.length})`}>
+            <Card className="max-lg:order-3" title={`Videos watched (${videos.length === 100 ? "latest 100" : videos.length})`}>
               <ul className="max-h-80 space-y-2 overflow-y-auto text-[12.5px]">
                 {videos.map((v, i) => (
                   <li key={i}>
@@ -115,7 +115,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
             </Card>
           )}
         </div>
-        <Card title="Activity">
+        <Card title="Activity" className="max-lg:order-2">
           {canEdit && (
             <ActionForm action={addNote.bind(null, slug)} reset className="mb-3 space-y-2">
               <input type="hidden" name="id" value={lead.id} />

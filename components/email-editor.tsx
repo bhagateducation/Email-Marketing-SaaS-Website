@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlignCenter, AlignLeft, AlignRight, Bold, Code2, Eraser, Image as ImageIcon, Italic, Link2, List, ListOrdered, Loader2, Palette, Redo2, Smile, Trash2, Underline, Undo2, Eye } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Bold, Code2, Eraser, Image as ImageIcon, Italic, Link2, List, ListOrdered, Loader2, Palette, Redo2, Smile, Trash2, Underline, Undo2, Eye } from "@/components/ico";
 import { EmailToolbar, emailBlocks } from "./email-toolbar";
 import { toast, type Result } from "./client";
 import { PastelDesigner, type DesignBrand } from "./pastel-designer";

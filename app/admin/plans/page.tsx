@@ -1,5 +1,5 @@
-import { Plus } from "lucide-react";
-import { Tag as TagIcon } from "lucide-react";
+import { Plus } from "@/components/ico";
+import { Tag as TagIcon } from "@/components/ico";
 import { adminCtx } from "@/lib/auth";
 import { q, pj, type Row } from "@/lib/db";
 import { LIMIT_LABELS, fmtLimit, money, planLimits, type Limits } from "@/lib/billing";

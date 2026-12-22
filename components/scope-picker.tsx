@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Layers } from "lucide-react";
+import { Layers } from "@/components/ico";
 import { KINDS } from "@/lib/kinds";
 
 /** The product type chosen for every list and report ("" = everything combined), kept in a cookie. */

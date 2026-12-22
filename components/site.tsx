@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/ico";
 import { q, pj, type Row } from "@/lib/db";
 import { money, LIMIT_LABELS, type Limits, planLimits, fmtLimit } from "@/lib/billing";
 import { cx } from "./ui";

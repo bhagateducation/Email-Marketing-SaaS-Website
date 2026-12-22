@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { Banknote, Ticket, UsersRound, Wallet } from "lucide-react";
+import { Banknote, Ticket, UsersRound, Wallet } from "@/components/ico";
 import { AudienceTable } from "@/components/audience-table";
 import { Card, Empty, Stat } from "@/components/ui";
 import { actionNames, activityWindow, audienceQuery, type AudienceRule } from "@/lib/audience";

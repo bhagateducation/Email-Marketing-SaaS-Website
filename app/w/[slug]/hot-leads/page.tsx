@@ -1,7 +1,7 @@
 import Link from "@/components/panel-link";
 import { Contact, HotLeadList } from "@/components/hot-lead-list";
 import type { Activity } from "@/lib/intent";
-import { Download, Flame, PhoneCall, PhoneIncoming, Search, ThumbsUp, Undo2, X } from "lucide-react";
+import { Download, Flame, PhoneCall, PhoneIncoming, Search, ThumbsUp, Undo2, X } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { one, q, type Row } from "@/lib/db";
 import { memo } from "@/lib/memo";

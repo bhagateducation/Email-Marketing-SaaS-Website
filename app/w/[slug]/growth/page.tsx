@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import { HELP } from "@/components/help";
-import { ArrowRight, CalendarClock, ChartPie, Gauge, Lightbulb, Rocket, Target } from "lucide-react";
+import { ArrowRight, CalendarClock, ChartPie, Gauge, Lightbulb, Rocket, Target } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { money } from "@/lib/billing";
 import { readScope } from "@/lib/scope";

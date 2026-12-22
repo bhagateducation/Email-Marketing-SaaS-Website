@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { ScrollText as ScrollTextIcon } from "lucide-react";
+import { ScrollText as ScrollTextIcon } from "@/components/ico";
 import { adminCtx } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { fmtDate } from "@/lib/pure";

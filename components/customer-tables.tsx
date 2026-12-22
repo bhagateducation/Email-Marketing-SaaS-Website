@@ -1,6 +1,6 @@
 "use client";
 import Link from "@/components/panel-link";
-import { ShieldOff } from "lucide-react";
+import { ShieldOff } from "@/components/ico";
 import { Badge, NewBadge, ScoreBadge, Table } from "@/components/ui";
 import { MoreMenu, type Bulk } from "@/components/client";
 import { sentence } from "@/lib/fmt";

@@ -1,6 +1,6 @@
 import Link from "@/components/panel-link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Mail, ShieldCheck, Smartphone } from "lucide-react";
+import { ArrowLeft, Mail, ShieldCheck, Smartphone } from "@/components/ico";
 import { currentOwner } from "@/lib/auth";
 import { ensureTotpSecret } from "@/lib/tokens";
 import { AuthCard } from "@/components/site";

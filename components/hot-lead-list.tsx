@@ -1,6 +1,6 @@
 "use client";
 import Link from "@/components/panel-link";
-import { MessageCircle, Phone } from "lucide-react";
+import { MessageCircle, Phone } from "@/components/ico";
 import { Badge, ScoreBadge } from "@/components/ui";
 import { LinkSpinner } from "@/components/client";
 

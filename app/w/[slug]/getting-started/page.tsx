@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Check, Circle, Rocket, Webhook } from "lucide-react";
+import { ArrowRight, Check, Circle, Rocket, Webhook } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { one, pj, q } from "@/lib/db";
 import { canSend } from "@/lib/mail";

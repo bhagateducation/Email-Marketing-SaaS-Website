@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Globe, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
+import { Globe, KeyRound, Mail, ShieldCheck, UserRound } from "@/components/ico";
 import { requireUser, myWorkspaces } from "@/lib/auth";
 import { one } from "@/lib/db";
 import { Card, Field, Note, PRODUCT } from "@/components/ui";

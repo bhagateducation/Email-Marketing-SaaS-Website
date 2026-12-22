@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Building2, Code2, Copy, Eye, GripVertical, ImagePlus, Loader2, Monitor, Plus, RotateCcw, Smartphone, Trash2, X } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Building2, Code2, Copy, Eye, GripVertical, ImagePlus, Loader2, Monitor, Plus, RotateCcw, Smartphone, Trash2, X } from "@/components/ico";
 import { BRAND_LOGO, LAYOUTS, SHORT_CODES, TILE_COLORS, TILE_ICONS, TONES, isDesigned, pastelDefaults, pastelHtml, readDesign, type Align, type Design, type LayoutOverrides, type Look, type Section, type Style, type TextLook, type Tile, type Tone, styleOf } from "@/lib/pastel";
 import { KITS } from "@/lib/pastel-kits";
 import { toast, type Result } from "./client";

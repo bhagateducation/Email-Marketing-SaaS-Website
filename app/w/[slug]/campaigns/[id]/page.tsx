@@ -3,7 +3,7 @@ import { EmailEditor } from "@/components/email-editor";
 import { emailDocument, previewHtml } from "@/lib/mail";
 import { uploadEmailImage } from "@/app/actions/email";
 import { zoneOffsetSql, hour12 } from "@/lib/pure";
-import { ArrowLeft, CircleX, Clock, Eye, Mail as MailIcon, MailCheck, MousePointerClick, PenLine, UserMinus } from "lucide-react";
+import { ArrowLeft, CircleX, Clock, Eye, Mail as MailIcon, MailCheck, MousePointerClick, PenLine, UserMinus } from "@/components/ico";
 import { notFound } from "next/navigation";
 import { wsPage } from "@/lib/auth";
 import { layoutOverrides } from "@/lib/email-layouts";

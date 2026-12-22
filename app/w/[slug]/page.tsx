@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import { redirect } from "next/navigation";
-import { LayoutDashboard, MapPin, MessageCircle, Phone, ShoppingBag, UserPlus } from "lucide-react";
+import { LayoutDashboard, MapPin, MessageCircle, Phone, ShoppingBag, UserPlus } from "@/components/ico";
 import { HELP } from "@/components/help";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";

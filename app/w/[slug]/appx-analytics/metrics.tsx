@@ -1,5 +1,5 @@
 // "All metrics" tab: measures from webhooks and the database, each with its change and what to do about it.
-import { BadgeIndianRupee, Clock, Filter, GraduationCap, Mail, Package, Repeat, UserPlus, Users, XCircle } from "lucide-react";
+import { BadgeIndianRupee, Clock, Filter, GraduationCap, Mail, Package, Repeat, UserPlus, Users, XCircle } from "@/components/ico";
 import { one } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { hour12 } from "@/lib/pure";

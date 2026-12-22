@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { Ban, CheckCircle2, PhoneCall, PhoneMissed, ThumbsUp } from "lucide-react";
+import { Ban, CheckCircle2, PhoneCall, PhoneMissed, ThumbsUp } from "@/components/ico";
 import { ActionForm, Submit } from "@/components/client";
 import { Badge } from "@/components/ui";
 import { OUTCOME_LABEL, type Outcome } from "@/lib/calls";

@@ -1,5 +1,5 @@
-import { Plus } from "lucide-react";
-import { Ticket as TicketIcon } from "lucide-react";
+import { Plus } from "@/components/ico";
+import { Ticket as TicketIcon } from "@/components/ico";
 import { adminCtx } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { money } from "@/lib/billing";

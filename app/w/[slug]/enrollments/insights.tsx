@@ -1,4 +1,4 @@
-import { BookOpen, TrendingUp } from "lucide-react";
+import { BookOpen, TrendingUp } from "@/components/ico";
 import { Chart, RankBars } from "@/components/charts";
 import { Card, Empty } from "@/components/ui";
 import { q } from "@/lib/db";

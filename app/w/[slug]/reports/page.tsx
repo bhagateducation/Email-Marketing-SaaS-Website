@@ -2,7 +2,7 @@ import { wsPage } from "@/lib/auth";
 import { HELP } from "@/components/help";
 import Link from "@/components/panel-link";
 import { Suspense, type ReactNode } from "react";
-import { BadgeIndianRupee, BarChart3 as BarChart3Icon, BookOpen, CalendarDays, Filter, Gift, GraduationCap, Mail, Megaphone, Percent, Share2, UserPlus } from "lucide-react";
+import { BadgeIndianRupee, BarChart3 as BarChart3Icon, BookOpen, CalendarDays, Filter, Gift, GraduationCap, Mail, Megaphone, Percent, Share2, UserPlus } from "@/components/ico";
 import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { zoneOffsetSql } from "@/lib/pure";

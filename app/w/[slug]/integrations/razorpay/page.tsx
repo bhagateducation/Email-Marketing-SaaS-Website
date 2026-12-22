@@ -1,7 +1,7 @@
 import Link from "@/components/panel-link";
 import { IntegrationGuide } from "@/components/integration-guide";
 import { LabelIcon } from "@/components/icons";
-import { CreditCard, ListChecks, Unplug } from "lucide-react";
+import { CreditCard, ListChecks, Unplug } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { APP_URL } from "@/lib/billing";

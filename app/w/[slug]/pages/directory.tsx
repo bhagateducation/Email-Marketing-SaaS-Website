@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { CheckCircle2, Eye, FileText, LayoutTemplate, Users } from "lucide-react";
+import { CheckCircle2, Eye, FileText, LayoutTemplate, Users } from "@/components/ico";
 import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
 import { CopyButton } from "@/components/client";
 import { one, q } from "@/lib/db";

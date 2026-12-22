@@ -9,7 +9,7 @@ import type { Row } from "@/lib/db";
 import type { wsCtx } from "@/lib/auth";
 
 type WsBrand = Awaited<ReturnType<typeof wsCtx>>["brand"];
-import { Link2, Palette } from "lucide-react";
+import { Link2, Palette } from "@/components/ico";
 
 /** How every email looks (header, colours, signature) and its footer, each with a live preview. Lives under Email settings. */
 export function EmailDesignCards({ slug, ws, brand }: { slug: string; ws: Row; brand: WsBrand }) {

@@ -1,6 +1,6 @@
 // Student categories (SMART_SEGMENTS) as one collapsible panel of cards, and as grouped <option>s for filters and audience pickers.
 import Link from "@/components/panel-link";
-import { BadgeIndianRupee, ChevronDown, CircleX, ClipboardCheck, Flame, Gift, History, ListFilter, Mail, MailX, MousePointerClick, PlayCircle, Repeat, ShoppingBag, Smartphone, Snowflake, Sparkles, Sun, TrendingDown, Trophy, Undo2, UserX, Users, Link2, type LucideIcon } from "lucide-react";
+import { BadgeIndianRupee, ChevronDown, CircleX, ClipboardCheck, Flame, Gift, History, ListFilter, Mail, MailX, MousePointerClick, PlayCircle, Repeat, ShoppingBag, Smartphone, Snowflake, Sparkles, Sun, TrendingDown, Trophy, Undo2, UserX, Users, Link2, type LucideIcon } from "@/components/ico";
 import { SEGMENT_GROUPS, SMART_SEGMENTS } from "@/lib/domain";
 
 type About = "Courses" | "Test series" | "Courses and tests";

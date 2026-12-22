@@ -1,6 +1,6 @@
 import Link from "@/components/panel-link";
-import { Building2 as Building2Icon } from "lucide-react";
-import { Plus } from "lucide-react";
+import { Building2 as Building2Icon } from "@/components/ico";
+import { Plus } from "@/components/ico";
 import { adminCtx } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { fmtDate } from "@/lib/pure";

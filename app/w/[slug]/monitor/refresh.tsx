@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Pause, Play, RefreshCw } from "lucide-react";
+import { Pause, Play, RefreshCw } from "@/components/ico";
 import { useRouter } from "next/navigation";
 
 /** Check the workspace version every 15 seconds. Refresh the full feed only

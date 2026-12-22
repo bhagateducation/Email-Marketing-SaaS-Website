@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { PageDirectory } from "./directory";
 import { HELP } from "@/components/help";
-import { LayoutTemplate as LayoutTemplateIcon, Plus } from "lucide-react";
+import { LayoutTemplate as LayoutTemplateIcon, Plus } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";

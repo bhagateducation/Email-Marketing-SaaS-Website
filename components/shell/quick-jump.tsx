@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Search, X } from "lucide-react";
+import { ArrowUpRight, Search, X } from "@/components/ico";
 import { NavIcon, type ShellGroup } from "./nav-list";
 
 export function QuickJump({ groups, base, search }: {

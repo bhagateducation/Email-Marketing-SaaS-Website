@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { Crown, MailOpen, UserRound, Users } from "lucide-react";
+import { Crown, MailOpen, UserRound, Users } from "@/components/ico";
 import { LinkSpinner } from "@/components/client";
 
 /**

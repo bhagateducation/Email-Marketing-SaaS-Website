@@ -1,5 +1,5 @@
 import Link from "@/components/panel-link";
-import { Activity, ChartNoAxesCombined, FlaskConical, MailCheck, Plug, ShieldCheck, Unplug, Webhook } from "lucide-react";
+import { Activity, ChartNoAxesCombined, FlaskConical, MailCheck, Plug, ShieldCheck, Unplug, Webhook } from "@/components/ico";
 import { IntegrationGuide } from "@/components/integration-guide";
 import { AppxSetup } from "@/components/appx-setup";
 import { LabelIcon } from "@/components/icons";

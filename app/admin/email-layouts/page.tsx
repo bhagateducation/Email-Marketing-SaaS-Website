@@ -1,4 +1,4 @@
-import { LayoutTemplate } from "lucide-react";
+import { LayoutTemplate } from "@/components/ico";
 import { adminCtx } from "@/lib/auth";
 import { layoutOverrides } from "@/lib/email-layouts";
 import { PageHeader } from "@/components/ui";

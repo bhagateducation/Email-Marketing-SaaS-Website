@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { Count } from "@/components/count";
 import Link from "@/components/panel-link";
-import { Activity, Banknote, CalendarClock, Contact, Film, GraduationCap, Network } from "lucide-react";
+import { Activity, Banknote, CalendarClock, Contact, Film, GraduationCap, Network } from "@/components/ico";
 import { MonitorTable, type MonitorLine } from "@/components/monitor-table";
 import { Card, Empty, PageHeader, Table } from "@/components/ui";
 import { wsPage } from "@/lib/auth";

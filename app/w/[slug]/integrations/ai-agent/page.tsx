@@ -1,6 +1,6 @@
 import Link from "@/components/panel-link";
 import { IntegrationGuide } from "@/components/integration-guide";
-import { Bot, History, KeyRound, ListChecks, MessageSquareText, ShieldCheck } from "lucide-react";
+import { Bot, History, KeyRound, ListChecks, MessageSquareText, ShieldCheck } from "@/components/ico";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { agentOf, agentTools } from "@/lib/agent-tools";

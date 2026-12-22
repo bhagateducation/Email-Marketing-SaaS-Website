@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "@/components/panel-link";
-import { BadgeIndianRupee, ChartNoAxesCombined, ChartPie, GraduationCap, MonitorPlay, ReceiptIndianRupee, ShoppingBag, TrendingDown, Trophy } from "lucide-react";
+import { BadgeIndianRupee, ChartNoAxesCombined, ChartPie, GraduationCap, MonitorPlay, ReceiptIndianRupee, ShoppingBag, TrendingDown, Trophy } from "@/components/ico";
 import { Card, Empty, PageHeader, Stat, Table } from "@/components/ui";
 import { DateRange } from "@/components/date-range";
 import { RankBars } from "@/components/charts";
