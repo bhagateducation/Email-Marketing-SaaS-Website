@@ -111,6 +111,7 @@ export const MIGRATIONS: Record<number, string[]> = {
   28: [
     "CREATE TABLE IF NOT EXISTS live_ver (workspace_id INT UNSIGNED NOT NULL PRIMARY KEY, v BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB",
   ],
+  // 33 is intentionally unused: a removed cloud-storage feature once used it, and some databases already ran it (two harmless extra columns on assets). Start new migrations at 34.
   // 32: stricter lead score (lib/intent.ts). Everyone is worked out again, and a business that saved the old standard points gets the new ones.
   32: [
     `UPDATE workspaces SET scoring = NULL WHERE scoring = '{"video":10,"demo":25,"test":15,"cancelled":75,"contact":20,"halfLife":7,"accessVideos":8}'`,

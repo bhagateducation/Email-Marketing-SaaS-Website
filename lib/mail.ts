@@ -268,7 +268,9 @@ export async function deliver(id: number, byHand = false) {
     throw e; // job queue retries with backoff, then marks the job failed
   }
   try {
-    await run("UPDATE messages SET status='sent', error=NULL, provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, id]);
+    // Once the provider has the email, its text is not kept: every student's email is rebuilt from its campaign or automation step before sending,
+    // so nothing needs the copy afterwards. The row (address, subject, status, opens, clicks, time) stays as the delivery record.
+    await run("UPDATE messages SET status='sent', error=NULL, html=NULL, provider_id=?, sent_at=UTC_TIMESTAMP() WHERE id=?", [pid, id]);
   } catch (e) {
     await run("UPDATE messages SET status='failed', provider_id=?, error=? WHERE id=?", [pid, UNKNOWN_DELIVERY + ". SMTP accepted the message; check the Sent mailbox.", id]).catch(() => {});
     console.error("[mail] accepted message status write failed", id, e);
