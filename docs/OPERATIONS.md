@@ -60,3 +60,11 @@ A time-limited access override from Super Admin grants full access over read-onl
 - Rich content (landing pages, templates, campaigns, workflow emails) is sanitised on save; merge values are HTML-escaped.
 - Payment webhooks are verified with HMAC-SHA256 before parsing; click-tracking links are signed so they cannot be used as open redirects.
 - CSV exports neutralise spreadsheet formulas.
+
+## Keeping the database small
+
+- **Emails:** once the mail provider accepts an email, its text is removed (`messages.html`). The row (address, subject, status, opens, clicks, time) stays as the delivery record. Every email is rebuilt from its campaign or automation step before it is sent, so nothing needs the old copy. Failed emails keep their text until they are retried or cleaned.
+- **Test results and demo events** (most of all app calls) are stored with only the fields the panel reads back (`slimBody` in `lib/appx-map.ts`), so analytics, the Live monitor and exports look the same. `tests/slim-body.test.ts` fails if `normalize()` starts reading a field that is not kept. Purchases, refunds, cancelled payments, signups and course events keep their whole body.
+- **Nightly sweep** (`sweepStorage`, `lib/retention.ts`): finished jobs older than 7 days, the text of already-sent emails, and the older test/demo bodies, a slice a night (the place is remembered per business). Students, enrollments and `lead_activities` are never touched, so the live-chat student card is unaffected.
+- **Switching an event off** (Integrations › Appx, a switch on each event): calls are acknowledged and dropped (nothing stored, no student created or updated) and the event's rows disappear from Health, the webhook list and the Live monitor. A "Switched off" list at the bottom switches them on again. Stored as `off` in the workspace's integration settings.
+- Deleting rows does not shrink the database file until `OPTIMIZE TABLE` runs on the big tables (`inbound_events`, `messages`, `jobs`); the host's size meter counts the file.

@@ -690,6 +690,70 @@ await check("audience page, totals and contact detail agree across activity filt
 });
 
 
+await check("storage sweep: finished jobs and sent email text go, test/demo event bodies are cut down, students and payments untouched", async () => {
+  const { sweepStorage } = await L("retention"), { handleAppx } = await L("appx"), { appxStats, normalize, parseBody } = await L("appx-map");
+  const plan = (await run("INSERT INTO plans (code, name, limits) VALUES ('sweep-plan', 'Sweep', ?)", [JSON.stringify({ contacts: 100, sends: 100, seats: 5, pages: 5, workflows: 5, storage: 1e9 })])).insertId;
+  const token = "e5".repeat(16), w = (await run("INSERT INTO workspaces (name, slug, timezone, status, plan_id, integration) VALUES ('Sweep', 'sweep-test', 'Asia/Kolkata', 'active', ?, ?)", [plan, JSON.stringify({ token, secret: "s3cret", consent: true })])).insertId;
+  const big = (o) => JSON.stringify({ userName: "Asha Rao", userEmail: "asha.sweep@x.test", userPhone: "9000011111", testTitle: "NDA Mock 1", courseName: "NDA 2027", marksObtained: "80", totalMarks: "150",
+    ...Object.fromEntries(Array.from({ length: 14 }, (_, i) => ["extra" + i, "some extra text that Appx sends and nobody reads " + i])), ...o });
+  // New events arrive already cut down.
+  const raw = big({});
+  assert.equal((await handleAppx(token, "test-submitted", raw, "application/json", "s3cret")).status, "processed");
+  const stored = await one("SELECT payload FROM inbound_events WHERE workspace_id=? AND event='test-submitted'", [w]);
+  assert.ok(stored.payload.length < raw.length * 0.6 && !stored.payload.includes("extra3"), "stored body is slim");
+  assert.deepEqual(normalize(parseBody(stored.payload), "test-submitted"), normalize(parseBody(raw), "test-submitted"));
+  // A purchase keeps its whole body.
+  const buy = JSON.stringify({ email: "asha.sweep@x.test", itemName: "NDA 2027", paymentAmount: 499, transactionId: "pay_sweep1", note: "x".repeat(300) });
+  await handleAppx(token, "purchase", buy, "application/json", "s3cret");
+  assert.equal((await one("SELECT payload FROM inbound_events WHERE workspace_id=? AND event='purchase'", [w])).payload, buy);
+  // Old, uncut test events are cut down by the sweep; a duplicate-status row and a purchase stay as they are.
+  await run("INSERT INTO inbound_events (workspace_id, source, event, status, body_hash, payload) VALUES (?, 'appx','test-submitted','processed','h-old',?)", [w, big({ userEmail: "old@x.test" })]);
+  await run("INSERT INTO inbound_events (workspace_id, source, event, status, body_hash, payload) VALUES (?, 'appx','test-submitted','duplicate','h-dup',?)", [w, big({ userEmail: "dup@x.test" })]);
+  const jobIns = (status, days) => run("INSERT INTO jobs (workspace_id, type, payload, run_at, status, created_at) VALUES (?, 'message.send', '{}', UTC_TIMESTAMP(), ?, DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY))", [w, status, days]);
+  const oldDone = (await jobIns("done", 10)).insertId, newDone = (await jobIns("done", 1)).insertId, oldFailed = (await jobIns("failed", 40)).insertId, oldPending = (await jobIns("pending", 40)).insertId;
+  const msg = (status, hours) => run("INSERT INTO messages (workspace_id, to_email, subject, html, track, status, created_at) VALUES (?, 'm@x.test','S','<p>body</p>',?,?, DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? HOUR))", [w, `${status}${hours}`.padEnd(32, "m"), status, hours]);
+  const mOld = (await msg("sent", 48)).insertId, mNew = (await msg("sent", 1)).insertId, mFailed = (await msg("failed", 48)).insertId, mQueued = (await msg("queued", 48)).insertId;
+  const enrBefore = Number((await one("SELECT COUNT(*) n FROM enrollments WHERE workspace_id=?", [w])).n), leadsBefore = Number((await one("SELECT COUNT(*) n FROM leads WHERE workspace_id=?", [w])).n);
+  await sweepStorage();
+  const there = async (t, id) => !!(await one(`SELECT 1 FROM ${t} WHERE id=?`, [id]));
+  assert.deepEqual([await there("jobs", oldDone), await there("jobs", newDone), await there("jobs", oldFailed), await there("jobs", oldPending)], [false, true, true, true]);
+  const html = async (id) => (await one("SELECT html FROM messages WHERE id=?", [id])).html;
+  assert.deepEqual([await html(mOld), await html(mNew) !== null, await html(mFailed) !== null, await html(mQueued) !== null], [null, true, true, true]);
+  const old = await one("SELECT payload FROM inbound_events WHERE workspace_id=? AND body_hash='h-old'", [w]), dup = await one("SELECT payload FROM inbound_events WHERE workspace_id=? AND body_hash='h-dup'", [w]);
+  assert.ok(old.payload.length < 400 && normalize(parseBody(old.payload), "test-submitted").email === "old@x.test");
+  assert.ok(dup.payload.includes("extra3"), "rows that created nothing are left to their own clean-up");
+  assert.equal((await one("SELECT payload FROM inbound_events WHERE workspace_id=? AND event='purchase'", [w])).payload, buy);
+  assert.equal(Number((await one("SELECT COUNT(*) n FROM enrollments WHERE workspace_id=?", [w])).n), enrBefore);
+  assert.equal(Number((await one("SELECT COUNT(*) n FROM leads WHERE workspace_id=?", [w])).n), leadsBefore);
+  // A second night does nothing more and the place is remembered.
+  await sweepStorage();
+  assert.ok(Number(await (await L("db")).getSetting(`slim_events_cursor:${w}`, 0)) > 0);
+  void appxStats;
+});
+
+await check("event switched off: calls acknowledged and dropped (nothing stored, no student), rows hidden from the overview, on again works", async () => {
+  const { handleAppx } = await L("appx"), { integrationOverview } = await L("integration-status"), { updateWsJson } = await L("db");
+  const plan = (await run("INSERT INTO plans (code, name, limits) VALUES ('off-plan', 'Off', ?)", [JSON.stringify({ contacts: 100, sends: 100, seats: 5, pages: 5, workflows: 5, storage: 1e9 })])).insertId;
+  const token = "f6".repeat(16), w = (await run("INSERT INTO workspaces (name, slug, timezone, status, plan_id, integration) VALUES ('Off', 'off-test', 'Asia/Kolkata', 'active', ?, ?)", [plan, JSON.stringify({ token, secret: "s3cret", consent: true })])).insertId;
+  const body = JSON.stringify({ userName: "Off Student", userEmail: "off.student@x.test", userPhone: "9000022222", itemName: "NDA 2027", isDemo: "true" });
+  const count = async (t) => Number((await one(`SELECT COUNT(*) n FROM ${t} WHERE workspace_id=?`, [w])).n);
+  assert.equal((await handleAppx(token, "demo-lead", body, "application/json", "s3cret")).status, "processed");
+  const evBefore = await count("inbound_events"), leadsBefore = await count("leads");
+  await updateWsJson(w, "integration", (n) => { n.off = ["demo-lead", "video-watched", "not-an-event"]; });
+  const ws = () => one("SELECT * FROM workspaces WHERE id=?", [w]);
+  const off = await handleAppx(token, "demo-lead", body.replace("off.student", "other.student"), "application/json", "s3cret");
+  assert.deepEqual([off.code, off.status], [200, "ignored"]);
+  assert.equal((await handleAppx(token, "video-watched", JSON.stringify({ name: "V", email: "v@x.test", courseName: "C", videoTitle: "T" }), "application/json", "s3cret")).status, "ignored");
+  assert.equal(await count("inbound_events"), evBefore); assert.equal(await count("leads"), leadsBefore);
+  assert.equal((await handleAppx(token, "demo-lead", body, "application/json", "wrong")).code, 401, "a wrong secret is still refused, so the switch cannot be probed");
+  const ov = await integrationOverview(await ws());
+  assert.ok(!ov.events.some((e) => e.event === "demo-lead" || e.event === "video-watched"), "hidden from the list");
+  assert.ok(ov.events.some((e) => e.event === "purchase")); assert.deepEqual(ov.off.sort(), ["demo-lead", "video-watched"]);
+  await updateWsJson(w, "integration", (n) => { n.off = []; });
+  assert.equal((await handleAppx(token, "demo-lead", body.replace("off.student", "back.student"), "application/json", "s3cret")).status, "processed");
+  assert.ok((await integrationOverview(await ws())).events.some((e) => e.event === "demo-lead"));
+});
+
 for (const r of results) console.log(r.join("  "));
 console.log(`${results.filter((r) => r[0] === "PASS").length}/${results.length} passed`);
 await db.pool().end();

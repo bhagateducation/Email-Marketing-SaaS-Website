@@ -5,6 +5,7 @@
 // and other businesses are not slowed down.
 import { getSetting, q, run, setSetting } from "./db";
 import { forgetIntegrationEvents } from "./memo";
+import { SLIM_EVENTS, slimBody } from "./appx-map";
 import { RETENTION_DAYS, type Retention } from "./retention-rules";
 export { RETENTION_DAYS, readRetention, type Retention } from "./retention-rules";
 
@@ -74,11 +75,50 @@ export async function sweepVideos() {
     for (let i = 0, n = 5000; i < 10 && n === 5000; i++) n = (await run("DELETE FROM video_views WHERE workspace_id=? AND last_at < ? LIMIT 5000", [w.id, cutoff])).affectedRows;
 }
 
+/** Finished background jobs are only a record; the email or student they were for has its own row. */
+export const DONE_JOB_DAYS = 7;
+/**
+ * Daily, for every business, no setting needed: storage that only ever grew.
+ *  - finished jobs older than a week (every email leaves one),
+ *  - the text of emails already sent (new sends no longer keep it; this clears what older ones kept),
+ *  - the raw body of test-result and demo events, cut down to the fields the panel reads (see slimBody), oldest first, a slice a night.
+ * Students, payments, refunds and the log of what happened to each student are never touched here.
+ */
+export async function sweepStorage(budgetMs = 90_000) {
+  const until = Date.now() + budgetMs;
+  for (let i = 0, n = 5000; i < 20 && n === 5000 && Date.now() < until; i++)
+    n = (await run("DELETE FROM jobs WHERE status='done' AND created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY) LIMIT 5000", [DONE_JOB_DAYS])).affectedRows;
+  for (let i = 0, n = 5000; i < 20 && n === 5000 && Date.now() < until; i++)
+    n = (await run("UPDATE messages SET html=NULL WHERE html IS NOT NULL AND status IN ('sent','bounced','skipped','simulated') AND created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY) LIMIT 5000")).affectedRows;
+  for (const w of await q("SELECT id FROM workspaces")) { if (Date.now() >= until) break; await slimOldEvents(Number(w.id), until); }
+}
+
+/** Cuts the stored body of old test-result and demo events down, from where the last night stopped (the place is remembered per business). */
+export async function slimOldEvents(wsId: number, until: number, slice = 2000) {
+  const key = `slim_events_cursor:${wsId}`;
+  let after = Number(await getSetting<number>(key, 0)) || 0, done = 0;
+  while (Date.now() < until) {
+    const rows = await q("SELECT id, event, status, payload FROM inbound_events WHERE workspace_id=? AND id > ? ORDER BY id LIMIT ?", [wsId, after, slice]);
+    if (!rows.length) break;
+    for (const r of rows) {
+      if (SLIM_EVENTS.has(String(r.event)) && (r.status === "processed" || r.status === "logged") && r.payload) {
+        const cut = slimBody(String(r.payload));
+        if (cut !== r.payload) { await run("UPDATE inbound_events SET payload=? WHERE id=?", [cut, r.id]); done++; }
+      }
+    }
+    after = Number(rows[rows.length - 1].id);
+    await setSetting(key, after);
+    if (rows.length < slice) break;
+  }
+  return done;
+}
+
 /**
  * Daily, for every business that turned it on: clears what is older than its chosen age. At most 50,000 rows per business per
  * kind each day, so a first run on years of data spreads over several nights instead of one long, heavy night.
  */
 export async function retentionSweep() {
+  await sweepStorage().catch((e) => console.error("[retention] storage sweep", e));
   await sweepVideos();
   await (await import("./scores")).sweepScores();
   const rows = await q("SELECT k, v FROM settings WHERE k LIKE 'retention:%'");

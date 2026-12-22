@@ -270,6 +270,46 @@ export function normalize(b: Record<string, string>, event = "") {
 }
 
 
+/**
+ * Every key normalize() can read, in any of its spellings (matched the way pick() matches: case and punctuation ignored).
+ * Keep in step with normalize: tests/slim-body.test.ts fails when normalize reads a key that is not listed here.
+ */
+export const NORMALIZE_KEYS = [
+  "name", "userName", "studentName", "fullName", "email", "userEmail", "studentEmail", "emailId",
+  "phone", "userPhone", "studentPhone", "number", "mobile", "phoneNumber", "district", "city",
+  "courseName", "itemName", "item", "title", "testSeriesName", "courseId", "itemId",
+  "transactionId", "orderId", "invoiceNumber", "paymentId", "paymentAmount", "amount", "price", "mrp",
+  "purchaseLink", "link", "url", "status", "expiryDate", "validTill",
+  "scheduledAt", "purchaseDate", "submittedAt", "watchedAt", "datetime", "timestamp", "time", "publishedAt",
+  "testTitle", "testName", "marksObtained", "totalMarks", "info1", "info2", "info3", "info4", "info5", "message",
+  "category", "validity", "state", "paymentMode", "mode", "couponCode", "coupon", "productType",
+  "videoTitle", "videoName", "lectureName", "isDemo", "demo", "isFree",
+];
+const READ = new Set(NORMALIZE_KEYS.map(squash));
+/** The events that arrive by the tens of thousands a day and are read back only through normalize(). */
+export const SLIM_EVENTS = new Set(["test-submitted", "demo-lead"]);
+/**
+ * A smaller copy of a stored webhook body: only the fields normalize() reads, so analytics, the Monitor page and exports show exactly
+ * what they showed with the full body, at a fraction of the storage. Returns the body unchanged when it would not get smaller
+ * or is not a flat set of fields. Safe to run twice.
+ */
+export function slimBody(raw: string): string {
+  const t = raw.trim();
+  if (!t || t.length < 200) return raw;
+  const b = parseBody(t), slim: Record<string, string> = {};
+  for (const k in b) if (READ.has(squash(k))) slim[k] = b[k];
+  const out = JSON.stringify(slim);
+  return out.length < t.length * 0.9 ? out : raw;
+}
+
+/** The Appx events a business switched off (saved with its Appx settings as `off`). Anything unreadable or unknown counts as nothing switched off. */
+export function eventsOff(integration: unknown): Set<AppxEvent> {
+  let v: unknown = integration;
+  if (typeof v === "string") { try { v = JSON.parse(v); } catch { return new Set(); } }
+  const off = v && typeof v === "object" ? (v as { off?: unknown }).off : null;
+  return new Set(Array.isArray(off) ? off.filter((e): e is AppxEvent => typeof e === "string" && isAppxEvent(e)) : []);
+}
+
 /** What to do about a refused webhook call, from the reason stored with it. */
 export function rejectFix(note: string) {
   if (/X-(Webhook-Secret|Razorpay-Signature)/i.test(note)) return "Copy the secret from this page into the webhook in the sending tool.";

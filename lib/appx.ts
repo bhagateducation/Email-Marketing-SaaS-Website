@@ -2,7 +2,7 @@ import { one, q, run, tx, pj, isDup, updateWsJson, type Row } from "./db";
 import { bump } from "./live";
 import { Fail } from "./auth";
 import { activity, enroll, smartSegmentId, trigger, upsertLead } from "./domain";
-import { applyMap, CLASS_EVENTS, courseOfVideo, isAppxEvent, isDemoVideo, normalize, parseBody, pick, razorpayEvent, parseWhen, scoreBand, type AppxEvent } from "./appx-map";
+import { applyMap, CLASS_EVENTS, courseOfVideo, isAppxEvent, isDemoVideo, normalize, parseBody, pick, razorpayEvent, parseWhen, scoreBand, SLIM_EVENTS, slimBody, eventsOff, type AppxEvent } from "./appx-map";
 import { addSignals, rescore } from "./scores";
 import { escapeHtml, hmac, isEmail, randomToken, safeEqual, sha256 } from "./pure";
 import { cleanHtml } from "./mail";
@@ -96,6 +96,8 @@ async function handleVideo(token: string, raw: string, contentType: string, secr
   const { integ, deny } = await checkSender(ws, secretHeader, source);
   let out: Out;
   if (deny) out = deny;
+  // A switched-off event is acknowledged (so the app does not retry) and dropped: nothing is stored or counted.
+  else if (eventsOff(ws.integration).has("video-watched")) return { code: 200, status: "ignored", note: "this event is switched off" };
   else if (raw.length > 64000) out = { code: 413, status: "rejected", note: "payload too large" };
   else try {
     const body = parseBody(raw, contentType);
@@ -150,10 +152,14 @@ async function processAppx(token: string, event: string, raw: string, contentTyp
   const rawHash = sha256(event + raw);
   const log = async (o: Out, payload = raw, hash = rawHash) => {
     bump(ws.id); // after the transaction commits, open pages of this business refresh
-    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, source, event, o.status, o.note.slice(0, 480), o.leadId ?? null, hash, payload]);
+    // Test results and demo sign-ups are most of all calls: only the fields the panel reads back are kept (see slimBody).
+    const kept = SLIM_EVENTS.has(event) && (o.status === "processed" || o.status === "logged") ? slimBody(payload) : payload;
+    await run("INSERT INTO inbound_events (workspace_id, source, event, status, note, lead_id, body_hash, payload) VALUES (?,?,?,?,?,?,?,?)", [ws.id, source, event, o.status, o.note.slice(0, 480), o.leadId ?? null, hash, kept]);
     return o;
   };
   if (deny) return log(deny, deny.code === 401 ? "" : raw);
+  // A switched-off event is acknowledged (so the app does not retry) and dropped: nothing is stored, counted or turned into a student.
+  if (eventsOff(ws.integration).has(event as AppxEvent)) return { code: 200, status: "ignored", note: "this event is switched off" };
   if (raw.length > 64000) return log({ code: 413, status: "rejected", note: "payload too large" }, "");
   const parsed = parseBody(raw, contentType);
   // Retries can arrive in a different key order or encoding. Keep checking the

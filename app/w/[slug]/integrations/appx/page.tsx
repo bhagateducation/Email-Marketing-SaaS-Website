@@ -12,7 +12,7 @@ import { APPX_EVENTS, APPX_KEYS, isAppxEvent, type AppxEvent } from "@/lib/appx-
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Check, Empty, PageHeader, Select, Table, Note } from "@/components/ui";
 import { ActionButton, ActionForm, CopyButton, JumpSelect, Modal, SecretField, Submit, SwitchToggle } from "@/components/client";
-import { revealSecret, saveIntegration, sendSampleEvent } from "@/app/actions/account";
+import { revealSecret, saveIntegration, sendSampleEvent, switchEvent } from "@/app/actions/account";
 import { IntegrationsNav, STATE } from "@/components/integrations-nav";
 import { RejectedEvents } from "@/components/rejected-events";
 import { integrationOverview } from "@/lib/integration-status";
@@ -23,7 +23,7 @@ export default async function Integrations({ params, searchParams }: { params: P
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const ctx = await wsPage(slug, "settings.manage");
   const filter = isAppxEvent(sp.event) ? sp.event : "";
-  const [integ, { status, events, videos }, log] = await Promise.all([
+  const [integ, { status, events, videos, off }, log] = await Promise.all([
     integrationFor(ctx.ws),
     integrationOverview(ctx.ws),
     q(`SELECT e.id, e.event, e.status, e.note, e.lead_id, e.created_at, l.email FROM inbound_events e
@@ -32,7 +32,7 @@ export default async function Integrations({ params, searchParams }: { params: P
   ]);
   const base = `${APP_URL()}/api/integrations/appx/${integ.token}`;
   const me = status.find((x) => x.key === "appx")!;
-  const save = saveIntegration.bind(null, slug);
+  const save = saveIntegration.bind(null, slug), flip = switchEvent.bind(null, slug);
   const path = `/${slug}/integrations/appx`;
   const logUrl = (event: AppxEvent | "") => `${path}${event ? "?event=" + event : ""}#appx-log`;
   const seen = events.filter((r) => r.last).length;
@@ -108,11 +108,23 @@ export default async function Integrations({ params, searchParams }: { params: P
               <div className="flex flex-wrap items-center gap-2">
                 <CopyButton text={url} label="Copy URL" />
                 <AppxSetup event={event} url={url} {...info} fields={APPX_KEYS[event]} secured={!!integ.secret} />
+                <SwitchToggle action={flip} fields={{ event }} on label={`Receive ${info.label}`}
+                  confirmOff={`Switch off “${info.label}”? New calls for it are ignored: nothing is saved and no student is created or updated. Its rows are hidden from Health, this list and the Live monitor. Data already saved stays.`} />
               </div>
             </li>;
           })}
         </ul>
       </Card>
+      {off.length > 0 && (
+        <Card title="Switched off" icon={<Unplug />} sub="Calls for these events are ignored and hidden. Switch one on to receive it again." pad={false} className="mb-3">
+          <ul className="divide-y divide-line">
+            {off.map((event) => <li key={event} className="flex min-w-0 items-center justify-between gap-3 px-3 py-2.5 text-sm">
+              <span className="min-w-0 truncate font-semibold text-ink">{APPX_EVENTS[event as AppxEvent].label}</span>
+              <SwitchToggle action={flip} fields={{ event }} on={false} label={`Receive ${APPX_EVENTS[event as AppxEvent].label}`} />
+            </li>)}
+          </ul>
+        </Card>
+      )}
       <div id="appx-rejected" className="scroll-mt-20"><RejectedEvents ws={ctx.ws} source="appx" /></div>
       <div id="appx-log" className="scroll-mt-20">
         <Card title="Event log" sub="Latest 50 deliveries. Successful video views appear on student profiles." pad={false}

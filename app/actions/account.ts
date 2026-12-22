@@ -368,6 +368,27 @@ export const saveIntegration = act(async (slug: string, _p: Result, fd: FormData
   return { ok: intent === "rotate_url" ? "New URLs created. Update every webhook in Appx: the old URLs stop working now." : intent === "rotate_secret" ? "New secret created. Update the header in every Appx webhook." : "Saved" };
 });
 
+/**
+ * Switches one Appx event off or on. Off: calls for it are acknowledged and dropped (nothing stored, no student created or updated),
+ * and its row disappears from Health, the Appx webhook list and the Live monitor. What it already stored stays.
+ */
+export const switchEvent = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "integration.event_switch", { allowReadonly: true });
+  const { integrationFor, sealSecret } = await import("@/lib/appx"), { APPX_EVENTS, isAppxEvent } = await import("@/lib/appx-map");
+  const event = s(fd, "event"), on = s(fd, "on") === "1";
+  if (!isAppxEvent(event)) throw new Fail("Unknown event.");
+  const cur = await integrationFor(ctx.ws), sealedCur = sealSecret(cur.secret);
+  await updateWsJson(ctx.ws.id, "integration", (next: Record<string, unknown>) => {
+    Object.assign(next, { token: next.token ?? cur.token, secret: next.secret ?? sealedCur, consent: next.consent ?? cur.consent });
+    const off = new Set(Array.isArray(next.off) ? (next.off as unknown[]).filter((e): e is string => typeof e === "string") : []);
+    if (on) off.delete(event); else off.add(event);
+    next.off = [...off].filter(isAppxEvent);
+  });
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: on ? "integration.event_on" : "integration.event_off", target: event });
+  for (const p of ["integrations", "integrations/appx", "health", "monitor"]) revalidatePath(`/w/${slug}/${p}`);
+  return { ok: on ? `${APPX_EVENTS[event].label} is on again. New events are recorded from now.` : `${APPX_EVENTS[event].label} is off. Its calls are ignored and its rows are hidden. Switch it on again at the bottom of Integrations › Appx.` };
+});
+
 /** Settings of the generic webhook: URL, secret, consent and the map from the sender's keys to ours. */
 export const saveHook = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "integration.hook", { allowReadonly: true });

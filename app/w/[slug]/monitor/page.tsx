@@ -6,7 +6,7 @@ import { Card, Empty, PageHeader, Table } from "@/components/ui";
 import { wsPage } from "@/lib/auth";
 import { q, type Row } from "@/lib/db";
 import { memo } from "@/lib/memo";
-import { APPX_EVENTS, isAppxEvent, normalize, parseBody } from "@/lib/appx-map";
+import { APPX_EVENTS, eventsOff, isAppxEvent, normalize, parseBody, type AppxEvent } from "@/lib/appx-map";
 import { spanOf } from "@/lib/range";
 import { kindSql, leadKindSql } from "@/lib/pure";
 import { readScope } from "@/lib/scope";
@@ -42,7 +42,9 @@ export default async function Monitor({ params, searchParams }: {
 async function MonitorDetails({ slug, ctx, sp, scope }: {
   slug: string; ctx: Awaited<ReturnType<typeof wsPage>>; sp: { tab?: string }; scope: Awaited<ReturnType<typeof readScope>>;
 }) {
-  const [tab, label] = tabs.find(([id]) => id === sp.tab) ?? tabs[0];
+  // A tab for an event the business switched off is not shown (the monitor would only ever be empty).
+  const off = eventsOff(ctx.ws.integration), shown = tabs.filter(([id]) => !off.has(id === "video" ? "video-watched" : (id as AppxEvent)));
+  const [tab, label] = shown.find(([id]) => id === sp.tab) ?? shown[0] ?? tabs[tabs.length - 1];
   const { id, timezone } = ctx.ws, { from } = spanOf({}, timezone, "today")!;
   const video = tab === "video", base = "/" + slug;
   const leads = " LEFT JOIN leads l ON l.workspace_id=e.workspace_id AND l.id=e.lead_id ";
@@ -91,7 +93,7 @@ async function MonitorDetails({ slug, ctx, sp, scope }: {
 
   return <>
     <nav aria-label="Activity type" className="mb-3 grid grid-cols-2 gap-2 min-[480px]:grid-cols-5">
-      {tabs.map(([key, title, Icon]) => <Link key={key} prefetch={false} href={"?tab=" + key} aria-current={key === tab ? "page" : undefined}
+      {shown.map(([key, title, Icon]) => <Link key={key} prefetch={false} href={"?tab=" + key} aria-current={key === tab ? "page" : undefined}
         className="card group flex min-w-0 flex-col justify-between gap-1.5 p-2.5 transition-colors last:col-span-2 hover:border-brand aria-current:border-brand aria-current:bg-brand/5 aria-current:ring-1 aria-current:ring-brand min-[480px]:last:col-span-1 xl:p-3">
         <span className="flex min-w-0 items-center justify-between gap-1.5 text-[13px] leading-tight font-semibold text-copy group-aria-current:text-brand">
           {title}

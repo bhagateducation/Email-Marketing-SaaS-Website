@@ -2,7 +2,7 @@ import { one, q, pj, type Row } from "./db";
 import { memo } from "./memo";
 import { canSend } from "./mail";
 import { fmtDate } from "./pure";
-import { APPX_EVENTS, type AppxEvent } from "./appx-map";
+import { APPX_EVENTS, eventsOff, type AppxEvent } from "./appx-map";
 import { deliveryCheck, type Delivery } from "./appx-health";
 
 export type IntKey = "appx" | "webhooks" | "razorpay" | "email" | "agent" | "chat";
@@ -62,7 +62,7 @@ export const warmIntegrationEvents = (id: number) => deliveryStats(id);
 
 /** Share a single event summary between Setup, Health and the integration tabs. */
 export async function integrationOverview(ws: Row, byEvent = true) {
-  const tz = String(ws.timezone ?? "Asia/Kolkata");
+  const tz = String(ws.timezone ?? "Asia/Kolkata"), off = eventsOff(ws.integration);
   const [ev, video, videos] = await Promise.all([
     deliveryStats(ws.id),
     one("SELECT last_at FROM video_views WHERE workspace_id=? ORDER BY last_at DESC LIMIT 1", [ws.id]),
@@ -72,7 +72,7 @@ export async function integrationOverview(ws: Row, byEvent = true) {
   ]);
   const hook = (src: string, noun: string): { state: IntState; detail: string } => {
     // Videos are counted apart so high traffic cannot hide a refused signup.
-    const rows = ev.filter((x) => x.source === src && x.event !== "video-watched");
+    const rows = ev.filter((x) => x.source === src && x.event !== "video-watched" && !(src === "appx" && off.has(x.event as AppxEvent)));
     const ok = rows.reduce((s, x) => s + Number(x.ok), 0), rej = rows.reduce((s, x) => s + Number(x.rejected), 0);
     const last = Math.max(0, ...rows.map((x) => Number(x.last))), bad = Math.max(0, ...rows.map((x) => Number(x.last_bad)));
     // Broken = the newest event was refused. Refusals followed by a good event mean it was fixed: still connected, with a note.
@@ -95,7 +95,8 @@ export async function integrationOverview(ws: Row, byEvent = true) {
   const lc = pj<{ chat?: { token?: string } }>(ws.integration, {}).chat;
   const chat: { state: IntState; detail: string } = lc?.token ? { state: "connected", detail: "Link is on. Your chat panel can look up a student's courses and payments." } : { state: "off", detail: "No link yet. Your chat panel cannot see course or payment details." };
   const status: IntStatus[] = [{ key: "appx", ...appx }, { key: "webhooks", ...hook("webhook", "events") }, { key: "razorpay", ...razorpay }, { key: "email", ...email }, { key: "agent", ...agent }, { key: "chat", ...chat }];
-  const events = (byEvent ? Object.keys(APPX_EVENTS) as AppxEvent[] : []).map((event) => {
+  // Switched-off events are left out of every list and count; `off` says which, so the setup page can offer to switch them on again.
+  const events = (byEvent ? (Object.keys(APPX_EVENTS) as AppxEvent[]).filter((e) => !off.has(e)) : []).map((event) => {
     const r = ev.find((x) => x.source === "appx" && x.event === event), views = event === "video-watched";
     const delivery: Delivery = {
       last: (views ? video?.last_at : r?.last) ?? null, lastBad: r?.last_bad ?? null,
@@ -104,5 +105,5 @@ export async function integrationOverview(ws: Row, byEvent = true) {
     };
     return { event, ...delivery, ...deliveryCheck(event, delivery) };
   });
-  return { status, events, videos };
+  return { status, events, videos, off: [...off] };
 }
