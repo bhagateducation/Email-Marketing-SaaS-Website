@@ -8,15 +8,16 @@ import { LinkSpinner } from "@/components/client";
  */
 export function StudentTabs({ slug, current, qs = "" }: { slug: string; current: "all" | "leads" | "customers" | "emails"; qs?: string }) {
   const b = `/${slug}`, keep = qs ? `&${qs}` : "";
-  const tabs: [typeof current, string, string, typeof Users][] = [
-    ["all", "All students", `${b}/customers${qs ? `?${qs}` : ""}`, Users],
-    ["leads", "Leads & follow-up", `${b}/leads`, UserRound],
-    ["customers", "Paid customers", `${b}/customers?tab=customers${keep}`, Crown],
-    ["emails", "Email database", `${b}/customers?tab=emails${keep}`, MailOpen],
+  // `short` is the label on phones, where the four tabs share one row with the icon above the name.
+  const tabs: [typeof current, string, string, typeof Users, string][] = [
+    ["all", "All students", `${b}/customers${qs ? `?${qs}` : ""}`, Users, "All"],
+    ["leads", "Leads & follow-up", `${b}/leads`, UserRound, "Leads"],
+    ["customers", "Paid customers", `${b}/customers?tab=customers${keep}`, Crown, "Paid"],
+    ["emails", "Email database", `${b}/customers?tab=emails${keep}`, MailOpen, "Emails"],
   ];
   return (
-    <nav className="seg-tabs" aria-label="Student lists">
-      {tabs.map(([k, label, href, I]) => <Link key={k} href={href} aria-current={current === k ? "page" : undefined} className="seg-tab"><I />{label}<LinkSpinner /></Link>)}
+    <nav className="seg-tabs student-tabs" aria-label="Student lists">
+      {tabs.map(([k, label, href, I, short]) => <Link key={k} href={href} aria-current={current === k ? "page" : undefined} aria-label={label} className="seg-tab"><I /><span className="max-sm:hidden">{label}</span><span className="sm:hidden">{short}</span><LinkSpinner /></Link>)}
     </nav>
   );
 }

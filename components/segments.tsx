@@ -48,7 +48,7 @@ const GROUP_TONE: Record<string, string> = {
 /** All categories, grouped, with the full name, what it means and whether it is about batches or test series. The open/closed state needs no script. */
 export function SegmentChips({ href, active, clear }: { href: (key: string) => string; active?: string; clear?: string }) {
   return (
-    <details className="group mb-3 rounded-2xl border border-line bg-white" aria-label="Student categories">
+    <details className="cat-pick group mb-3 rounded-2xl border border-line bg-white" aria-label="Student categories">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm [&::-webkit-details-marker]:hidden">
         <ListFilter className="h-4 w-4 text-brand" />
         <span className="font-semibold text-ink">Student category</span>

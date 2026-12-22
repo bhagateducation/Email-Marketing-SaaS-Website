@@ -171,7 +171,6 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
     <>
       <PageHeader info={HELP.dashboard} icon={<LayoutDashboard />} tone="blue" title="Overview" desc={`${ws.name}, ${when}${capped ? " (the newest 92 days)" : ""}`}>
         <DateRange href={base} span={span} />
-        {ctx.can("leads.edit") && <Link href={`${base}/leads?new=1`} className="btn-primary"><UserPlus className="h-4 w-4" />Add lead</Link>}
       </PageHeader>
       <div className="grid gap-3">
         <Suspense fallback={<OverviewSkeleton leads={canLeads} reports={canReports} />}>{Numbers()}</Suspense>

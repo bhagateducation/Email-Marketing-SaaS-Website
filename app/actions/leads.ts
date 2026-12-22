@@ -22,21 +22,13 @@ export const saveLead = act(async (slug: string, _p: Result, fd: FormData) => {
     if (!r.affectedRows) throw new Fail("Lead not found.");
     await activity(ctx.ws.id, id, "lead.updated", `Updated by ${ctx.user.name}`);
   } else {
-    const consent = fd.get("consent") === "on";
-    const lead = await upsertLead(ctx.ws.id, { email: s(fd, "email"), name: s(fd, "name").slice(0, 120), phone: s(fd, "phone").slice(0, 30), source: "manual", status, courseId, tags: s(fd, "tags"), consent, consentText: `Recorded by ${ctx.user.email}` });
-    if (!lead.created) {
-      forgetStudents(ctx.ws.id);
-      revalidatePath(`/w/${slug}/leads`);
-      revalidatePath(`/w/${slug}/leads/${lead.id}`);
-      throw new Fail("A lead with this email already exists. It has been updated with the details you entered.");
-    }
-    await trigger(ctx.ws.id, "lead.created", lead.id, { courseId });
+    throw new Fail("Students are added automatically from your app, forms and imports, not by hand.");
   }
   forgetStudents(ctx.ws.id);
   revalidatePath(`/w/${slug}/leads`);
   if (id) revalidatePath(`/w/${slug}/leads/${id}`);
   revalidatePath(`/w/${slug}/customers`);
-  return { ok: id ? "Lead updated" : "Lead added" };
+  return { ok: "Lead updated" };
 });
 
 export const addNote = act(async (slug: string, _p: Result, fd: FormData) => {

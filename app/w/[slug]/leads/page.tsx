@@ -13,8 +13,6 @@ import { fmtDate, zoneOffsetSql } from "@/lib/pure";
 import { AreaChart, Donut, RankBars } from "@/components/charts";
 import { ChartNoAxesCombined, List, TrendingUp } from "@/components/ico";
 import { Card, Empty, Field, PageHeader } from "@/components/ui";
-import { LeadForm } from "@/components/lead-form";
-import { RecordEditor } from "@/components/record-editor";
 import { ActionButton, ActionForm, Modal, Submit, FilterMenu } from "@/components/client";
 import { DateRange } from "@/components/date-range";
 import { readScope } from "@/lib/scope";
@@ -67,11 +65,6 @@ export default async function Leads({ params, searchParams }: { params: Promise<
         <DateRange href={base} span={span} all keep={seg ? { segment: String(seg.id) } : Object.fromEntries(active)} />
         {ctx.can("leads.export") && <a href={`${base}/export${qs({})}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
         {canEdit && <Link href={`${base}/import`} className="btn"><Upload className="h-3.5 w-3.5" />Import</Link>}
-        {canEdit && (
-          <RecordEditor title="Add lead" autoOpen={sp.new === "1"}>
-            <LeadForm slug={slug} statuses={LEAD_STATUSES} courses={courseOptions} />
-          </RecordEditor>
-        )}
       </PageHeader>
       <StudentTabs slug={slug} current="leads" />
       <SegmentChips href={(k) => `${base}?smart=${k}`} active={seg ? undefined : sp.smart} clear={base} />
@@ -120,7 +113,7 @@ export default async function Leads({ params, searchParams }: { params: Promise<
           )}
         </div>
         {rows.length === 0 ? (
-          <Empty title={active.length || seg ? "No leads match these filters" : "No leads yet"} desc={active.length || seg ? "Try removing a filter." : "Add a lead, import a CSV or publish a landing page to capture enquiries."} />
+          <Empty title={active.length || seg ? "No leads match these filters" : "No leads yet"} desc={active.length || seg ? "Try removing a filter." : "Import a CSV or publish a landing page to capture enquiries."} />
         ) : (
           <LeadTable slug={slug} canExport={ctx.can("leads.export")} start={(page - 1) * PER}
             statuses={LEAD_STATUSES} courses={canEdit ? courseOptions : []}
