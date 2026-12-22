@@ -5,7 +5,7 @@ import { fmtDate } from "./pure";
 import { APPX_EVENTS, type AppxEvent } from "./appx-map";
 import { deliveryCheck, type Delivery } from "./appx-health";
 
-export type IntKey = "appx" | "webhooks" | "razorpay" | "email" | "agent";
+export type IntKey = "appx" | "webhooks" | "razorpay" | "email" | "agent" | "chat";
 export type IntState = "connected" | "attention" | "off";
 export type IntStatus = { key: IntKey; state: IntState; detail: string };
 
@@ -92,7 +92,9 @@ export async function integrationOverview(ws: Row, byEvent = true) {
   const email: { state: IntState; detail: string } = own ? { state: "connected", detail: `Your mailbox ${sender.smtp_user}` } : canSend(ws as never) ? { state: "connected", detail: "Sending through the platform mailbox" } : { state: "off", detail: "No mailbox connected, so emails cannot be sent." };
   const ai = pj<{ agent?: { drafts?: boolean } }>(ws.integration, {}).agent;
   const agent: { state: IntState; detail: string } = ai ? { state: "connected", detail: ai.drafts ? "Link is on. It can read numbers and prepare drafts." : "Link is on. It can only read numbers." } : { state: "off", detail: "No link yet. Nothing outside the panel can read your numbers." };
-  const status: IntStatus[] = [{ key: "appx", ...appx }, { key: "webhooks", ...hook("webhook", "events") }, { key: "razorpay", ...razorpay }, { key: "email", ...email }, { key: "agent", ...agent }];
+  const lc = pj<{ chat?: { token?: string } }>(ws.integration, {}).chat;
+  const chat: { state: IntState; detail: string } = lc?.token ? { state: "connected", detail: "Link is on. Your chat panel can look up a student's courses and payments." } : { state: "off", detail: "No link yet. Your chat panel cannot see course or payment details." };
+  const status: IntStatus[] = [{ key: "appx", ...appx }, { key: "webhooks", ...hook("webhook", "events") }, { key: "razorpay", ...razorpay }, { key: "email", ...email }, { key: "agent", ...agent }, { key: "chat", ...chat }];
   const events = (byEvent ? Object.keys(APPX_EVENTS) as AppxEvent[] : []).map((event) => {
     const r = ev.find((x) => x.source === "appx" && x.event === event), views = event === "video-watched";
     const delivery: Delivery = {

@@ -1,7 +1,7 @@
 import Link from "@/components/panel-link";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui";
-import { Bot, CreditCard, Mail, Plug, LayoutGrid, Webhook } from "lucide-react";
+import { Bot, CreditCard, Mail, MessagesSquare, Plug, LayoutGrid, Webhook } from "lucide-react";
 import { LinkSpinner } from "@/components/client";
 import type { IntKey, IntStatus } from "@/lib/integration-status";
 
@@ -10,6 +10,7 @@ export const INTEGRATIONS: Record<IntKey, { label: string; path: string; icon: t
   webhooks: { label: "Webhooks", path: "webhooks", icon: Webhook, tone: "indigo", desc: "Receive events from forms, payment tools, Zapier or your CRM." },
   razorpay: { label: "Razorpay", path: "razorpay", icon: CreditCard, tone: "razor", desc: "Record payments, failed checkouts and refunds." },
   email: { label: "Email sending", path: "email", icon: Mail, tone: "rose", desc: "Set up your mailbox, sender details and domain checks." },
+  chat: { label: "Live chat", path: "live-chat", icon: MessagesSquare, tone: "teal", desc: "Show a student's courses, payments and refunds inside your chat panel." },
   agent: { label: "AI agent", path: "ai-agent", icon: Bot, tone: "violet", desc: "Let Claude or ChatGPT review metrics and prepare campaign drafts." },
 };
 export const STATE: Record<IntStatus["state"], [string, string]> = { connected: ["Connected", "green"], attention: ["Needs attention", "red"], off: ["Not connected", "gray"] };

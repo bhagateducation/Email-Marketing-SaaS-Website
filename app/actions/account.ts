@@ -399,6 +399,19 @@ export const saveAgent = act(async (slug: string, _p: Result, fd: FormData) => {
   return { ok: intent === "create" ? "Link created. Copy it into your AI agent." : intent === "rotate" ? "New link created. The old one stopped working: add the new one in your AI agent." : intent === "remove" ? "Link removed. The agent can no longer read anything." : intent === "drafts_on" ? "The agent can prepare drafts." : "The agent can only read." };
 });
 
+/** The live chat link: create, replace (new URL and secret), remove. Read-only for the chat panel: it can only look up one student at a time. */
+export const saveChat = act(async (slug: string, _p: Result, fd: FormData) => {
+  const ctx = await wsAction(slug, "settings.manage", "integration.chat", { allowReadonly: true });
+  const { chatOf, newChatLink } = await import("@/lib/chat-link"), { setIntegrationKey } = await import("@/lib/appx");
+  const cur = chatOf(ctx.ws), intent = s(fd, "intent");
+  if (!["create", "rotate", "remove"].includes(intent) || (intent !== "create" && !cur)) throw new Fail("Create the link first.");
+  if (intent === "create" && cur) throw new Fail("The link already exists. Refresh the page.");
+  await setIntegrationKey(ctx.ws.id, "chat", intent === "remove" ? undefined : newChatLink());
+  await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.chat_${intent}` });
+  revalidatePath(`/w/${slug}`, "layout");
+  return { ok: intent === "create" ? "Link created. Copy the link and secret into your chat panel." : intent === "rotate" ? "New link and secret created. The old ones stopped working: update your chat panel." : "Link removed. The chat panel can no longer see student details." };
+});
+
 /** Razorpay: webhook secret, URL, consent, a signed test payment, and Disconnect (removes the receiver; old URLs stop working). */
 export const saveRazorpay = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "settings.manage", "integration.razorpay", { allowReadonly: true });
@@ -473,7 +486,7 @@ export const sendSampleEvent = act(async (slug: string, _p: Result, fd: FormData
  * Returns one integration secret on request, so pages never put secrets in their HTML (screen shares, saved pages, browser
  * caches and extensions only ever see dots). Only people who manage settings can read it, and every read is in the audit log.
  */
-export async function revealSecret(slug: string, kind: "appx" | "webhook" | "razorpay" | "agent"): Promise<{ value?: string; error?: string }> {
+export async function revealSecret(slug: string, kind: "appx" | "webhook" | "razorpay" | "agent" | "chat" | "chat_secret"): Promise<{ value?: string; error?: string }> {
   try {
     const ctx = await wsAction(slug, "settings.manage", `integration.reveal_${kind}`, { allowReadonly: true });
     const appx = await import("@/lib/appx");
@@ -482,6 +495,7 @@ export async function revealSecret(slug: string, kind: "appx" | "webhook" | "raz
     else if (kind === "webhook") value = (await appx.hookFor(ctx.ws)).secret;
     else if (kind === "razorpay") value = (await appx.razorpayFor(ctx.ws)).secret;
     else if (kind === "agent") { const { agentOf, agentUrl } = await import("@/lib/agent-tools"), a = agentOf(ctx.ws); value = a ? agentUrl(a) : ""; }
+    else if (kind === "chat" || kind === "chat_secret") { const { chatOf, chatUrl } = await import("@/lib/chat-link"), c = chatOf(ctx.ws); value = c ? (kind === "chat" ? chatUrl(c) : c.secret) : ""; }
     else throw new Fail("Unknown secret.");
     if (!value) throw new Fail("There is no secret to show. Create one first.");
     await audit({ actor: ctx.user.id, ws: ctx.ws.id, action: `integration.secret_viewed`, target: kind });

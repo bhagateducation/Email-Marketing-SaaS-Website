@@ -27,6 +27,12 @@ const GUIDES: Record<IntKey, { time: string; get: string[]; steps: string[]; tip
     get: ["Emails go from your own address, so they reach the inbox", "Bounced addresses are found and never mailed again"],
     steps: ["Open Integrations → Email sending.", "Enter your mailbox's SMTP host, port, username and password (Hostinger: smtp.hostinger.com, port 465).", "Gmail or Google Workspace: use an App Password, not your normal password.", "Press Check connection now: it logs in for real and tells you what is wrong if it fails.", "Add the SPF and DKIM records shown under Sending domain check for the best delivery."],
   },
+  chat: {
+    time: "About 3 minutes",
+    get: ["Your chat panel shows which courses a student bought, payment IDs, failed or cancelled payments and refunds", "Students are matched by mobile number, email or both"],
+    steps: ["Open Integrations → Live chat and press Create link.", "Copy the Link and the Secret (Show or Copy).", "In your chat panel open a student's chat, press Connect in the Course & payments card, and paste both.", "Choose Fetch on click (light on the server) or Automatic, then press Save."],
+    tip: "Remove the link at any time: the chat panel loses access at once.",
+  },
   agent: {
     time: "About 1 minute",
     get: ["Ask Claude, ChatGPT or another AI agent about your sales, students and emails", "It can prepare campaign drafts; nothing is ever sent without you"],
