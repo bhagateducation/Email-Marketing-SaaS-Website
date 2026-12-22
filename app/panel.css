@@ -527,3 +527,17 @@ path.geo-s[data-pulse] { animation: geo-pulse 1.1s ease-out 2; }
   .panel-shell .panel-heading:has(> .ph-actions > :is(a.btn, button.btn):only-child:not(.btn-primary)) .ph-description { padding-right: 0; }
   .panel-shell .panel-heading:has(> .ph-actions > :is(a.btn, button.btn):only-child:not(.btn-primary)) h1 { max-width: calc(100vw - 190px); }
 }
+
+/* Phones: the table options button rides in the card's header (right side) instead of a row of its own above the first record.
+   A card whose header already has its own buttons keeps the row, so nothing overlaps. */
+@media (max-width: 639px) {
+  .panel-shell section.card:not(:has(.card-actions)) { position: relative; }
+  .panel-shell section.card:not(:has(.card-actions)) .tbl-ctl { position: absolute; top: -41px; right: 8px; z-index: 3; border: 0; padding: 0; }
+  .panel-shell section.card:not(:has(.card-actions)) .tbl-ctl .btn { height: 28px; }
+}
+@media (max-width: 639px) {
+  .panel-shell section.card.ctl-in-head { position: relative; }
+  .panel-shell section.card.ctl-in-head .tbl-ctl { position: absolute; top: -41px; right: 50px; z-index: 3; border: 0; padding: 0; }
+  .panel-shell section.card.ctl-in-head .tbl-ctl .btn { height: 28px; }
+  .panel-shell section.card.ctl-in-head .card-actions .btn { min-width: 34px; padding-inline: 8px; }
+}

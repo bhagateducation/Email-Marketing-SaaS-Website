@@ -59,8 +59,8 @@ export default async function Analytics({ params, searchParams }: { params: Prom
             <AnalyticsFilters ctx={ctx} sp={sp} scope={scope} tab={tab} range={range} />
           </Suspense>
         </div>
-        <ActionButton action={refreshAnalytics.bind(null, slug)} className="btn" title="Recount with the latest app data"><RefreshCw className="h-3.5 w-3.5" />Refresh data</ActionButton>
-        {ctx.can("leads.export") && <a href={`${base}/appx-analytics/export${qs({ tab: "" })}`} className="btn"><Download className="h-3.5 w-3.5" />Export CSV</a>}
+        <ActionButton action={refreshAnalytics.bind(null, slug)} className="btn max-sm:!min-w-0 max-sm:!flex-none max-sm:!px-3" title="Recount with the latest app data"><RefreshCw className="h-3.5 w-3.5" /><span className="max-sm:sr-only">Refresh data</span></ActionButton>
+        {ctx.can("leads.export") && <a href={`${base}/appx-analytics/export${qs({ tab: "" })}`} className="btn max-sm:!min-w-0 max-sm:!flex-none max-sm:!px-3" title="Export CSV"><Download className="h-3.5 w-3.5" /><span className="max-sm:sr-only">Export CSV</span></a>}
       </PageHeader>
 
 
