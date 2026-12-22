@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "@/components/panel-link";
 import { redirect } from "next/navigation";
-import { LayoutDashboard, MessageCircle, Phone, ShoppingBag, UserPlus } from "lucide-react";
+import { LayoutDashboard, MapPin, MessageCircle, Phone, ShoppingBag, UserPlus } from "lucide-react";
 import { HELP } from "@/components/help";
 import { wsPage } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -16,6 +16,8 @@ import { fmtMb, sentence } from "@/lib/fmt";
 import { waNumber } from "@/lib/hot-leads";
 import type { DayActivity } from "@/lib/app-activity";
 import { overview } from "@/lib/overview";
+import { salesByState } from "@/lib/geo-sales";
+import { IndiaMap } from "@/components/india-map";
 import { daysOf, spanOf, spanQuery } from "@/lib/range";
 import { Card, Empty, PageHeader, ScoreBadge, Badge, Table } from "@/components/ui";
 import { OverviewSkeleton } from "@/components/overview-skeleton";
@@ -68,7 +70,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const Calls = async () => {
     const list = await read.calls();
     return (
-      <Card title="Call these students" icon={<Phone />} pad={false} actions={<Link href={`${base}/hot-leads`} className="btn btn-sm">All hot leads</Link>} info={<p>The 6 students added in the last 60 days who have not bought yet and have the highest score, with a phone number. Someone called recently is left out until their next call is due.</p>}>
+      <Card title="Call these students" icon={<Phone />} tone="amber" pad={false} actions={<Link href={`${base}/hot-leads`} className="btn btn-sm">All hot leads</Link>} info={<p>The 6 students added in the last 60 days who have not bought yet and have the highest score, with a phone number. Someone called recently is left out until their next call is due.</p>}>
         {list.length === 0 ? <Empty title="Nobody is due a call" desc="Students who cancel a payment, book demos or watch videos show here." /> : (
           <ul className="divide-y divide-line/70">
             {list.map((l) => (
@@ -110,10 +112,20 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
       access={{ leads: canLeads, reports: canReports, email: canMail, enrollments: ctx.can("enrollments.manage") }} />;
   };
 
+  // Where sales come from, by state. Two indexed aggregates over the same period; never reads an event body.
+  const Geo = async () => {
+    const rows = await fast(`ov|${id}|geo|${memoTime(from)}|${memoTime(to)}`, id, () => salesByState(id, from, to));
+    return (
+      <Card title="Where sales come from" icon={<MapPin />} tone="red" pad={false} sub={`Sales and new students by state, ${when}`} info={<p>The state comes from each student's app events. Touch a state for its sales; switch to Students to see where new students join from. Students whose app sent no state are not on the map.</p>}>
+        <IndiaMap rows={rows} period={span.label} />
+      </Card>
+    );
+  };
+
   const Latest = async () => {
     const sales = await read.sales();
     return (
-      <Card title="Latest sales" icon={<ShoppingBag />} pad={false} sub={`The newest paid enrollments, ${when}, and the email clicked before each one`} actions={<Link href={`${base}/sales?${per}`} className="btn btn-sm">All email sales</Link>}>
+      <Card title="Latest sales" icon={<ShoppingBag />} tone="green" pad={false} sub={`The newest paid enrollments, ${when}, and the email clicked before each one`} actions={<Link href={`${base}/sales?${per}`} className="btn btn-sm">All email sales</Link>}>
         {sales.length === 0 ? <Empty title="No sales in this period" desc="Pick a longer period above." /> : (
           <Table head={[...(canLeads ? ["Student"] : []), "Amount", "Course", "Type", "Email that was sent", "Purchased"]}>
             {sales.map((r) => (
@@ -163,6 +175,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
       </PageHeader>
       <div className="grid gap-3">
         <Suspense fallback={<OverviewSkeleton leads={canLeads} reports={canReports} />}>{Numbers()}</Suspense>
+        {canReports && <Suspense fallback={<Wait h="h-80" label="Loading where sales come from" />}>{Geo()}</Suspense>}
         {canReports && <Suspense fallback={<Wait h="h-80" label="Loading the latest sales" />}>{Latest()}</Suspense>}
         {canLeads && <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
           <Suspense fallback={<Wait h="h-80" label="Loading new leads" />}>{Recent()}</Suspense>

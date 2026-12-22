@@ -3,6 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { ArrowUpRight, CheckCircle2, ChevronRight } from "lucide-react";
 import Link from "@/components/panel-link";
+import { Count } from "@/components/count";
 import type { DayActivity } from "@/lib/app-activity";
 
 type Day = DayActivity & { date: string };
@@ -137,21 +138,21 @@ export function OverviewGrid({ days, totals: t, previous: p, period, base, query
     <div className="ov-grid" data-reports={a.reports} data-leads={a.leads}>
       {a.reports && <section className="card ov-revenue">
         <Title href={analytics} end={delta("revenue")}>App sales</Title>
-        <strong className="ov-big">₹{n(t.revenue)}</strong>
-        <div className="ov-caption">{n(t.purchases)} purchases · {period} · before refunds</div>
+        <strong className="ov-big"><Count value={t.revenue} prefix="₹" /></strong>
+        <div className="ov-caption"><Count value={t.purchases} /> purchases · {period} · before refunds</div>
         <Series days={days} field="revenue" color="var(--ov-blue)" />
       </section>}
       <section className="card ov-summary">
         <Title end={<span className="ov-period">{period}</span>}>Activity</Title>
         <div className="ov-rows">{metrics.map(([title,key,url])=>{
-          const row=<><span>{title}</span><b>{n(t[key])}</b>{delta(key)}</>;
+          const row=<><span>{title}</span><b><Count value={t[key]} /></b>{delta(key)}</>;
           return url ? <Link key={key} href={url}>{row}</Link> : <div key={key}>{row}</div>;
         })}</div>
         <div className="ov-caption">{n(allLeads)} total leads</div>
       </section>
       {a.reports && <section className="card ov-signups">
         <Title href={a.leads ? base+"/leads?source=appx_signup&"+query : analytics} end={delta("signups")}>App signups</Title>
-        <strong className="ov-num">{n(t.signups)}</strong>
+        <strong className="ov-num"><Count value={t.signups} /></strong>
         <Series days={days} field="signups" color="var(--ov-plum)"/>
       </section>}
       {cohort && <section className="card ov-funnel">
@@ -171,7 +172,7 @@ export function OverviewGrid({ days, totals: t, previous: p, period, base, query
       </section>}
       {a.reports && <section className="card ov-orders">
         <Title href={enrollments} end={delta("purchases")}>App purchases</Title>
-        <strong className="ov-num">{n(t.purchases)}</strong>
+        <strong className="ov-num"><Count value={t.purchases} /></strong>
         <Series days={days} field="purchases" bars color="var(--ov-aqua)"/>
       </section>}
       {a.leads && <section className="card ov-source">
@@ -186,7 +187,7 @@ export function OverviewGrid({ days, totals: t, previous: p, period, base, query
         <Title>Follow-up</Title>
         {a.reports && <div className="ov-risk">
           {a.leads ? <Link href={base+"/leads?smart=cancelled_not_bought&"+query}>Cancelled payments</Link> : <span>Cancelled payments</span>}
-          <b>{n(t.cancelled)}</b>{delta("cancelled")}
+          <b><Count value={t.cancelled} /></b>{delta("cancelled")}
         </div>}
         {emailSales && <Link className="ov-risk" href={base+"/sales?"+query} title={n(emailSales.count)+" purchases after an email click"}><span>Sales from email</span><b>{emailSales.amount}</b></Link>}
         {attention.length ? attention.map(([text,href,action])=><Link key={href} href={href} className="ov-task" title={action}><i/>{text}<ChevronRight aria-hidden size={14}/></Link>)

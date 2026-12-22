@@ -2,6 +2,7 @@ import Link from "@/components/panel-link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { ChevronRight, Inbox, Lock, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
 import { CountUp, InfoTip, LinkSpinner } from "./client";
+import { Count } from "@/components/count";
 import { DataTable, type Bulk } from "./data-table";
 import { headIcon, iconFor, LabelIcon, toneOf } from "./icons";
 import { fmtMb, sentence } from "@/lib/fmt";
@@ -73,13 +74,13 @@ export function Tile({ href, label, icon: Icon, tone = "indigo", count, sub, on 
   );
 }
 
-export function Card({ title, actions, children, className, pad = true, icon, sub, info }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean; icon?: ReactNode; sub?: ReactNode; info?: ReactNode }) {
+export function Card({ title, actions, children, className, pad = true, icon, sub, info, tone = "blue" }: { tone?: string; title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean; icon?: ReactNode; sub?: ReactNode; info?: ReactNode }) {
   return (
     <section className={cx("card", className)}>
       {(title || actions) && (
         <div className="card-heading flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-line px-5 py-3 max-[479px]:px-3.5">
           <div className="flex min-w-0 items-center gap-2">
-            {icon && <span className="flex shrink-0 text-brand [&>svg]:h-[17px] [&>svg]:w-[17px]">{icon}</span>}
+            {icon && <span className={cx("card-gem", `tone-${toneKey(tone)}`)}>{icon}</span>}
             <div className="min-w-0"><h2 className="flex min-w-0 items-center gap-1.5 text-[15px] font-extrabold tracking-[-.01em]"><span className="break-words">{title}</span>{info && <InfoTip title={typeof title === "string" ? title : "About this"}>{info}</InfoTip>}</h2>{sub && <div className="break-words text-[12px] text-mute">{sub}</div>}</div>
           </div>
           {actions && <div className="card-actions ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">{actions}</div>}
@@ -91,6 +92,12 @@ export function Card({ title, actions, children, className, pad = true, icon, su
 }
 
 /** KPI tile: soft icon tile, label, big number, optional change vs the previous period and a sparkline. */
+/** A plain whole number or rupee amount ("1,24,000", "₹80,446") runs to its new value on a live refresh (components/count.tsx). Anything else is shown as given. */
+function animated(value: ReactNode): ReactNode {
+  const m = typeof value === "string" ? /^(₹)?(\d{1,3}(?:,\d{2,3})*|\d+)$/.exec(value) : null;
+  return m ? <Count value={Number(m[2].replace(/,/g, ""))} prefix={m[1] ?? ""} /> : value;
+}
+
 export function Stat({ label, value, sub, icon, tone = "blue", change, spark, isNew, invert, href }: { label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: string; change?: number | null; spark?: ReactNode; isNew?: boolean; invert?: boolean; href?: string }) {
   // Every KPI tile shows an icon: one picked from the label when the page passes none.
   if (icon === undefined) { const I = iconFor(label); if (I !== ChevronRight) icon = <I />; }
@@ -104,7 +111,7 @@ export function Stat({ label, value, sub, icon, tone = "blue", change, spark, is
         {href && <ChevronRight className="mt-[7px] h-3.5 w-3.5 shrink-0 text-mute transition group-hover/stat:translate-x-0.5" aria-hidden />}
       </div>
       {/* The number has its own line and the trend line sits under it, so neither can cover the other. */}
-      <div className="@container"><div className="stat-value" style={fit}>{value}</div></div>
+      <div className="@container"><div className="stat-value" style={fit}>{animated(value)}</div></div>
       {(sub || change != null) && (
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] leading-snug text-mute">
           {change != null && (Number.isFinite(change) ? <span className={cx("chip px-2 py-0.5", (invert ? change <= 0 : change >= 0) ? "tone-green" : "tone-red")}>{change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{change > 0 ? "+" : ""}{change}%</span> : <span className={cx("chip px-2 py-0.5", invert ? "tone-amber" : "tone-green")} title="Nothing in the period before">New</span>)}

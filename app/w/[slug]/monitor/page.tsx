@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Count } from "@/components/count";
 import Link from "@/components/panel-link";
 import { Activity, Banknote, CalendarClock, Contact, Film, GraduationCap, Network } from "lucide-react";
 import { MonitorTable, type MonitorLine } from "@/components/monitor-table";
@@ -97,11 +98,11 @@ async function MonitorDetails({ slug, ctx, sp, scope }: {
         className="card group flex min-w-0 flex-col justify-between gap-1.5 p-2.5 transition-colors last:col-span-2 hover:border-brand aria-current:border-brand aria-current:bg-brand/5 aria-current:ring-1 aria-current:ring-brand min-[480px]:last:col-span-1 xl:p-3">
         <span className="flex min-w-0 items-center justify-between gap-1.5 text-[13px] leading-tight font-semibold text-copy group-aria-current:text-brand">
           {title}
-          <span className={`grid size-7 shrink-0 place-items-center rounded-lg ${({signup:"tone-blue", purchase:"bg-teal-50 text-teal-800", video:"tone-violet", "demo-lead":"bg-lime-50 text-lime-800", other:"tone-gray"})[key]}`}>
+          <span className={`gem grid size-7 shrink-0 place-items-center ${({signup:"tone-blue", purchase:"gem-teal", video:"tone-violet", "demo-lead":"gem-lime", other:"tone-gray"})[key]}`}>
             <Icon className="size-4" aria-hidden />
           </span>
         </span>
-        <span className="text-[22px] leading-tight font-semibold tracking-tight text-ink tabular-nums">{n(counts.get(key))}</span>
+        <span className="text-[22px] leading-tight font-semibold tracking-tight text-ink tabular-nums"><Count value={Number(counts.get(key) ?? 0)} /></span>
       </Link>)}
     </nav>
     <Card title={label} icon={<CalendarClock />} pad={false} sub={video ? "One row per student and video. Total views include previous days." : "Latest 50 accepted events today, excluding retries."}>
