@@ -107,7 +107,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
           )}
           {!canSend(ws) && (
             <div className="notice" data-tone="warn" role="status">
-              <TriangleAlert /><span><b>Emails are off</b> until you connect your own email account (for example admissions@yourinstitute.in). It takes 2 minutes.</span>
+              <TriangleAlert /><span><b>Emails are off</b> until you connect your own email account<span className="max-sm:hidden"> (for example admissions@yourinstitute.in)</span>. It takes 2 minutes.</span>
               {ctx.can("settings.manage") && <Link href={`${base}/integrations/email`} className="btn-primary btn-sm ml-auto">Connect email</Link>}
             </div>
           )}
