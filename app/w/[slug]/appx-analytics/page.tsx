@@ -12,7 +12,9 @@ import { loadAnalytics } from "@/lib/analytics";
 import { growthInsights } from "@/lib/insights";
 import { fmtDate, hour12 } from "@/lib/pure";
 import { Badge, Card, change, Empty, Field, NewBadge, PageHeader, Stat, Table, Tile } from "@/components/ui";
-import { AreaChart, Columns, Donut, IndiaMap, RankBars, Ring, Spark } from "@/components/charts";
+import { AreaChart, Columns, Donut, RankBars, Ring, Spark } from "@/components/charts";
+import { IndiaMap, type GeoRow } from "@/components/india-map";
+import { stateId, stateName } from "@/lib/india";
 import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit, FilterMenu, PeriodPills, PhonePeriod } from "@/components/client";
 import { refreshAnalytics, saveGoal } from "@/app/actions/growth";
 import { draftFor } from "@/app/actions/email";
@@ -178,7 +180,7 @@ async function AnalyticsContent({ slug, sp, ctx, scope }: { slug: string; sp: Re
           </div>
           <Card title="Buyers across India" icon={<MapPin />} className="mt-3" sub="Purchases by the student's state · hover a state for sales and signups" info={<p>Purchases and signups in the selected dates, by the state your app sends with the student. Events with no state are left out. Compare signups with purchases to identify regions that need more follow-up.</p>}
             actions={<Link href={qs({ tab: "students" })} className="btn btn-sm">Students</Link>}>
-            <IndiaMap data={s.byState} money={money} />
+            <IndiaMap rows={geoRows(s.byState)} period={range.custom ? "this period" : range.days === 1 ? "today" : range.days ? `last ${range.days} days` : "all time"} />
           </Card>
         </>
       ) : tab === "metrics" ? (
@@ -405,4 +407,15 @@ async function AnalyticsFilters({ ctx, sp, scope, tab, range }: { ctx: Awaited<R
       <label className="block"><span className="label"><LabelIcon text="Course" />Course</span><select name="course" defaultValue={A.opt.course} className="input"><option value="">All courses</option>{A.courses.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
     </FilterMenu>
   </form>;
+}
+
+/** The analytics rows name states as Appx wrote them; fold spellings together and drop what is not a state. */
+function geoRows(rows: { label: string; purchases: number; revenue: number; signups: number }[]): GeoRow[] {
+  const m = new Map<string, GeoRow>();
+  for (const r of rows) {
+    const id = stateId(r.label); if (!id) continue;
+    const o = m.get(id) ?? { id, name: stateName(id), sales: 0, revenue: 0, signups: 0 };
+    o.sales += r.purchases; o.revenue += r.revenue; o.signups += r.signups; m.set(id, o);
+  }
+  return [...m.values()].sort((a, b) => b.revenue - a.revenue || b.sales - a.sales || b.signups - a.signups);
 }

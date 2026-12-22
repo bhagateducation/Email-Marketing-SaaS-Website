@@ -507,3 +507,14 @@ path.geo-s[data-pulse] { animation: geo-pulse 1.1s ease-out 2; }
   .panel-shell .notice { padding: 6px 12px; font-size: 12px; line-height: 1.35; }
   .panel-shell .notice .btn-sm { min-height: 30px; padding: 3px 11px; }
 }
+
+/* Row actions (View, Copy link, Edit…). On a wide table they stay on one line at the right edge instead of stacking when the other columns
+   are wide; on a phone a row with two or more buttons gives them their own line under the name, so the name keeps the full width. */
+@media (min-width: 640px) {
+  .panel-shell .tbl td[data-menu] { width: 1%; white-space: nowrap; }
+  .panel-shell .tbl td[data-menu] > div.flex-wrap { flex-wrap: nowrap; }
+}
+@media (max-width: 639px) {
+  .panel-shell .tbl.cards tr > td[data-menu]:has(> div > :nth-child(2)) { grid-area: auto !important; grid-column: 1 / -1 !important; order: 99; max-width: none !important; justify-self: stretch; padding: 7px 0 1px; margin-top: 4px; border-top: 1px solid var(--line); }
+  .panel-shell .tbl.cards tr > td[data-menu]:has(> div > :nth-child(2)) > div { flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
+}
