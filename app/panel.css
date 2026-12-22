@@ -623,3 +623,27 @@ path.geo-s[data-pulse] { animation: geo-pulse 1.1s ease-out 2; }
   .int-card > div:last-child > span { display: none; }
   .int-card > div:last-child > .btn, .int-card > div:last-child > form { flex: 1; justify-content: center; }
 }
+
+/* Phones - one alignment rule for page controls: the title block and its buttons/filters are centred as one group, every control keeps
+   its natural width (no stretching to fill the row, no left/right spreading), and rows wrap centred. Content below the heading
+   (cards, tables, forms, tiles) stays left-aligned because it is read, not scanned. */
+@media (max-width: 639px) {
+  .panel-shell .panel-heading .ph-actions { width: 100%; justify-content: center; align-items: center; gap: 6px; }
+  .panel-shell .panel-heading .ph-actions > *,
+  .panel-shell .panel-heading .ph-actions > form > * { flex: 0 1 auto; min-width: 0; }
+  .panel-shell .panel-heading .ph-actions > :is(.btn, .btn-primary, .btn-danger),
+  .panel-shell .panel-heading .ph-actions :is(.btn, .btn-primary, .btn-danger, .period) { min-width: 0; white-space: nowrap; }
+  .panel-shell .panel-heading .ph-actions > :is(.chip, [class*="badge"]) { align-self: center; }
+}
+
+/* Phones - no dead space: tab bars span the full width (short ones share it evenly, long ones still scroll), a search box and its
+   Filters button sit on one row, and stacked blocks keep one even 10px rhythm. */
+@media (max-width: 639px) {
+  .panel-shell .seg-tabs { display: flex; width: 100%; }
+  .panel-shell .seg-tabs > .seg-tab { flex: 1 0 auto; justify-content: center; }
+  .panel-shell .filters .grow-field { flex: 1 1 0; min-width: 0; flex-basis: 0; }
+  .panel-shell .filters:has(> .grow-field) { flex-wrap: nowrap; }
+  .panel-shell .filters:has(> .grow-field) > :not(.grow-field):not(input[type=hidden]) { flex: 0 0 auto; }
+  .panel-shell .panel-heading ~ :is(.mb-3, .seg-tabs, details, .card) { margin-bottom: 10px; }
+  .panel-shell .panel-heading { margin-bottom: 10px; }
+}
