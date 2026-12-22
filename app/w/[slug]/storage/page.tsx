@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "@/components/panel-link";
-import { HardDrive, Image as ImageIcon, Database, Trash2, Eraser, CalendarRange, Download, Timer } from "lucide-react";
+import { HardDrive, Image as ImageIcon, Database, Trash2, Eraser, CalendarRange, Download, Timer, Cloud } from "lucide-react";
 import { wsPage } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { limitsFor, isUnlimited } from "@/lib/billing";
@@ -8,7 +8,9 @@ import { fmtBytes, fmtMb, storageOf, storageOverride, usedMb } from "@/lib/stora
 import { fmtDate } from "@/lib/pure";
 import { Badge, Card, Empty, Meter, PageHeader, Stat, Table } from "@/components/ui";
 import { ActionButton, ActionForm, Modal, Submit } from "@/components/client";
-import { cleanData, deleteFile, deleteYearData, saveRetentionPolicy } from "@/app/actions/storage";
+import { archiveYearCloud, cleanData, deleteFile, deleteYearData, saveRetentionPolicy } from "@/app/actions/storage";
+import { r2Ready } from "@/lib/r2";
+import { cloudArchives, type CloudArchive } from "@/lib/cloud-archive";
 import { RETENTION_DAYS, retentionOf, yearCounts } from "@/lib/retention";
 
 export const metadata = { title: "Storage" };
@@ -65,7 +67,7 @@ export default async function Storage({ params }: { params: Promise<{ slug: stri
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
 
 async function UploadedFiles({ id, slug, tz }: { id: number; slug: string; tz: string }) {
-  const files = await q("SELECT hash, mime, LENGTH(data) size, created_at FROM assets WHERE workspace_id=? ORDER BY LENGTH(data) DESC LIMIT 60", [id]);
+  const files = await q("SELECT hash, mime, IF(in_r2=1, bytes, LENGTH(data)) size, in_r2, created_at FROM assets WHERE workspace_id=? ORDER BY size DESC LIMIT 60", [id]);
   const del = deleteFile.bind(null, slug);
   return <Card title="Uploaded files" icon={<ImageIcon />} pad={false} className="lg:col-span-2" sub="Largest first · delete files you no longer use to free space" info={<p>Every image and file uploaded to this workspace, largest first. Deleting one frees its space at once, but emails and pages that still use it will show a broken image.</p>}>
           {files.length === 0 ? <Empty title="No uploaded files" desc="Logos and images you upload for emails and pages show here." /> : (
@@ -74,7 +76,7 @@ async function UploadedFiles({ id, slug, tz }: { id: number; slug: string; tz: s
                 <tr key={f.hash}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <td><a href={`/a/${f.hash}`} target="_blank" rel="noreferrer" className="flex items-center gap-2"><img src={`/a/${f.hash}`} alt="" loading="lazy" className="h-9 w-9 rounded-md bg-gray-100 object-cover ring-1 ring-line" /><span className="text-[11.5px] text-mute">{String(f.hash).slice(0, 10)}…</span></a></td>
-                  <td><Badge>{String(f.mime).replace("image/", "").toUpperCase()}</Badge></td>
+                  <td><Badge>{String(f.mime).replace("image/", "").toUpperCase()}</Badge>{Number(f.in_r2) === 1 && <span className="ml-1"><Badge tone="blue">Cloud</Badge></span>}</td>
                   <td className="tabular-nums font-semibold text-ink">{fmtBytes(Number(f.size))}</td>
                   <td className="whitespace-nowrap">{fmtDate(f.created_at, tz)}</td>
                   <td><ActionButton action={del} fields={{ hash: String(f.hash) }} className="btn-danger btn-sm" confirm="Delete this file? Emails or pages using it will show no image." title="Delete file"><Trash2 className="h-3.5 w-3.5" /></ActionButton></td>
@@ -117,11 +119,13 @@ async function Cleanup({ id, slug }: { id: number; slug: string }) {
 }
 
 async function ArchiveSettings({ id, slug }: { id: number; slug: string }) {
-  const [years, keep] = await Promise.all([yearCounts(id), retentionOf(id)]);
-  const thisYear = new Date().getUTCFullYear(), base = `/${slug}/storage/archive`;
+  const ready = r2Ready();
+  const [years, keep, cloud] = await Promise.all([yearCounts(id), retentionOf(id), ready ? cloudArchives(id).catch(() => null) : Promise.resolve(null)]);
+  const thisYear = new Date().getUTCFullYear(), base = `/${slug}/storage/archive`, saveCloud = archiveYearCloud.bind(null, slug);
+  const inCloud = (kind: CloudArchive["kind"], year: number) => cloud?.find((c) => c.kind === kind && c.year === year);
   const age = (d: number) => (d === 0 ? "Keep for ever" : d % 365 === 0 ? `After ${d / 365} year${d > 365 ? "s" : ""}` : `After ${d} days`);
   return <div className="mt-3 grid min-w-0 items-start gap-2.5 lg:grid-cols-[1.4fr_1fr]">
-        <Card title="Data by year" icon={<CalendarRange />} pad={false} sub="Download a year to keep it on your computer, then delete it here to free space"
+        <Card title="Data by year" icon={<CalendarRange />} pad={false} sub={ready ? "Save a year to cloud storage (or download it), then delete it here to free space" : "Download a year to keep it on your computer, then delete it here to free space"}
           info={<ul><li>How many emails and app events each year holds (calendar years, UTC).</li><li><b>Download</b> saves that year as a CSV file you can open in Excel. The email file has the log (who, subject, status, opens, clicks) without the email text.</li><li><b>Delete</b> is for past years only and cannot be undone. Deleting app events also removes that year from Analytics; students, courses and enrollments are never deleted here.</li></ul>}>
           {years.length === 0 ? <Empty title="No emails or app events yet" /> : (
             <ul className="divide-y divide-line/70">
@@ -134,6 +138,12 @@ async function ArchiveSettings({ id, slug }: { id: number; slug: string }) {
                   <span className="flex flex-wrap gap-1.5">
                     {y.emails > 0 && <a className="btn btn-sm" href={`${base}?kind=emails&year=${y.year}`} download aria-label={`Download ${y.year} emails as CSV`}><Download className="h-3.5 w-3.5" />Emails</a>}
                     {y.events > 0 && <a className="btn btn-sm" href={`${base}?kind=events&year=${y.year}`} download aria-label={`Download ${y.year} app events as CSV`}><Download className="h-3.5 w-3.5" />Events</a>}
+                    {ready && y.year < thisYear && (["emails", "events"] as const).filter((k) => (k === "emails" ? y.emails : y.events) > 0).map((k) => {
+                      const c = inCloud(k, y.year);
+                      return c
+                        ? <a key={k} className="btn btn-sm" href={`/${slug}/storage/cloud?kind=${k}&year=${y.year}`} download title={`Saved in cloud storage (${fmtBytes(c.size)}). Click to download.`}><Cloud className="h-3.5 w-3.5" />{k === "emails" ? "Emails" : "Events"} · {fmtBytes(c.size)}</a>
+                        : <ActionButton key={k} action={saveCloud} fields={{ kind: k, year: String(y.year) }} className="btn btn-sm" title={`Save ${y.year} ${k === "emails" ? "email log" : "app events"} to cloud storage`}><Cloud className="h-3.5 w-3.5" />Save {k === "emails" ? "emails" : "events"} to cloud</ActionButton>;
+                    })}
                     {y.year < thisYear && (
                       <Modal label={<><Trash2 className="h-3.5 w-3.5" />Delete</>} title={`Delete data from ${y.year}`} className="btn-danger btn-sm">
                         <ActionForm action={deleteYearData.bind(null, slug)} className="space-y-3">
@@ -144,7 +154,8 @@ async function ArchiveSettings({ id, slug }: { id: number; slug: string }) {
                               {y.events > 0 && <option value="events">App events: {n(y.events)} events (Analytics for {y.year} goes too)</option>}
                             </select>
                           </label>
-                          <p className="rounded-xl bg-amber-50 p-2.5 text-[12px] text-amber-900">Download the year first if you may need it. This cannot be undone.</p>
+                          <p className="rounded-xl bg-amber-50 p-2.5 text-[12px] text-amber-900">{ready ? "A year is deleted only after it is saved to cloud storage (the Cloud button). This cannot be undone." : "Download the year first if you may need it. This cannot be undone."}</p>
+                          {ready && <label className="flex items-center gap-2 text-[12px]"><input type="checkbox" name="nocopy" value="1" />I already downloaded it, delete without a cloud copy</label>}
                           <label className="block"><span className="label">Type {y.year} to confirm</span><input name="confirm" required inputMode="numeric" autoComplete="off" pattern={String(y.year)} className="input" /></label>
                           <Submit className="btn-danger w-full"><Trash2 className="h-3.5 w-3.5" />Delete permanently</Submit>
                         </ActionForm>

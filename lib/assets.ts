@@ -3,8 +3,10 @@ import { run } from "./db";
 import { Fail } from "./auth";
 import { limitsFor, usageFor } from "./billing";
 import { addFileBytes, fmtMb } from "./storage";
+import { r2Put, r2Ready } from "./r2";
 
-// Uploaded logos and icons live in the database (the app folder is replaced on every deploy) and are served from /a/<hash>.
+// Uploaded logos and icons are kept outside the app folder (it is replaced on every deploy) and served from /a/<hash>: in cloud storage (R2)
+// when it is connected, otherwise in the database. If cloud storage is down at upload time the image is saved in the database instead.
 const TYPES: [string, (b: Buffer) => boolean][] = [
   ["image/png", (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))],
   ["image/jpeg", (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff],
@@ -25,7 +27,14 @@ export async function saveImage(file: FormDataEntryValue | null, wsId: number | 
     if (use.storage + data.length / 1048576 > lim.storage) throw new Fail(`Storage is full (${fmtMb(use.storage)} of ${fmtMb(lim.storage)}). Free some space or upgrade your plan.`);
   }
   const hash = createHash("sha256").update(data).digest("hex");
-  const r = await run("INSERT IGNORE INTO assets (workspace_id, hash, mime, data) VALUES (?,?,?,?)", [wsId, hash, mime, data]);
+  let cloud = false;
+  if (r2Ready()) {
+    try { await r2Put(`assets/${hash}`, data, mime, "public, max-age=31536000, immutable"); cloud = true; }
+    catch (e) { console.error("[assets] cloud storage upload failed; keeping the image in the database", e instanceof Error ? e.message : e); }
+  }
+  const r = cloud
+    ? await run("INSERT IGNORE INTO assets (workspace_id, hash, mime, data, in_r2, bytes) VALUES (?,?,?,?,1,?)", [wsId, hash, mime, Buffer.alloc(0), data.length])
+    : await run("INSERT IGNORE INTO assets (workspace_id, hash, mime, data) VALUES (?,?,?,?)", [wsId, hash, mime, data]);
   if (wsId && r.affectedRows) addFileBytes(wsId, data.length);
   return `/a/${hash}`;
 }

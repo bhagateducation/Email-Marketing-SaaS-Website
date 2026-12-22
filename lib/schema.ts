@@ -111,6 +111,10 @@ export const MIGRATIONS: Record<number, string[]> = {
   28: [
     "CREATE TABLE IF NOT EXISTS live_ver (workspace_id INT UNSIGNED NOT NULL PRIMARY KEY, v BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB",
   ],
+  // 33: images can live in cloud storage (R2) instead of the database. in_r2 = 1 means the file is there and `data` is empty; `bytes` keeps its size so the storage meter still counts it.
+  33: [
+    "ALTER TABLE assets ADD COLUMN IF NOT EXISTS in_r2 TINYINT NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS bytes INT UNSIGNED NOT NULL DEFAULT 0",
+  ],
   // 32: stricter lead score (lib/intent.ts). Everyone is worked out again, and a business that saved the old standard points gets the new ones.
   32: [
     `UPDATE workspaces SET scoring = NULL WHERE scoring = '{"video":10,"demo":25,"test":15,"cancelled":75,"contact":20,"halfLife":7,"accessVideos":8}'`,
