@@ -68,7 +68,7 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
           <div className="border-b border-line/80 p-3">
             <form className="filters" role="search" aria-label="Search and filter hot leads">
               {f.view && <input type="hidden" name="view" value={f.view} />}
-              <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={f.q} placeholder="Search name, email or phone" className="input pl-8" /></span></label>
+              <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={f.q} placeholder="Name, email or phone" className="input pl-8" /></span></label>
               <FilterMenu count={[f.course, f.min, f.paid, f.active, f.sort].filter(Boolean).length} clearHref={f.view ? `${base}?view=${f.view}` : base}>
                 <Select label="Course" name="course" blank="Every course" defaultValue={f.course ?? ""} options={courses.map((c) => [c.c, c.c] as [string, string])} />
                 <Select label="Score" name="min" blank="Hot only (50+)" defaultValue={f.min ?? ""} options={[["25", "Hot and warm (25+)"]]} />
