@@ -24,7 +24,7 @@ import { EmailCharts, NextSteps } from "@/components/email-insights";
 import { fmtDate, readMailPrefs, zoneOffsetSql, hour12 } from "@/lib/pure";
 import { Badge, Card, Check, Empty, Meter, PageHeader, Stat, Table, Note } from "@/components/ui";
 import { AreaChart } from "@/components/charts";
-import { ActionForm, LinkSpinner, Modal, MoreMenu, SentEmail, Submit } from "@/components/client";
+import { ActionForm, Modal, MoreMenu, SentEmail, Submit } from "@/components/client";
 import { sendProgress, viewMessage } from "@/app/actions/progress";
 import { saveMailPrefs, saveSendingPolicy } from "@/app/actions/email";
 import { bulkEmails, sendControl } from "@/app/actions/sendcontrol";
@@ -43,7 +43,7 @@ const pct = (a: number, b: number) => (b ? ((v) => (v < 10 ? Math.round(v * 10) 
 const TABS = ["live", "target", "log", "settings", "design"];
 // Each tab of this page belongs to one place in the Email menu: its title, line and icon.
 const HEAD: Record<string, [string, string, React.ReactNode]> = {
-  live: ["Email", "What is going out now, and what it brought in.", <Mail key="i" />],
+  live: ["Email sending", "Switch sending on or off, see what is going out now, and what it brought in.", <Mail key="i" />],
   target: ["Who to email", "Every audience you can email, ranked by the sales one email is likely to bring.", <Crosshair key="i" />],
   log: ["Every email", "Each email sent, with its status, opens, clicks and the sale after it.", <Inbox key="i" />],
   settings: ["Email settings", "Daily quota, sending hours and your daily report.", <Settings2 key="i" />],
@@ -66,17 +66,8 @@ export default async function Emails({ params, searchParams }: { params: Promise
     <>
       <PageHeader title={HEAD[tab][0]} icon={HEAD[tab][2]} tone="violet" desc={HEAD[tab][1]}>
         {tab === "log" && <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status, kind }} />}
-        {tab === "live" && <>
-          <DateRange href={base} span={span} all keep={{ tab, kind }} />
-          <form className="filters" action={base}>
-            <input type="hidden" name="tab" value={tab} />
-            {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-            <FilterMenu count={kind ? 1 : 0} clearHref={qs({ kind: "" })}>
-              <label className="block"><span className="label"><LabelIcon text="Email type" />Email type</span><select name="kind" defaultValue={kind} className="input" aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaign emails</option><option value="auto">Automatic emails</option></select></label>
-            </FilterMenu>
-          </form>
-        </>}
         {tab === "target" && <FilterMenu bare />}
+        {tab === "live" && <Link href={`${base}?tab=target`} className="btn"><Crosshair className="h-3.5 w-3.5" />Who to email</Link>}
         {(tab === "live" || tab === "target") && <Link href={`/${slug}/campaigns?new=1`} className="btn-primary"><Plus className="h-3.5 w-3.5" />New campaign</Link>}
       </PageHeader>
       <EmailNav slug={slug} can={ctx.can} {...({ live: { section: "home" }, target: { section: "campaigns", current: "target" }, log: { section: "reports", current: "log" }, settings: { section: "settings", current: "delivery" }, design: { section: "settings", current: "design" } } as const)[tab as "live"]} />
@@ -102,7 +93,7 @@ async function EmailContent({ slug, ctx, sp, tab, kind, span, qs }: {
   const mailSql = `${mScope ? ` AND ${mScope}` : ""}${kind === "campaign" ? " AND m.campaign_id IS NOT NULL" : kind === "auto" ? " AND m.run_id IS NOT NULL" : ""}`;
   const logHref = (status: string) => `${base}?${new URLSearchParams({ tab: "log", status, ...(kind ? { kind } : {}), ...spanParams(span) })}`;
 
-  if (tab === "live") return <LiveEmailContent slug={slug} id={id} tz={tz} span={span} mailSql={mailSql} logHref={logHref} />;
+  if (tab === "live") return <LiveEmailContent slug={slug} id={id} tz={tz} span={span} kind={kind} mailSql={mailSql} logHref={logHref} />;
   const numbers = tab === "log" ? Promise.all([
     memo(`et|${id}|${mailSql}|${memoTime(span?.from)}|${memoTime(span?.to)}`, 15_000, () => mailNumbers(id, span, mailSql)),
     clickSales(id, { from: span?.from, to: span?.to, mail: mailSql }),
@@ -210,13 +201,13 @@ async function EmailContent({ slug, ctx, sp, tab, kind, span, qs }: {
     const views = [["", "All emails", Inbox], ["undelivered", "Not delivered", MailX], ["archived", "Archive", Archive]] as const;
     const resend = sendControl.bind(null, slug);
     body = (<>
-      <nav className="seg-tabs mb-3" aria-label="Email lists">{views.map(([k, l, I]) => <Link key={k} href={qs({ status: k })} aria-current={(sp.status ?? "") === k ? "page" : undefined} className="seg-tab"><I />{l}<LinkSpinner /></Link>)}</nav>
+      <nav className="seg-tabs mb-3" aria-label="Email lists">{views.map(([k, l, I]) => <Link key={k} href={qs({ status: k })} aria-current={(sp.status ?? "") === k ? "page" : undefined} className="seg-tab"><I />{l}</Link>)}</nav>
       <Card pad={false}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/80 p-3">
         <form className="filters min-w-[260px] flex-1" role="search" aria-label="Search the email log">
           <input type="hidden" name="tab" value={tab} />
           {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-          <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search email address or subject" className="input pl-8" /></span></label>
+          <label className="grow-field"><span className="sr-only">Search</span><span className="relative block"><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input name="q" defaultValue={search} placeholder="Search emails" className="input pl-8" /></span></label>
           <FilterMenu count={(sp.status ? 1 : 0) + (kind ? 1 : 0)} clearHref={`${base}?tab=${tab}`}>
             <label className="block"><span className="label"><LabelIcon text="Email type" />Email type</span><select name="kind" defaultValue={kind} className="input" aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaign emails</option><option value="auto">Automatic emails</option></select></label>
             <label className="block"><span className="label"><LabelIcon text="Status" />Status</span><select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Status"><option value="">Every status</option>{Object.entries(STATUS).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}<option value="undelivered">Not delivered (failed + bounced)</option><option value="archived">Archive</option><option value="opened">Opened</option><option value="clicked">Clicked</option><option value="bought">Bought after</option></select></label>
@@ -293,8 +284,8 @@ function EmailMetricGrid({ t, sales, logHref, main }: { t: Awaited<ReturnType<ty
   );
 }
 
-async function LiveEmailContent({ slug, id, tz, span, mailSql, logHref }: {
-  slug: string; id: number; tz: string; span: ReturnType<typeof spanOf>; mailSql: string; logHref: (status: string) => string;
+async function LiveEmailContent({ slug, id, tz, span, kind, mailSql, logHref }: {
+  slug: string; id: number; tz: string; span: ReturnType<typeof spanOf>; kind: string; mailSql: string; logHref: (status: string) => string;
 }) {
   const live = await sendProgress(slug);
   const numbers = Promise.all([
@@ -313,7 +304,22 @@ async function LiveEmailContent({ slug, id, tz, span, mailSql, logHref }: {
     return <NextSteps slug={slug} items={steps} audience={next?.key} retry={u?.retry ?? 0} />;
   }
   return <SendProgress slug={slug} tz={tz} initial={live}>
-    <Suspense fallback={<div className="skeleton h-20" role="status" aria-label="Loading email totals" />}><Metrics /></Suspense>
+    <section className="space-y-2.5" aria-label="Results">
+      {/* The date and type filters change only these numbers, so they sit right on top of them. */}
+      <div className="section-bar">
+        <h2>Results</h2>
+        <div className="section-bar__tools">
+          <DateRange href={`/${slug}/emails`} span={span} all keep={{ kind }} />
+          <form action={`/${slug}/emails`}>
+            {Object.entries(spanParams(span)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+            <FilterMenu count={kind ? 1 : 0} clearHref={`/${slug}/emails?${new URLSearchParams(spanParams(span))}`}>
+              <label className="block"><span className="label"><LabelIcon text="Email type" />Email type</span><select name="kind" defaultValue={kind} className="input" aria-label="Email type"><option value="">All emails</option><option value="campaign">Campaign emails</option><option value="auto">Automatic emails</option></select></label>
+            </FilterMenu>
+          </form>
+        </div>
+      </div>
+      <Suspense fallback={<div className="skeleton h-20" role="status" aria-label="Loading email totals" />}><Metrics /></Suspense>
+    </section>
     <Suspense fallback={null}><Next /></Suspense>
   </SendProgress>;
 }

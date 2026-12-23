@@ -2,7 +2,6 @@ import Link from "@/components/panel-link";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui";
 import { Bot, CreditCard, Mail, MessagesSquare, Plug, LayoutGrid, Webhook } from "@/components/ico";
-import { LinkSpinner } from "@/components/client";
 import type { IntKey, IntStatus } from "@/lib/integration-status";
 
 export const INTEGRATIONS: Record<IntKey, { label: string; path: string; icon: typeof Mail; tone: string; desc: string }> = {
@@ -19,14 +18,14 @@ export const STATE: Record<IntStatus["state"], [string, string]> = { connected: 
 export function IntegrationsNav({ slug, current, status }: { slug: string; current: IntKey; status: IntStatus[] }) {
   return (
     <nav className="seg-tabs mb-3 [scroll-padding-inline:4px]" aria-label="Integrations">
-      <Link href={`/${slug}/integrations`} className="seg-tab"><LayoutGrid />All integrations<LinkSpinner /></Link>
+      <Link href={`/${slug}/integrations`} className="seg-tab"><LayoutGrid />All integrations</Link>
       {(Object.keys(INTEGRATIONS) as IntKey[]).map((k) => {
         const I = INTEGRATIONS[k].icon, st = status.find((x) => x.key === k)?.state ?? "off";
         return (
           <Link key={k} href={`/${slug}/integrations/${INTEGRATIONS[k].path}`} aria-current={current === k ? "page" : undefined} className="seg-tab">
             <I />{INTEGRATIONS[k].label}
             <span className={`size-1.5 shrink-0 rounded-full ${st === "connected" ? "bg-teal-500" : st === "attention" ? "bg-red-500" : "bg-field"}`} title={STATE[st][0]} aria-label={STATE[st][0]} />
-            <LinkSpinner />
+            
           </Link>
         );
       })}

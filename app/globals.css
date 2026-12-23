@@ -578,7 +578,7 @@ html[data-theme="dark"] .live-chip:not([data-state="off"]) { color: var(--color-
   .mobile-tab[aria-current="page"] { color: var(--primary); }
   .mobile-tab:active { transform: scale(.95); }
 
-  .top-progress { position: fixed; inset-inline: 0; top: 0; z-index: 90; height: 2px; pointer-events: none; }
+  .top-progress { position: fixed; inset: 0 0 auto; z-index: 90; width: 100%; height: 3px; max-width: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; pointer-events: none; }
   .top-progress > .nav-progress { height: 100%; background: var(--primary); animation: progress 6s cubic-bezier(.05,.8,.2,1) forwards; }
 }
 

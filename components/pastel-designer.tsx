@@ -1,6 +1,7 @@
 "use client";
+import { Busy } from "@/components/shell/progress";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Building2, Code2, Copy, Eye, GripVertical, ImagePlus, Loader2, Monitor, Plus, RotateCcw, Smartphone, Trash2, X } from "@/components/ico";
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Building2, Code2, Copy, Eye, GripVertical, ImagePlus, Monitor, Plus, RotateCcw, Smartphone, Trash2, X } from "@/components/ico";
 import { BRAND_LOGO, LAYOUTS, SHORT_CODES, TILE_COLORS, TILE_ICONS, TONES, isDesigned, pastelDefaults, pastelHtml, readDesign, type Align, type Design, type LayoutOverrides, type Look, type Section, type Style, type TextLook, type Tile, type Tone, styleOf } from "@/lib/pastel";
 import { KITS } from "@/lib/pastel-kits";
 import { toast, type Result } from "./client";
@@ -162,7 +163,7 @@ export function PastelDesigner({ value, onChange, upload, brand = {}, layouts, k
                     setBusy(false); e.target.value = "";
                     if (r && "url" in r && r.url) put("logo", r.url); else toast(r);
                   }} />
-                  <button type="button" className="btn btn-sm" disabled={busy} onClick={() => file.current?.click()}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}Upload</button>
+                  <button type="button" className="btn btn-sm" disabled={busy} onClick={() => file.current?.click()}>{busy && <Busy />}<ImagePlus className="h-3.5 w-3.5" />Upload</button>
                 </>
               )}
               {d.logo && <button type="button" className="btn btn-sm" onClick={() => put("logo", "")}><X className="h-3.5 w-3.5" />Remove</button>}

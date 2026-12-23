@@ -34,7 +34,7 @@ export default async function AppxMarketing({ params, searchParams }: { params: 
 
   return (
     <>
-      <PageHeader info={HELP.appxMarketing} icon={<Smartphone />} tone="blue" title="Automations · From your app" desc="Automations and audiences that run on what your Appx app reports: signups, demos, payments, tests and new courses." />
+      <PageHeader info={HELP.appxMarketing} icon={<Smartphone />} tone="blue" title="App automations" desc="Automations and audiences that run on what your Appx app reports: signups, demos, payments, tests and new courses." />
       <EmailNav slug={slug} section="automations" current="app" can={ctx.can} />
       <div className="metric-grid mb-3">
         <Stat label="Active workflows" value={pack.filter((t) => installed.get(t.name)?.status === "active").length} icon={<Workflow />} tone="green" />

@@ -1,7 +1,8 @@
 "use client";
+import { Busy } from "@/components/shell/progress";
 import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, RotateCcw } from "@/components/ico";
+import { RotateCcw } from "@/components/ico";
 import { reloadIfStale } from "@/components/client";
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
@@ -16,7 +17,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
         <p className="mt-1 text-[13px] text-mute">Please try again. If it keeps happening, reload the page.</p>
         {error.digest && <p className="mt-2 text-[11px] text-mute">Error code: {error.digest}</p>}
         <div className="mt-4 flex justify-center gap-2">
-          <button className="btn-primary" disabled={busy} onClick={() => start(() => { router.refresh(); reset(); })}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}Try again</button>
+          <button className="btn-primary" disabled={busy} onClick={() => start(() => { router.refresh(); reset(); })}>{busy && <Busy />}<RotateCcw className="h-3.5 w-3.5" />Try again</button>
           <button className="btn" onClick={() => location.reload()}>Reload page</button>
         </div>
       </div>

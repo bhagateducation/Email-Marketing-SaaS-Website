@@ -105,7 +105,7 @@ async function MonitorDetails({ slug, ctx, sp, scope }: {
         <span className="text-[22px] leading-tight font-semibold tracking-tight text-ink tabular-nums"><Count value={Number(counts.get(key) ?? 0)} /></span>
       </Link>)}
     </nav>
-    <Card title={label} icon={<CalendarClock />} pad={false} sub={video ? "One row per student and video. Total views include previous days." : "Latest 50 accepted events today, excluding retries."}>
+    <Card title={label} icon={<CalendarClock />} pad={false} sub={video ? "One row per student and video. Total views include previous days." : "The newest 50 today"}>
       {rows.length > 0 ? <MonitorTable canExport={ctx.can("leads.export")} head={head} tab={tab} rows={rows} /> :
         <Empty title="No matching activity today" desc="New events will appear here as they arrive." />}
     </Card>

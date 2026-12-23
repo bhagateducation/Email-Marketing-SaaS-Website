@@ -57,7 +57,7 @@ export default async function Lead({ params }: { params: Promise<{ slug: string;
         )}
         {canEdit && <ActionButton action={deleteLead.bind(null, slug)} fields={{ id: lead.id }} confirm="Delete this student completely: enrollments (revenue), emails and history are removed too. This cannot be undone. Opt-out records are kept." className="btn-danger max-sm:!min-w-0 max-sm:!flex-none max-sm:!px-3" title="Delete student"><Trash2 className="h-3.5 w-3.5" /><span className="max-sm:sr-only">Delete</span></ActionButton>}
       </PageHeader>
-      <div className="grid items-start gap-2.5 max-lg:flex max-lg:flex-col lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
+      <div className="grid items-start gap-2.5 max-lg:flex max-lg:flex-col max-lg:items-stretch lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
         <div className="space-y-3 max-lg:contents">
           <Card title="Details" icon={<UserRoundIcon />} className="max-lg:order-1">
             <ActionForm action={saveLead.bind(null, slug)} className="space-y-2.5 lead-compact max-lg:grid max-lg:grid-cols-2 max-lg:gap-x-2 max-lg:gap-y-2 max-lg:space-y-0 [&>:nth-child(6)]:max-lg:col-span-2 [&>:nth-child(7)]:max-lg:col-span-2">

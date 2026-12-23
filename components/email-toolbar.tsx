@@ -1,6 +1,7 @@
 "use client";
+import { Busy } from "@/components/shell/progress";
 import { useRef, useState } from "react";
-import { Columns2, Heading, Image as ImageIcon, Loader2, Minus, MousePointerClick, Sparkles, Ticket, Timer } from "@/components/ico";
+import { Columns2, Heading, Image as ImageIcon, Minus, MousePointerClick, Sparkles, Ticket, Timer } from "@/components/ico";
 import { liveTimer } from "@/lib/email-templates";
 import { toast, type Result } from "./client";
 
@@ -51,7 +52,7 @@ export function EmailToolbar({ upload, color = "#4f46e5" }: { upload?: Upload; c
             if (r && "url" in r && r.url) add(`<img src="${r.url}" alt="" width="560" style="max-width:100%;height:auto;border-radius:12px;display:block;margin:14px 0">\n`);
             else toast(r);
           }} />
-          <button type="button" className="btn btn-sm min-h-9 px-2.5" disabled={busy} onClick={() => file.current?.click()}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImageIcon className="h-3.5 w-3.5" />}Image</button>
+          <button type="button" className="btn btn-sm min-h-9 px-2.5" disabled={busy} onClick={() => file.current?.click()}>{busy && <Busy />}<ImageIcon className="h-3.5 w-3.5" />Image</button>
         </>
       )}
       {blocks.map(([l, Icon, html]) => <button key={l} type="button" className="btn btn-sm min-h-9 px-2.5" onClick={() => add(html)}><Icon className="h-3.5 w-3.5" />{l}</button>)}

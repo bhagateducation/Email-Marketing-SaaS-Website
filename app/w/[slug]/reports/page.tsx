@@ -7,7 +7,7 @@ import { one, q } from "@/lib/db";
 import { money } from "@/lib/billing";
 import { zoneOffsetSql } from "@/lib/pure";
 import { Bars, Card, Empty, PageHeader, Stat } from "@/components/ui";
-import { LinkSpinner, FilterMenu } from "@/components/client";
+import { FilterMenu } from "@/components/client";
 import { EmailReport } from "./email-report";
 import { EmailNav } from "@/components/email-nav";
 import { readScope } from "@/lib/scope";
@@ -44,7 +44,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
   }
   return (
     <>
-      <PageHeader info={<ul><li><b>New leads</b>: leads added in the period. <b>Enrollments</b> and <b>Sales</b>: enrollments recorded in the period that were not refunded.</li><li><b>Conversion</b>: enrollments ÷ new leads, each counted on its own date, so it can pass 100% when old leads buy.</li><li>The charts below follow only the leads added in the period and show how many of them have enrolled so far.</li><li>Click a tile to open the matching leads or enrollments.</li></ul>} icon={<BarChart3Icon />} tone="teal" title="Enquiry to enrollment" desc="Enquiry-to-enrollment conversion: of the leads in the period, how many enrolled">
+      <PageHeader info={<ul><li><b>New leads</b>: leads added in the period. <b>Enrollments</b> and <b>Sales</b>: enrollments recorded in the period that were not refunded.</li><li><b>Conversion</b>: enrollments ÷ new leads, each counted on its own date, so it can pass 100% when old leads buy.</li><li>The charts below follow only the leads added in the period and show how many of them have enrolled so far.</li><li>Click a tile to open the matching leads or enrollments.</li></ul>} icon={<BarChart3Icon />} tone="teal" title="Enquiry to sale" desc="Enquiry-to-enrollment conversion: of the leads in the period, how many enrolled">
         <DateRange href={`/${slug}/reports`} span={span} presets={LONG_PRESETS} keep={{ tab: "conversion" }} />
               <FilterMenu bare />
       </PageHeader>

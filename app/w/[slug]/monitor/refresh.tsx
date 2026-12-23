@@ -53,7 +53,7 @@ export function MonitorRefresh({ slug }: { slug: string }) {
     return () => { stopped = true; controller.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", wake); };
   }, [slug, paused, router, start]);
   return <button type="button" className="btn" aria-pressed={!paused} onClick={() => setPaused(!paused)}>
-    {paused ? <Play className="size-4" /> : pending ? <RefreshCw className="size-4 animate-spin"/> : <Pause className="size-4"/>}
+    {paused ? <Play className="size-4" /> : <Pause className="size-4"/>}
     {paused ? "Resume updates" : "Auto-refresh · 15s"}
   </button>;
 }

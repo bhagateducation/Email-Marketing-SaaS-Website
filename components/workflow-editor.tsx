@@ -165,7 +165,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
       </div>
       <div className="sticky bottom-[var(--mobile-bar-h)] z-30 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2 [@media(max-height:480px)]:static [&>button]:h-auto [&>button]:min-h-10 [&>button]:py-1 [&>button]:min-w-0 [&>button]:flex-1 @[600px]/flow:[&>button]:flex-none @[600px]/flow:[&>button]:px-4 [&>button]:whitespace-normal [&>button]:px-2">
         <button name="intent" value="save" className="btn">Save draft</button>
-        <button name="intent" value="test" className="btn" title="Save and send test to me" aria-label="Save and send test to me">Save &amp; email me</button>
+        <button name="intent" value="test" className="btn" title="Save and send test to me" aria-label="Save and send test to me">Send me a test</button>
         {canPublish && <button name="intent" value="publish" className="btn-primary">{wf.status === "draft" ? "Publish" : "Publish changes"}</button>}
         <span className="hidden basis-full text-[11.5px] text-mute @[600px]/flow:block">Merge fields: {"{{first_name|there}} {{course}} {{institute}} {{batch}} {{offer}} {{event_date}}"}</span>
       </div>

@@ -1,6 +1,7 @@
 "use client";
+import { Busy } from "@/components/shell/progress";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Loader2, Search } from "@/components/ico";
+import { Search } from "@/components/ico";
 
 export type TemplateRow = { id: number; name: string; subject: string; used: string; on: boolean; designed: boolean };
 
@@ -40,7 +41,7 @@ export function TemplateGallery({ rows, cards }: { rows: TemplateRow[]; cards: R
 export function LoadTemplate({ load, children }: { load: () => Promise<string | null>; children: (html: string) => ReactNode }) {
   const [html, setHtml] = useState<string | null | undefined>(undefined);
   useEffect(() => { load().then(setHtml, () => setHtml(null)); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per open
-  if (html === undefined) return <div className="flex items-center justify-center gap-2 py-16 text-[12.5px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Opening the template…</div>;
+  if (html === undefined) return <div className="flex items-center justify-center gap-2 py-16 text-[12.5px] text-mute"><Busy />Opening the template…</div>;
   if (html === null) return <p className="py-10 text-center text-[12.5px] text-mute">This template could not be opened. Close this and try again.</p>;
   return <>{children(html)}</>;
 }

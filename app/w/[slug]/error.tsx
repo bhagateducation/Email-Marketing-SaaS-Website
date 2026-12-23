@@ -1,7 +1,8 @@
 "use client";
+import { Busy } from "@/components/shell/progress";
 import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CircleAlert, Loader2, RotateCcw } from "@/components/ico";
+import { CircleAlert, RotateCcw } from "@/components/ico";
 import { reloadIfStale } from "@/components/client";
 
 /** Shown inside the panel (sidebar stays) when a page fails to load. */
@@ -17,7 +18,7 @@ export default function PanelError({ error, reset }: { error: Error & { digest?:
         <p className="mt-1 text-sm text-mute">It may be a slow connection or a temporary problem on our side. Your data is safe.</p>
         {error.digest && <p className="mt-2 text-xs text-mute">Error code: {error.digest}</p>}
         <button className="btn-primary mt-4" disabled={busy} onClick={() => start(() => { router.refresh(); reset(); })}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}Try again
+          {busy && <Busy />}<RotateCcw className="h-3.5 w-3.5" />Try again
         </button>
       </div>
     </div>

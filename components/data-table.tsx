@@ -1,7 +1,8 @@
 "use client";
+import { Busy } from "@/components/shell/progress";
 import { Children, cloneElement, isValidElement, useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Building2, ChevronDown, ChevronRight, Columns3, Copy, Download, Grid3x3, Loader2, Phone, RotateCcw, Rows3, SlidersHorizontal, SquareCheck, UserRound, type LucideIcon } from "@/components/ico";
+import { Building2, ChevronDown, ChevronRight, Columns3, Copy, Download, Grid3x3, Phone, RotateCcw, Rows3, SlidersHorizontal, SquareCheck, UserRound, type LucideIcon } from "@/components/ico";
 import { publicPathname } from "@/lib/paths";
 import { csvCell } from "@/lib/csv";
 import { iconFor } from "./icons";
@@ -230,7 +231,7 @@ export function DataTable({ head, children, empty, start = 0, bulk, numbered = t
           {bulk && <>
           <select name="op" required value={op} onChange={(e) => setOp(e.target.value)} className="input h-8 w-auto max-w-[220px]" aria-label="Bulk action"><option value="">Choose action…</option>{bulk.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           {bulk.withText && op.startsWith("tag") && <input name="text" required placeholder={bulk.withText} className="input h-8 w-[160px]" />}
-          <button className="btn-primary btn-sm" disabled={busy || !op || !picked.length} onClick={(e) => { if (op === "delete" && !confirm(`Delete ${picked.length} records? This cannot be undone.`)) e.preventDefault(); }}>{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Apply</button>
+          <button className="btn-primary btn-sm" disabled={busy || !op || !picked.length} onClick={(e) => { if (op === "delete" && !confirm(`Delete ${picked.length} records? This cannot be undone.`)) e.preventDefault(); }}>{busy && <Busy />}Apply</button>
           </>}
         </form>
       )}

@@ -6,13 +6,14 @@ import Link from "@/components/panel-link";
 import { useLinkStatus } from "next/link";
 import { publicPathname } from "@/lib/paths";
 import { headIcon, toneOf } from "./icons";
-import { CalendarRange, CircleX, Info, ChevronDown, CircleAlert, Copy, Download, Loader2, MoreVertical, SlidersHorizontal, X, Sun, Moon, Monitor, Eye, EyeOff } from "@/components/ico";
+import { CalendarRange, CircleX, Info, ChevronDown, CircleAlert, Copy, Download, MoreVertical, SlidersHorizontal, X, Sun, Moon, Monitor, Eye, EyeOff } from "@/components/ico";
 import { ScopeField, useScope } from "@/components/scope-picker";
 import { Tick } from "@/components/tick";
 import { Sidebar } from "@/components/shell/sidebar";
 import { QuickJump } from "./shell/quick-jump";
 import { Topbar } from "@/components/shell/topbar";
-import { TopProgress, NAV_START } from "@/components/shell/progress";
+import { MenuButton } from "@/components/shell/mobile";
+import { Busy, TopProgress, NAV_START } from "@/components/shell/progress";
 import { MobileBar } from "@/components/shell/mobile";
 import { NavList, useActiveItem, type ShellGroup, type ShellItem } from "@/components/shell/nav-list";
 
@@ -37,7 +38,7 @@ export function Submit({ children, className = "btn-primary", confirm, name, val
   const pending = useFormStatus().pending || ctxPending;
   return (
     <button type="submit" name={name} value={value} disabled={pending} className={className} onClick={(e) => { if (confirm && !window.confirm(confirm)) e.preventDefault(); }}>
-      {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+      {pending && <Busy />}
       {children}
     </button>
   );
@@ -106,6 +107,7 @@ export function SwitchToggle({ action, fields, on, label, confirmOn, confirmOff 
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} title={label} disabled={pending} onClick={flip}
       className={cx("relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors disabled:opacity-60", checked ? "bg-emerald-500" : "bg-gray-300")}>
+      {pending && <Busy />}
       <span className={cx("absolute left-[3px] top-[3px] h-4 w-4 rounded-full bg-white shadow transition-transform", checked && "translate-x-4")} />
     </button>
   );
@@ -208,7 +210,7 @@ export function SecretField({ reveal, label = "Copy", hint = "Hidden for safety"
       <code className="min-w-0 flex-1 break-all text-[11.5px]" aria-live="polite">{value || <span className="tracking-[.25em] text-mute" aria-label={hint}>••••••••••••••••</span>}</code>
       <span className="flex shrink-0 gap-1">
         <button type="button" className="btn btn-sm" aria-pressed={!!value} disabled={busy} onClick={async () => { if (value) { setValue(""); return; } const v = await get(); if (v) hideLater(v); }}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : value ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}{value ? "Hide" : "Show"}
+          {busy && <Busy />}{value ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}{value ? "Hide" : "Show"}
         </button>
         <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => { const v = await get(); if (!v) return; await navigator.clipboard.writeText(v); setDone(true); setTimeout(() => setDone(false), 1500); }}>
           {done ? <Tick className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{done ? "Copied" : label}
@@ -331,12 +333,6 @@ export function PeriodPills({ items }: { items: { label: string; href: string; o
   })}</>;
 }
 
-/** Small spinner inside a tab link while its page loads. Not used in the sidebar menu. */
-export function LinkSpinner() {
-  const { pending } = useLinkStatus();
-  return pending ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-label="Loading" /> : null;
-}
-
 /**
  * App frame: sidebar (desktop), top bar with the notices strip under it (both sticky), the page, and the phone bottom bar.
  * `groups` hrefs are relative to `base` ("/<slug>" or "/admin"). Nothing here remounts the page on navigation.
@@ -349,10 +345,10 @@ export function Shell({ groups, base, name, brand, mark, footer, search, switche
   const [active] = useActiveItem(base, all);
   const group = groups.find((g) => g.items.some((i) => i.href === active));
   const current = group?.items.find((i) => i.href === active);
-  // Phone bar: Overview, Students, Hot leads, Email when the person has them; free places go to the next menu items.
+  // Phone bar: Overview, Students, Hot leads, Email, Analytics when the person has them; free places go to the next menu items.
   const own = (i: ShellItem, h: string) => i.href.split("?")[0] === h || !!i.match?.includes(h);
   const picked = PHONE_TABS.map((h) => all.find((i) => own(i, h))).filter((i): i is ShellItem => !!i);
-  const tabs = [...picked, ...all.filter((i) => !picked.includes(i))].slice(0, 4);
+  const tabs = [...picked, ...all.filter((i) => !picked.includes(i))].slice(0, 5);
   return (
     <div data-section={active ?? ""} className="panel-shell flex min-h-dvh">
       <TopProgress />
@@ -360,7 +356,7 @@ export function Shell({ groups, base, name, brand, mark, footer, search, switche
       <Sidebar groups={groups} base={base} brand={brand} footer={footer} initialRail={initialRail} />
       <div className="flex min-w-0 flex-1 flex-col pb-[var(--mobile-bar-h)]">
         <div className="sticky top-0 z-30">
-          <Topbar mark={mark} crumb={current && group?.group !== current.label ? group?.group : undefined} title={current?.label ?? name} icon={current?.icon} group={group?.group} switcher={switcher}
+          <Topbar mark={<><MenuButton />{mark}</>} crumb={current && group?.group !== current.label ? group?.group : undefined} title={current?.label ?? name} icon={current?.icon} group={group?.group} switcher={switcher}
             actions={<><QuickJump groups={groups} base={base} search={search} />{liveSlug && active !== "/monitor" && active !== "/health" && <LiveSync key={liveSlug} slug={liveSlug} every={active === "/emails" || active === "" ? 5000 : 15000} />}<span className="top-extra"><ThemeToggle /><InstallApp /></span></>} />
         </div>
         {notices}
@@ -378,7 +374,7 @@ export function Shell({ groups, base, name, brand, mark, footer, search, switche
     </div>
   );
 }
-const PHONE_TABS = ["", "/customers", "/hot-leads", "/emails"];
+const PHONE_TABS = ["", "/customers", "/hot-leads", "/emails", "/appx-analytics"];
 
 /**
  * Keeps every open page of a business up to date without reloading. Every few seconds (only while the tab is visible) it
@@ -692,7 +688,7 @@ export function FilterMenu({ count = 0, clearHref, children, bare }: { count?: n
 export function SentEmail({ load }: { load: () => Promise<{ subject: string; to: string; html: string | null } | null> }) {
   const [m, setM] = useState<{ subject: string; to: string; html: string | null } | null | undefined>(undefined);
   useEffect(() => { load().then(setM, () => setM(null)); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per open: a page refresh hands a new (same) action
-  if (m === undefined) return <div className="flex items-center justify-center gap-2 py-16 text-[12.5px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading the email…</div>;
+  if (m === undefined) return <div className="flex items-center justify-center gap-2 py-16 text-[12.5px] text-mute"><Busy />Loading the email…</div>;
   if (!m) return <p className="py-10 text-center text-[12.5px] text-mute">This email could not be found.</p>;
   return (
     <div className="space-y-2">

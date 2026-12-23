@@ -1,8 +1,9 @@
 "use client";
+import { Busy } from "@/components/shell/progress";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import Link from "@/components/panel-link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Activity, Archive, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, Loader2, MailX, Pause, Play, Power, Radio, RotateCw, Search, Send, SkipForward, Square, Trash2, TriangleAlert, Users, Wrench } from "@/components/ico";
+import { Activity, Archive, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Gauge, MailX, Pause, Play, Power, Radio, RotateCw, Search, Send, SkipForward, Square, Trash2, TriangleAlert, Users, Wrench } from "@/components/ico";
 import { sendProgress, type Batch, type Feed, type Item, type Person, type Progress, type Tab, type View } from "@/app/actions/progress";
 import { sendControl } from "@/app/actions/sendcontrol";
 import { ActionButton, CountUp, reloadIfStale } from "@/components/client";
@@ -81,7 +82,7 @@ export function SendProgress({ slug, compact = false, tz, initial = null, childr
   const act: Act = useCallback(async (prev, fd) => { const r = await sendControl(slug, prev, fd); nudge.current(); return r; }, [slug]);
 
   if (!here) return null;
-  if (!p) return compact ? null : <div className="card flex items-center gap-2 p-4 text-[13px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading live report…</div>;
+  if (!p) return compact ? null : <div className="card flex items-center gap-2 p-4 text-[13px] text-mute"><Busy />Loading live report…</div>;
   const live = p.batches.filter((b) => b.active); // waiting or on hold
   const t = sum(live), pct = pctOf(t);
   if (compact) return <Strip slug={slug} p={p} live={live} t={t} pct={pct} />;
@@ -102,7 +103,7 @@ export function LiveBoard({ slug, p, fresh, act, at, view, setView, children }: 
     <div className="space-y-3">
       {p.paused && <Banner tone="amber" icon={TriangleAlert}><b>The mail provider refused sending.</b> Emails wait and retry on their own after {hm(p.paused)}. The reason is under Not delivered; check your mailbox in Integrations → Email sending.</Banner>}
       {stalled && <Banner tone="red" icon={TriangleAlert}><b>The sending engine has not run for {p.engine} minutes.</b> Waiting emails cannot go out until it runs again. The cron job that opens <code>/api/cron</code> every minute keeps it running: check it in your hosting panel.</Banner>}
-      <SendingNow p={p} t={t} act={act} at={at} stalled={stalled} slotFull={slotFull} lastHour={lastHour} speed={speed} />
+      <SendingNow slug={slug} p={p} t={t} act={act} stalled={stalled} slotFull={slotFull} lastHour={lastHour} speed={speed} />
       {children}
       {quiet ? (
         <div className="card flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
@@ -154,7 +155,7 @@ function Banner({ tone, icon: I, children }: { tone: "amber" | "red"; icon: type
 }
 
 /** Is email going out, and what is it doing: the account-wide switch with the five numbers that answer that. */
-function SendingNow({ p, t, act, at, stalled, slotFull, lastHour, speed }: { p: Progress; t: ReturnType<typeof sum>; act: Act; at: number; stalled: boolean; slotFull: boolean; lastHour: number; speed: number }) {
+function SendingNow({ slug, p, t, act, stalled, slotFull, lastHour, speed }: { slug: string; p: Progress; t: ReturnType<typeof sum>; act: Act; stalled: boolean; slotFull: boolean; lastHour: number; speed: number }) {
   const h = p.halt, left = h?.until ? Math.max(0, Math.ceil((Date.parse(h.until) - Date.now()) / 60_000)) : null;
   const state = h ? (h.mode === "pause" ? "var(--gem-amber)" : "var(--gem-red)") : stalled ? "var(--gem-red)" : p.policy.allowed ? "var(--gem-green)" : "var(--gem-amber)";
   const Icon = h ? (h.mode === "pause" ? Pause : Square) : p.policy.allowed ? Send : Clock;
@@ -187,13 +188,15 @@ function SendingNow({ p, t, act, at, stalled, slotFull, lastHour, speed }: { p: 
         <div><dt>Sending now</dt><dd><CountUp value={n(t.inflight)} /></dd><small>{speed ? `${speed < 10 ? speed.toFixed(1) : Math.round(speed)} a minute` : "right now"}</small></div>
         <div><dt>Delivered</dt><dd><CountUp value={n(lastHour)} /></dd><small>last 60 minutes</small></div>
         <div><dt>On hold</dt><dd><CountUp value={n(t.held)} /></dd><small>paused by you</small></div>
-        <div><dt>Used today</dt><dd><CountUp value={n(p.policy.used)} /></dd><small>{p.policy.limit ? `of ${n(p.policy.limit)}` : "no daily limit"}</small></div>
       </dl>
-      <div className="mail-now__line">
+      {(now || last || t.stuck > 0 || (!h && t.held > 0)) && <div className="mail-now__line">
         <span className="min-w-0 break-words">{now ? <>Sending to <b className="text-ink">{now.name || now.email}</b></> : last ? <>Last delivered to <b className="text-ink">{last.name || last.email}</b> <Ago at={last.at} /></> : "Ready for the next email."}</span>
         {t.stuck > 0 && <ActionButton action={act} fields={{ op: "unstick", key: "all" }} className="btn btn-sm"><Wrench className="h-3.5 w-3.5" />Fix {n(t.stuck)} stuck</ActionButton>}
         {!h && t.held > 0 && <ActionButton action={act} fields={{ op: "resume", key: "all" }} className="btn btn-sm"><Play className="h-3.5 w-3.5" />Release held ({n(t.held)})</ActionButton>}
-        <span className="ml-auto tabular-nums text-mute" suppressHydrationWarning>{at ? `Updated ${clockOf(at)}` : ""}</span>
+      </div>}
+      <div className="mail-now__line">
+        <span>Today <b className="tabular-nums text-ink">{n(p.policy.used)}</b> {p.policy.limit ? `of ${n(p.policy.limit)} emails` : "emails, no daily limit"}</span>
+        <Link href={`/${slug}/emails?tab=settings`} className="ml-auto inline-flex items-center gap-1 font-semibold text-brand">Limit and hours<ChevronRight className="h-3.5 w-3.5" /></Link>
       </div>
     </section>
   );
@@ -214,7 +217,7 @@ function SwitchMenu({ act, op, label, icon: I, danger, confirm }: { act: Act; op
   );
 }
 
-const ICON: Record<string, [typeof Clock, string]> = { sent: [CircleCheck, "text-emerald-600"], failed: [CircleX, "text-red-600"], bounced: [MailX, "text-red-600"], sending: [Loader2, "text-sky-600 animate-spin"] };
+const ICON: Record<string, [typeof Clock, string]> = { sent: [CircleCheck, "text-emerald-600"], failed: [CircleX, "text-red-600"], bounced: [MailX, "text-red-600"], sending: [Send, "text-sky-600"] };
 
 function ActivityCard({ rows, fresh }: { rows: Item[]; fresh: Fresh }) {
   return (
@@ -284,7 +287,7 @@ function BatchCard({ slug, b, act, slotFull, halted, open, view, feed, setView, 
   const kind = b.kind === "campaign" ? "Campaign" : b.wid ? "Automation" : b.kind === "auto" ? "Automatic" : "Single";
   const held = b.paused > 0 && b.pending === 0, running = isRunning(b) && !slotFull && !halted, queued = b.pending - b.inflight;
   const chip = held ? ["bg-amber-50 text-amber-800", <><Pause className="h-3 w-3" />{halted ? "Held by the switch" : "On hold"}</>] as const
-    : running ? ["bg-sky-50 text-sky-800", <><Loader2 className="h-3 w-3 animate-spin" />Sending</>] as const
+    : running ? ["bg-sky-50 text-sky-800", <><Send className="h-3 w-3" />Sending</>] as const
     : b.active ? ["bg-gray-100 text-copy", <><Clock className="h-3 w-3" />{slotFull ? "Hourly limit reached" : "Waiting for next slot"}</>] as const
     : ["bg-emerald-50 text-emerald-800", <><CircleCheck className="h-3 w-3" />Finished</>] as const;
   return (
@@ -342,7 +345,7 @@ function Queue({ b, view, feed, setView, act, halted }: { b: Batch; view: View; 
         {TABS.map(([k, label, count]) => <button key={k} type="button" onClick={() => setView((v) => (v ? { ...v, tab: k, page: 1 } : v))} aria-pressed={view.tab === k} className={`rounded-full border px-2.5 py-1 text-[12px] font-semibold transition-colors ${view.tab === k ? "border-brand bg-brand/10 text-brand" : "border-line text-copy hover:bg-gray-50"}`}>{label} <span className="tabular-nums">{n(count(b))}</span></button>)}
         <label className="relative ml-auto block min-w-[200px] flex-1 sm:max-w-[280px]"><span className="sr-only">Search this list</span><Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-mute" /><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Search name or email" className="input h-8 pl-8 text-[12.5px]" /></label>
       </div>
-      {!feed ? <div className="flex items-center gap-2 py-4 text-[12.5px] text-mute"><Loader2 className="h-4 w-4 animate-spin" />Loading students…</div>
+      {!feed ? <div className="flex items-center gap-2 py-4 text-[12.5px] text-mute"><Busy />Loading students…</div>
         : feed.rows.length === 0 ? <p className="rounded-xl border border-line py-6 text-center text-[12.5px] text-mute">{view.q ? "Nobody matches this search." : "Nobody in this list."}</p>
         : <ul className={`divide-y divide-line/70 rounded-xl border border-line transition-opacity ${ready ? "" : "opacity-60"}`} aria-live="polite">{feed.rows.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-[12.5px]"><Row x={x} tab={feed.view.tab} act={act} halted={halted} /></li>)}</ul>}
       {feed && feed.total > feed.per && (

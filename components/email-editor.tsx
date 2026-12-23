@@ -1,6 +1,7 @@
 "use client";
+import { Busy } from "@/components/shell/progress";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlignCenter, AlignLeft, AlignRight, Bold, Code2, Eraser, Image as ImageIcon, Italic, Link2, List, ListOrdered, Loader2, Palette, Redo2, Smile, Trash2, Underline, Undo2, Eye } from "@/components/ico";
+import { AlignCenter, AlignLeft, AlignRight, Bold, Code2, Eraser, Image as ImageIcon, Italic, Link2, List, ListOrdered, Palette, Redo2, Smile, Trash2, Underline, Undo2, Eye } from "@/components/ico";
 import { EmailToolbar, emailBlocks } from "./email-toolbar";
 import { toast, type Result } from "./client";
 import { PastelDesigner, type DesignBrand } from "./pastel-designer";
@@ -132,7 +133,7 @@ export function EmailEditor({ name, defaultValue = "", value, onChange, upload, 
                   setBusy(false); e.target.value = "";
                   if (r && "url" in r && r.url) insert(`<img src="${r.url}" alt="" width="360" style="max-width:100%;height:auto;border-radius:12px;display:block;margin:14px auto">`); else toast(r);
                 }} />
-                <button type="button" className="btn btn-sm" disabled={busy} onMouseDown={(e) => e.preventDefault()} onClick={() => file.current?.click()}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImageIcon className="h-3.5 w-3.5" />}Image</button>
+                <button type="button" className="btn btn-sm" disabled={busy} onMouseDown={(e) => e.preventDefault()} onClick={() => file.current?.click()}>{busy && <Busy />}<ImageIcon className="h-3.5 w-3.5" />Image</button>
               </>
             )}
             <button type="button" className="btn btn-sm" aria-expanded={icons} onMouseDown={(e) => e.preventDefault()} onClick={() => setIcons(!icons)}><Smile className="h-3.5 w-3.5" />Icons</button>

@@ -15,7 +15,7 @@ import { CALL_DUE_SQL } from "@/lib/call-log";
 import { ACTIVE, actionText, activityOf, didText, HOT_PER as PER, hotReads, minScore, waNumber, type HotFilter } from "@/lib/hot-leads";
 import { removeCall, saveCall } from "@/app/actions/leads";
 import { Badge, Card, Empty, Field, PageHeader, ScoreBadge, Select, Stat } from "@/components/ui";
-import { ActionButton, ActionForm, FilterMenu, LinkSpinner, Submit } from "@/components/client";
+import { ActionButton, ActionForm, FilterMenu, Submit } from "@/components/client";
 
 export const metadata = { title: "Hot leads" };
 const num = (v: unknown) => Number(v ?? 0).toLocaleString("en-IN");
@@ -54,7 +54,7 @@ export default async function HotLeads({ params, searchParams }: { params: Promi
       </PageHeader>
 
       <nav className="seg-tabs" aria-label="Hot lead lists">
-        {VIEWS.map(([v, label, I]) => <Link key={v} href={link({ view: v, page: "" })} aria-current={(f.view ?? "") === v ? "page" : undefined} className="seg-tab"><I />{label}<LinkSpinner /></Link>)}
+        {VIEWS.map(([v, label, I]) => <Link key={v} href={link({ view: v, page: "" })} aria-current={(f.view ?? "") === v ? "page" : undefined} className="seg-tab"><I />{label}</Link>)}
       </nav>
       <div className="metric-grid mb-3">
         <Stat href={`${base}?view=all`} icon={<Flame />} tone="red" label="Hot students" value={num(k?.hot)} sub="Score 50 or more" />

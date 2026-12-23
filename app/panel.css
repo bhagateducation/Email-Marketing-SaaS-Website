@@ -283,8 +283,6 @@ html[data-theme="dark"] .side {
 .side .side-group .side-item:active { transform: none; }
 .side .side-group .side-item > svg { transition: color .12s ease-out; }
 @media (prefers-reduced-motion: no-preference) {
-  .panel-shell main > .panel-heading { animation: panel-enter .15s ease-out; }
-  @keyframes panel-enter { from { opacity: .75; transform: translateY(2px); } }
 }
 .side .side-group .side-item > svg { width: 17px; height: 17px; stroke-width: 2.2; color: var(--menu-icon); }
 .side .side-group .side-item:hover { background: var(--menu-hover); }
@@ -318,7 +316,6 @@ html[data-theme="dark"] .side {
   .panel-shell .card-heading { align-items: flex-start; }
   .panel-shell .tbl.cards tbody tr td { background: transparent; }
   .panel-shell .tbl.cards tbody tr:nth-child(even) { background: var(--card2); }
-  .panel-shell .ph-actions { justify-content: flex-start; }
 }
 
 /* Shared workspace pages use the same compact hierarchy as Overview. */
@@ -358,9 +355,6 @@ dialog.panel-modal::backdrop { backdrop-filter: none; }
   .panel-shell .tbl.tbl-dense td { padding-block: 6px; }
 }
 @media (max-width: 639px) {
-  .panel-shell .panel-heading { align-items: flex-start; }
-  .panel-shell .panel-heading h1 { font-size: 19px; }
-  .panel-shell .ph-icon { width: 34px; height: 34px; }
   .panel-shell .ph-actions :is(.btn,.btn-primary,.btn-danger),
   .panel-shell .ph-actions .period { min-height: 40px; }
   .panel-shell .card-heading { padding: 9px 11px; }
@@ -484,7 +478,6 @@ html[data-theme="dark"] :is(.panel-shell,.side-drawer) .side-group .side-item:no
 .side .side-group .side-head { padding: 4px 12px 5px 8px; color: var(--muted); }
 .panel-shell .side[data-rail] .side-item { justify-content: center; padding: 0; }
 @media (max-width: 639px) {
-  .panel-shell .ph-icon.ph-icon { width: 38px; height: 38px; }
   .panel-shell .stat-icon { width: 30px; height: 30px; }
   .panel-shell .notice { padding: 6px 12px; font-size: 12px; line-height: 1.35; }
   .panel-shell .notice .btn-sm { min-height: 30px; padding: 3px 11px; }
@@ -525,22 +518,7 @@ html[data-theme="dark"] :is(.panel-shell,.side-drawer) .side-group .side-item:no
 @media (max-width: 639px) {
   .panel-shell .ph-actions { gap: 6px; }
   .panel-shell .ph-actions .filters { display: contents; }
-  .panel-shell .ph-actions > :is(.btn, .btn-primary, .period, .filters > *) { flex: 0 0 auto; }
   .panel-shell .ph-actions .filters > :first-child { margin-right: 0; }
-}
-
-/* Phones: the page title is centred - icon and name on one line, the description under them, the buttons in a centred row. */
-@media (max-width: 639px) {
-  .panel-shell .panel-heading { text-align: center; justify-content: center; margin-bottom: 10px; gap: 8px; }
-  .panel-shell .panel-heading > div:first-child { display: grid; grid-template-columns: 1fr auto auto 1fr; align-items: center; column-gap: 8px; row-gap: 2px; width: 100%; }
-  .panel-shell .panel-heading > div:first-child > .ph-icon { grid-column: 2; }
-  .panel-shell .panel-heading > div:first-child > div > h1 { grid-column: 3; }
-  .panel-shell .panel-heading > div:first-child:not(:has(> .ph-icon)) > div > h1 { grid-column: 2 / 4; }
-  .panel-shell .panel-heading > div:first-child > div { display: contents; }
-  .panel-shell .panel-heading h1 { justify-content: center; }
-  .panel-shell .panel-heading .ph-description { grid-column: 1 / -1; text-align: center; width: 0; min-width: 100%; margin-inline: auto; overflow-wrap: anywhere; }
-  .panel-shell .panel-heading .ph-icon { width: 36px; height: 36px; }
-  .panel-shell .ph-actions { justify-content: center; }
 }
 
 /* ───────── Top bar ─────────
@@ -606,18 +584,6 @@ html[data-theme="dark"] :is(.panel-shell,.side-drawer) .side-group .side-item:no
   .int-card > div:last-child > .btn, .int-card > div:last-child > form { flex: 1; justify-content: center; }
 }
 
-/* Phones - one alignment rule for page controls: the title block and its buttons/filters are centred as one group, every control keeps
-   its natural width (no stretching to fill the row, no left/right spreading), and rows wrap centred. Content below the heading
-   (cards, tables, forms, tiles) stays left-aligned because it is read, not scanned. */
-@media (max-width: 639px) {
-  .panel-shell .panel-heading .ph-actions { width: 100%; justify-content: center; align-items: center; gap: 6px; }
-  .panel-shell .panel-heading .ph-actions > *,
-  .panel-shell .panel-heading .ph-actions > form > * { flex: 0 1 auto; min-width: 0; }
-  .panel-shell .panel-heading .ph-actions > :is(.btn, .btn-primary, .btn-danger),
-  .panel-shell .panel-heading .ph-actions :is(.btn, .btn-primary, .btn-danger, .period) { min-width: 0; white-space: nowrap; }
-  .panel-shell .panel-heading .ph-actions > :is(.chip, [class*="badge"]) { align-self: center; }
-}
-
 /* Phones - no dead space: tab bars span the full width (short ones share it evenly, long ones still scroll), a search box and its
    Filters button sit on one row, and stacked blocks keep one even 10px rhythm. */
 @media (max-width: 639px) {
@@ -627,7 +593,6 @@ html[data-theme="dark"] :is(.panel-shell,.side-drawer) .side-group .side-item:no
   .panel-shell .filters:has(> .grow-field) { flex-wrap: nowrap; }
   .panel-shell .filters:has(> .grow-field) > :not(.grow-field):not(input[type=hidden]) { flex: 0 0 auto; }
   .panel-shell .panel-heading ~ :is(.mb-3, .seg-tabs, details, .card) { margin-bottom: 10px; }
-  .panel-shell .panel-heading { margin-bottom: 10px; }
 }
 
 /* Phones - every tab bar in the panel is one family. Up to six tabs share the row evenly; with icons they stack (icon over name) and the
@@ -678,7 +643,7 @@ html[data-theme="dark"] :is(.panel-shell,.side-drawer) .side-group .side-item:no
 .mail-now__top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 16px; }
 .mail-now__state { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 999px; color: #fff; background: var(--state); }
 .mail-now__state > svg { width: 22px; height: 22px; }
-.mail-now__cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line); }
+.mail-now__cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); }
 .mail-now__cells > * { min-width: 0; padding: 11px 16px; border-left: 1px solid var(--line); }
 .mail-now__cells > :first-child { border-left: 0; }
 .mail-now__cells dt { font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -687,11 +652,10 @@ html[data-theme="dark"] :is(.panel-shell,.side-drawer) .side-group .side-item:no
 .mail-now__line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 16px; border-top: 1px solid var(--line); background: var(--card2); font-size: 12.5px; color: var(--ink2); }
 @media (max-width: 639px) {
   .mail-now__top { padding: 12px; }
-  .mail-now__cells { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mail-now__cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mail-now__cells > * { padding: 9px 11px; }
-  .mail-now__cells > :nth-child(4) { border-left: 0; }
-  .mail-now__cells > :nth-child(n+4) { border-top: 1px solid var(--line); }
-  .mail-now__cells > :nth-child(5) { grid-column: span 2; }
+  .mail-now__cells > :nth-child(odd) { border-left: 0; }
+  .mail-now__cells > :nth-child(n+3) { border-top: 1px solid var(--line); }
   .mail-now__cells dd { font-size: 18px; }
   .mail-now__line { padding: 8px 12px; }
 }
@@ -775,10 +739,9 @@ html[data-theme="dark"] .flow-line > span[data-t=email] { background: var(--prim
 @media (max-width: 639px) { .geo-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } .geo-totals > div { padding: 9px 12px; } .geo-totals > :nth-child(3) { border-left: 0; } .geo-totals > :nth-child(n+3) { border-top: 1px solid var(--line); } }
 @media (prefers-reduced-motion: reduce) { .geo-ring, .geo-pop { animation: none; } }
 
-/* Phones: header controls keep their natural width inside a toolbar group too, so they sit together in the centre; a search box gets the
-   whole row (the count moves away, it is in the card title or the table footer); an automation's steps are one line that slides. */
+/* Phones: a search box gets the whole row (the count moves away, it is in the card title or the table footer); an automation's steps are one
+   line that slides. */
 @media (max-width: 639px) {
-  .panel-shell .panel-heading .ph-actions > div > *, .panel-shell .panel-heading .ph-actions > div.filters > * { flex: 0 0 auto; }
   .panel-shell .filters:has(> .grow-field) > span.text-mute, .panel-shell .filters:has(> .grow-field) > .ml-auto:not(button):not(div) { display: none; }
   .panel-shell .auto-row .flow-line { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -8px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
   .panel-shell .auto-row .flow-line > * { flex: none; }
@@ -817,7 +780,7 @@ html[data-theme="dark"] .flow-line > span[data-t=email] { background: var(--prim
 dialog.panel-modal { border-radius: 24px !important; } dialog.panel-modal > div:first-child { background: var(--card); }
 html[data-theme="dark"] .panel-shell { --gem-blue: #2f6fe8; }
 @media (prefers-reduced-motion: no-preference) {
-  .panel-shell main > * { animation: tile-in .5s var(--glide) backwards; } .panel-shell main > :nth-child(2) { animation-delay: .04s; } .panel-shell main > :nth-child(3) { animation-delay: .08s; } .panel-shell main > :nth-child(n+4) { animation-delay: .12s; }
+  .panel-shell main > :not(.panel-heading, :has(.panel-heading)) { animation: tile-in .5s var(--glide) backwards; } .panel-shell main > :nth-child(2) { animation-delay: .04s; } .panel-shell main > :nth-child(3) { animation-delay: .08s; } .panel-shell main > :nth-child(n+4) { animation-delay: .12s; }
   @keyframes tile-in { from { opacity: 0; transform: translateY(10px); } }
 }
 @media (max-width: 639px) {
@@ -825,3 +788,55 @@ html[data-theme="dark"] .panel-shell { --gem-blue: #2f6fe8; }
   .panel-shell .ph-actions .period { background: none; border: 0; padding: 0; }
   .panel-shell .seg-tabs, .panel-shell .email-nav { border-radius: 18px; }
 }
+
+/* ───── Phones: one name, in the top bar ─────
+   The page's icon, name and "i" sit in the top bar (fixed over it, so the page keeps its own heading for screen readers and search) and
+   the line under the name opens from the "i". What stays on the page is one row of controls that starts and ends with the cards. */
+@media (max-width: 639px) {
+  .panel-shell:has(main .panel-heading) .topbar .top-title { visibility: hidden; }
+  .panel-shell .panel-heading { display: block; min-height: 0; margin-bottom: 10px; }
+  .panel-shell .panel-heading[data-plain] { margin: 0; }
+  .panel-shell .panel-heading > div:first-child { position: fixed; inset: 0 0 auto; z-index: 31; display: flex; width: auto; height: 54px; align-items: center; justify-content: center; gap: 8px; padding-inline: 86px; pointer-events: none; }
+  .panel-shell .panel-heading .ph-icon.ph-icon { width: 28px; height: 28px; border-radius: 9px; }
+  .panel-shell .panel-heading .ph-icon > svg { width: 16px; height: 16px; }
+  .panel-shell .panel-heading h1 { gap: 6px; font-size: 15.5px; font-weight: 760; letter-spacing: -.02em; line-height: 1.2; }
+  .panel-shell .ph-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .panel-shell .ph-i { flex: none; pointer-events: auto; } .panel-shell .ph-i button { position: relative; } .panel-shell .ph-i button::after { content: ""; position: absolute; inset: -11px; }
+  .panel-shell .panel-heading .ph-description { display: none; }
+  .panel-shell .topbar .live-chip { width: 30px; height: 30px; justify-content: center; padding: 0; }
+  .panel-shell main { padding-top: 12px; }
+  /* Controls: every one the same height, sharing the row, edges in line with the cards. Small icon buttons, chips and switches keep their size. */
+  .panel-shell .panel-heading .ph-actions { width: 100%; gap: 8px; align-items: center; justify-content: flex-start; }
+  .panel-shell .panel-heading .ph-actions > *, .panel-shell .panel-heading .ph-actions .filters > * { flex: 1 1 auto; min-width: 0; }
+  .panel-shell .panel-heading .ph-actions > :is(.chip, label, [role=switch]) { flex: 0 0 auto; }
+  .panel-shell .panel-heading .ph-actions :is(.btn, .btn-primary, .btn-danger), .panel-shell .panel-heading .ph-actions .relative > button:first-child { height: 40px; min-height: 40px; min-width: 0; padding-inline: 11px; gap: 6px; justify-content: center; white-space: nowrap; font-size: 13px; }
+  .panel-shell .panel-heading .ph-actions .relative > button:first-child { width: 100%; max-width: none; border: 1px solid var(--ctl); box-shadow: none; font-weight: 650; }
+  .panel-shell .panel-heading .ph-actions form > :is(.btn, .btn-primary):only-of-type { width: 100%; }
+  .panel-shell .panel-heading .ph-actions [data-filter-panel] :is(.btn, .btn-primary) { font-size: 13.5px; }
+  /* Number tiles: one- and two-line names take the same height, so the numbers of a row stand on one line. */
+  .panel-shell .stat-card > div:first-child { min-height: 32px; align-items: center; }
+  .panel-shell .stat-card > div:first-child > span:not(.stat-icon) { padding-top: 0; font-size: 12.5px; line-height: 1.28; }
+  .panel-shell .stat-card > div:first-child > svg { display: none; }
+}
+
+/* A title with its own filters, for a part of a page (Email sending → Results). */
+.section-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.section-bar > h2 { font-size: 16px; font-weight: 760; letter-spacing: -.02em; color: var(--text); }
+.section-bar__tools { display: flex; align-items: center; gap: 8px; }
+.panel-shell .section-bar .period { height: 36px; border-radius: 999px; border: 1px solid var(--ctl); } .panel-shell .section-bar .btn { height: 36px; }
+@media (max-width: 1023px) {
+  .panel-shell .topbar .top-mark { display: inline-flex; align-items: center; gap: 4px; }
+  .panel-shell .topbar .menu-btn > svg { width: 22px; height: 22px; color: var(--text); }
+}
+@media (max-width: 639px) {
+  .panel-shell .topbar { padding-inline: 6px 10px; } .panel-shell .topbar .top-mark :is(img, span) { width: 28px; height: 28px; }
+  .panel-shell .section-bar .relative > button:first-child { height: 36px; min-height: 36px; border: 1px solid var(--ctl); box-shadow: none; }
+  .panel-shell .seg-tab { white-space: nowrap; }
+}
+@media (max-width: 639px) {
+  .panel-shell .panel-heading .ph-actions > form:has(> .btn-danger) { flex: 0 0 auto; }
+  .panel-shell .int-card > div:last-child > form > .btn { width: 100%; }
+}
+/* Small phones: the name needs the room more than its icon does. */
+@media (max-width: 379px) { .panel-shell .panel-heading .ph-icon.ph-icon { display: none; } .panel-shell .panel-heading h1 { font-size: 15px; } }
+.jump-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

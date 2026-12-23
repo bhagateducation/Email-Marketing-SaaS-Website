@@ -15,7 +15,7 @@ import { Badge, Card, change, Empty, Field, NewBadge, PageHeader, Stat, Table, T
 import { AreaChart, Columns, Donut, RankBars, Ring, Spark } from "@/components/charts";
 import { IndiaMap, type GeoRow } from "@/components/india-map";
 import { stateId, stateName } from "@/lib/india";
-import { ActionButton, ActionForm, CustomDates, LinkSpinner, MoreMenu, Submit, FilterMenu, PeriodPills, PhonePeriod } from "@/components/client";
+import { ActionButton, ActionForm, CustomDates, MoreMenu, Submit, FilterMenu, PeriodPills, PhonePeriod } from "@/components/client";
 import { refreshAnalytics, saveGoal } from "@/app/actions/growth";
 import { draftFor } from "@/app/actions/email";
 import { setCallStatus } from "@/app/actions/leads";
@@ -65,7 +65,7 @@ export default async function Analytics({ params, searchParams }: { params: Prom
 
 
       <nav className="seg-tabs" aria-label="Analytics sections">
-        {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}<LinkSpinner /></Link>)}
+        {TABS.map(([k, l, Icon]) => <Link key={k} href={qs({ tab: k })} aria-current={tab === k ? "page" : undefined} className="seg-tab"><Icon />{l}</Link>)}
       </nav>
 
       <Suspense key={JSON.stringify([sp, scope])} fallback={<Card title="Analytics"><p role="status" className="text-sm text-mute">Loading analytics…</p></Card>}>

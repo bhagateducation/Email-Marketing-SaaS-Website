@@ -4,6 +4,7 @@ import { Logo } from "@/components/ui";
 import { currentUser } from "@/lib/auth";
 import { platformBrand } from "@/lib/db";
 import { SiteHeader } from "@/components/site-header";
+import { TopProgress } from "@/components/shell/progress";
 import { WebMcp } from "@/components/webmcp";
 
 // One canonical address per public page (query strings such as ?billing=annual fold into it).
@@ -17,6 +18,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const b = await platformBrand();
   return (
     <div className="site flex min-h-screen flex-col bg-page">
+      <TopProgress />
       <WebMcp />
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 btn">Skip to content</a>
       <SiteHeader signedIn={!!user} logo={<Logo name={b.name} logo={b.logo || undefined} />} />

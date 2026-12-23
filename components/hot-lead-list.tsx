@@ -2,7 +2,6 @@
 import Link from "@/components/panel-link";
 import { MessageCircle, Phone } from "@/components/ico";
 import { Badge, ScoreBadge } from "@/components/ui";
-import { LinkSpinner } from "@/components/client";
 
 type Candidate = {
   id: number; href: string; name: string; phone: string | null; whatsapp: string;
@@ -33,7 +32,7 @@ export function HotLeadList({ rows, picked }: { rows: Candidate[]; picked: numbe
           <Link href={r.href} className="group min-w-0 flex-1 basis-[230px]" aria-current={r.id === picked ? "true" : undefined}>
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <b className="min-w-0 break-words text-[13.5px] text-ink group-hover:text-brand">{r.name}</b>
-              <ScoreBadge score={r.score} /><LinkSpinner />
+              <ScoreBadge score={r.score} />
             </span>
             {r.course && <span className="mt-0.5 block break-words text-[12.5px] font-medium text-copy">{r.course}</span>}
             <span className="block break-words text-[12px] text-mute">{r.activity}</span>

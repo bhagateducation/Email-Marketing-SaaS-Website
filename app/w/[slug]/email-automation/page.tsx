@@ -27,7 +27,7 @@ export default async function EmailAutomation({ params }: { params: Promise<{ sl
 
   return (
     <>
-      <PageHeader info={HELP.emailAutomation} icon={<ToggleRightIcon />} tone="green" title="Automatic emails on / off" desc="Choose which emails go out automatically. Nothing is sent automatically until you switch it on here." />
+      <PageHeader info={HELP.emailAutomation} icon={<ToggleRightIcon />} tone="green" title="Emails on / off" desc="Choose which emails go out automatically. Nothing is sent automatically until you switch it on here." />
       <EmailNav slug={slug} section="automations" current="switches" can={ctx.can} />
       <div className="metric-grid mb-3">
         <Stat label="Email sending" value={live ? "On" : "Off"} tone={live ? "green" : "orange"} />

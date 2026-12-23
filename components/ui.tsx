@@ -1,7 +1,7 @@
 import Link from "@/components/panel-link";
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { ChevronRight, Inbox, Lock, TrendingDown, TrendingUp, type LucideIcon } from "@/components/ico";
-import { CountUp, InfoTip, LinkSpinner } from "./client";
+import { CountUp, InfoTip } from "./client";
 import { Count } from "@/components/count";
 import { DataTable, type Bulk } from "./data-table";
 import { headIcon, iconFor, LabelIcon, toneOf } from "./icons";
@@ -41,13 +41,17 @@ const ICON_TONE: Record<string, string> = {
 // Stat/PageHeader use blue/green/... and Tile uses indigo/emerald/...; either name works in both, so an icon never loses its tile.
 const grad = (tone: string, first: Record<string, string>, fallback: string) => first[tone] ?? ICON_TONE[tone] ?? TILE_TONE[tone] ?? fallback;
 
+/** The page's name, icon, one line about it and its buttons. On a phone the name moves up into the top bar (panel.css), the line opens from
+ *  the "i" beside it, and only the buttons stay on the page, so the name is never shown twice. */
 export function PageHeader({ title, desc, children, icon, tone = "blue", info }: { title: string; desc?: string; children?: ReactNode; icon?: ReactNode; tone?: string; info?: ReactNode }) {
   return (
-    <div className="panel-heading mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div data-plain={children ? undefined : true} className="panel-heading mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-[1_1_260px]">
         {icon && <span className={cx("ph-icon flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] [&>svg]:h-5 [&>svg]:w-5", `tone-${toneKey(tone)}`)}>{icon}</span>}
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-[22px] font-extrabold leading-tight tracking-[-.02em] max-[479px]:text-[19px]">{title}{info && <InfoTip title={title}>{info}</InfoTip>}</h1>
+          <h1 className="flex items-center gap-2 text-[22px] font-extrabold leading-tight tracking-[-.02em] max-[479px]:text-[19px]"><span className="ph-name">{title}</span>
+            {info && <span className="inline-flex max-sm:hidden"><InfoTip title={title}>{info}</InfoTip></span>}
+            {(desc || info) && <span className="ph-i sm:hidden"><InfoTip title={title}>{desc && <p>{desc}</p>}{info}</InfoTip></span>}</h1>
           {desc && <p className="ph-description mt-0.5 break-words text-[13px] font-medium text-mute">{desc}</p>}
         </div>
       </div>
@@ -251,7 +255,7 @@ export function Tabs({ items, current, active, label, className = "", size }: { 
   return (
     <nav className={`seg-tabs mb-3 ${className}`} aria-label={label ?? "Sections"} data-size={size}>
       {items.map((item) => { const [href, title, key, Icon, extra] = Array.isArray(item) ? [item[0], item[1], item[0], undefined, undefined] : [item.href, item.label, item.key, item.icon, item.extra]; const I = Icon ?? headIcon(title); const isActive = selected === key || selected === href; return (
-        <Link key={key} href={href} aria-current={isActive ? "page" : undefined} className="seg-tab">{I && <I aria-hidden />}{title}{extra}<LinkSpinner /></Link>
+        <Link key={key} href={href} aria-current={isActive ? "page" : undefined} className="seg-tab">{I && <I aria-hidden />}{title}{extra}</Link>
       ); })}
     </nav>
   );

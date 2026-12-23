@@ -6,8 +6,14 @@ import { usePathname } from "next/navigation";
 import { Menu, X } from "@/components/ico";
 import { NavIcon, useIntent, useActiveItem, type ShellItem } from "./nav-list";
 
+const OPEN = "shell:menu";
+/** The menu button at the left of the top bar on phones and tablets: opens the drawer below. */
+export function MenuButton() {
+  return <button type="button" aria-label="Open menu" aria-haspopup="dialog" className="icon-btn menu-btn lg:hidden" onClick={() => dispatchEvent(new Event(OPEN))}><Menu aria-hidden /></button>;
+}
+
 /**
- * Phone bottom bar (below lg): up to four main pages and "More", which opens a drawer with the full menu (`more`).
+ * Phone bottom bar (below lg): the five main pages. The full menu (`more`) is a drawer from the left, opened by MenuButton.
  * Its height is --mobile-bar-h, which the page padding also uses.
  */
 export function MobileBar({ items, all, base, more }: { items: ShellItem[]; all: ShellItem[]; base: string; more: ReactNode }) {
@@ -29,18 +35,15 @@ export function MobileBar({ items, all, base, more }: { items: ShellItem[]; all:
     desktop.addEventListener("change", off);
     return () => desktop.removeEventListener("change", off);
   }, [open]);
-  const moreOn = !!active && !items.some((i) => i.href === active);
+  useEffect(() => { const show = () => setOpen(true); addEventListener(OPEN, show); return () => removeEventListener(OPEN, show); }, []);
   return (
     <>
-      <nav aria-label="Shortcuts" className="mobile-bar lg:hidden" style={{ gridTemplateColumns: `repeat(${items.length + 1}, minmax(0, 1fr))` }}>
+      <nav aria-label="Shortcuts" className="mobile-bar lg:hidden" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map((i) => (
-          <Link {...intent(i)} key={i.href} href={base + i.href} aria-current={i.href === active ? "page" : undefined} className="mobile-tab" onClick={() => pick(i.href)}>
+          <Link {...intent(i)} prefetch={i.href === active ? false : null} key={i.href} href={base + i.href} aria-current={i.href === active ? "page" : undefined} className="mobile-tab" onClick={() => pick(i.href)}>
             <NavIcon key="icon" name={i.icon} /><span key="label" className="max-w-full truncate px-1">{i.label.split(" & ")[0]}</span>
           </Link>
         ))}
-        <button type="button" className="mobile-tab" aria-current={moreOn ? "page" : undefined} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-          <Menu aria-hidden /><span>More</span>
-        </button>
       </nav>
       {open && createPortal(
         <dialog ref={drawer} onClose={() => setOpen(false)} onCancel={(e) => { e.preventDefault(); close(); }} aria-label="Menu" className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 lg:hidden">

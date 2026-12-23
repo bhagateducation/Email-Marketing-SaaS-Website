@@ -37,7 +37,9 @@ const BODY: Record<Body, () => React.ReactNode> = {
 export function PageSkeleton({ body = "table", stats = 0, tabs, kind }: { body?: Body; stats?: 0 | 3 | 4 | 6 | 8; tabs?: boolean; kind?: string }) {
   return (
     <div aria-busy="true" aria-label="Loading" role="status" className="sk">
-      <div className="mb-4 flex min-h-[47px] items-center justify-between gap-3">
+      {/* Phones: the name is in the top bar, so the page opens with its row of controls. */}
+      <Bar c="mb-2.5 h-10 !rounded-full sm:hidden" />
+      <div className="mb-4 flex min-h-[47px] items-center justify-between gap-3 max-sm:hidden">
         <div className="flex min-w-0 items-center gap-3"><Bar c="h-[38px] w-[38px] shrink-0 !rounded-[11px]" /><div className="space-y-2"><Bar c="h-5 w-40" /><Bar c="h-3 w-64 max-w-[50vw]" /></div></div>
         <Bar c="hidden h-9 w-32 sm:block" />
       </div>

@@ -64,7 +64,7 @@ async function IntegrationCards({ slug, ctx, state }: { slug: string; ctx: Await
         <p className="flex basis-full items-center gap-1.5 text-[12px] text-mute"><ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden />Saved secrets stay encrypted and hidden until you reveal them.</p>
       </section>
       <nav className="seg-tabs" aria-label="Connection status">
-        {([["", "All", "All"], ["attention", "Needs attention", "Attention"], ["connected", "Connected", "Live"], ["off", "Not connected", "Off"]] as const).map(([key, label, short]) => <Link key={key} href={`/${slug}/integrations${key ? `?state=${key}` : ""}`} className="seg-tab" aria-label={label} aria-current={state === key ? "page" : undefined}><span className="max-sm:hidden">{label}</span><span className="sm:hidden">{short}</span> · {key ? count(key) : status.length}</Link>)}
+        {([["", "All", "All"], ["attention", "Needs attention", "Fix"], ["connected", "Connected", "Live"], ["off", "Not connected", "Off"]] as const).map(([key, label, short]) => <Link key={key} href={`/${slug}/integrations${key ? `?state=${key}` : ""}`} className="seg-tab" aria-label={label} aria-current={state === key ? "page" : undefined}><span className="max-sm:hidden">{label}</span><span className="sm:hidden">{short}</span> · {key ? count(key) : status.length}</Link>)}
       </nav>
       {GROUPS.filter(([key]) => !state || key === state).map(([state, title]) => {
         const items = status.filter((s) => s.state === state);
