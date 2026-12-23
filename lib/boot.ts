@@ -54,13 +54,14 @@ async function initialize() {
     setTimeout(loop, r.claimed > 0 ? 200 : 5000).unref();
   };
   setTimeout(loop, 5000).unref();
-  // Deploys empty the numbers kept in memory. Fill them once before anyone opens a page: first the dashboard and Hot leads,
-  // then the reports, never side by side. Not repeated on a timer: a 20-minute repeat read and parsed weeks of app events every
-  // time, which held up incoming webhooks (Appx) and caused lock-wait timeouts. After that, pages refresh their own numbers
-  // when opened (lib/memo.ts serves the last count for up to 30 minutes while it reads again in the background).
-  const [{ warmPages }, { warmReports }] = await Promise.all([import("./warm"), import("./analytics")]);
-  const warm = () => warmPages().then(warmReports).catch((e) => console.error("[warm]", e));
-  setTimeout(warm, 1_000).unref();
+  // Deploys empty the numbers kept in memory. Pages count them again when opened (lib/memo.ts then serves the last count for up
+  // to 30 minutes while it reads again in the background). Counting them ahead of time read and parsed weeks of app events, which
+  // held up incoming webhooks (Appx) and caused lock-wait timeouts: every 20 minutes until 23 Dec, and on each restart after that.
+  // WARM_ON_START=1 brings back one warm-up at start-up (dashboard and Hot leads first, then the reports, never side by side).
+  if (process.env.WARM_ON_START === "1") {
+    const [{ warmPages }, { warmReports }] = await Promise.all([import("./warm"), import("./analytics")]);
+    setTimeout(() => warmPages().then(warmReports).catch((e) => console.error("[warm]", e)), 1_000).unref();
+  }
 }
 
 async function user(email: string, name: string, extra: Record<string, unknown> = {}) {
