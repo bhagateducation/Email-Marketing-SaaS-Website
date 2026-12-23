@@ -13,16 +13,16 @@ import { Tick } from "@/components/tick";
 // The three events the opening picture plays, in order, on one loop (see .lp-ping in site.css). Positions are % of the map picture.
 const PINGS = [["42.3%", "36%", "#48b77f", "₹4,999 sale", "Uttar Pradesh"], ["61.6%", "40.4%", "#f0a24a", "New student", "Bihar"], ["19.4%", "36%", "#48b77f", "₹1,499 recovered", "Rajasthan"]] as const;
 const FEED: [typeof Mail, string, string, string, string][] = [
-  [CreditCard, "#1d6b45", "₹1,499 payment recovered", "Clicked the reminder, then paid", "now"],
-  [UserPlus, "#a8500c", "New student signed up", "Welcome email is on its way", "1 min"],
-  [ShoppingCart, "#1d6b45", "₹4,999 course bought", "NDA Foundation Batch", "2 min"],
+  [CreditCard, "#0f8a4b", "₹1,499 payment recovered", "Clicked the reminder, then paid", "now"],
+  [UserPlus, "#db6c05", "New student signed up", "Welcome email is on its way", "1 min"],
+  [ShoppingCart, "#0f8a4b", "₹4,999 course bought", "NDA Foundation Batch", "2 min"],
 ];
 const STORY: [typeof Mail, string, string, string, string][] = [
-  [CreditCard, "#a32a2a", "6:10 PM", "Aman reaches the payment page and stops", "Your app reports the cancelled payment. The panel has it within seconds."],
-  [Clock, "#a8500c", "One hour later", "It waits, then checks he has not bought", "If he paid in the meantime, nothing is sent. No one gets a pointless reminder."],
-  [Mail, "#1b4b85", "7:10 PM", "He gets an email with his own payment link", "Your logo, your colours, the exact batch he was buying, one button."],
-  [Phone, "#17746e", "Next morning", "He is on your team’s call list", "Hottest students first, with phone and WhatsApp one tap away."],
-  [BadgeIndianRupee, "#1d6b45", "10:42 AM", "Aman joins, and the email gets the credit", "Every sale shows which email came before it, so you know what works."],
+  [CreditCard, "#dc2f45", "6:10 PM", "Aman reaches the payment page and stops", "Your app reports the cancelled payment. The panel has it within seconds."],
+  [Clock, "#db6c05", "One hour later", "It waits, then checks he has not bought", "If he paid in the meantime, nothing is sent. No one gets a pointless reminder."],
+  [Mail, "#0d5bf0", "7:10 PM", "He gets an email with his own payment link", "Your logo, your colours, the exact batch he was buying, one button."],
+  [Phone, "#0b7f93", "Next morning", "He is on your team’s call list", "Hottest students first, with phone and WhatsApp one tap away."],
+  [BadgeIndianRupee, "#0f8a4b", "10:42 AM", "Aman joins, and the email gets the credit", "Every sale shows which email came before it, so you know what works."],
 ];
 const LEAKS: [string, string, string][] = [
   ["Signed up, never bought", "Most app signups never pay.", "A welcome series with a dated offer, and a place on the hot-lead list."],
@@ -86,20 +86,20 @@ export default async function Home() {
         <div className="lp-with"><div className="lp-wrap"><small>Works with</small>{([["Appx app", Smartphone], ["Razorpay", CreditCard], ["Your own mailbox", Mail], ["Phone and WhatsApp", Phone]] as const).map(([l, I]) => <span key={l}><I aria-hidden />{l}</span>)}</div></div>
 
         <section className="lp-sec lp-sec--story"><div className="lp-wrap lp-story">
-          <header><h2>What happens when a student stops at payment</h2><p>Without a follow-up, that sale is gone by morning. Here is the same evening with {name} switched on. Nobody on your team did anything until the call.</p></header>
+          <header><h2>What happens when a student <em>stops at payment</em></h2><p>Without a follow-up, that sale is gone by morning. Here is the same evening with {name} switched on. Nobody on your team did anything until the call.</p></header>
           <ol className="lp-steps">{STORY.map(([I, c, at, t, d]) => <li key={t} className="lp-step lp-rise"><span style={{ "--c": c } as React.CSSProperties}><I aria-hidden /></span><div><small>{at}</small><b>{t}</b><p>{d}</p></div></li>)}</ol>
         </div></section>
 
         <section className="lp-sec lp-leaks"><div className="lp-wrap">
-          <header className="lp-rise"><h2>Students leave at four points. Each one has an answer.</h2></header>
+          <header className="lp-rise"><h2>Students leave at four points. <em>Each one has an answer.</em></h2></header>
           {LEAKS.map(([t, why, fix]) => <div key={t} className="lp-leak lp-rise"><div><b>{t}</b><p>{why}</p></div><ArrowRight aria-hidden /><p>{fix}</p></div>)}
         </div></section>
 
         <section className="lp-sec"><div className="lp-wrap">
-          <header className="lp-rise"><h2>One panel, from first signup to renewal</h2><p>Built around how coaching institutes really sell through an app.</p></header>
+          <header className="lp-rise"><h2>One panel, <em>from first signup to renewal</em></h2><p>Built around how coaching institutes really sell through an app.</p></header>
           <div className="lp-bento">
             <div className="lp-tile lp-tile--wide lp-tile--navy lp-rise"><h3>Know who to call first</h3><p>Videos watched, demos taken, payments cancelled: every action adds to a student’s score. Your team starts at the top.</p>
-              <div className="lp-tile__art lp-score">{([["Payment stopped", "92%", "#f0a24a", 92], ["Took a demo", "64%", "#7db4e6", 64], ["Just signed up", "24%", "#5b7690", 24]] as const).map(([l, w, c, v]) => <div key={l}><span>{l}</span><i style={{ "--w": w, "--c": c } as React.CSSProperties} /><span>{v}</span></div>)}</div></div>
+              <div className="lp-tile__art lp-score">{([["Payment stopped", "92%", "#fff", 92], ["Took a demo", "64%", "#bcd6ff", 64], ["Just signed up", "24%", "#8db7ff", 24]] as const).map(([l, w, c, v]) => <div key={l}><span>{l}</span><i style={{ "--w": w, "--c": c } as React.CSSProperties} /><span>{v}</span></div>)}</div></div>
             <div className="lp-tile lp-tile--wide lp-rise"><h3>Automations you can read at a glance</h3><p>Pick a ready-made one, change the words, switch it on. It stops by itself the moment the student buys.</p>
               <div className="lp-tile__art lp-chips"><span><Clock aria-hidden />1 hour</span><span><Filter aria-hidden />Not bought yet</span><span data-m><Mail aria-hidden />Email</span><span><Clock aria-hidden />1 day</span><span data-m><Mail aria-hidden />Email</span><span><Phone aria-hidden />Call list</span></div></div>
             <div className="lp-tile lp-rise"><h3>See what each email earned</h3><p>Delivered, opened, clicked, and the sale that came after.</p>
@@ -111,7 +111,7 @@ export default async function Home() {
         </div></section>
 
         <section className="lp-sec lp-start"><div className="lp-wrap">
-          <header className="lp-rise"><h2>Running before your next class ends</h2></header>
+          <header className="lp-rise"><h2>Running <em>before your next class ends</em></h2></header>
           <ol className="lp-three">
             <li className="lp-rise"><h3>Connect your app</h3><p>Copy the webhook links into your Appx dashboard. Students and sales start arriving straight away.</p></li>
             <li className="lp-rise"><h3>Switch on follow-ups</h3><p>Choose which emails go out by themselves, add your logo and colours, and send yourself a test.</p></li>
@@ -120,11 +120,11 @@ export default async function Home() {
         </div></section>
 
         <section className="lp-sec"><div className="lp-wrap">
-          <header className="lp-rise"><h2>Plans that grow with your student list</h2><p>Start with a free trial. Upgrade when you need more. <Link href="/pricing" className="font-semibold text-brand underline underline-offset-4">Compare all plans</Link></p></header>
+          <header className="lp-rise"><h2>Plans that grow <em>with your student list</em></h2><p>Start with a free trial. Upgrade when you need more. <Link href="/pricing" className="font-semibold text-brand underline underline-offset-4">Compare all plans</Link></p></header>
           <PlanCards plans={plans} />
         </div></section>
 
-        <section className="lp-sec lp-leaks"><div className="lp-wrap"><header className="lp-rise"><h2>Questions institutes ask us</h2></header><Faqs items={FAQS.slice(0, 6)} /></div></section>
+        <section className="lp-sec lp-leaks"><div className="lp-wrap"><header className="lp-rise"><h2>Questions <em>institutes ask us</em></h2></header><Faqs items={FAQS.slice(0, 6)} /></div></section>
 
         <section className="lp-sec lp-end"><div className="lp-wrap">
           <h2>Your next admission season, with nobody forgotten</h2><p>Connect your app today and switch on the first follow-up.</p>

@@ -40,11 +40,11 @@ export function EmailCharts({ period, rows, hourly, total, bought }: { period: s
     <div className="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <Card title={`Emails by ${hourly ? "hour" : "day"}`} icon={<BarChart3 />} sub={period} info={<ul><li>Each column is one {hourly ? "hour" : "day"}: green arrived, red did not.</li><li>The lines show how many of those emails were opened and clicked, also when that happened later.</li><li>Press a name under the chart to hide it. The chart then rescales, so small numbers are easy to read.</li></ul>}>
         <Chart kind="stacked" per={hourly ? "hour" : "day"} height={240} labels={rows.map((r) => r.label)} series={[
-          { name: "Delivered", color: "#1d7a4c", values: rows.map((r) => r.sent) }, { name: "Not delivered", color: "#c0392b", values: rows.map((r) => r.failed) },
-          { name: "Opened", color: "#1b4b85", type: "line", values: rows.map((r) => r.opened) }, { name: "Clicked", color: "#c2700f", type: "line", values: rows.map((r) => r.clicked) }]} />
+          { name: "Delivered", color: "#0f8a4b", values: rows.map((r) => r.sent) }, { name: "Not delivered", color: "#c0392b", values: rows.map((r) => r.failed) },
+          { name: "Opened", color: "#0d5bf0", type: "line", values: rows.map((r) => r.opened) }, { name: "Clicked", color: "#db6c05", type: "line", values: rows.map((r) => r.clicked) }]} />
       </Card>
       <Card title="From email to sale" icon={<Filter />} sub={period} info={<ul><li>Every step counts emails, not students.</li><li><b>Led to a sale</b>: the student clicked that email and paid within 7 days.</li><li>The biggest drop shows where to work: few opens = better subject; few clicks = clearer button; few sales = price or course page.</li></ul>}>
-        <Funnel steps={[{ label: "Tried to send", value: total.sent + total.failed, color: "#64748b" }, { label: "Delivered", value: total.sent, color: "#1d7a4c" }, { label: "Opened", value: total.opened, color: "#1b4b85" }, { label: "Clicked", value: total.clicked, color: "#c2700f" }, { label: "Led to a sale", value: bought, color: "#0f5f5a" }]} />
+        <Funnel steps={[{ label: "Tried to send", value: total.sent + total.failed, color: "#64748b" }, { label: "Delivered", value: total.sent, color: "#0f8a4b" }, { label: "Opened", value: total.opened, color: "#0d5bf0" }, { label: "Clicked", value: total.clicked, color: "#db6c05" }, { label: "Led to a sale", value: bought, color: "#0f5f5a" }]} />
       </Card>
     </div>
   );

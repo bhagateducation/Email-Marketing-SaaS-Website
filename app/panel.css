@@ -5,12 +5,12 @@ html:has(.panel-shell) {
   scrollbar-gutter: stable;
 }
 html:not([data-theme="dark"]):has(.panel-shell) {
-  --bg: #f3f7fa; --card2: #f7f9fc; --border: #dfe6ee; --line: #ebeff5;
-  --text: #1c2432; --ink2: #414e63; --muted: #606e83; --soft: #eff3f8;
-  --ctl: #d8e0eb; --ctl-strong: #bbc7db;
-  --primary: #1b4b85; --primary-fill: #1b4b85; --primary-hover: #123257;
-  --primary-ink: #163d6d; --primary-soft: #e8f0f8; --primary-ring: #a9c4e0;
-  --seg: #e9eff6; --ok-ink: #147548;
+  --bg: #eef5ff; --card2: #f8fbff; --border: #dfe9f7; --line: #e9f0f9;
+  --text: #0a1240; --ink2: #3b4468; --muted: #5f6787; --soft: #eff5fe;
+  --ctl: #d6e2f3; --ctl-strong: #a9c3ea;
+  --primary: #0d5bf0; --primary-fill: #0d5bf0; --primary-hover: #0848c6;
+  --primary-ink: #0a4fd6; --primary-soft: #e6f0ff; --primary-ring: #a8c8ff;
+  --seg: #e6eefa; --ok-ink: #147548;
   --pop-shadow: 0 12px 44px rgb(26 44 76 / .14), 0 2px 6px rgb(26 44 76 / .05);
 }
 .panel-shell .card {
@@ -67,7 +67,7 @@ html:not([data-theme="dark"]):has(.panel-shell) {
 /* The grid responds to the workspace width, including rail and split-window views. */
 .ov-shell {
   container-type: inline-size;
-  --ov-blue: #1b4b85; --ov-plum: #b45309; --ov-aqua: #1d7a4c; --ov-lime: #17746e;
+  --ov-blue: #0d5bf0; --ov-plum: #db6c05; --ov-aqua: #0f8a4b; --ov-lime: #0d5bf0;
   font-variant-numeric: tabular-nums;
 }
 .ov-grid {
@@ -180,10 +180,10 @@ html:not([data-theme="dark"]):has(.panel-shell) {
 /* The same grouped menu is used in the sidebar and the phone drawer. */
 
 .side {
-  --menu-blue: #163d6d;
+  --menu-blue: #0d5bf0;
   --menu-icon: #46566c;
   --menu-hover: #eef3f8;
-  --menu-title: #12253b;
+  --menu-title: #0a1240;
 }
 html[data-theme="dark"] .side {
   --menu-blue: #2a5f9c;
@@ -412,7 +412,7 @@ dialog.panel-modal::backdrop { backdrop-filter: none; }
 .geo { display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,1fr); gap: 18px; align-items: center; padding: 6px 16px 14px; }
 .geo-map { display: grid; justify-items: center; gap: 8px; min-width: 0; }
 .geo-map svg { width: 100%; max-height: 360px; height: auto; }
-.geo-s { fill: #e3e9f0; } html[data-theme="dark"] .geo-s:not([data-l]), html[data-theme="dark"] .geo-s[data-l="0"] { fill: #232e42; }
+.geo-s { fill: #dde8f7; } html[data-theme="dark"] .geo-s:not([data-l]), html[data-theme="dark"] .geo-s[data-l="0"] { fill: #232e42; }
 .geo-s { stroke: var(--card, #fff); stroke-width: .8; stroke-linejoin: round; transition: fill .25s, transform .25s; outline: none; cursor: default; }
 .geo-s[data-l="1"] { fill: color-mix(in srgb, var(--primary) 24%, var(--card, #fff)); }
 .geo-s[data-l="2"] { fill: color-mix(in srgb, var(--primary) 42%, var(--card, #fff)); }
@@ -450,37 +450,42 @@ path.geo-s[data-pulse] { animation: geo-pulse 1.1s ease-out 2; }
 @media (max-width: 760px) { .geo { grid-template-columns: minmax(0,1fr); gap: 10px; padding-inline: 12px; } .geo-map svg { max-height: 300px; } }
 @media (prefers-reduced-motion: reduce) { path.geo-s[data-pulse] { animation: none; } .geo-s, .geo-list u, .count { transition: none; } }
 
-/* ───── Icon tiles and cards ─────
-   Every icon chip is a flat rounded square in one dark, real colour with a white icon: no gradient, no glow, no bubble. Cards are plain
-   white with a hairline border; the colour stays in the icon and never washes the card. */
-.panel-shell {
-  --gem-blue: #1b4b85; --gem-green: #1d6b45; --gem-amber: #a8500c; --gem-red: #a32a2a; --gem-violet: #0f5f5a; --gem-gray: #3f4b5c; --gem-teal: #17746e;
+/* ───── Round icons and raised cards ─────
+   Every icon chip is a round badge in the one flat colour of its section with a white line icon: no shading, no glow, no purple. Cards are white and lightly raised; the colour never washes the card. */
+.panel-shell, .side-drawer {
+  --gem-blue: #0d5bf0; --gem-green: #0f8a4b; --gem-amber: #db6c05; --gem-red: #dc2f45; --gem-violet: #0b7f93; --gem-gray: #566184; --gem-teal: #0b7f93;
 }
-html[data-theme="dark"] .panel-shell { --gem-blue: #2a5f9c; --gem-green: #23804f; --gem-amber: #b85d14; --gem-red: #b63a3a; --gem-violet: #17746e; --gem-gray: #4b596d; }
 .panel-shell :is(.tone-blue,.stat-blue) { --gem: var(--gem-blue); } .panel-shell :is(.tone-green,.stat-green) { --gem: var(--gem-green); }
 .panel-shell :is(.tone-amber,.stat-amber) { --gem: var(--gem-amber); } .panel-shell :is(.tone-red,.stat-red) { --gem: var(--gem-red); }
 .panel-shell :is(.tone-violet,.stat-violet) { --gem: var(--gem-violet); } .panel-shell :is(.tone-gray) { --gem: var(--gem-gray); }
-.panel-shell .gem-teal { --gem: var(--gem-teal); } .panel-shell .gem-lime { --gem: #4d6b17; }
+.panel-shell .gem-teal { --gem: var(--gem-teal); } .panel-shell .gem-lime { --gem: #5c8a14; }
 .panel-shell :is(.ph-icon,.stat-icon,.card-gem):is(.tone-blue,.tone-green,.tone-amber,.tone-red,.tone-violet,.tone-gray),
 .panel-shell .card-heading > div:first-child > span.card-gem:first-child:has(> svg),
-.panel-shell .gem { color: #fff; border: 0; border-radius: 8px; background: var(--gem); box-shadow: none; }
-.panel-shell .stat-icon { width: 28px; height: 28px; } .panel-shell .stat-icon > svg { width: 16px; height: 16px; stroke-width: 2; }
-.panel-shell .ph-icon.ph-icon { width: 40px; height: 40px; border-radius: 11px; }
-.panel-shell .card-gem, .panel-shell .card-heading > div:first-child > span.card-gem:first-child:has(> svg) { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; }
+.panel-shell .gem { color: #fff; border: 0; border-radius: 999px; background: var(--gem); box-shadow: none; }
+.panel-shell .stat-icon { width: 32px; height: 32px; } .panel-shell .stat-icon > svg { width: 17px; height: 17px; stroke-width: 2; }
+.panel-shell .ph-icon.ph-icon { width: 42px; height: 42px; border-radius: 999px; }
+.panel-shell .card-gem, .panel-shell .card-heading > div:first-child > span.card-gem:first-child:has(> svg) { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 30px; height: 30px; }
 .panel-shell .card-gem > svg { width: 16px; height: 16px; stroke-width: 2.1; }
-.panel-shell .ico { border-radius: 8px; }
-.panel-shell .stat-card { border-radius: 14px; border-color: var(--border); background: var(--card); box-shadow: 0 1px 2px rgb(18 37 59 / .05); transition: box-shadow .18s, border-color .18s; }
-.panel-shell .stat-link:hover { border-color: var(--ctl-strong); box-shadow: 0 6px 16px -8px rgb(18 37 59 / .28); }
-.panel-shell .ov-grid > section.card { border-radius: 14px; box-shadow: 0 1px 2px rgb(18 37 59 / .05); }
-.panel-shell .filter-tile { border-radius: 14px; box-shadow: 0 1px 2px rgb(18 37 59 / .05); }
+.panel-shell .stat-card { border-radius: 16px; border-color: var(--border); background: var(--card); box-shadow: 0 1px 2px rgb(25 48 77 / .05), 0 10px 22px -15px rgb(25 48 77 / .3); transition: transform .18s, box-shadow .18s, border-color .18s; }
+.panel-shell .stat-link:hover { transform: translateY(-2px); border-color: var(--ctl-strong); box-shadow: 0 2px 4px rgb(25 48 77 / .06), 0 16px 26px -15px rgb(25 48 77 / .42); }
+.panel-shell .ov-grid > section.card { border-radius: 16px; box-shadow: 0 1px 2px rgb(25 48 77 / .05), 0 10px 22px -16px rgb(25 48 77 / .28); }
+.panel-shell .filter-tile { border-radius: 14px; box-shadow: 0 1px 2px rgb(25 48 77 / .05), 0 10px 20px -15px rgb(25 48 77 / .28); }
 .panel-shell .filter-tile[aria-selected=true] { background: var(--card); border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
-/* Sidebar: one icon column and one text column. Group names start exactly where the icons start; the open page is one solid navy row. */
-.panel-shell .side-item > svg:first-child, .side-drawer .side-item > svg:first-child { box-sizing: border-box; width: 18px; height: 18px; padding: 0; flex: none; }
-.side .side-group .side-item { gap: 12px; padding-inline: 12px; min-height: 38px; border-radius: 9px; }
-:is(.panel-shell,.side-drawer) .side .side-group .side-head, .side.side-drawer .side-group .side-head { padding: 4px 12px 5px; color: var(--muted); }
+/* Sidebar: each section has its colour and every icon sits in a soft round chip of it; the open page is a solid row whose chip is the full
+   badge. One icon column, one text column: group names start where the chips start. */
+:is(.panel-shell,.side-drawer) .side-group[data-group="Home"] { --gem: var(--gem-blue); } :is(.panel-shell,.side-drawer) .side-group[data-group="Students"] { --gem: var(--gem-green); }
+:is(.panel-shell,.side-drawer) .side-group[data-group="Messaging"] { --gem: var(--gem-teal); } :is(.panel-shell,.side-drawer) .side-group[data-group="Insights"] { --gem: var(--gem-amber); }
+:is(.panel-shell,.side-drawer) .side-group[data-group="Setup"] { --gem: var(--gem-gray); }
+:is(.panel-shell,.side-drawer) .side-group .side-item > svg:first-child { box-sizing: border-box; flex: none; width: 28px; height: 28px; padding: 5.5px; border-radius: 999px; color: var(--gem, var(--ink2)); background: color-mix(in srgb, var(--gem, var(--ink2)) 13%, transparent); transition: background .15s, color .15s; }
+:is(.panel-shell,.side-drawer) .side-group .side-item:hover:not([aria-current="page"]) > svg:first-child { background: color-mix(in srgb, var(--gem, var(--ink2)) 22%, transparent); }
+:is(.panel-shell,.side-drawer) .side-group .side-item[aria-current="page"] > svg:first-child { color: #fff; background: var(--gem); box-shadow: 0 0 0 1.5px rgb(255 255 255 / .35); }
+html[data-theme="dark"] :is(.panel-shell,.side-drawer) .side-group .side-item:not([aria-current="page"]) > svg:first-child { color: color-mix(in srgb, var(--gem) 55%, #fff); background: color-mix(in srgb, var(--gem) 28%, transparent); }
+.side .side-group .side-item { gap: 10px; padding-inline: 8px 12px; min-height: 40px; border-radius: 11px; }
+.side .side-group .side-head { padding: 4px 12px 5px 8px; color: var(--muted); }
 .panel-shell .side[data-rail] .side-item { justify-content: center; padding: 0; }
-.panel-shell .side[data-rail] .side-item > svg:first-child { width: 20px; height: 20px; }
 @media (max-width: 639px) {
+  .panel-shell .ph-icon.ph-icon { width: 38px; height: 38px; }
+  .panel-shell .stat-icon { width: 30px; height: 30px; }
   .panel-shell .notice { padding: 6px 12px; font-size: 12px; line-height: 1.35; }
   .panel-shell .notice .btn-sm { min-height: 30px; padding: 3px 11px; }
 }
@@ -539,12 +544,15 @@ html[data-theme="dark"] .panel-shell { --gem-blue: #2a5f9c; --gem-green: #23804f
 }
 
 /* ───────── Top bar ─────────
-   Frosted bar; the page's own icon sits in a navy tile, with the section name small above the page name.
+   Frosted bar; the page's own icon sits in a tile of its section colour, with the section name small above the page name.
    The search is a wide pill; the live dot, theme and install buttons sit at the right. */
 
+.panel-shell .topbar { --gem: var(--gem-blue); }
+.panel-shell .topbar[data-group="Students"] { --gem: var(--gem-green); } .panel-shell .topbar[data-group="Messaging"] { --gem: var(--gem-teal); }
+.panel-shell .topbar[data-group="Insights"] { --gem: var(--gem-amber); } .panel-shell .topbar[data-group="Setup"] { --gem: var(--gem-gray); }
 .panel-shell .topbar { height: 60px; gap: 12px; background: color-mix(in srgb, var(--card) 78%, transparent); -webkit-backdrop-filter: saturate(1.5) blur(14px); backdrop-filter: saturate(1.5) blur(14px); border-bottom: 1px solid color-mix(in srgb, var(--border) 85%, transparent); }
 .top-title { display: flex; min-width: 0; flex: 1 1 auto; align-items: center; gap: 10px; }
-.top-gem { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 11px; color: #fff; background: var(--gem-blue); }
+.top-gem { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 11px; color: #fff; background: var(--gem); box-shadow: none; }
 .top-gem > svg { width: 19px; height: 19px; }
 .top-crumb { display: none; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--muted); line-height: 1.1; }
 .top-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 760; letter-spacing: -.02em; color: var(--text); line-height: 1.2; }
@@ -668,7 +676,7 @@ html[data-theme="dark"] .panel-shell { --gem-blue: #2a5f9c; --gem-green: #23804f
 /* ───── Email: sending status ───── */
 .mail-now { overflow: hidden; }
 .mail-now__top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 16px; }
-.mail-now__state { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 11px; color: #fff; background: var(--state); }
+.mail-now__state { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 999px; color: #fff; background: var(--state); }
 .mail-now__state > svg { width: 22px; height: 22px; }
 .mail-now__cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line); }
 .mail-now__cells > * { min-width: 0; padding: 11px 16px; border-left: 1px solid var(--line); }
@@ -734,7 +742,7 @@ html[data-theme="dark"] .flow-line > span[data-t=email] { background: var(--prim
 .step[data-open] { border-color: var(--ctl-strong); box-shadow: 0 8px 22px -16px rgb(18 37 59 / .5); }
 .step__head { display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 12px; }
 .step__open { display: flex; min-width: 0; flex: 1; align-items: center; gap: 11px; text-align: left; cursor: pointer; }
-.step__ico { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px; color: #fff; background: var(--sc, var(--gem-blue)); }
+.step__ico { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 999px; color: #fff; background: var(--sc, var(--gem-blue)); }
 .step__ico > svg { width: 17px; height: 17px; }
 .step__body { padding: 12px; border-top: 1px solid var(--line); }
 .step__when { flex: none; padding: 3px 8px; border-radius: 6px; background: var(--soft); font-size: 11.5px; font-weight: 650; color: var(--ink2); white-space: nowrap; }
@@ -774,4 +782,46 @@ html[data-theme="dark"] .flow-line > span[data-t=email] { background: var(--prim
   .panel-shell .filters:has(> .grow-field) > span.text-mute, .panel-shell .filters:has(> .grow-field) > .ml-auto:not(button):not(div) { display: none; }
   .panel-shell .auto-row .flow-line { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -8px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
   .panel-shell .auto-row .flow-line > * { flex: none; }
+}
+
+/* ───── Tiles and controls: big soft corners, white on pale blue, pill buttons, one solid blue tile ─────
+   The first number of a row is the headline, so its tile is solid blue; the rest are white. Everything eases in and lifts a little. */
+.panel-shell { --glide: cubic-bezier(.22,1,.36,1); }
+.panel-shell .card { border-radius: 20px; box-shadow: 0 1px 2px rgb(13 60 150 / .03), 0 12px 28px -20px rgb(13 60 150 / .22); }
+.panel-shell .ov-grid > section.card, .panel-shell .stat-card { border-radius: 20px; box-shadow: 0 1px 2px rgb(13 60 150 / .03), 0 12px 28px -20px rgb(13 60 150 / .25); }
+.panel-shell .card-heading { background: none; border-radius: 20px 20px 0 0; }
+.panel-shell .stat-card { padding: 14px 16px; gap: 7px; transition: transform .35s var(--glide), box-shadow .35s var(--glide), border-color .2s; }
+.panel-shell .stat-link:hover { transform: translateY(-3px); border-color: var(--ctl-strong); box-shadow: 0 18px 32px -18px rgb(13 60 150 / .38); }
+.panel-shell .stat-value { font-weight: 800; }
+.panel-shell .metric-grid:not([role=tablist]) > :first-child:not(:only-child) :is(.stat-card):not(.stat-red), .panel-shell .metric-grid:not([role=tablist]) > .stat-card:first-child:not(:only-child):not(.stat-red),
+.panel-shell .stagger.grid > :first-child:not(:only-child) .stat-card:not(.stat-red) { background: var(--primary-fill); border-color: var(--primary-fill); color: #fff; }
+.panel-shell :is(.metric-grid:not([role=tablist]), .stagger.grid) > :first-child:not(:only-child):is(.stat-card, :has(> .stat-card)):not(.stat-red, :has(> .stat-red)) :is(.stat-value, .stat-value *, .text-copy, .text-mute, .text-ink) { color: #fff; }
+.panel-shell :is(.metric-grid:not([role=tablist]), .stagger.grid) > :first-child:not(:only-child):is(.stat-card, :has(> .stat-card)):not(.stat-red, :has(> .stat-red)) .stat-icon.stat-icon { background: rgb(255 255 255 / .2); box-shadow: none; }
+.panel-shell .filter-tile { border-radius: 18px; padding: 11px 13px; }
+.panel-shell :is(.btn,.btn-primary,.btn-danger) { border-radius: 999px; transition: background-color .2s, border-color .2s, color .2s, box-shadow .3s var(--glide), transform .3s var(--glide); }
+.panel-shell .btn-primary { box-shadow: 0 8px 16px -9px rgb(13 91 240 / .75); }
+.panel-shell .btn-primary:not(:disabled):hover { box-shadow: 0 12px 20px -9px rgb(13 91 240 / .8); }
+.panel-shell .ph-actions .period { border-radius: 999px; background: var(--card); border: 1px solid var(--ctl); padding: 3px; }
+.panel-shell .period > a { border-radius: 999px; }
+.panel-shell :is(.input, .jump-trigger) { border-radius: 12px; } .panel-shell .topbar .jump-trigger { border-radius: 999px; }
+.panel-shell .filters:not(.ph-actions .filters) { border: 0; background: none; padding: 0; }
+.panel-shell .email-nav { border-radius: 18px; } .panel-shell .email-nav__primary, .panel-shell .seg-tabs { padding: 5px; }
+.panel-shell .seg-tabs { border-radius: 18px; } .panel-shell :is(.seg-tab, .email-nav__place) { border-radius: 13px; }
+.panel-shell .side-slot .side { border-radius: 22px; }
+:is(.panel-shell,.side-drawer) .side-group .side-item { border-radius: 14px; }
+:is(.panel-shell,.side-drawer) .side-group .side-item[aria-current="page"] { box-shadow: 0 10px 18px -11px rgb(13 91 240 / .8); }
+:is(.panel-shell,.side-drawer) .side-group .side-item[aria-current="page"] > svg:first-child { background: rgb(255 255 255 / .2); box-shadow: none; }
+.panel-shell .ph-icon.ph-icon, .panel-shell :is(.stat-icon,.card-gem), .panel-shell .top-gem, .panel-shell .card-heading > div:first-child > span.card-gem:first-child:has(> svg) { background: var(--gem); box-shadow: none; }
+.panel-shell .stat-icon > svg, .panel-shell .card-gem > svg { width: 16px; height: 16px; }
+.panel-shell .int-card, .panel-shell .tpl, .panel-shell .step, .panel-shell .pick, .panel-modal .pick { border-radius: 18px; }
+dialog.panel-modal { border-radius: 24px !important; } dialog.panel-modal > div:first-child { background: var(--card); }
+html[data-theme="dark"] .panel-shell { --gem-blue: #2f6fe8; }
+@media (prefers-reduced-motion: no-preference) {
+  .panel-shell main > * { animation: tile-in .5s var(--glide) backwards; } .panel-shell main > :nth-child(2) { animation-delay: .04s; } .panel-shell main > :nth-child(3) { animation-delay: .08s; } .panel-shell main > :nth-child(n+4) { animation-delay: .12s; }
+  @keyframes tile-in { from { opacity: 0; transform: translateY(10px); } }
+}
+@media (max-width: 639px) {
+  .panel-shell :is(.card, .stat-card, .ov-grid > section.card) { border-radius: 18px; } .panel-shell .stat-card { padding: 12px 13px; }
+  .panel-shell .ph-actions .period { background: none; border: 0; padding: 0; }
+  .panel-shell .seg-tabs, .panel-shell .email-nav { border-radius: 18px; }
 }

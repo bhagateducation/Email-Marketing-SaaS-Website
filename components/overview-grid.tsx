@@ -16,7 +16,7 @@ type Props = {
   attention: [string, string, string][];
   access: { reports: boolean; email: boolean; leads: boolean; enrollments: boolean };
 };
-const colors = ["#1b4b85","#b45309","#1d7a4c","#17746e","#a32a2a","#64748b"];
+const colors = ["#0d5bf0","#db6c05","#0f8a4b","#17746e","#a32a2a","#64748b"];
 const number = new Intl.NumberFormat("en-IN");
 const n = (value: number) => number.format(value);
 const pct = (value: number, total: number) => total ? Number((100 * value / total).toFixed(1)) + "%" : "—";
@@ -95,7 +95,7 @@ function Timeline({ days }: { days: Day[] }) {
   const [selected, select] = useState<number | null>(null);
   const i = Math.min(selected ?? days.length-1,days.length-1);
   if (i < 0) return null;
-  const rows = [["Signups","signups","#1b4b85"],["Orders","purchases","#1d7a4c"],["Cancelled","cancelled","#b45309"]] as const;
+  const rows = [["Signups","signups","#0d5bf0"],["Orders","purchases","#0f8a4b"],["Cancelled","cancelled","#db6c05"]] as const;
   const day = days[i];
   return <div className="ov-timeline">
     <Title end={<b>{date(day.date)}</b>}>Daily activity</Title>

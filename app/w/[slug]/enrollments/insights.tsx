@@ -21,13 +21,13 @@ export async function EnrollmentInsights({ id, tz, span, scope, where, wp }: {
   return <div className="mb-3 grid gap-3 xl:grid-cols-[1.7fr_1fr]">
     <Card title="Sales per day" icon={<TrendingUp />} sub={span?.label ?? "Last 30 days"} info={<p>Collected amounts exclude refunds. Orders and refunds use the same dates in your timezone.</p>}>
       <Chart kind="bars" per={buckets.per} labels={buckets.labels} series={[
-        { name: "Collected", color: "#1d7a4c", values: buckets.keys.map((d) => Number(dm.get(d)?.rev ?? 0)), money: true },
-        { name: "Orders", color: "#1b4b85", type: "line", axis: "right", values: buckets.keys.map((d) => Number(dm.get(d)?.orders ?? 0)) },
+        { name: "Collected", color: "#0f8a4b", values: buckets.keys.map((d) => Number(dm.get(d)?.rev ?? 0)), money: true },
+        { name: "Orders", color: "#0d5bf0", type: "line", axis: "right", values: buckets.keys.map((d) => Number(dm.get(d)?.orders ?? 0)) },
         { name: "Refunds", color: "#c0392b", type: "line", axis: "right", values: buckets.keys.map((d) => Number(dm.get(d)?.refunds ?? 0)) },
       ]} />
     </Card>
     <Card title="Sales by course" icon={<BookOpen />} sub="Top 8 courses in the selected period">
-      {byCourse.length === 0 ? <Empty title="No sales yet" /> : <RankBars money share color="#1d7a4c" data={byCourse.map((r) => ({ key: String(r.label), label: String(r.label), value: Number(r.rev), sub: `· ${Number(r.orders).toLocaleString("en-IN")} orders` }))} />}
+      {byCourse.length === 0 ? <Empty title="No sales yet" /> : <RankBars money share color="#0f8a4b" data={byCourse.map((r) => ({ key: String(r.label), label: String(r.label), value: Number(r.rev), sub: `· ${Number(r.orders).toLocaleString("en-IN")} orders` }))} />}
     </Card>
   </div>;
 }

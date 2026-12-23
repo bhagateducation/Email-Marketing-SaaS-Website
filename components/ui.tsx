@@ -257,7 +257,7 @@ export function Tabs({ items, current, active, label, className = "", size }: { 
   );
 }
 
-export function Logo({ name = PRODUCT, color = "#1b4b85", logo }: { name?: string; color?: string; logo?: string }) {
+export function Logo({ name = PRODUCT, color = "#0d5bf0", logo }: { name?: string; color?: string; logo?: string }) {
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <LogoMark name={name} color={color} logo={logo} />
@@ -265,7 +265,7 @@ export function Logo({ name = PRODUCT, color = "#1b4b85", logo }: { name?: strin
     </span>
   );
 }
-export function LogoMark({ name = PRODUCT, color = "#1b4b85", logo }: { name?: string; color?: string; logo?: string }) {
+export function LogoMark({ name = PRODUCT, color = "#0d5bf0", logo }: { name?: string; color?: string; logo?: string }) {
   // eslint-disable-next-line @next/next/no-img-element
   if (logo) return <img src={logo} alt="" className="h-8 w-8 max-w-none shrink-0 object-contain" />;
   return <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[14px] font-bold text-white shadow-sm" style={{ background: color }}>{name.slice(0, 1).toUpperCase()}</span>;

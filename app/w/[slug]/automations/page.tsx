@@ -74,7 +74,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="blue" title="Automations" desc={`Emails that send themselves when something happens. ${use.workflows} of ${fmtLimit(lim.workflows)} switched on.`}>
+      <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="violet" title="Automations" desc={`Emails that send themselves when something happens. ${use.workflows} of ${fmtLimit(lim.workflows)} switched on.`}>
         <Modal label={<><Plus className="h-3.5 w-3.5" />New automation</>} title="New automation" className="btn-primary" wide>
           <NewAutomation action={createWorkflow.bind(null, slug)} starters={WORKFLOW_TEMPLATES.map((t) => ({ key: t.key, name: t.name, trigger: TRIGGERS[t.trigger_type].label, bits: flowOf(t.steps as never) }))} />
         </Modal>
@@ -88,10 +88,10 @@ export default async function Automations({ params, searchParams }: { params: Pr
       {insights && (perDay.length > 0 || perFlow.length > 0) && (
         <div className="mb-3 grid gap-3 xl:grid-cols-[1.7fr_1fr]">
           <Card title="Emails sent by automations" icon={<MailIcon />} sub="Last 30 days, test runs left out">
-            <Chart kind="stacked" per="day" labels={d30.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[{ name: "Delivered", color: "#1d7a4c", values: d30.map((d) => Number(dayMap.get(d)?.sent ?? 0)) }, { name: "Failed", color: "#c0392b", values: d30.map((d) => Number(dayMap.get(d)?.failed ?? 0)) }]} />
+            <Chart kind="stacked" per="day" labels={d30.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[{ name: "Delivered", color: "#0f8a4b", values: d30.map((d) => Number(dayMap.get(d)?.sent ?? 0)) }, { name: "Failed", color: "#c0392b", values: d30.map((d) => Number(dayMap.get(d)?.failed ?? 0)) }]} />
           </Card>
           <Card title="Busiest automations" icon={<WorkflowIcon />} sub="Delivered in 30 days, with opens and clicks">
-            {perFlow.length === 0 ? <Empty title="Nothing sent yet" /> : <RankBars share color="#1b4b85" data={perFlow.map((r) => ({ key: String(r.label), label: String(r.label), value: Number(r.sent), sub: `· ${Number(r.sent) ? Math.round((Number(r.opened) / Number(r.sent)) * 100) : 0}% opened · ${Number(r.sent) ? ((Number(r.clicked) / Number(r.sent)) * 100).toFixed(1) : 0}% clicked` }))} />}
+            {perFlow.length === 0 ? <Empty title="Nothing sent yet" /> : <RankBars share color="#0d5bf0" data={perFlow.map((r) => ({ key: String(r.label), label: String(r.label), value: Number(r.sent), sub: `· ${Number(r.sent) ? Math.round((Number(r.opened) / Number(r.sent)) * 100) : 0}% opened · ${Number(r.sent) ? ((Number(r.clicked) / Number(r.sent)) * 100).toFixed(1) : 0}% clicked` }))} />}
           </Card>
         </div>
       )}

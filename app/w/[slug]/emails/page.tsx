@@ -64,7 +64,7 @@ export default async function Emails({ params, searchParams }: { params: Promise
   const qs = (x: Record<string, string>) => "?" + new URLSearchParams(Object.entries({ tab, q: sp.q ?? "", status: sp.status ?? "", kind, ...spanParams(span), ...x }).filter(([, v]) => v)).toString();
   return (
     <>
-      <PageHeader title={HEAD[tab][0]} icon={HEAD[tab][2]} tone="blue" desc={HEAD[tab][1]}>
+      <PageHeader title={HEAD[tab][0]} icon={HEAD[tab][2]} tone="violet" desc={HEAD[tab][1]}>
         {tab === "log" && <DateRange href={base} span={span} all keep={{ tab, q: sp.q, status: sp.status, kind }} />}
         {tab === "live" && <>
           <DateRange href={base} span={span} all keep={{ tab, kind }} />

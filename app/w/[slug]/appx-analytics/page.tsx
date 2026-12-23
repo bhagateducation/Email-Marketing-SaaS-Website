@@ -128,13 +128,13 @@ async function AnalyticsContent({ slug, sp, ctx, scope }: { slug: string; sp: Re
     <div className="overflow-x-auto">
       <table className="text-[10.5px]" aria-label="Purchases by weekday and hour">
         <thead><tr><th />{Array.from({ length: 24 }, (_, h) => <th key={h} scope="col" className="w-[18px] font-normal text-mute">{h % 3 === 0 ? h : ""}</th>)}</tr></thead>
-        <tbody>{s.heat.map((row, i) => <tr key={i}><th scope="row" className="pr-1.5 text-left font-normal text-mute">{WD[i]}</th>{row.map((v, h) => <td key={h} title={`${WD[i]} ${hour12(h)} · ${v} purchases`} className="p-[1px]"><span className="block h-[16px] w-[16px] rounded-[4px] transition hover:scale-125" style={{ background: v ? `rgba(27,75,133,${0.15 + 0.85 * (v / heatMax)})` : "var(--chart-grid)" }} /></td>)}</tr>)}</tbody>
+        <tbody>{s.heat.map((row, i) => <tr key={i}><th scope="row" className="pr-1.5 text-left font-normal text-mute">{WD[i]}</th>{row.map((v, h) => <td key={h} title={`${WD[i]} ${hour12(h)} · ${v} purchases`} className="p-[1px]"><span className="block h-[16px] w-[16px] rounded-[4px] transition hover:scale-125" style={{ background: v ? `rgba(13,91,240,${0.15 + 0.85 * (v / heatMax)})` : "var(--chart-grid)" }} /></td>)}</tr>)}</tbody>
       </table>
     </div>
   );
   const funnel = (
     <div className="space-y-3">
-      {([["Reached you", s.funnel.reached, "Signup, demo or contact form", "#17746e", UserPlus], ["Took a demo", s.funnel.demo, "Of those reached", "#2f7ca8", MousePointerClick], ["Bought a course", s.funnel.bought, "Of those reached", "#1d7a4c", ShoppingCart]] as const).map(([l, v, h, col, Ic], i) => (
+      {([["Reached you", s.funnel.reached, "Signup, demo or contact form", "#17746e", UserPlus], ["Took a demo", s.funnel.demo, "Of those reached", "#2f7ca8", MousePointerClick], ["Bought a course", s.funnel.bought, "Of those reached", "#0f8a4b", ShoppingCart]] as const).map(([l, v, h, col, Ic], i) => (
         <div key={l}>
           <div className="mb-1 flex items-baseline justify-between text-[12.5px]"><span className="flex items-center gap-1.5 font-semibold text-ink"><span className="flex h-5 w-5 items-center justify-center rounded-md text-white" style={{ background: col }}><Ic className="h-3 w-3" /></span>{l} <span className="font-normal text-mute">· {h}</span></span><span className="tabular-nums font-semibold text-ink">{n(v)} <span className="font-normal text-mute">({pct(v, s.funnel.reached)}%)</span></span></div>
           <div className="h-7 overflow-hidden rounded-lg bg-gray-50"><div className="chart-bar flex h-full items-center rounded-lg px-2 text-[11px] font-semibold text-white" style={{ width: `${Math.max(4, pct(v, s.funnel.reached))}%`, background: col, animationDelay: `${i * 80}ms` }} /></div>
@@ -152,8 +152,8 @@ async function AnalyticsContent({ slug, sp, ctx, scope }: { slug: string; sp: Re
       ) : tab === "overview" ? (
         <>
           <div className="metric-grid mb-3">
-            <Stat href={qs({ tab: "revenue" })} icon={<BadgeIndianRupee />} tone="green" label="Net sales" value={money(s.net)} change={change(s.net, p.net)} spark={<Spark values={series.map((d) => d.revenue)} color="#1d7a4c" />} />
-            <Stat href={`${base}/enrollments`} icon={<ShoppingCart />} tone="purple" label="Purchases" value={n(c("purchase"))} change={change(c("purchase"), c("purchase", p))} sub={`${n(s.buyers.count)} buyers`} spark={<Spark values={series.map((d) => d.purchases)} color="#1d7a4c" />} />
+            <Stat href={qs({ tab: "revenue" })} icon={<BadgeIndianRupee />} tone="green" label="Net sales" value={money(s.net)} change={change(s.net, p.net)} spark={<Spark values={series.map((d) => d.revenue)} color="#0f8a4b" />} />
+            <Stat href={`${base}/enrollments`} icon={<ShoppingCart />} tone="purple" label="Purchases" value={n(c("purchase"))} change={change(c("purchase"), c("purchase", p))} sub={`${n(s.buyers.count)} buyers`} spark={<Spark values={series.map((d) => d.purchases)} color="#0f8a4b" />} />
             <Stat href={`${base}/leads?source=appx_signup`} icon={<UserPlus />} tone="blue" label="App signups" value={n(c("signup"))} change={change(c("signup"), c("signup", p))} spark={<Spark values={series.map((d) => d.signups)} color="#2a5f9c" />} />
             <Stat href={qs({ tab: "students" })} icon={<Percent />} tone="pink" label="Signup → purchase" value={`${pct(s.funnel.bought, s.funnel.reached)}%`} sub={`${n(s.funnel.bought)} of ${n(s.funnel.reached)}`} />
             <Stat href={qs({ tab: "revenue" })} icon={<Receipt />} tone="teal" label="Average order" value={money(aov)} change={change(aov, aovP)} />
@@ -163,7 +163,7 @@ async function AnalyticsContent({ slug, sp, ctx, scope }: { slug: string; sp: Re
           </div>
           <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
             <Card title="Sales and signups" icon={<TrendingUp />} sub={A.per === "hour" ? "Hour by hour today · updates by itself as events arrive" : "Sales in rupees on top, people below; hover a day for numbers"} info={<ul><li>Per day in your timezone, from your app&apos;s webhooks: sales (purchase amounts before refunds), new signups and cancelled payments.</li><li>Shows up to the last 60 days of the selected dates.</li><li>The category and course filters apply to sales and cancelled payments, not to signups.</li></ul>}>
-              {!series.some((d) => d.revenue || d.signups || d.cancelled) ? <Empty title={A.per === "hour" ? "Nothing yet today" : "No sales or signups yet"} desc={A.per === "hour" ? "This fills in by itself, hour by hour, as your app sends signups and sales." : undefined} /> : <AreaChart per={A.per} labels={series.map((d) => d.label)} series={[{ name: "Sales (₹)", color: "#1d7a4c", values: series.map((d) => d.revenue), money: true }, { name: "Signups", color: "#17746e", values: series.map((d) => d.signups), axis: "right" }, { name: "Cancelled", color: "#c2700f", values: series.map((d) => d.cancelled), axis: "right" }]} />}
+              {!series.some((d) => d.revenue || d.signups || d.cancelled) ? <Empty title={A.per === "hour" ? "Nothing yet today" : "No sales or signups yet"} desc={A.per === "hour" ? "This fills in by itself, hour by hour, as your app sends signups and sales." : undefined} /> : <AreaChart per={A.per} labels={series.map((d) => d.label)} series={[{ name: "Sales (₹)", color: "#0f8a4b", values: series.map((d) => d.revenue), money: true }, { name: "Signups", color: "#17746e", values: series.map((d) => d.signups), axis: "right" }, { name: "Cancelled", color: "#db6c05", values: series.map((d) => d.cancelled), axis: "right" }]} />}
             </Card>
             <Card title="Sales by category" icon={<Layers />} info={<p>Purchase amounts in the selected dates (before refunds), split by course category. The category comes from Appx when a course is published, or is guessed from the course name. Press Details for each category&apos;s orders, buyers and refunds.</p>} actions={<Link href={qs({ tab: "products" })} className="btn btn-sm">Details</Link>}>
               {s.byCategory.length === 0 ? <Empty title="No sales yet" /> : <Donut money data={s.byCategory.map((r) => ({ label: r.label, value: r.revenue }))} />}
@@ -197,7 +197,7 @@ async function AnalyticsContent({ slug, sp, ctx, scope }: { slug: string; sp: Re
           </div>
           <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
             <Card title="Net sales by month" icon={<TrendingUp />} info={<p>Purchases minus refunds for each month in the selected dates, from your app&apos;s webhooks. Hover a column for orders and the amount refunded. The dashed line is your monthly goal.</p>} sub={A.goals.monthly ? "Dashed line: your monthly goal" : "Set a monthly goal to see the target line"}>
-              {s.months.length === 0 ? <Empty title="No sales yet" /> : <Columns money target={A.goals.monthly || undefined} color="#1d7a4c" data={s.months.map((m) => ({ label: fmtDate(new Date(m.label + "-15T12:00:00Z"), tz).replace(/^\d+ /, ""), value: m.net, hint: `${m.purchases} orders, ${money(m.refunded)} refunded` }))} />}
+              {s.months.length === 0 ? <Empty title="No sales yet" /> : <Columns money target={A.goals.monthly || undefined} color="#0f8a4b" data={s.months.map((m) => ({ label: fmtDate(new Date(m.label + "-15T12:00:00Z"), tz).replace(/^\d+ /, ""), value: m.net, hint: `${m.purchases} orders, ${money(m.refunded)} refunded` }))} />}
             </Card>
             <Card title="This month's goal" icon={<Target />} info={<ul><li><b>So far</b>: purchases minus refunds from the 1st of this calendar month until now, whatever dates are picked above.</li><li><b>Projected</b>: so far ÷ days passed × days in the month.</li><li>Type a goal and press Save; it also shows on the Growth plan.</li></ul>}>
               <div className="flex flex-wrap items-center gap-4">

@@ -222,8 +222,8 @@
   .period > a[aria-current] { background: var(--primary-fill); color: #fff; }
 
   /* Compact action icons. */
-  .ico { @apply rounded-full text-white; background-color: var(--ico, #1b4b85);  }
-  .ico-royal { --ico: #1b4b85; } .ico-peri { --ico: #b45309; } .ico-rose { --ico: #a63f3b; } .ico-violet { --ico: #0f5f5a; } .ico-sky { --ico: #1d6b45; } .ico-slate { --ico: #3a4657; }
+  .ico { @apply rounded-full text-white; background-color: var(--ico, #0d5bf0);  }
+  .ico-royal { --ico: #0d5bf0; } .ico-peri { --ico: #b45309; } .ico-rose { --ico: #a63f3b; } .ico-violet { --ico: #0f5f5a; } .ico-sky { --ico: #1d6b45; } .ico-slate { --ico: #3a4657; }
   .prose-lite p { @apply mb-3; }
   .prose-lite ul { @apply list-disc pl-5 mb-3; }
   .prose-lite ol { @apply list-decimal pl-5 mb-3; }

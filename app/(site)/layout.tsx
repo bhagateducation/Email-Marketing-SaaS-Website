@@ -16,7 +16,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const user = await currentUser();
   const b = await platformBrand();
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="site flex min-h-screen flex-col bg-page">
       <WebMcp />
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 btn">Skip to content</a>
       <SiteHeader signedIn={!!user} logo={<Logo name={b.name} logo={b.logo || undefined} />} />

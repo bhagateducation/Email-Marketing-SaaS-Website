@@ -72,7 +72,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
   return (
     <>
       <Link href={`/${slug}/automations`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All automations</Link>
-      <PageHeader icon={<WorkflowIcon />} tone="blue" title={wf.name} desc={wf.category === "welcome" ? "Keeps running after the student buys." : "Stops for a student as soon as they buy the course."}>
+      <PageHeader icon={<WorkflowIcon />} tone="violet" title={wf.name} desc={wf.category === "welcome" ? "Keeps running after the student buys." : "Stops for a student as soon as they buy the course."}>
         <Badge>{on ? "active" : wf.status === "draft" ? "draft" : "paused"}</Badge>
         {wf.status !== "draft" && wf.steps !== wf.draft_steps && <Badge tone="orange">unpublished changes</Badge>}
         {(() => {

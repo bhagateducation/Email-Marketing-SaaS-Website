@@ -43,7 +43,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <PageHeader info={HELP.campaigns} icon={tab === "templates" ? <LayoutTemplate /> : <Megaphone />} tone="blue" title={tab === "templates" ? "Email templates" : "Campaigns"} desc={tab === "templates" ? "Ready emails to start a campaign from. Change one here and use it as often as you like." : "One email to a group you choose, sent now or at a set time."}>
+      <PageHeader info={HELP.campaigns} icon={tab === "templates" ? <LayoutTemplate /> : <Megaphone />} tone="violet" title={tab === "templates" ? "Email templates" : "Campaigns"} desc={tab === "templates" ? "Ready emails to start a campaign from. Change one here and use it as often as you like." : "One email to a group you choose, sent now or at a set time."}>
         {tab === "templates" && <ActionButton action={addStarterTemplates.bind(null, slug)} className="btn"><Plus className="h-3.5 w-3.5" />Add ready-made</ActionButton>}
         {tab === "templates"
           ? <Modal label={<><Plus className="h-3.5 w-3.5" />New template</>} title="New template" className="btn-primary" wide="xl"><TemplateForm action={saveTemplate.bind(null, slug)} editor={editor} /></Modal>
