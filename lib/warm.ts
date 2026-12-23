@@ -7,7 +7,7 @@ import { spanOf } from "./range";
 /**
  * A restart or a deploy empties the numbers kept in memory. This counts the dashboard and Hot leads again before anyone opens
  * them, most opened first and one read at a time, so it never crowds out a visitor. Someone who opens a page meanwhile waits
- * for the read already running instead of starting a second one. Repeated before the kept numbers run out (lib/boot.ts).
+ * for the read already running instead of starting a second one. Runs once at start-up (lib/boot.ts).
  * shortcut: the first 3 businesses whose app sent something in the last day, as in warmReports.
  */
 export async function warmPages() {

@@ -54,12 +54,13 @@ async function initialize() {
     setTimeout(loop, r.claimed > 0 ? 200 : 5000).unref();
   };
   setTimeout(loop, 5000).unref();
-  // Deploys empty the numbers kept in memory. Fill them before anyone opens a page, and keep them filled: first the dashboard
-  // and Hot leads, then the reports, never side by side.
+  // Deploys empty the numbers kept in memory. Fill them once before anyone opens a page: first the dashboard and Hot leads,
+  // then the reports, never side by side. Not repeated on a timer: a 20-minute repeat read and parsed weeks of app events every
+  // time, which held up incoming webhooks (Appx) and caused lock-wait timeouts. After that, pages refresh their own numbers
+  // when opened (lib/memo.ts serves the last count for up to 30 minutes while it reads again in the background).
   const [{ warmPages }, { warmReports }] = await Promise.all([import("./warm"), import("./analytics")]);
   const warm = () => warmPages().then(warmReports).catch((e) => console.error("[warm]", e));
   setTimeout(warm, 1_000).unref();
-  setInterval(warm, 20 * 60_000).unref();
 }
 
 async function user(email: string, name: string, extra: Record<string, unknown> = {}) {
