@@ -89,7 +89,8 @@ async function FastCatalog({ slug, sp, ctx, span }: CatalogProps) {
             <td className="max-w-[220px]"><span className="block break-words font-semibold text-ink">{c.name}</span>{!c.active && <Badge tone="gray">inactive</Badge>}
               {c.purchase_url ? <a href={c.purchase_url} target="_blank" rel="noreferrer" className="block break-words text-[11px] text-brand">{c.purchase_url}</a> : <span className="text-[11px] text-amber-700">No purchase link</span>}</td>
             <td className="whitespace-nowrap">{money(c.fee)}</td>
-            <Suspense fallback={<><td>…</td><td>…</td><td>…</td></>}><CourseNumbers id={c.id} totals={totals} /></Suspense>
+            {/* Each number streams inside its own cell: a placeholder between <tr> and <td> is not valid HTML and made the browser redraw the page. */}
+            {(["leads", "enrolled", "sales"] as const).map((k) => <td key={k} className="whitespace-nowrap"><Suspense fallback="…"><CourseNumber id={c.id} totals={totals} of={k} /></Suspense></td>)}
             <td><SwitchToggle action={setCourseActive.bind(null, slug)} fields={{ id: c.id }} on={!!c.active} label={`${c.name}: ${c.active ? "active" : "inactive"}`} confirmOff={`"${c.name}" बंद करें? इस course की कोई automatic email नहीं जाएगी (जो line में हैं वो भी रुक जाएँगी)।`} /></td>
             <td className="text-right"><RecordEditor title="Edit course" record={c.name}><CourseForm slug={slug} c={{ id: c.id, name: c.name, fee: c.fee, purchase_url: c.purchase_url, kind: c.kind, description: c.description, active: !!c.active }} /></RecordEditor></td>
           </tr>)}
@@ -104,10 +105,11 @@ async function FastCatalog({ slug, sp, ctx, span }: CatalogProps) {
   </>;
 }
 
-async function CourseNumbers({ id, totals }: { id: number; totals: Promise<[Row[], Row[]]> }) {
-  const [leads, orders] = await totals;
-  const l = leads.find(r => r.course_id === id), o = orders.find(r => r.course_id === id);
-  return <><td>{l?.leads ?? 0}</td><td>{o?.enrolled ?? 0}{Number(o?.refunds) > 0 && <span className="ml-1 text-[11px] text-red-700">({o?.refunds} refunded)</span>}</td><td className="whitespace-nowrap">{money(o?.sales ?? 0)}</td></>;
+async function CourseNumber({ id, totals, of }: { id: number; totals: Promise<[Row[], Row[]]>; of: "leads" | "enrolled" | "sales" }) {
+  const [leads, orders] = await totals, o = orders.find(r => r.course_id === id);
+  if (of === "leads") return leads.find(r => r.course_id === id)?.leads ?? 0;
+  if (of === "sales") return money(o?.sales ?? 0);
+  return <>{o?.enrolled ?? 0}{Number(o?.refunds) > 0 && <span className="ml-1 text-[11px] text-red-700">({o?.refunds} refunded)</span>}</>;
 }
 
 async function CourseTile({ products, totals, missingLink, ...props }: {
@@ -164,7 +166,7 @@ async function CourseCatalog({ slug, sp, ctx, span }: CatalogProps) {
       {sp.tab === "insights" && shown.some((c) => Number(c.leads) || Number(c.enrolled)) && (
         <div className="mb-3 grid gap-2.5 lg:grid-cols-2">
           <Card title="Students by course" icon={<CurrentIcon />} sub={`Enrolled, with how many of the interested leads that is · ${span ? span.label : "All time"}`} info={<ul><li>Enrollments per course that were not refunded, in the period picked at the top (All time, Today, Yesterday…), top 8.</li><li>The percentage beside it is those enrollments ÷ leads that have this course on their record. A low number means interest that is not turning into sales.</li><li>Use the tiles above to show one product type.</li></ul>}>
-            <RankBars share color="#10b981" data={[...shown].sort((a, b) => Number(b.enrolled) - Number(a.enrolled)).slice(0, 8).map((c) => ({ key: String(c.id), label: String(c.name), value: Number(c.enrolled), sub: `· of ${Number(c.leads).toLocaleString("en-IN")} leads${Number(c.leads) ? ` (${((Number(c.enrolled) / Number(c.leads)) * 100).toFixed(Number(c.enrolled) / Number(c.leads) < 0.1 ? 1 : 0)}% convert)` : ""}` }))} />
+            <RankBars share color="#1d7a4c" data={[...shown].sort((a, b) => Number(b.enrolled) - Number(a.enrolled)).slice(0, 8).map((c) => ({ key: String(c.id), label: String(c.name), value: Number(c.enrolled), sub: `· of ${Number(c.leads).toLocaleString("en-IN")} leads${Number(c.leads) ? ` (${((Number(c.enrolled) / Number(c.leads)) * 100).toFixed(Number(c.enrolled) / Number(c.leads) < 0.1 ? 1 : 0)}% convert)` : ""}` }))} />
           </Card>
           <Card title="Where the interest is" icon={<CurrentIcon />} sub={`Leads by course · ${span ? span.label : "All time"}`} info={<p>Leads that came in during the period picked at the top, with each course on their record (the course they asked about or came in for), for the products shown. Compare it with Students by course to see which courses get interest but few sales.</p>}>
             <Donut sub="leads" data={[...shown].filter((c) => Number(c.leads) > 0).map((c) => ({ label: String(c.name), value: Number(c.leads) }))} />

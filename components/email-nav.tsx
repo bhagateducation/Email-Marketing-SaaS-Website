@@ -1,75 +1,60 @@
 import Link from "@/components/panel-link";
-import { BarChart3, Bot, Crosshair, Filter, Inbox, LayoutTemplate, Mail, Megaphone, Palette, PieChart, Radio, Settings2, Smartphone, ToggleRight, TriangleAlert, Workflow } from "@/components/ico";
+import { BarChart3, LayoutTemplate, Mail, Megaphone, Settings2, Workflow } from "@/components/ico";
 import type { Perm } from "@/lib/perm";
 import { LinkSpinner } from "@/components/client";
 
-type Tab = [key: string, href: string, label: string, icon: typeof Mail, perm: Perm];
+type Place = [key: string, href: string, label: string, icon: typeof Mail, perm: Perm];
+type Page = [key: string, href: string, label: string, perm: Perm];
 
-export const EMAIL_SECTIONS = {
-  reports: [
-    ["summary", "/emails?tab=overview", "Summary", PieChart, "campaigns.manage"],
-    ["performance", "/reports", "Performance", BarChart3, "reports.view"],
-    ["conversion", "/reports?tab=conversion", "Enquiry to enrollment", Filter, "reports.view"],
-  ],
-  campaigns: [
-    ["campaigns", "/campaigns", "Campaigns", Megaphone, "campaigns.manage"],
-    ["templates", "/campaigns?tab=templates", "Templates", LayoutTemplate, "campaigns.manage"],
-    ["automations", "/automations", "Automations", Workflow, "automations.manage"],
-    ["target", "/emails?tab=target", "Audiences", Crosshair, "campaigns.manage"],
-  ],
-  settings: [
-    ["delivery", "/emails?tab=settings", "Delivery & daily report", Settings2, "campaigns.manage"],
-    ["design", "/emails?tab=design", "Email design & footer", Palette, "settings.manage"],
-  ],
-} satisfies Record<string, Tab[]>;
-
-/** Automation destinations share the same navigation strip as campaign pages. */
-export const AUTOMATION_TABS: Tab[] = [
-  ["workflows", "/automations", "Workflows", Workflow, "automations.manage"],
-  ["insights", "/automations?view=insights", "Insights", PieChart, "automations.manage"],
-  ["app", "/appx-marketing", "From your app", Smartphone, "campaigns.manage"],
-  ["switches", "/email-automation", "Email switches", ToggleRight, "automations.manage"],
-  ["runs", "/automations?tab=runs", "Runs", Bot, "automations.manage"],
-  ["failed", "/automations?tab=failed", "Failed jobs", TriangleAlert, "automations.manage"],
-];
-
-const PLACES: [key: string, href: string, label: string, icon: typeof Mail, perm: Perm][] = [
-  ["live", "/emails", "Live dashboard", Radio, "campaigns.manage"],
-  ["reports", "/reports", "Reports", BarChart3, "reports.view"],
+/** The six places of Email. Every email page belongs to exactly one, and shows this one menu. */
+const PLACES: Place[] = [
+  ["home", "/emails", "Sending", Mail, "campaigns.manage"],
   ["campaigns", "/campaigns", "Campaigns", Megaphone, "campaigns.manage"],
-  ["log", "/emails?tab=log", "Email logs", Inbox, "campaigns.manage"],
+  ["automations", "/automations", "Automations", Workflow, "automations.manage"],
+  ["templates", "/campaigns?tab=templates", "Templates", LayoutTemplate, "campaigns.manage"],
+  ["reports", "/reports", "Reports", BarChart3, "reports.view"],
   ["settings", "/emails?tab=settings", "Settings", Settings2, "campaigns.manage"],
 ];
+/** Pages inside a place. A place with one page shows no second row. */
+const PAGES: Record<string, Page[]> = {
+  campaigns: [["campaigns", "/campaigns", "All campaigns", "campaigns.manage"], ["target", "/emails?tab=target", "Who to email", "campaigns.manage"]],
+  automations: [
+    ["workflows", "/automations", "All automations", "automations.manage"],
+    ["insights", "/automations?view=insights", "Results", "automations.manage"],
+    ["runs", "/automations?tab=runs", "Activity", "automations.manage"],
+    ["switches", "/email-automation", "On / off", "automations.manage"],
+  ],
+  reports: [
+    ["performance", "/reports", "Performance", "reports.view"],
+    ["log", "/emails?tab=log", "Every email", "campaigns.manage"],
+    ["conversion", "/reports?tab=conversion", "Enquiry to sale", "reports.view"],
+  ],
+  settings: [["delivery", "/emails?tab=settings", "Sending rules", "campaigns.manage"], ["design", "/emails?tab=design", "Design and footer", "settings.manage"]],
+};
+export type EmailSection = "home" | "campaigns" | "automations" | "templates" | "reports" | "settings";
 
-export function EmailNav({ slug, section, current, can, note, hrefs }: { slug: string; section: keyof typeof EMAIL_SECTIONS | "live" | "log"; current?: string; can: (p: Perm) => boolean; note?: Record<string, string>; hrefs?: Record<string, string> }) {
-  const places = PLACES.flatMap(([key, href, label, Icon, perm]): [string, string, string, typeof Mail][] =>
-    can(perm) ? [[key, href, label, Icon]] : key === "campaigns" && can("automations.manage") ? [[key, "/automations", label, Icon]] : []);
-  const tabs = section === "live" || section === "log" ? [] : (EMAIL_SECTIONS[section] as Tab[]).filter(([, , , , perm]) => can(perm));
-  const isAutomation = section === "campaigns" && AUTOMATION_TABS.some(([key]) => key === current);
-  const automationTabs = isAutomation ? AUTOMATION_TABS.filter(([, , , , perm]) => can(perm)) : [];
-
+export function EmailNav({ slug, section, current, can }: { slug: string; section: EmailSection; current?: string; can: (p: Perm) => boolean }) {
+  // Someone who can open the email log but not the reports still reaches it: Reports then opens on the log.
+  const places = PLACES.flatMap(([key, href, label, Icon, perm]): [string, string, string, typeof Mail][] => {
+    if (can(perm)) return [[key, href, label, Icon]];
+    const page = (PAGES[key] ?? []).find(([, , , p]) => can(p));
+    return page ? [[key, page[1], label, Icon]] : [];
+  });
+  const pages = (PAGES[section] ?? []).filter(([, , , perm]) => can(perm));
+  if (places.length < 2 && pages.length < 2) return null;
   return (
-    <nav className="email-nav" aria-label="Email Marketing navigation">
+    <nav className="email-nav" aria-label="Email menu">
       {places.length > 1 && (
-        <div className="email-nav__primary" aria-label="Email sections">
+        <div className="email-nav__primary">
           {places.map(([key, href, label, Icon]) => (
-            <Link key={key} href={`/${slug}${href}`} aria-current={key === section ? "page" : undefined} className="email-nav__place">
-              <Icon aria-hidden />{label}<LinkSpinner />
-            </Link>
+            <Link key={key} href={`/${slug}${href}`} aria-current={key === section ? "page" : undefined} className="email-nav__place"><Icon aria-hidden />{label}<LinkSpinner /></Link>
           ))}
         </div>
       )}
-      {(tabs.length > 1 || automationTabs.length > 0) && (
-        <div className="email-nav__context" aria-label={isAutomation ? "Campaign and automation pages" : `Email ${section} pages`}>
+      {pages.length > 1 && (
+        <div className="email-nav__context">
           <div className="email-nav__links">
-            {tabs.map(([key, href, label, Icon]) => {
-              const selected = isAutomation ? key === "automations" : key === current;
-              return <Link key={key} href={`/${slug}${hrefs?.[key] ?? href}`} aria-current={selected ? "page" : undefined} className="email-nav__link" data-parent={selected && isAutomation ? "true" : undefined}><Icon aria-hidden />{label}<LinkSpinner /></Link>;
-            })}
-            {automationTabs.length > 0 && <span className="email-nav__divider" aria-hidden />}
-            {automationTabs.map(([key, href, label, Icon]) => (
-              <Link key={key} href={`/${slug}${hrefs?.[key] ?? href}`} aria-current={key === current ? "page" : undefined} className="email-nav__link"><Icon aria-hidden />{label}{note?.[key] && <span className="email-nav__count">{note[key]}</span>}<LinkSpinner /></Link>
-            ))}
+            {pages.map(([key, href, label]) => <Link key={key} href={`/${slug}${href}`} aria-current={key === current ? "page" : undefined} className="email-nav__link">{label}<LinkSpinner /></Link>)}
           </div>
         </div>
       )}

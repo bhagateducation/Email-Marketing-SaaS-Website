@@ -75,7 +75,7 @@ async function GrowthResults({ ctx, slug, sp, scope }: { ctx: Awaited<ReturnType
     <>
       <div className="stagger mb-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
         <Card title="Growth health" icon={<Gauge />} info={<><p>The average of four scores from 0 to 100, from your app data for the selected period:</p><ul><li><b>Signup → purchase</b>: share of students who reached the app and bought, × 4 (25% or more scores 100).</li><li><b>Payment recovery</b>: share of cancelled payments where the student later bought the same course, × 2 (50% scores 100; 100 when nothing was cancelled).</li><li><b>Refunds kept low</b>: 100 minus refunds ÷ purchases × 5 (20% refunds scores 0).</li><li><b>Repeat buyers</b>: share of buyers with more than one purchase, × 4.</li></ul></>}>
-          <div className="flex items-center gap-4"><Ring size={88} pct={health} color={health >= 70 ? "#10b981" : health >= 40 ? "#f59e0b" : "#ef4444"} />
+          <div className="flex items-center gap-4"><Ring size={88} pct={health} color={health >= 70 ? "#1d7a4c" : health >= 40 ? "#c2700f" : "#c0392b"} />
           <ul className="min-w-0 flex-1 space-y-1 text-xs">{parts.map(([l, v]) => <li key={l} className="flex justify-between"><span>{l}</span><b className="tabular-nums text-ink">{Math.round(Math.min(100, v))}</b></li>)}</ul></div>
         </Card>
         <div className="metric-grid">
@@ -89,10 +89,10 @@ async function GrowthResults({ ctx, slug, sp, scope }: { ctx: Awaited<ReturnType
       {(s.months.length > 0 || s.funnel.reached > 0) && (
         <div className="mb-3 grid gap-3 lg:grid-cols-[1.5fr_1fr]">
           <Card title="Sales by month" icon={<Target />} info={<p>App purchases minus refunds for each month, last 12 months with sales. The dashed line is your monthly goal, set in Analytics → Revenue. Hover a column for the number of orders.</p>} sub={A.goals.monthly ? `Net of refunds · goal ${money(A.goals.monthly)} a month` : "Net of refunds · set a monthly goal in Analytics to see it here"}>
-            {s.months.length === 0 ? <Empty title="No sales yet" /> : <Columns money color="#10b981" name="Net sales" height={150} target={A.goals.monthly || undefined} data={s.months.slice(-12).map((m) => ({ label: fmtDate(new Date(`${m.label}-15T12:00:00Z`), ctx.ws.timezone).replace(/^\d+ /, ""), value: m.net, hint: `${m.purchases} orders` }))} />}
+            {s.months.length === 0 ? <Empty title="No sales yet" /> : <Columns money color="#1d7a4c" name="Net sales" height={150} target={A.goals.monthly || undefined} data={s.months.slice(-12).map((m) => ({ label: fmtDate(new Date(`${m.label}-15T12:00:00Z`), ctx.ws.timezone).replace(/^\d+ /, ""), value: m.net, hint: `${m.purchases} orders` }))} />}
           </Card>
           <Card title="Signup to purchase" icon={<Rocket />} sub="Each student counted once" info={<ul><li><b>Reached the app</b>: different students (by email) with an app signup, demo request or contact enquiry in this period.</li><li><b>Bought</b>: how many of those students also have a purchase.</li><li>A low last step is your biggest sales opportunity: email or call the ones who did not buy.</li></ul>}>
-            <Funnel steps={[{ label: "Reached the app", value: s.funnel.reached, note: `${s.funnel.demo.toLocaleString("en-IN")} of them attended a demo` }, { label: "Bought", value: s.funnel.bought, color: "#10b981" }]} />
+            <Funnel steps={[{ label: "Reached the app", value: s.funnel.reached, note: `${s.funnel.demo.toLocaleString("en-IN")} of them attended a demo` }, { label: "Bought", value: s.funnel.bought, color: "#1d7a4c" }]} />
           </Card>
         </div>
       )}

@@ -15,3 +15,6 @@ export function stateId(text: string): string | null {
   return BY_SLUG.get(s) ?? ALIAS[s] ?? null;
 }
 export const stateName = (id: string) => INDIA_STATES.find((s) => s[1] === id)?.[0] ?? id;
+
+/** A point well inside each state on the map (viewBox units), for the live dots. Worked out once from the outlines. */
+export const STATE_AT: Record<string, [number, number]> = { an: [516, 572], ap: [224, 527], ar: [555, 214], as: [522, 268], br: [377, 281], ch: [180, 160], ct: [312, 344], dn: [101, 405], dd: [55, 389], dl: [187, 210], ga: [124, 510], gj: [76, 331], hr: [169, 201], hp: [191, 130], jk: [160, 66], jh: [351, 329], ka: [157, 507], kl: [181, 641], mp: [242, 340], mh: [153, 424], mn: [536, 305], ml: [470, 283], mz: [517, 327], nl: [554, 270], or: [345, 393], py: [243, 607], pb: [153, 161], rj: [119, 251], sk: [424, 238], tn: [212, 610], tg: [226, 457], tr: [490, 326], up: [259, 251], ut: [233, 173], wb: [405, 339] };

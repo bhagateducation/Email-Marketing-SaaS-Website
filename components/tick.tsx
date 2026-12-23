@@ -1,6 +1,6 @@
 // The panel's one "done / included / OK" mark: an open green ring with a brush-stroke tick that breaks out of it.
 // Plain inline SVG, sized by the caller's h-/w- classes (default 1em), so it costs no image request.
-export function Tick({ className = "h-4 w-4", color = "#16a34a", label }: { className?: string; color?: string; label?: string }) {
+export function Tick({ className = "h-4 w-4", color = "#1d7a4c", label }: { className?: string; color?: string; label?: string }) {
   return (
     <svg viewBox="0 0 100 100" className={`shrink-0 ${className}`} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} focusable="false">
       {/* ring with a gap at the top right where the tick leaves it */}

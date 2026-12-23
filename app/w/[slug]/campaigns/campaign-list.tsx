@@ -1,5 +1,6 @@
 import Link from "@/components/panel-link";
 import { Badge, Card, Empty, Stat, Table } from "@/components/ui";
+import { PenLine } from "@/components/ico";
 import { one, q } from "@/lib/db";
 import { memo } from "@/lib/memo";
 import { fmtDate } from "@/lib/pure";
@@ -27,7 +28,7 @@ export async function CampaignList({ id, slug, tz, page }: { id: number; slug: s
   return <>
     <div className="metric-grid mb-3">
       <Stat label="Campaigns" value={summary.total} />
-      <Stat label="Drafts" value={summary.drafts} tone="orange" />
+      <Stat label="Drafts" value={summary.drafts} tone="orange" icon={<PenLine />} />
       <Stat label="Sent campaigns" value={summary.sent} tone="green" />
       <Stat label="Email clicks" value={summary.clicks.toLocaleString("en-IN")} tone="purple" />
     </div>

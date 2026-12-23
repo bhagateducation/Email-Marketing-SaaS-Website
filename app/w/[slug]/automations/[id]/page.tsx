@@ -36,21 +36,10 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
   const action = saveWorkflow.bind(null, slug);
   // Same rule as the list: active but its email type or the main switch is off means nothing sends.
   const on = wf.status === "active" && autoMailAllowed(ctx.ws.automail, wf.trigger_type);
-  return (
-    <>
-      <Link href={`/${slug}/automations`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All workflows</Link>
-      <PageHeader icon={<WorkflowIcon />} tone="purple" title={wf.name} desc={wf.category === "welcome" ? "Welcome flow: keeps running after enrollment." : "Admissions flow: stops for a lead as soon as they enroll in the course."}>
-        <Badge>{on ? "active" : wf.status === "draft" ? "draft" : "paused"}</Badge>
-        {wf.status !== "draft" && wf.steps !== wf.draft_steps && <Badge tone="orange">unpublished changes</Badge>}
-        {(() => {
-          // Switch: on = the draft holds the recommended steps and emails (new Soft Pastel designs); off = back to the published version.
-          const rec = WORKFLOW_TEMPLATES.find((t) => t.name === wf.name && t.trigger_type === wf.trigger_type);
-          return rec && <label className="flex items-center gap-2 text-[12.5px] font-semibold text-ink"><SwitchToggle action={useRecommendedEmails.bind(null, slug)} fields={{ id: wf.id }} on={wf.draft_steps === JSON.stringify(rec.steps)} label="Recommended emails" confirmOn="इस workflow के draft में recommended steps और emails (नया Soft Pastel design, payment link button) डालें? Publish करने तक students के लिए कुछ नहीं बदलेगा।" confirmOff="Draft को published version पर वापस ले आएँ?" />Recommended emails</label>;
-        })()}
-        {(wf.status === "active" || wf.status === "paused") && <SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: wf.id }} on={on} label={`${wf.name}: ${on ? "on" : "off"}`} confirmOn="Switch this automation on? It will email students for new events." />}
-        <ActionButton action={action} fields={{ id: wf.id, intent: "delete" }} confirm="Delete this workflow? Runs in progress are cancelled." className="btn-danger">Delete</ActionButton>
-      </PageHeader>
-      <Card className="mb-3" title="How emails go out" icon={<Hand />}
+  // Sending by hand is the exception: its card leads only while it is in use, otherwise the steps come first.
+  const first = manual || Number(held.total) > 0;
+  const byHand = (
+      <Card className={first ? "mb-3" : "mt-3"} title="How emails go out" icon={<Hand />}
         actions={<label className="flex items-center gap-2 text-[12.5px] font-semibold text-ink"><SwitchToggle action={workflowMode.bind(null, slug)} fields={{ id: wf.id }} on={manual} label="Send by hand" confirmOn="Switch to sending by hand? New students are collected here and nobody is emailed until you press Send." confirmOff="Go back to automatic sending? New events will email students on this workflow's own timing." />Send by hand</label>}
         sub={manual ? "By hand: new students are collected here. Pick an email and a period, then press Send." : "Automatic (default): every email goes out by itself, on the waits set in the steps below."}>
         {(manual || Number(held.total) > 0) ? (
@@ -79,6 +68,22 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
           </div>
         ) : <p className="text-[12.5px] text-copy">Switch on <b className="text-ink">Send by hand</b> to decide yourself when this workflow&apos;s emails go: at a fixed time, for students from a day or several days. You can use it for any workflow, for example one for test series and another for courses.</p>}
       </Card>
+  );
+  return (
+    <>
+      <Link href={`/${slug}/automations`} className="mb-2 inline-flex items-center gap-1 text-[12px] font-semibold text-mute hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All automations</Link>
+      <PageHeader icon={<WorkflowIcon />} tone="blue" title={wf.name} desc={wf.category === "welcome" ? "Keeps running after the student buys." : "Stops for a student as soon as they buy the course."}>
+        <Badge>{on ? "active" : wf.status === "draft" ? "draft" : "paused"}</Badge>
+        {wf.status !== "draft" && wf.steps !== wf.draft_steps && <Badge tone="orange">unpublished changes</Badge>}
+        {(() => {
+          // Switch: on = the draft holds the recommended steps and emails (new Soft Pastel designs); off = back to the published version.
+          const rec = WORKFLOW_TEMPLATES.find((t) => t.name === wf.name && t.trigger_type === wf.trigger_type);
+          return rec && <label className="flex items-center gap-2 text-[12.5px] font-semibold text-ink"><SwitchToggle action={useRecommendedEmails.bind(null, slug)} fields={{ id: wf.id }} on={wf.draft_steps === JSON.stringify(rec.steps)} label="Recommended emails" confirmOn="इस workflow के draft में recommended steps और emails (नया Soft Pastel design, payment link button) डालें? Publish करने तक students के लिए कुछ नहीं बदलेगा।" confirmOff="Draft को published version पर वापस ले आएँ?" />Recommended emails</label>;
+        })()}
+        {(wf.status === "active" || wf.status === "paused") && <SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: wf.id }} on={on} label={`${wf.name}: ${on ? "on" : "off"}`} confirmOn="Switch this automation on? It will email students for new events." />}
+        <ActionButton action={action} fields={{ id: wf.id, intent: "delete" }} confirm="Delete this workflow? Runs in progress are cancelled." className="btn-danger">Delete</ActionButton>
+      </PageHeader>
+      {first && byHand}
       <Card>
         <WorkflowEditor
           key={sha256(String(wf.draft_steps))}
@@ -90,6 +95,7 @@ export default async function Workflow({ params }: { params: Promise<{ slug: str
           wf={{ id: wf.id, name: wf.name, trigger_type: wf.trigger_type, status: wf.status, steps: pj(wf.draft_steps, []), course_id: cfg.course_id ?? "", kind: cfg.kind ?? "", days_before: cfg.days_before ?? 7, timer_hours: cfg.timer_hours ?? 2 }}
         />
       </Card>
+      {!first && byHand}
     </>
   );
 }

@@ -1,18 +1,28 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { INDIA_STATES, INDIA_VIEWBOX } from "@/lib/india-paths";
+import { STATE_AT } from "@/lib/india";
 import { Count } from "@/components/count";
 
 export type GeoRow = { id: string; name: string; sales: number; revenue: number; signups: number };
+export type GeoEvent = { key: string; id: string; name: string; sale: boolean; amount: number; at: string };
 const inr = (v: number) => "₹" + new Intl.NumberFormat("en-IN").format(Math.round(v));
 const num = (v: number) => new Intl.NumberFormat("en-IN").format(v);
+const ago = (iso: string, now: number) => {
+  const m = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.floor(m / 60) + " h ago" : Math.floor(m / 1440) + (m < 2880 ? " day ago" : " days ago");
+};
+const [VW, VH] = INDIA_VIEWBOX.split(" ").slice(2).map(Number);
 
 /**
  * India by state: the darker the state, the more it sells (or, with the other tab, the more students it sent). Touch or hover a
  * state for its numbers. A state whose sales went up since the last live refresh pulses once. The list beside the map is the
  * same data as text, so nothing depends on seeing the colours.
+ *
+ * With `live`, the newest sales and signups play on the map one after another: a dot in the state, and a small card saying what
+ * happened there and when. A new event that arrives with a live refresh is shown at once.
  */
-export function IndiaMap({ rows, period }: { rows: GeoRow[]; period: string }) {
+export function IndiaMap({ rows, period, live }: { rows: GeoRow[]; period: string; live?: GeoEvent[] }) {
   const [metric, setMetric] = useState<"revenue" | "signups">("revenue");
   const [pick, setPick] = useState<string | null>(null);
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
@@ -32,11 +42,29 @@ export function IndiaMap({ rows, period }: { rows: GeoRow[]; period: string }) {
     const t = setTimeout(() => setPulse(new Set()), 2200);
     return () => clearTimeout(t);
   }, [rows]);
+  // The live feed: which event the map is showing. `now` is set after the first paint, so server and browser agree on the text.
+  const feed = live ?? [], [turn, setTurn] = useState(0), [now, setNow] = useState(0), newest = feed[0]?.key;
+  useEffect(() => { setTurn(0); }, [newest]);
+  useEffect(() => {
+    setNow(Date.now());
+    if (feed.length < 2 || pick || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => { if (document.hidden) return; setTurn((x) => (x + 1) % feed.length); setNow(Date.now()); }, 3200);
+    return () => clearInterval(t);
+  }, [feed.length, pick, newest]);
+  const on = feed[turn] ?? feed[0], at = on && STATE_AT[on.id];
+  const dots = [...new Map([...feed].reverse().map((e) => [e.id, e])).values()];
+  const sum = rows.reduce((a, r) => ({ rev: a.rev + r.revenue, sales: a.sales + r.sales, joined: a.joined + r.signups }), { rev: 0, sales: 0, joined: 0 });
   const total = rows.reduce((a, r) => a + value(r), 0), shown = byId.get(pick ?? "") ?? ranked[0];
-  const top = ranked.slice(0, 7);
+  const top = ranked.slice(0, live?.length ? 5 : 7);
   return (
+    <>
+    {live && <div className="geo-totals">
+      <div>Sales<b><Count value={sum.rev} prefix="₹" /></b></div><div>Orders<b><Count value={sum.sales} /></b></div>
+      <div>New students<b><Count value={sum.joined} /></b></div><div>States active<b><Count value={rows.length} /></b></div>
+    </div>}
     <div className="geo">
       <div className="geo-map">
+        <div className="geo-stage">
         <svg viewBox={INDIA_VIEWBOX} role="group" aria-label={"India map, " + (metric === "revenue" ? "sales" : "students") + " by state"} onMouseLeave={() => setPick(null)}>
           {INDIA_STATES.map(([name, id, d]) => {
             const r = byId.get(id);
@@ -44,7 +72,11 @@ export function IndiaMap({ rows, period }: { rows: GeoRow[]; period: string }) {
               role="img" aria-label={name + (r ? ", " + inr(r.revenue) + " from " + num(r.sales) + " sales, " + num(r.signups) + " students" : ", none")}
               onMouseEnter={() => setPick(id)} onFocus={() => setPick(id)} onClick={() => setPick(id)}><title>{name}</title></path>;
           })}
+          {dots.map((e) => STATE_AT[e.id] && <circle key={e.id} className="geo-dot" data-k={e.sale ? "sale" : "join"} cx={STATE_AT[e.id][0]} cy={STATE_AT[e.id][1]} r="6" />)}
+          {at && <circle key={on.key} className="geo-ring" data-k={on.sale ? "sale" : "join"} cx={at[0]} cy={at[1]} r="8" />}
         </svg>
+        {at && !pick && <div key={on.key} className="geo-pop" style={{ left: `clamp(80px, ${(100 * at[0]) / VW}%, calc(100% - 80px))`, top: (100 * at[1]) / VH + "%" }} aria-hidden><b>{on.sale ? inr(on.amount) + " sale" : "New student"}</b><span>{on.name}{now ? " · " + ago(on.at, now) : ""}</span></div>}
+        </div>
         <div className="geo-legend" aria-hidden><span>Less</span>{[1, 2, 3, 4, 5].map((l) => <i key={l} className="geo-s" data-l={l} />)}<span>More</span></div>
       </div>
       <div className="geo-side">
@@ -68,9 +100,18 @@ export function IndiaMap({ rows, period }: { rows: GeoRow[]; period: string }) {
             </li>
           ))}
         </ol>
+        {feed.length > 0 && (
+          <div className="geo-feed">
+            <h3><span className="live-dot h-2 w-2 rounded-full bg-emerald-600" aria-hidden />Happening now</h3>
+            <ul>{feed.slice(0, 5).map((e) => (
+              <li key={e.key} data-k={e.sale ? "sale" : "join"} data-on={e.key === on.key || undefined}><i aria-hidden /><span className="min-w-0 truncate"><b>{e.sale ? inr(e.amount) + " sale" : "New student"}</b> from {e.name}</span><time dateTime={e.at}>{now ? ago(e.at, now) : ""}</time></li>
+            ))}</ul>
+          </div>
+        )}
         {ranked.length > top.length && <p className="geo-more">+ {ranked.length - top.length} more states · {metric === "revenue" ? inr(total) : num(total)} in all</p>}
         <p className="geo-credit">Map: @svg-maps/india, CC BY 4.0</p>
       </div>
     </div>
+    </>
   );
 }

@@ -6,18 +6,19 @@ import { restyle as restyleHtml, type LayoutOverrides, type Style } from "@/lib/
 import { kitForTrigger } from "@/lib/pastel-kits";
 import { KINDS as PRODUCT_KINDS } from "@/lib/kinds";
 import { useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Clock, GitBranch, Mail, Plus, Tag, Trash2, UserCheck, Zap } from "@/components/ico";
+import { ArrowDown, ArrowUp, ChevronDown, Clock, GitBranch, Mail, Plus, Tag, Trash2, UserCheck, Zap } from "@/components/ico";
+import { bitOf, startsAfter } from "@/lib/flow";
 import { ActionForm, toast, type Result } from "./client";
 import { LabelIcon } from "./icons";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Step = Record<string, any>;
 const KINDS: [string, string, typeof Mail, string, Step][] = [
-  ["email", "Send email", Mail, "bg-violet-500", { type: "email", subject: "", html: "<p>Hi {{first_name|there}},</p>" }],
-  ["delay", "Wait", Clock, "bg-amber-500", { type: "delay", mode: "for", amount: 1, unit: "days" }],
-  ["condition", "Continue only if", GitBranch, "bg-teal-500", { type: "condition", field: "enrolled", op: "is_not", value: "yes" }],
-  ["tag", "Add tag", Tag, "bg-pink-500", { type: "tag", tag: "" }],
-  ["status", "Set status", UserCheck, "bg-emerald-500", { type: "status", status: "contacted" }],
+  ["email", "Send email", Mail, "var(--gem-blue)", { type: "email", subject: "", html: "<p>Hi {{first_name|there}},</p>" }],
+  ["delay", "Wait", Clock, "var(--gem-amber)", { type: "delay", mode: "for", amount: 1, unit: "days" }],
+  ["condition", "Continue only if", GitBranch, "var(--gem-violet)", { type: "condition", field: "enrolled", op: "is_not", value: "yes" }],
+  ["tag", "Add tag", Tag, "var(--gem-gray)", { type: "tag", tag: "" }],
+  ["status", "Set status", UserCheck, "var(--gem-green)", { type: "status", status: "contacted" }],
 ];
 const STATUSES = ["new", "contacted", "qualified", "demo", "enrolled", "lost"];
 
@@ -35,6 +36,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
   const nextKey = useRef(wf.steps.length);
   const [steps, setSteps] = useState(() => wf.steps.map((step, key) => ({ key, step })));
   const [trig, setTrig] = useState(wf.trigger_type);
+  const [open, setOpen] = useState<number | null>(wf.steps.length === 1 ? 0 : null); // the one step being edited; the rest are one line each
   const [ver, setVer] = useState(0); // remounts the email designers after their HTML is replaced from outside
   // One email's style on every email of this workflow (saved with Save) and, on the server, of every other workflow.
   const applyStyle = async (style: Style) => {
@@ -49,7 +51,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
     setSteps((all) => all.map((row) => row.key === key ? { key, step: { ...row.step, ...patch } } : row));
   };
   const move = (i: number, by: number) => { const n = [...steps]; const [x] = n.splice(i, 1); n.splice(i + by, 0, x); setSteps(n); };
-  const add = (i: number, kind: string) => { const n = [...steps]; n.splice(i, 0, { key: nextKey.current++, step: { ...KINDS.find((k) => k[0] === kind)![4] } }); setSteps(n); };
+  const add = (i: number, kind: string) => { const n = [...steps], key = nextKey.current++; setOpen(key); n.splice(i, 0, { key, step: { ...KINDS.find((k) => k[0] === kind)![4] } }); setSteps(n); };
 
   const Adder = ({ at }: { at: number }) => (
     <div className="flex flex-col items-center">
@@ -59,7 +61,7 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
         <div className="relative z-40 mt-1 w-44 @[480px]/flow:absolute @[480px]/flow:left-1/2 @[480px]/flow:-translate-x-1/2 rounded-xl border border-line bg-white p-1 shadow-pop">
           {KINDS.map(([k, label, Icon, bg]) => (
             <button key={k} type="button" className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] text-ink hover:bg-gray-50" onClick={(e) => { add(at, k); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
-              <span className={`flex h-5 w-5 items-center justify-center rounded-full text-white ${bg}`}><Icon className="h-3 w-3" /></span>{label}
+              <span className="grid h-6 w-6 place-items-center rounded-md text-white" style={{ background: bg }}><Icon className="h-3.5 w-3.5" /></span>{label}
             </button>
           ))}
         </div>
@@ -68,19 +70,21 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
     </div>
   );
 
+  const when = startsAfter(steps.map(({ step }) => step) as never), summary = (s: Step) => s.type === "email" ? String(s.subject || "No subject yet") : bitOf(s as never).label;
   return (
     <ActionForm action={action} className="@container/flow min-w-0 space-y-3 [overflow-wrap:anywhere]">
       <input type="hidden" name="id" value={wf.id} />
       <input type="hidden" name="steps" value={JSON.stringify(steps.map(({ step }) => step))} />
-      <div className="mx-auto min-w-0 max-w-3xl">
-        <label className="mb-3 block"><span className="label"><LabelIcon text="Workflow name" />Workflow name<span className="text-red-600"> *</span></span><input name="name" defaultValue={wf.name} maxLength={160} required className="input" /></label>
-        <div className="card border-indigo-200 p-3">
-          <div className="mb-2 flex items-center gap-2 text-[12.5px] font-semibold text-ink"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-500 text-white"><Zap className="h-3.5 w-3.5" /></span>Trigger: when this happens</div>
+      <div className="grid min-w-0 items-start gap-4 @[860px]/flow:grid-cols-[320px_minmax(0,1fr)] @[860px]/flow:gap-6">
+        <div className="min-w-0 space-y-3">
+        <label className="block"><span className="label"><LabelIcon text="Workflow name" />Workflow name<span className="text-red-600"> *</span></span><input name="name" defaultValue={wf.name} maxLength={160} required className="input" /></label>
+        <div className="rounded-xl border border-line bg-[var(--card2)] p-3">
+          <div className="mb-2 flex items-center gap-2 text-[12.5px] font-semibold text-ink"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[var(--gem-green)] text-white"><Zap className="h-4 w-4" /></span>Starts when</div>
           <select name="trigger_type" value={trig} onChange={(e) => setTrig(e.target.value)} className="input" aria-label="Trigger">
             {triggers.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
           <p className="hint">{triggers.find((t) => t[0] === trig)?.[2]}</p>
-          <div className="mt-2 grid grid-cols-1 gap-2 @[480px]/flow:grid-cols-2 [&>*]:min-w-0">
+          <div className="mt-2 grid grid-cols-1 gap-2.5 @[480px]/flow:grid-cols-2 @[860px]/flow:grid-cols-1 [&>*]:min-w-0">
             <label className="block"><span className="label"><LabelIcon text="Only for course" />Only for course</span>
               <select name="trigger_course_id" defaultValue={wf.course_id} className="input"><option value="">Any course</option>{courses.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
             </label>
@@ -91,21 +95,29 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
             {trig === "batch.launch" && <label className="block"><span className="label"><LabelIcon text="Days before batch start" />Days before batch start</span><input name="days_before" type="number" min={1} max={60} defaultValue={wf.days_before} className="input" /></label>}
           </div>
         </div>
+        </div>
+        <div className="min-w-0">
+        <div className="mb-1 flex flex-wrap items-baseline gap-x-2"><h3 className="text-[14px] font-bold text-ink">What happens</h3><span className="text-[12px] text-mute">{steps.length ? `${steps.length} step${steps.length === 1 ? "" : "s"}, ${steps.filter(({ step }) => step.type === "email").length} email${steps.filter(({ step }) => step.type === "email").length === 1 ? "" : "s"}. Press a step to change it.` : "Press + to add the first step."}</span></div>
         {steps.map(({ key, step: s }, i) => {
           const [, label, Icon, bg] = KINDS.find((k) => k[0] === s.type) ?? KINDS[0];
           return (
             <div key={key}>
               <Adder at={i} />
-              <div className="card p-3">
-                <div className="mb-2 flex items-center gap-2">
-                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white ${bg}`}><Icon className="h-3.5 w-3.5" /></span>
-                  <span className="text-[12.5px] font-semibold text-ink">{i + 1}. {label}</span>
-                  <span className="ml-auto flex shrink-0 gap-0.5">
-                    <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="grid size-9 place-items-center rounded-lg text-ink hover:bg-gray-100 disabled:opacity-30" aria-label="Move step up"><ArrowUp className="h-3.5 w-3.5" /></button>
-                    <button type="button" disabled={i === steps.length - 1} onClick={() => move(i, 1)} className="grid size-9 place-items-center rounded-lg text-ink hover:bg-gray-100 disabled:opacity-30" aria-label="Move step down"><ArrowDown className="h-3.5 w-3.5" /></button>
-                    <button type="button" onClick={() => setSteps(steps.filter((_, j) => j !== i))} className="grid size-9 place-items-center rounded-lg text-red-600 hover:bg-red-50" aria-label="Remove step"><Trash2 className="h-3.5 w-3.5" /></button>
+              <div className="step" data-open={open === key || undefined}>
+                <div className="step__head">
+                  <button type="button" className="step__open" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>
+                    <span className="step__ico" style={{ "--sc": bg } as React.CSSProperties} aria-hidden><Icon /></span>
+                    <span className="min-w-0 flex-1"><span className="block text-[11.5px] font-semibold text-mute">{i + 1}. {label}</span><span className="block truncate text-[13.5px] font-semibold text-ink">{summary(s)}</span></span>
+                    {s.type === "email" && <span className="step__when">{when[i] ?? "On the set date"}</span>}
+                    <ChevronDown className={`h-4 w-4 shrink-0 text-mute transition-transform ${open === key ? "rotate-180" : ""}`} aria-hidden />
+                  </button>
+                  <span className="flex shrink-0">
+                    <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="grid size-8 place-items-center rounded-lg text-copy hover:bg-gray-100 disabled:opacity-30" aria-label="Move step up"><ArrowUp className="h-3.5 w-3.5" /></button>
+                    <button type="button" disabled={i === steps.length - 1} onClick={() => move(i, 1)} className="grid size-8 place-items-center rounded-lg text-copy hover:bg-gray-100 disabled:opacity-30" aria-label="Move step down"><ArrowDown className="h-3.5 w-3.5" /></button>
+                    <button type="button" onClick={() => setSteps(steps.filter((_, j) => j !== i))} className="grid size-8 place-items-center rounded-lg text-red-700 hover:bg-red-50" aria-label="Remove step"><Trash2 className="h-3.5 w-3.5" /></button>
                   </span>
                 </div>
+                {open === key && <div className="step__body">
                 {s.type === "email" && (
                   <div className="space-y-2">
                     <input className="input" placeholder="Subject" aria-label="Email subject" value={s.subject} onChange={(e) => set(i, { subject: e.target.value })} />
@@ -139,17 +151,19 @@ export function WorkflowEditor({ action, restyle, wf, triggers, courses, canPubl
                 )}
                 {s.type === "tag" && <input className="input" placeholder="Tag to add" aria-label="Tag to add" value={s.tag} onChange={(e) => set(i, { tag: e.target.value })} />}
                 {s.type === "status" && <select className="input" aria-label="New status" value={s.status} onChange={(e) => set(i, { status: e.target.value })}>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select>}
+                </div>}
               </div>
             </div>
           );
         })}
         <Adder at={steps.length} />
-        <div className="text-center text-[11.5px] text-mute">End of workflow</div>
+        <div className="text-center text-[11.5px] text-mute">End</div>
         <details className="mt-2 text-xs text-mute @[600px]/flow:hidden"><summary>Merge fields</summary>
           <p className="mt-1">{"{{first_name|there}} {{course}} {{institute}} {{batch}} {{offer}} {{event_date}}"}</p>
         </details>
+        </div>
       </div>
-      <div className="sticky bottom-[var(--mobile-bar-h)] z-30 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2 [@media(max-height:480px)]:static [&>button]:h-auto [&>button]:min-h-10 [&>button]:py-1 [&>button]:min-w-0 [&>button]:flex-1 [&>button]:whitespace-normal [&>button]:px-2">
+      <div className="sticky bottom-[var(--mobile-bar-h)] z-30 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2 [@media(max-height:480px)]:static [&>button]:h-auto [&>button]:min-h-10 [&>button]:py-1 [&>button]:min-w-0 [&>button]:flex-1 @[600px]/flow:[&>button]:flex-none @[600px]/flow:[&>button]:px-4 [&>button]:whitespace-normal [&>button]:px-2">
         <button name="intent" value="save" className="btn">Save draft</button>
         <button name="intent" value="test" className="btn" title="Save and send test to me" aria-label="Save and send test to me">Save &amp; email me</button>
         {canPublish && <button name="intent" value="publish" className="btn-primary">{wf.status === "draft" ? "Publish" : "Publish changes"}</button>}

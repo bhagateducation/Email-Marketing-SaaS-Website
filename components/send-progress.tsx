@@ -97,79 +97,35 @@ export function LiveBoard({ slug, p, fresh, act, at, view, setView, children }: 
   const live = p.batches.filter((b) => b.active), t = sum(live), pct = pctOf(t);
   const slotFull = p.policy.reason === "quota", stalled = p.policy.allowed && p.engine != null && p.engine >= 3 && t.left > 0;
   const lastHour = p.minutes.ok.reduce((a, b) => a + b, 0), speed = p.minutes.ok.slice(-5).reduce((a, b) => a + b, 0) / 5;
+  const quiet = p.batches.length === 0 && p.activity.length === 0;
   return (
     <div className="space-y-3">
-      <MasterSwitch p={p} t={t} act={act} at={at} stalled={stalled} slotFull={slotFull} />
       {p.paused && <Banner tone="amber" icon={TriangleAlert}><b>The mail provider refused sending.</b> Emails wait and retry on their own after {hm(p.paused)}. The reason is under Not delivered; check your mailbox in Integrations → Email sending.</Banner>}
       {stalled && <Banner tone="red" icon={TriangleAlert}><b>The sending engine has not run for {p.engine} minutes.</b> Waiting emails cannot go out until it runs again. The cron job that opens <code>/api/cron</code> every minute keeps it running: check it in your hosting panel.</Banner>}
-
-      <Pipeline p={p} t={t} fresh={fresh} lastHour={lastHour} speed={speed} />
-
-      <div className="grid items-stretch gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="min-w-0 space-y-3" aria-label="Campaigns and batches">
-          <Throughput {...p.minutes} />
-          <div className="flex items-center gap-2 px-0.5"><Radio className="h-4 w-4 text-ink" /><h2 className="text-[14px] font-semibold text-ink">By campaign</h2>{live.length > 0 && <span className="text-[12px] text-mute">{n(t.left)} waiting · {pct}% done</span>}</div>
-          {p.batches.length === 0 && <div className="card p-6 text-center text-[13px] text-mute"><Radio className="mx-auto mb-2 h-6 w-6" />Nothing sent in the last hour. When a campaign or automation sends, it shows here with every student live.</div>}
-          {p.batches.map((b) => {
-            const open = view?.key === b.key;
-            return <BatchCard key={b.key} slug={slug} b={b} act={act} slotFull={slotFull} halted={!!p.halt} open={open} view={open ? view : null} feed={open && p.feed?.view.key === b.key ? p.feed : null} setView={setView}
-              onToggle={() => setView(open ? null : { key: b.key, tab: b.pending ? "next" : b.paused ? "hold" : "sent", q: "", page: 1 })} />;
-          })}
-        </section>
-        {/* On wide screens the feed is exactly as tall as the column beside it and scrolls inside. */}
-        <aside aria-label="Sending activity" className="relative min-h-[320px] min-w-0"><ActivityCard rows={p.activity} fresh={fresh} /></aside>
-      </div>
+      <SendingNow p={p} t={t} act={act} at={at} stalled={stalled} slotFull={slotFull} lastHour={lastHour} speed={speed} />
       {children}
-      <Undelivered p={p} act={act} slug={slug} />
-    </div>
-  );
-}
-
-/** Queue → sending → delivered. Every envelope that travels is one real email that was just delivered (blue) or refused (red). */
-function Pipeline({ p, t, fresh, lastHour, speed }: { p: Progress; t: ReturnType<typeof sum>; fresh: Fresh; lastHour: number; speed: number }) {
-  const on = !p.halt && p.policy.allowed && !p.paused;
-  const moved = [...fresh.values()].filter((f) => f.x.status !== "sending");
-  const now = p.activity.find((x) => x.status === "sending" && !x.stuck), last = p.activity.find((x) => x.status === "sent");
-  const busy = on && (t.inflight > 0 || moved.length > 0);
-  const line = !on ? "Sending is not running now. Waiting emails stay safe in the queue."
-    : now ? <>Sending to <b className="text-ink">{now.name || now.email}</b></>
-    : last ? <>Last delivered to <b className="text-ink">{last.name || last.email}</b> <Ago at={last.at} /></> : "Ready. The next email shows here the moment it leaves.";
-  return (
-    <section className="card overflow-hidden" aria-label="Emails moving now">
-      <div className="relative grid grid-cols-3 px-2 pb-3 pt-5 sm:px-6">
-        <div className="live-track" data-on={busy || undefined} aria-hidden>
-          {moved.map((f) => <span key={keyOf(f.x)} className={`live-mail ${f.x.status === "sent" ? "" : "live-mail-bad"}`} style={{ animationDelay: `${Math.min(f.i, 12) * 140}ms` }}><Send /></span>)}
+      {quiet ? (
+        <div className="card flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-page text-copy"><Send className="h-5 w-5" /></span>
+          <div className="min-w-0 flex-1 basis-[220px]"><h2 className="text-[14.5px] font-bold text-ink">Nothing is going out right now</h2><p className="text-[12.5px] text-mute">Start a campaign or switch on an automation. Every email shows here the moment it leaves.</p></div>
+          <div className="flex flex-wrap gap-2"><Link href={`/${slug}/automations`} className="btn">Automations</Link><Link href={`/${slug}/emails?tab=log`} className="btn">Every email sent</Link></div>
         </div>
-        <Station icon={Clock} tone="ico-peri" label="In queue" v={t.queued} sub={t.eta && t.left ? `about ${dur(t.eta)}` : "nothing waiting"} />
-        <Station icon={Send} tone={on ? "ico-royal" : "ico-slate"} label="Sending now" v={t.inflight} sub={busy ? "going out" : on ? "watching the queue" : "not running"} radar={on} spin={busy} />
-        <Station icon={CircleCheck} tone="ico-sky" label="Delivered" v={lastHour} sub="last 60 minutes" plus />
-      </div>
-      <p className="break-words border-t border-line/70 bg-gray-50/60 px-3 py-2 text-center text-[12.5px] text-copy">{line}</p>
-      <div className="grid grid-cols-3 divide-x divide-line/70 border-t border-line/70">
-        <Mini icon={Gauge} label="Speed" v={`${speed < 10 ? speed.toFixed(1) : Math.round(speed)}/min`} />
-        <Mini icon={Pause} label="On hold" v={n(t.held)} />
-        <Mini icon={MailX} label="Not delivered" v={n(p.undelivered.total)} href="#not-delivered" />
-      </div>
-    </section>
-  );
-}
-
-function Station({ icon: I, tone, label, v, sub, radar, spin, plus }: { icon: typeof Clock; tone: string; label: string; v: number; sub: string; radar?: boolean; spin?: boolean; plus?: boolean }) {
-  const before = useRef(v), [up, setUp] = useState({ by: 0, k: 0 });
-  useEffect(() => { const by = v - before.current; before.current = v; if (by > 0) setUp((u) => ({ by, k: u.k + 1 })); }, [v]);
-  return (
-    <div className="relative flex min-w-0 flex-col items-center text-center">
-      <span className={`ico ${tone} relative flex h-12 w-12 items-center justify-center rounded-full text-white ${radar ? "live-radar" : ""}`}><I className="h-5 w-5" strokeWidth={2.3} />{spin && <span className="absolute -inset-1.5 animate-spin rounded-full border-2 border-transparent border-t-brand" aria-hidden />}</span>
-      <div className="relative mt-2 text-[24px] font-bold leading-tight tabular-nums text-head"><CountUp value={n(v)} />{plus && up.k > 0 && <span key={up.k} className="live-plus" aria-hidden>+{n(up.by)}</span>}</div>
-      <div className="text-[12.5px] font-semibold text-ink">{label}</div>
-      <div className="max-w-full break-words text-[11.5px] text-mute">{sub}</div>
+      ) : (
+        <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <section className="min-w-0 space-y-3" aria-label="Campaigns and automations sending">
+            {p.batches.length === 0 && <div className="card p-5 text-center text-[13px] text-mute">No campaign sent in the last hour. Single emails show in the list beside this.</div>}
+            {p.batches.map((b) => {
+              const open = view?.key === b.key;
+              return <BatchCard key={b.key} slug={slug} b={b} act={act} slotFull={slotFull} halted={!!p.halt} open={open} view={open ? view : null} feed={open && p.feed?.view.key === b.key ? p.feed : null} setView={setView}
+                onToggle={() => setView(open ? null : { key: b.key, tab: b.pending ? "next" : b.paused ? "hold" : "sent", q: "", page: 1 })} />;
+            })}
+          </section>
+          <aside aria-label="Sending activity" className="min-w-0"><ActivityCard rows={p.activity} fresh={fresh} /></aside>
+        </div>
+      )}
+      {(p.undelivered.total > 0 || p.undelivered.archived > 0) && <Undelivered p={p} act={act} slug={slug} />}
     </div>
   );
-}
-
-function Mini({ icon: I, label, v, href }: { icon: typeof Clock; label: string; v: string; href?: string }) {
-  const body = <><span className="flex items-center justify-center gap-1.5 text-[11.5px] text-mute"><I className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.3} />{label}</span><b className="block text-[15px] tabular-nums text-head"><CountUp value={v} /></b></>;
-  return href ? <a href={href} className="block min-w-0 px-1 py-2 text-center transition hover:bg-gray-50">{body}</a> : <div className="min-w-0 px-1 py-2 text-center">{body}</div>;
 }
 
 /** "12s ago", counting on its own between readings. */
@@ -197,22 +153,20 @@ function Banner({ tone, icon: I, children }: { tone: "amber" | "red"; icon: type
   return <div className={`flex items-start gap-2 rounded-xl px-3 py-2 text-[12.5px] ${tone === "red" ? "bg-red-50 text-red-900" : "bg-amber-50 text-amber-900"}`} role="alert"><I className="mt-0.5 h-4 w-4 shrink-0" /><span>{children}</span></div>;
 }
 
-/** The account-wide switch: on, paused (for a set time or until switched on) or stopped. Also the hour's allowance, engine health and refresh. */
-function MasterSwitch({ p, t, act, at, stalled, slotFull }: { p: Progress; t: ReturnType<typeof sum>; act: Act; at: number; stalled: boolean; slotFull: boolean }) {
+/** Is email going out, and what is it doing: the account-wide switch with the five numbers that answer that. */
+function SendingNow({ p, t, act, at, stalled, slotFull, lastHour, speed }: { p: Progress; t: ReturnType<typeof sum>; act: Act; at: number; stalled: boolean; slotFull: boolean; lastHour: number; speed: number }) {
   const h = p.halt, left = h?.until ? Math.max(0, Math.ceil((Date.parse(h.until) - Date.now()) / 60_000)) : null;
-  const tone = !h ? (p.policy.allowed ? "border-emerald-200 bg-white" : "border-amber-300 bg-amber-50/50") : h.mode === "pause" ? "border-amber-300 bg-amber-50/50" : "border-red-300 bg-red-50/50";
-  const dot = !h ? (!p.policy.allowed ? "bg-amber-500" : t.left && !stalled ? "bg-emerald-500" : stalled ? "bg-red-500" : "bg-emerald-500") : h.mode === "pause" ? "bg-amber-500" : "bg-red-500";
-  const title = !h ? (p.policy.allowed ? "Email sending is on" : "Email engine sleeping") : h.mode === "pause" ? "All email sending is paused" : "All email sending is stopped";
-  const sub = !h ? (!p.policy.allowed ? `${p.policy.reason === "quota" ? "Daily quota reached" : "Outside sending hours"}. Waiting emails stay queued. Resumes ${hm(p.policy.resumeAt!)} automatically.` : t.left ? `${n(t.left)} emails waiting · ${n(t.done)} of ${n(t.total)} done in the current batches` : "Emails go out during the hours and daily quota you choose in Email settings.")
-    : `${h.mode === "pause" ? "Every email to students waits here, nothing is lost." : "Waiting emails were cancelled; new ones are cancelled too."} ${h.until ? `Switches back on at ${hm(h.until)} (in ${dur(left ?? 0)}).` : "Stays off until you switch it on."} Since ${hm(h.at)}.`;
+  const state = h ? (h.mode === "pause" ? "var(--gem-amber)" : "var(--gem-red)") : stalled ? "var(--gem-red)" : p.policy.allowed ? "var(--gem-green)" : "var(--gem-amber)";
+  const Icon = h ? (h.mode === "pause" ? Pause : Square) : p.policy.allowed ? Send : Clock;
+  const title = !h ? (p.policy.allowed ? "Email sending is on" : "Email sending is waiting") : h.mode === "pause" ? "All email sending is paused" : "All email sending is stopped";
+  const sub = !h ? (!p.policy.allowed ? `${slotFull ? "Daily quota reached" : "Outside sending hours"}. Waiting emails stay safe and go out from ${hm(p.policy.resumeAt!)}.` : t.left ? `${n(t.done)} of ${n(t.total)} done in the current batches` : "Emails go out as soon as you send them.")
+    : `${h.mode === "pause" ? "Every email to students waits here, nothing is lost." : "Waiting emails were cancelled; new ones are cancelled too."} ${h.until ? `Switches back on at ${hm(h.until)} (in ${dur(left ?? 0)}).` : "Stays off until you switch it on."}`;
+  const now = p.activity.find((x) => x.status === "sending" && !x.stuck), last = p.activity.find((x) => x.status === "sent");
   return (
-    <div className={`rounded-2xl border p-4 ${tone}`}>
-      <div className="flex flex-wrap items-start gap-3">
-        <span className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${dot} ${!h && p.policy.allowed && !stalled ? "live-dot" : ""}`} aria-hidden />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[16px] font-bold text-ink">{title}</h2>
-          <p className="mt-0.5 text-[12.5px] text-copy">{sub}</p>
-        </div>
+    <section className="card mail-now" aria-label="Sending now" style={{ "--state": state } as React.CSSProperties}>
+      <div className="mail-now__top">
+        <span className="mail-now__state" aria-hidden><Icon /></span>
+        <div className="min-w-0 flex-1 basis-[200px]"><h2 className="text-[16px] font-bold leading-snug text-ink">{title}</h2><p className="text-[12.5px] text-copy">{sub}</p></div>
         <div className="flex items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1 max-sm:[&_button]:w-full max-sm:[&_summary]:w-full max-sm:[&_summary]:px-2">
           {h ? (
             <>
@@ -221,21 +175,27 @@ function MasterSwitch({ p, t, act, at, stalled, slotFull }: { p: Progress; t: Re
             </>
           ) : (
             <>
-              <SwitchMenu act={act} op="halt_pause" label="Pause all sending" icon={Pause} />
-              <SwitchMenu act={act} op="halt_stop" label="Stop all sending" icon={Square} danger confirm="Stop all sending? Every waiting email is cancelled, and new ones too until you switch sending on. Emails already sent stay sent." />
+              <SwitchMenu act={act} op="halt_pause" label="Pause" icon={Pause} />
+              <SwitchMenu act={act} op="halt_stop" label="Stop" icon={Square} danger confirm="Stop all sending? Every waiting email is cancelled, and new ones too until you switch sending on. Emails already sent stay sent." />
             </>
           )}
         </div>
       </div>
-      {live(t) && <div className="mt-3 flex items-center gap-2"><span className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"><span className={`block h-full rounded-full transition-[width] duration-700 ease-out ${h ? "bg-amber-500" : "live-bar bg-emerald-600"}`} style={{ width: `${pctOf(t)}%` }} /></span><b className="w-10 text-right text-[12.5px] tabular-nums text-ink">{pctOf(t)}%</b></div>}
-      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line/70 pt-2.5 text-[12px] text-copy">
-        <span>Today <b className="tabular-nums text-ink">{n(p.policy.used)}</b> / {p.policy.limit ? n(p.policy.limit) : "Unlimited"}{slotFull ? " · daily quota reached" : ""}</span>
-        <span>Engine <b className={stalled ? "text-red-700" : "text-ink"}>{!p.policy.allowed ? "sleeping" : p.engine == null ? "not seen yet" : p.engine < 2 ? "running" : `last ran ${p.engine} min ago`}</b></span>
+      {live(t) && <div className="flex items-center gap-2 px-4 pb-3"><span className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"><span className={`block h-full rounded-full transition-[width] duration-700 ease-out ${h ? "bg-amber-600" : "live-bar bg-emerald-700"}`} style={{ width: `${pctOf(t)}%` }} /></span><b className="w-10 text-right text-[12.5px] tabular-nums text-ink">{pctOf(t)}%</b></div>}
+      <dl className="mail-now__cells">
+        <div><dt>Waiting</dt><dd><CountUp value={n(t.queued)} /></dd><small>{t.eta && t.left ? `about ${dur(t.eta)}` : "in the queue"}</small></div>
+        <div><dt>Sending now</dt><dd><CountUp value={n(t.inflight)} /></dd><small>{speed ? `${speed < 10 ? speed.toFixed(1) : Math.round(speed)} a minute` : "right now"}</small></div>
+        <div><dt>Delivered</dt><dd><CountUp value={n(lastHour)} /></dd><small>last 60 minutes</small></div>
+        <div><dt>On hold</dt><dd><CountUp value={n(t.held)} /></dd><small>paused by you</small></div>
+        <div><dt>Used today</dt><dd><CountUp value={n(p.policy.used)} /></dd><small>{p.policy.limit ? `of ${n(p.policy.limit)}` : "no daily limit"}</small></div>
+      </dl>
+      <div className="mail-now__line">
+        <span className="min-w-0 break-words">{now ? <>Sending to <b className="text-ink">{now.name || now.email}</b></> : last ? <>Last delivered to <b className="text-ink">{last.name || last.email}</b> <Ago at={last.at} /></> : "Ready for the next email."}</span>
         {t.stuck > 0 && <ActionButton action={act} fields={{ op: "unstick", key: "all" }} className="btn btn-sm"><Wrench className="h-3.5 w-3.5" />Fix {n(t.stuck)} stuck</ActionButton>}
         {!h && t.held > 0 && <ActionButton action={act} fields={{ op: "resume", key: "all" }} className="btn btn-sm"><Play className="h-3.5 w-3.5" />Release held ({n(t.held)})</ActionButton>}
-        <span className="ml-auto tabular-nums text-mute">{at ? `Live · updated ${clockOf(at)}` : ""}</span>
+        <span className="ml-auto tabular-nums text-mute" suppressHydrationWarning>{at ? `Updated ${clockOf(at)}` : ""}</span>
       </div>
-    </div>
+    </section>
   );
 }
 const live = (t: ReturnType<typeof sum>) => t.left + t.held > 0;
@@ -254,24 +214,11 @@ function SwitchMenu({ act, op, label, icon: I, danger, confirm }: { act: Act; op
   );
 }
 
-/** Delivered (green) and not delivered (red) for each of the last 60 minutes, with real clock times. */
-function Throughput({ ok, bad, at }: Progress["minutes"]) {
-  const total = ok.reduce((a, b) => a + b, 0), fails = bad.reduce((a, b) => a + b, 0), end = Date.parse(at);
-  return (
-    <div className="card p-3.5">
-      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5"><Activity className="h-4 w-4 text-ink" /><h2 className="text-[14px] font-semibold text-ink">Emails per minute, last 60 minutes</h2>
-        <span className="text-[12px] text-mute">{total + fails ? `${Math.round((total / (total + fails)) * 1000) / 10}% arrived` : ""}</span></div>
-      <Chart kind="stacked" per="minute" height={190} labels={ok.map((_, i) => hm(new Date(end - (59 - i) * 60_000).toISOString()))} empty={<p className="rounded-xl bg-gray-50 px-3 py-8 text-center text-[12.5px] text-mute">No email went out in the last 60 minutes.</p>}
-        series={[{ name: "Delivered", color: "#10b981", values: ok }, { name: "Not delivered", color: "#ef4444", values: bad }]} />
-    </div>
-  );
-}
-
 const ICON: Record<string, [typeof Clock, string]> = { sent: [CircleCheck, "text-emerald-600"], failed: [CircleX, "text-red-600"], bounced: [MailX, "text-red-600"], sending: [Loader2, "text-sky-600 animate-spin"] };
 
 function ActivityCard({ rows, fresh }: { rows: Item[]; fresh: Fresh }) {
   return (
-    <div className="card flex max-h-[420px] flex-col overflow-hidden xl:absolute xl:inset-0 xl:max-h-none">
+    <div className="card flex max-h-[420px] flex-col overflow-hidden">
       <div className="flex items-center gap-2 border-b border-line px-3.5 py-2.5"><span className="live-dot h-2 w-2 rounded-full bg-emerald-500" aria-hidden /><h2 className="text-[13.5px] font-semibold text-ink">Live activity</h2><span className="ml-auto text-[11.5px] text-mute">last 2 hours</span></div>
       {rows.length === 0 ? <p className="px-3.5 py-5 text-center text-[12.5px] text-mute">Nothing went out in the last 2 hours.</p> : (
         <ul className="min-h-0 flex-1 divide-y divide-line/70 overflow-y-auto">
@@ -332,10 +279,6 @@ function Undelivered({ p, act, slug }: { p: Progress; act: Act; slug: string }) 
   );
 }
 
-function Tile({ icon: I, label, v, tone, sub }: { icon: typeof Clock; label: string; v: string; tone: string; sub?: string }) {
-  return <div className="rounded-xl bg-gray-50 p-2.5"><div className={`flex items-center gap-1 text-[11.5px] ${tone}`}><I className="h-3.5 w-3.5" strokeWidth={2.2} />{label}</div><div className="text-[17px] font-bold tabular-nums text-ink"><CountUp value={v} /></div>{sub && <div className="text-[11px] text-mute">{sub}</div>}</div>;
-}
-
 function BatchCard({ slug, b, act, slotFull, halted, open, view, feed, setView, onToggle }: { slug: string; b: Batch; act: Act; slotFull: boolean; halted: boolean; open: boolean; view: View | null; feed: Feed | null; setView: Dispatch<SetStateAction<View | null>>; onToggle: () => void }) {
   const done = b.sent + b.failed + b.skipped, pct = b.total ? Math.round((done / b.total) * 100) : 0;
   const kind = b.kind === "campaign" ? "Campaign" : b.wid ? "Automation" : b.kind === "auto" ? "Automatic" : "Single";
@@ -359,14 +302,15 @@ function BatchCard({ slug, b, act, slotFull, halted, open, view, feed, setView, 
           {([[b.sent, "bg-emerald-600"], [b.failed, "bg-red-500"], [b.skipped, "bg-gray-400"]] as const).map(([v, c]) => <span key={c} className={`block h-full transition-[width] duration-700 ease-out ${c} ${running && c === "bg-emerald-600" ? "live-bar" : ""}`} style={{ width: `${b.total ? (v / b.total) * 100 : 0}%` }} />)}
         </span><b className="w-10 text-right text-[13px] tabular-nums text-ink">{pct}%</b>
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        <Tile icon={CircleCheck} label="Delivered" v={n(b.sent)} tone="text-emerald-700" />
-        <Tile icon={Clock} label="In queue" v={n(queued)} tone="text-sky-700" sub={b.inflight ? `${n(b.inflight)} sending now` : undefined} />
-        <Tile icon={Pause} label="On hold" v={n(b.paused)} tone="text-amber-700" />
-        <Tile icon={CircleX} label="Not delivered" v={n(b.failed)} tone="text-red-700" />
-        <Tile icon={SkipForward} label="Not sent" v={n(b.skipped)} tone="text-mute" sub={b.stopped ? `${n(b.stopped)} stopped by you` : undefined} />
-        <Tile icon={Gauge} label={b.active ? "Time left" : "Took"} v={held ? "On hold" : b.active ? (b.etaMin == null ? "—" : dur(b.etaMin)) : dur(Math.max(1, Math.round((Date.parse(b.lastAt) - Date.parse(b.startedAt)) / 60_000)))} tone="text-ink" />
-      </div>
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-mute [&_b]:tabular-nums [&_b]:text-ink">
+        <span><b>{n(b.sent)}</b> delivered</span>
+        {queued > 0 && <span><b>{n(queued)}</b> waiting</span>}
+        {b.inflight > 0 && <span><b>{n(b.inflight)}</b> sending now</span>}
+        {b.paused > 0 && <span><b>{n(b.paused)}</b> on hold</span>}
+        {b.failed > 0 && <span className="text-red-700"><b className="!text-red-700">{n(b.failed)}</b> not delivered</span>}
+        {b.skipped > 0 && <span><b>{n(b.skipped)}</b> not sent{b.stopped ? ` (${n(b.stopped)} stopped by you)` : ""}</span>}
+        <span>{b.active ? (held ? "Paused" : b.etaMin == null ? "Working out the time left" : `About ${dur(b.etaMin)} left`) : `Took ${dur(Math.max(1, Math.round((Date.parse(b.lastAt) - Date.parse(b.startedAt)) / 60_000)))}`}</span>
+      </p>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         {!halted && queued > 0 && <ActionButton action={act} fields={{ op: "pause", key: b.key }}><Pause className="h-3.5 w-3.5" />Pause</ActionButton>}
         {!halted && b.paused > 0 && <ActionButton action={act} fields={{ op: "resume", key: b.key }} className="btn-primary btn-sm"><Play className="h-3.5 w-3.5" />Resume</ActionButton>}

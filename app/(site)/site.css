@@ -1,0 +1,128 @@
+/* Public website. Everything that moves here is CSS: no animation library and no scroll script. Sections rise as they enter the screen
+   where the browser supports scroll-driven animation, and simply stand still where it does not. */
+.lp { --navy: #0c1b2d; --navy2: #13273f; --edge: #24405f; --sky: #8ec1ee; --leaf: #48b77f; --sun: #f0a24a; --e: cubic-bezier(.2,.7,.2,1); }
+.lp-wrap { max-width: 1120px; margin-inline: auto; padding-inline: 20px; }
+.lp h1, .lp h2, .lp h3 { letter-spacing: -.028em; text-wrap: balance; }
+
+/* Opening */
+.lp-hero { position: relative; overflow: clip; background: var(--navy); color: #c9d6e4; }
+.lp-hero .lp-wrap { padding-block: clamp(44px, 7vw, 84px) 0; }
+.lp-hero h1 { max-width: 15ch; margin-inline: auto; font-size: clamp(38px, 6.6vw, 78px); line-height: 1.02; font-weight: 800; color: #fff; text-align: center; letter-spacing: -.045em; }
+.lp-hero h1 em { font-style: normal; color: var(--sun); }
+.lp-lead { max-width: 56ch; margin: 20px auto 0; font-size: clamp(15.5px, 1.5vw, 18px); line-height: 1.6; text-align: center; }
+.lp-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 28px; }
+.lp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 24px; border-radius: 12px; font-size: 15.5px; font-weight: 700; transition: background-color .18s, color .18s, transform .18s var(--e); }
+.lp-btn:active { transform: scale(.98); }
+.lp-btn > svg { width: 18px; height: 18px; transition: transform .25s var(--e); }
+.lp-btn:hover > svg { transform: translateX(3px); }
+.lp-btn:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
+.lp-btn--sun { background: var(--sun); color: #1f1204; } .lp-btn--sun:hover { background: #ffb765; }
+.lp-btn--line { color: #fff; box-shadow: inset 0 0 0 1.5px #41617f; } .lp-btn--line:hover { background: var(--navy2); }
+.lp-hero h1, .lp-lead, .lp-cta { animation: lp-in .7s var(--e) both; } .lp-lead { animation-delay: .07s; } .lp-cta { animation-delay: .14s; }
+@keyframes lp-in { from { transform: translateY(22px); } }
+
+/* The product, running: a map and a counter that play the same three events on one 12 second loop */
+.lp-stage { position: relative; display: grid; grid-template-columns: 1.02fr 1fr; gap: 0; margin-top: clamp(36px, 5vw, 60px); border: 1px solid var(--edge); border-bottom: 0; border-radius: 20px 20px 0 0; background: #10223a; overflow: hidden; animation: lp-stage 1s var(--e) .18s both; }
+@keyframes lp-stage { from { transform: translateY(64px) scale(.97); opacity: .2; } }
+.lp-map { position: relative; padding: 26px 20px 30px; border-right: 1px solid var(--edge); }
+.lp-map__in { position: relative; width: min(100%, 392px); margin-inline: auto; aspect-ratio: 612 / 696; }
+.lp-map__in > img { display: block; width: 100%; height: 100%; }
+.lp-ping { position: absolute; width: 0; height: 0; opacity: 0; animation: lp-turn 12s linear infinite; }
+.lp-ping::before, .lp-ping::after { content: ""; position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--c); }
+.lp-ping::before { box-shadow: 0 0 0 3px #0c1b2d; } .lp-ping::after { background: none; border: 2px solid var(--c); animation: lp-ring 1.6s ease-out infinite; }
+.lp-ping b { position: absolute; left: 0; bottom: 18px; padding: 8px 12px; border-radius: 10px; background: #fff; color: var(--navy); font-size: 13px; line-height: 1.3; font-weight: 750; white-space: nowrap; transform: translateX(-50%); }
+.lp-ping b span { display: block; font-size: 11.5px; font-weight: 550; color: #56677b; }
+.lp-ping:nth-of-type(2), .lp-row:nth-child(2) { animation-delay: 4s; } .lp-ping:nth-of-type(3), .lp-row:nth-child(1) { animation-delay: 8s; }
+@keyframes lp-turn { 0% { opacity: 0; transform: translateY(8px); } 3%, 30% { opacity: 1; transform: none; } 33.3%, 100% { opacity: 0; } }
+@keyframes lp-ring { to { transform: scale(3.6); opacity: 0; } }
+.lp-side { display: grid; align-content: start; min-width: 0; padding: 26px; }
+.lp-side small { font-size: 12.5px; font-weight: 600; color: #93a9c0; }
+.lp-odo { height: 1.3em; overflow: hidden; font-size: clamp(38px, 5.4vw, 62px); line-height: 1.3; font-weight: 800; letter-spacing: -.045em; color: #fff; font-variant-numeric: tabular-nums; }
+.lp-odo > span { display: block; animation: lp-odo 12s var(--e) infinite; } .lp-odo i { display: block; font-style: normal; }
+@keyframes lp-odo { 0%, 1% { transform: none; } 4%, 34% { transform: translateY(-1.3em); } 37%, 67% { transform: translateY(-2.6em); } 70%, 98% { transform: translateY(-3.9em); } 100% { transform: translateY(-5.2em); } }
+.lp-feed { margin-top: 18px; border-top: 1px solid var(--edge); }
+.lp-row { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--edge); font-size: 13px; color: #a9bbce; }
+.lp-row b { display: block; font-size: 14.5px; color: #fff; } .lp-row > span:first-child { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; color: #fff; background: var(--c); }
+.lp-row svg { width: 18px; height: 18px; } .lp-row time { font-size: 12px; }
+.lp-note { margin-top: 12px; font-size: 11.5px; color: #7f97b0; }
+
+/* Works with */
+.lp-with { border-bottom: 1px solid var(--color-line); background: #fff; }
+.lp-with .lp-wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 30px; padding-block: 20px; font-size: 14px; font-weight: 650; color: var(--navy); }
+.lp-with span { display: inline-flex; align-items: center; gap: 8px; } .lp-with svg { width: 19px; height: 19px; color: #1b4b85; } .lp-with small { font-size: 13px; font-weight: 500; color: #56677b; }
+
+.lp-sec { padding-block: clamp(52px, 6.4vw, 88px); }
+.lp-sec > .lp-wrap > header { max-width: 640px; margin-bottom: clamp(26px, 4vw, 44px); }
+.lp-sec h2 { font-size: clamp(28px, 4vw, 46px); line-height: 1.08; font-weight: 800; color: var(--navy); }
+.lp-sec header p { margin-top: 12px; font-size: 16.5px; line-height: 1.6; color: #46566c; }
+
+/* One student's story, told as the automation that brought them back */
+.lp-story { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 72px); align-items: start; }
+.lp-story header { position: sticky; top: 110px; }
+.lp-steps { position: relative; display: grid; gap: 14px; }
+.lp-steps::before { content: ""; position: absolute; left: 25px; top: 20px; bottom: 20px; width: 2px; background: #cfdae6; }
+.lp-step { position: relative; display: grid; grid-template-columns: 52px minmax(0,1fr); gap: 16px; align-items: start; }
+.lp-step > span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; color: #fff; background: var(--c, #1b4b85); box-shadow: 0 0 0 6px var(--color-page); }
+.lp-step svg { width: 24px; height: 24px; }
+.lp-step > div { padding: 16px 20px; border: 1px solid var(--color-line); border-radius: 16px; background: #fff; }
+.lp-step small { font-size: 12.5px; font-weight: 650; color: #56677b; } .lp-step b { display: block; margin-top: 2px; font-size: 17px; line-height: 1.35; letter-spacing: -.015em; color: var(--navy); } .lp-step p { margin-top: 4px; font-size: 14px; line-height: 1.55; color: #46566c; }
+
+/* Where students are lost, and what answers it */
+.lp-leaks { background: #fff; border-block: 1px solid var(--color-line); }
+.lp-leak { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1.15fr); align-items: center; gap: 8px 22px; padding: 22px 0; border-top: 1px solid var(--color-line); }
+.lp-leak:last-child { border-bottom: 1px solid var(--color-line); }
+.lp-leak b { font-size: clamp(18px, 2vw, 23px); line-height: 1.25; font-weight: 750; letter-spacing: -.02em; color: var(--navy); } .lp-leak > div:first-child p { margin-top: 2px; font-size: 14px; color: #7a3b12; }
+.lp-leak > svg { width: 26px; height: 26px; color: #1d6b45; } .lp-leak > p { font-size: 15.5px; line-height: 1.55; color: #33445a; }
+
+/* What is inside */
+.lp-bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+.lp-tile { grid-column: span 2; display: flex; flex-direction: column; min-width: 0; padding: 24px; border-radius: 20px; background: #fff; border: 1px solid var(--color-line); overflow: hidden; }
+.lp-tile--wide { grid-column: span 3; } .lp-tile--navy { background: var(--navy); border-color: var(--navy); color: #b9c9da; }
+.lp-tile h3 { font-size: 20px; line-height: 1.25; font-weight: 750; color: var(--navy); } .lp-tile--navy h3 { color: #fff; }
+.lp-tile p { margin-top: 7px; font-size: 14.5px; line-height: 1.55; }
+.lp-tile__art { margin-top: auto; padding-top: 22px; }
+.lp-score { display: grid; gap: 8px; font-size: 13.5px; font-weight: 650; color: #fff; } .lp-score div { display: grid; grid-template-columns: 116px 1fr 30px; align-items: center; gap: 12px; } .lp-score i { height: 10px; border-radius: 5px; background: var(--navy2); overflow: hidden; } .lp-score i::before { content: ""; display: block; width: var(--w); height: 100%; border-radius: 5px; background: var(--c); transform-origin: left; }
+.lp-chart { display: flex; align-items: flex-end; gap: 7px; height: 64px; } .lp-chart i { flex: 1; height: var(--h); border-radius: 5px 5px 0 0; background: #b9cfe6; transform-origin: bottom; } .lp-chart i:nth-last-child(-n+3) { background: #1d6b45; }
+.lp-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: #33445a; } .lp-chips span { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: 8px; background: #eaf0f6; } .lp-chips span[data-m] { background: #1b4b85; color: #fff; } .lp-chips svg { width: 14px; height: 14px; }
+.lp-more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 28px; margin-top: 30px; font-size: 14.5px; line-height: 1.5; color: #46566c; } .lp-more b { color: var(--navy); } .lp-more li { display: flex; gap: 10px; } .lp-more svg { flex: none; width: 19px; height: 19px; margin-top: 2px; color: #1d6b45; }
+
+/* Start in three moves */
+.lp-start { background: var(--navy); color: #b9c9da; } .lp-start h2, .lp-start h3 { color: #fff; } .lp-sec.lp-start header p { color: #b9c9da; }
+.lp-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; counter-reset: s; }
+.lp-three li { counter-increment: s; padding-top: 18px; border-top: 2px solid var(--edge); } .lp-three li::before { content: counter(s); display: block; font-size: 46px; line-height: 1; font-weight: 800; letter-spacing: -.05em; color: var(--sun); }
+.lp-three h3 { margin-top: 12px; font-size: 20px; font-weight: 750; } .lp-three p { margin-top: 6px; font-size: 14.5px; line-height: 1.6; }
+
+.lp-end { background: #f0a24a; color: #2b1a06; text-align: center; } .lp-end h2 { max-width: 20ch; margin-inline: auto; color: #1f1204; } .lp-end p { margin-top: 12px; font-size: 16.5px; }
+.lp-btn--ink { background: var(--navy); color: #fff; } .lp-btn--ink:hover { background: #1c3a5c; } .lp-end .lp-btn--line { color: #1f1204; box-shadow: inset 0 0 0 1.5px #1f1204; } .lp-end .lp-btn--line:hover { background: #ffb765; }
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lp-rise { animation: lp-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 62%; }
+    .lp-chart i, .lp-score i::before { animation: lp-grow linear both; animation-timeline: view(); animation-range: entry 10% cover 34%; } .lp-score i::before { animation-name: lp-growx; }
+    .lp-steps::after { content: ""; position: absolute; left: 25px; top: 20px; bottom: 20px; width: 2px; background: #1d6b45; transform-origin: top; animation: lp-grow linear both; animation-timeline: view(); animation-range: entry 40% exit 0%; }
+    .lp-step { z-index: 1; }
+  }
+}
+@keyframes lp-rise { from { opacity: 0; transform: translateY(44px); } }
+@keyframes lp-grow { from { transform: scaleY(0); } }
+@keyframes lp-growx { from { transform: scaleX(0); } }
+/* Below the fold is not laid out until it is near, so the first screen paints sooner. */
+.lp-sec { content-visibility: auto; contain-intrinsic-size: auto 760px; }
+.lp-sec--story { content-visibility: visible; }
+
+/* Header */
+.site-top { position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--color-line); background: #fff; }
+.site-link { display: inline-flex; align-items: center; height: 40px; padding: 0 13px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--color-copy); transition: background-color .15s, color .15s; }
+.site-link:hover { background: #f1f5f9; color: var(--color-ink); } .site-link[aria-current] { background: var(--primary-soft); color: var(--primary-ink); }
+.site-drop { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .24s cubic-bezier(.2,.7,.2,1); } .site-drop[data-open] { grid-template-rows: 1fr; } .site-drop > nav { overflow: hidden; visibility: hidden; transition: visibility .24s; } .site-drop[data-open] > nav { visibility: visible; }
+
+@media (max-width: 860px) {
+  .lp-stage { grid-template-columns: minmax(0, 1fr); } .lp-map { padding: 40px 14px 14px; border-right: 0; border-bottom: 1px solid var(--edge); } .lp-map__in { width: min(78%, 300px); } .lp-side { order: -1; padding: 20px 18px 6px; border-bottom: 1px solid var(--edge); } .lp-feed { display: none; } .lp-note { margin: 6px 0 12px; }
+  .lp-story { grid-template-columns: minmax(0, 1fr); } .lp-story header { position: static; }
+  .lp-leak { grid-template-columns: 26px minmax(0, 1fr); } .lp-leak > div:first-child { grid-column: 1 / -1; } .lp-leak > svg { width: 20px; height: 20px; align-self: start; margin-top: 3px; }
+  .lp-tile, .lp-tile--wide { grid-column: 1 / -1; padding: 20px; } .lp-more, .lp-three { grid-template-columns: minmax(0, 1fr); }
+  .lp-cta > .lp-btn { flex: 1 1 100%; }
+  .lp-with .lp-wrap { gap: 10px 20px; font-size: 13.5px; }
+  .lp-step { grid-template-columns: 44px minmax(0,1fr); gap: 12px; } .lp-step > span { width: 44px; height: 44px; border-radius: 12px; } .lp-steps::before, .lp-steps::after { left: 21px !important; } .lp-step > div { padding: 13px 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .lp-ping:first-of-type { opacity: 1; } .lp-odo > span { transform: translateY(-3.9em); } }

@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { one, q, run, tx, pj, updateWsJson, type Row } from "@/lib/db";
-import { act, audit, Fail, n, s, wsAction, type Result } from "@/lib/auth";
+import { act, audit, Fail, n, s, wsAction, wsCtx, type Result } from "@/lib/auth";
 import { withLimit } from "@/lib/billing";
 import { APPX_PACK, audienceSegment, campaignAudience, mergeVars, RETARGET, segmentFor, SMART_SEGMENTS, smartSegmentId, timerHours, TRIGGERS, validateSteps, WELCOME_TRIGGERS, WORKFLOW_TEMPLATES, type ManualSend, type Step, type TriggerCtx } from "@/lib/domain";
 import { spanOf } from "@/lib/range";
@@ -26,6 +26,14 @@ export const saveTemplate = act(async (slug: string, _p: Result, fd: FormData) =
   else await run("INSERT INTO templates (workspace_id, name, subject, html) VALUES (?,?,?,?)", [ctx.ws.id, name, subject, cleanHtml(s(fd, "html"))]);
   revalidatePath(`/w/${slug}/campaigns`, "layout");
 });
+
+/** One template's email, read when its editor opens (the gallery itself never loads the bodies). */
+export async function loadTemplate(slug: string, id: number): Promise<string | null> {
+  const ctx = await wsCtx(slug);
+  if (!ctx.can("campaigns.manage")) return null;
+  const t = await one("SELECT html FROM templates WHERE id=? AND workspace_id=?", [Number(id) || 0, ctx.ws.id]);
+  return t ? String(t.html ?? "") : null;
+}
 
 export const createCampaign = act(async (slug: string, _p: Result, fd: FormData) => {
   const ctx = await wsAction(slug, "campaigns.manage", "campaign.create");

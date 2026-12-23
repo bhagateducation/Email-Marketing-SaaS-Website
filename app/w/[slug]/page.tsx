@@ -16,7 +16,7 @@ import { fmtMb, sentence } from "@/lib/fmt";
 import { waNumber } from "@/lib/hot-leads";
 import type { DayActivity } from "@/lib/app-activity";
 import { overview } from "@/lib/overview";
-import { salesByState } from "@/lib/geo-sales";
+import { latestByState, salesByState } from "@/lib/geo-sales";
 import { IndiaMap } from "@/components/india-map";
 import { daysOf, spanOf, spanQuery } from "@/lib/range";
 import { Card, Empty, PageHeader, ScoreBadge, Badge, Table } from "@/components/ui";
@@ -114,10 +114,13 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
 
   // Where sales come from, by state. Two indexed aggregates over the same period; never reads an event body.
   const Geo = async () => {
-    const rows = await fast(`ov|${id}|geo|${memoTime(from)}|${memoTime(to)}`, id, () => salesByState(id, from, to));
+    const [rows, live] = await Promise.all([
+      fast(`ov|${id}|geo|${memoTime(from)}|${memoTime(to)}`, id, () => salesByState(id, from, to)),
+      fast(`ov|${id}|geo-live`, id, () => latestByState(id)),
+    ]);
     return (
-      <Card title="Where sales come from" icon={<MapPin />} tone="red" pad={false} sub={`Sales and new students by state, ${when}`} info={<p>The state comes from each student's app events. Touch a state for its sales; switch to Students to see where new students join from. Students whose app sent no state are not on the map.</p>}>
-        <IndiaMap rows={rows} period={span.label} />
+      <Card title="Where sales come from" icon={<MapPin />} tone="blue" pad={false} sub={`Sales and new students by state, ${when}`} info={<p>The state comes from each student's app events. Touch a state for its sales; switch to Students to see where new students join from. Students whose app sent no state are not on the map.</p>}>
+        <IndiaMap rows={rows} period={span.label} live={live} />
       </Card>
     );
   };

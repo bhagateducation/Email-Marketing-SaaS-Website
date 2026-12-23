@@ -1,7 +1,11 @@
 import Link from "@/components/panel-link";
 import { EmailNav } from "@/components/email-nav";
 import { HELP } from "@/components/help";
-import { Workflow as WorkflowIcon, BookOpen, ClipboardCheck, FileText, Layers, Package, Plus } from "@/components/ico";
+import { Workflow as WorkflowIcon, Plus, Search, TriangleAlert } from "@/components/ico";
+import { FlowLine } from "@/components/flow-line";
+import { NewAutomation } from "@/components/new-automation";
+import { BulkSwitch } from "@/components/bulk-switch";
+import { flowOf, liteSteps } from "@/lib/flow";
 import { wsPage } from "@/lib/auth";
 import { one, pj, q, type Row } from "@/lib/db";
 import { limitsFor, usageFor, fmtLimit } from "@/lib/billing";
@@ -12,14 +16,17 @@ import { daysOf } from "@/lib/range";
 import { Mail as MailIcon } from "@/components/ico";
 import { zoneOffsetSql } from "@/lib/pure";
 import { memo } from "@/lib/memo";
-import { Badge, Card, Empty, Field, PageHeader, Select, Table, Tabs, Tile, Upgrade } from "@/components/ui";
-import { ActionButton, ActionForm, Modal, Submit, SwitchToggle, FilterMenu } from "@/components/client";
-import { addRevenuePack, bulkWorkflows, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
+import { Badge, Card, Empty, PageHeader, Table, Tabs, Upgrade } from "@/components/ui";
+import { ActionButton, JumpSelect, Modal, MoreMenu, SwitchToggle } from "@/components/client";
+import { bulkWorkflows, createWorkflow, retryJob, toggleWorkflow } from "@/app/actions/email";
 import { readScope } from "@/lib/scope";
 
 export const metadata = { title: "Automations" };
 
-export default async function Automations({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string; kind?: string; trigger?: string; view?: string; page?: string }> }) {
+// The shape of each automation (which steps, how long the waits are) without its email bodies: those can be 30 KB each.
+const FLOW_SQL = ["type", "mode", "amount", "unit", "days", "time", "hours", "field", "op", "value", "tag", "status"].map((k) => `JSON_EXTRACT(draft_steps, '$[*].${k}') f_${k}`).join(", ");
+
+export default async function Automations({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string; kind?: string; show?: string; q?: string; view?: string; page?: string }> }) {
   const { slug } = await params;
   const spx = await searchParams, tab = spx.tab ?? "";
   const ctx = await wsPage(slug, "automations.manage");
@@ -29,7 +36,7 @@ export default async function Automations({ params, searchParams }: { params: Pr
   const insights = !tab && spx.view === "insights";
   // Run counts in one grouped pass over this business's runs, not two sub-queries per automation.
   const [workflows, runTotals] = tab === "runs" || tab === "failed" ? [[], []] : await Promise.all([
-    q(`SELECT id, name, status, trigger_type, trigger_config, NOT (steps <=> draft_steps) changed
+    q(`SELECT id, name, status, trigger_type, trigger_config, NOT (steps <=> draft_steps) changed, ${FLOW_SQL}
        FROM workflows WHERE workspace_id=? ORDER BY id`, [id]),
     memo(`workflow-counts|${id}`, 10_000, () => q(
       "SELECT workflow_id, COUNT(*) runs, SUM(status='running') running FROM workflow_runs WHERE workspace_id=? AND is_test=0 GROUP BY workflow_id", [id]), 30_000),
@@ -46,15 +53,14 @@ export default async function Automations({ params, searchParams }: { params: Pr
   const scope = await readScope();
   const want = spx.kind ?? (scope || "all"); // all | general | course | test | digital | other
   const inKind = flows.filter((w) => want === "all" || (want === "general" ? !kindOf(w) : kindOf(w) === want));
-  // What starts them: a chip per trigger (with how many and how many are on), so a long list is filtered in one tap.
   const isOn = (w: Record<string, unknown>) => w.status === "active" && autoMailAllowed(ctx.ws.automail, String(w.trigger_type));
-  const trig = spx.trigger && spx.trigger in TRIGGERS ? spx.trigger : "";
-  const byTrigger = Object.keys(TRIGGERS).map((t) => ({ t, all: inKind.filter((w) => w.trigger_type === t) })).filter((x) => x.all.length);
-  const shown = inKind.filter((w) => !trig || w.trigger_type === trig)
-    .sort((a, b) => Number(isOn(b)) - Number(isOn(a)) || Object.keys(TRIGGERS).indexOf(String(a.trigger_type)) - Object.keys(TRIGGERS).indexOf(String(b.trigger_type)) || Number(a.id) - Number(b.id));
-  const TILE_ICON: Record<string, typeof Layers> = { all: Layers, general: WorkflowIcon, course: BookOpen, test: ClipboardCheck, digital: FileText, other: Package };
-  const TILE_TONE: Record<string, string> = { all: "indigo", general: "slate", course: "emerald", test: "violet", digital: "amber", other: "sky" };
-  const tiles: [string, string][] = [["all", "All"], ["general", "General (all products)"], ...KINDS];
+  const show = spx.show === "on" || spx.show === "off" ? spx.show : "", find = (spx.q ?? "").trim().slice(0, 80), onCount = inKind.filter(isOn).length;
+  const shown = inKind.filter((w) => (!show || isOn(w) === (show === "on")) && (!find || String(w.name).toLowerCase().includes(find.toLowerCase())));
+  // One group per starting event, in the order the events happen to a student; inside a group the ones that are on come first.
+  const groups = Object.entries(TRIGGERS).map(([t, d]) => ({ t, ...d, all: shown.filter((w) => w.trigger_type === t).sort((a, b) => Number(isOn(b)) - Number(isOn(a)) || Number(a.id) - Number(b.id)) })).filter((g) => g.all.length);
+  const blocked = inKind.filter((w) => w.status === "active" && !isOn(w)).length;
+  const href = (x: Record<string, string>) => `${base}?${new URLSearchParams(Object.entries({ kind: want === "all" ? "" : want, show, q: find, ...x }).filter(([, v]) => v))}`;
+  const bitsOf = (w: Row) => { const a = <T,>(k: string) => pj<T[]>(w[`f_${k}`], []); return flowOf(liteSteps(a<string>("type"), { mode: a("mode"), amount: a("amount"), unit: a("unit"), days: a("days"), time: a("time"), hours: a("hours"), field: a("field"), op: a("op"), value: a("value"), tag: a("tag"), status: a("status") })); };
   const [lim, use] = [await limitsFor(id), await usageFor(id)];
   // What the automations sent in the last 30 days: per day, and per workflow (test runs left out).
   const to30 = new Date(), from30 = new Date(+to30 - 30 * 864e5), d30 = daysOf(from30, to30, tz);
@@ -68,39 +74,28 @@ export default async function Automations({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="purple" title="Automations" desc={`${use.workflows} of ${fmtLimit(lim.workflows)} active workflows used`}>
-        <ActionButton action={addRevenuePack.bind(null, slug)} className="btn" confirm="Add the ready-made sales automations as drafts? Nothing runs until you switch each one on.">Add revenue automations</ActionButton>
-        <Modal label={<><Plus className="h-3.5 w-3.5" />New workflow</>} title="New workflow" className="btn-primary">
-          <ActionForm action={createWorkflow.bind(null, slug)} className="space-y-3">
-            <Select label="Start from" name="template" blank="Blank workflow" options={WORKFLOW_TEMPLATES.map((t) => [t.key, `${t.name} (${TRIGGERS[t.trigger_type].label})`] as [string, string])} />
-            <Field label="Name" name="name" maxLength={160} hint="Leave empty to use the template name." />
-            <Submit>Create draft</Submit>
-          </ActionForm>
+      <PageHeader info={HELP.automations} icon={<WorkflowIcon />} tone="blue" title="Automations" desc={`Emails that send themselves when something happens. ${use.workflows} of ${fmtLimit(lim.workflows)} switched on.`}>
+        <Modal label={<><Plus className="h-3.5 w-3.5" />New automation</>} title="New automation" className="btn-primary" wide>
+          <NewAutomation action={createWorkflow.bind(null, slug)} starters={WORKFLOW_TEMPLATES.map((t) => ({ key: t.key, name: t.name, trigger: TRIGGERS[t.trigger_type].label, bits: flowOf(t.steps as never) }))} />
         </Modal>
-              <FilterMenu bare />
       </PageHeader>
-      <EmailNav slug={slug} section="campaigns" current={tab === "runs" ? "runs" : tab === "failed" ? "failed" : insights ? "insights" : "workflows"} can={ctx.can} hrefs={{ automations: `${base}?kind=${encodeURIComponent(want)}`, workflows: `${base}?kind=${encodeURIComponent(want)}`, insights: `${base}?kind=${encodeURIComponent(want)}&view=insights` }} note={Number(failedCount?.n) ? { failed: `(${Number(failedCount?.n).toLocaleString("en-IN")})` } : undefined} />
-      {!tab && (
-        <div className="metric-grid mb-3" role="tablist" aria-label="Product type">
-          {tiles.map(([k, label]) => {
-            const mine = flows.filter((w) => k === "all" || (k === "general" ? !kindOf(w) : kindOf(w) === k)), on = mine.filter((w) => w.status === "active" && autoMailAllowed(ctx.ws.automail, w.trigger_type)).length;
-            return (
-              <Tile key={k} href={`${base}?kind=${k}`} on={want === k} label={label} icon={TILE_ICON[k] ?? Layers} tone={TILE_TONE[k] ?? "indigo"} count={mine.length} sub={`${on} switched on`} />
-            );
-          })}
-        </div>
+      <EmailNav slug={slug} section="automations" current={tab === "runs" || tab === "failed" ? "runs" : insights ? "insights" : "workflows"} can={ctx.can} />
+      {(tab === "runs" || tab === "failed") && Number(failedCount?.n) > 0 && <Tabs label="Activity" active={tab} items={[{ key: "runs", href: `${base}?tab=runs`, label: "Students in automations" }, { key: "failed", href: `${base}?tab=failed`, label: `Failed jobs (${Number(failedCount?.n).toLocaleString("en-IN")})` }]} />}
+      {!tab && !insights && blocked > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900" role="status"><TriangleAlert className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1"><b>{blocked} automation{blocked === 1 ? " is" : "s are"} switched on but not sending</b>, because automatic emails or that email type are off.</span><Link href={`/${slug}/email-automation`} className="btn btn-sm">Open On / off</Link></div>
       )}
+      {insights && perDay.length === 0 && perFlow.length === 0 && <Card><Empty title="No automatic email in the last 30 days" desc="Switch an automation on. What it sends, and who opens and clicks, shows here." /></Card>}
       {insights && (perDay.length > 0 || perFlow.length > 0) && (
         <div className="mb-3 grid gap-3 xl:grid-cols-[1.7fr_1fr]">
           <Card title="Emails sent by automations" icon={<MailIcon />} sub="Last 30 days, test runs left out">
-            <Chart kind="stacked" per="day" labels={d30.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[{ name: "Delivered", color: "#10b981", values: d30.map((d) => Number(dayMap.get(d)?.sent ?? 0)) }, { name: "Failed", color: "#ef4444", values: d30.map((d) => Number(dayMap.get(d)?.failed ?? 0)) }]} />
+            <Chart kind="stacked" per="day" labels={d30.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`)} series={[{ name: "Delivered", color: "#1d7a4c", values: d30.map((d) => Number(dayMap.get(d)?.sent ?? 0)) }, { name: "Failed", color: "#c0392b", values: d30.map((d) => Number(dayMap.get(d)?.failed ?? 0)) }]} />
           </Card>
           <Card title="Busiest automations" icon={<WorkflowIcon />} sub="Delivered in 30 days, with opens and clicks">
-            {perFlow.length === 0 ? <Empty title="Nothing sent yet" /> : <RankBars share color="#2f56d6" data={perFlow.map((r) => ({ key: String(r.label), label: String(r.label), value: Number(r.sent), sub: `· ${Number(r.sent) ? Math.round((Number(r.opened) / Number(r.sent)) * 100) : 0}% opened · ${Number(r.sent) ? ((Number(r.clicked) / Number(r.sent)) * 100).toFixed(1) : 0}% clicked` }))} />}
+            {perFlow.length === 0 ? <Empty title="Nothing sent yet" /> : <RankBars share color="#1b4b85" data={perFlow.map((r) => ({ key: String(r.label), label: String(r.label), value: Number(r.sent), sub: `· ${Number(r.sent) ? Math.round((Number(r.opened) / Number(r.sent)) * 100) : 0}% opened · ${Number(r.sent) ? ((Number(r.clicked) / Number(r.sent)) * 100).toFixed(1) : 0}% clicked` }))} />}
           </Card>
         </div>
       )}
-      <Card pad={false}>
+      {!insights && <Card pad={false}>
         {tab === "runs" ? (
           runs.length === 0 ? <Empty title="No runs yet" desc="Runs appear here when a trigger fires for a lead." /> : (
             <Table head={["Workflow", "Lead", "Status", "Steps done", "Note", "Started"]}>
@@ -118,32 +113,40 @@ export default async function Automations({ params, searchParams }: { params: Pr
               ))}
             </Table>
           )
-        ) : shown.length === 0 ? <Empty title={flows.length ? "No automations in this group" : "No workflows yet"} desc="Start from a template: enquiry follow-up, demo reminders, batch launch, offer expiry or enrollment welcome." /> : (
+        ) : (
           <>
-          {byTrigger.length > 1 && (
-            <nav className="flex gap-1.5 overflow-x-auto border-b border-line/80 px-3 py-2.5" aria-label="Filter by what starts it">
-              <Link href={`${base}?kind=${want}`} aria-current={!trig ? "page" : undefined} className="sub-pill">All · {inKind.length}</Link>
-              {byTrigger.map(({ t, all }) => <Link key={t} href={`${base}?kind=${want}&trigger=${t}`} aria-current={trig === t ? "page" : undefined} className="sub-pill">{TRIGGERS[t as keyof typeof TRIGGERS].label} · {all.length}{all.some(isOn) && <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500" title={`${all.filter(isOn).length} on`} />}</Link>)}
-            </nav>
-          )}
-          <Table bulk={{ action: bulkWorkflows.bind(null, slug), noun: "automations", options: [["on", "Switch on"], ["off", "Switch off (cancels their waiting emails)"]] }} head={["Automation", "Starts when", "Products", "On / off", "Activity", ""]}>
-            {shown.map((w) => {
-              const on = isOn(w), kind = kindOf(w);
-              return (
-              <tr key={w.id} data-id={w.id}>
-                <td className="max-w-[280px]"><Link href={`${base}/${w.id}`} className="block break-words font-semibold text-ink hover:text-brand" title={w.name}>{w.name}</Link>{w.status !== "draft" && !!Number(w.changed) && <span className="text-[11px] text-amber-700">unpublished changes</span>}{pj<{ manual?: number }>(w.trigger_config, {}).manual ? <span className="ml-1 text-[11px] text-mute">· manual</span> : null}</td>
-                <td className="whitespace-nowrap">{TRIGGERS[w.trigger_type as keyof typeof TRIGGERS]?.label}</td>
-                <td>{kind ? <Badge tone="blue">{KINDS.find(([k]) => k === kind)?.[1]}</Badge> : <span className="text-[12px] text-mute" title="Runs for every product: courses, test series, digital and other. Open the editor and pick one product to limit it.">All products</span>}</td>
-                <td><div className="flex items-center gap-2"><SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={on} label={`${w.name}: ${on ? "on" : "off"}`} confirmOn={kind ? "Switch this automation on? It will email students for new events from now on." : "Switch this automation on? It runs for every product, including test series. Pick one product in the editor to limit it."} />
-                  <span className={`text-[12px] font-semibold ${on ? "text-emerald-700" : "text-mute"}`}>{on ? "On" : w.status === "draft" ? "Draft" : "Off"}</span></div></td>
-                <td className="whitespace-nowrap text-[12.5px]">{Number(w.runs) ? <>{Number(w.runs).toLocaleString("en-IN")} students{Number(w.running) ? <span className="text-mute"> · {Number(w.running)} in progress</span> : null}</> : <span className="text-mute">Not run yet</span>}</td>
-                <td className="text-right"><Link href={`${base}/${w.id}`} className="btn btn-sm">Edit</Link></td>
-              </tr>
-            ); })}
-          </Table>
+            <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+              <nav className="sub-pills" aria-label="Show">{([["", `All ${inKind.length}`], ["on", `On ${onCount}`], ["off", `Off ${inKind.length - onCount}`]] as const).map(([k, l]) => <Link key={k} href={href({ show: k })} aria-current={show === k ? "page" : undefined} className="sub-pill">{l}</Link>)}</nav>
+              <form className="flex min-w-[220px] flex-1 items-center gap-2" role="search">
+                {want !== "all" && <input type="hidden" name="kind" value={want} />}{show && <input type="hidden" name="show" value={show} />}
+                <label className="relative min-w-0 flex-1"><span className="sr-only">Search automations</span><Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" /><input name="q" defaultValue={find} placeholder="Search automations" className="input pl-8" /></label>
+              </form>
+              <JumpSelect label="Product" value={href({ kind: want })} options={([["all", "All products"], ["general", "General"], ...KINDS] as [string, string][]).map(([k, l]) => [href({ kind: k }), l])} />
+            </div>
+            {shown.length === 0 ? <Empty title={flows.length ? "No automation matches" : "No automations yet"} desc={flows.length ? "Clear the search or choose another product." : "Press New automation and pick a ready-made one: welcome, demo follow-up, payment recovery, renewal and more."} /> : groups.map((g) => (
+              <section key={g.t} className="auto-group" aria-label={g.label}>
+                <h3>{g.label}<small className="max-sm:hidden">{g.hint}</small><span className="ml-auto flex items-center gap-1 text-[12px] font-semibold text-mute">{g.all.filter(isOn).length} of {g.all.length} on
+                  <MoreMenu label={`${g.label}: switch all`}>{(["on", "off"] as const).map((op) => <BulkSwitch key={op} action={bulkWorkflows.bind(null, slug)} ids={g.all.map((w) => Number(w.id))} op={op} name={g.label} />)}</MoreMenu></span></h3>
+                {g.all.map((w) => {
+                  const on = isOn(w), kind = kindOf(w), cfg = pj<{ manual?: number }>(w.trigger_config, {});
+                  return (
+                    <div key={w.id} className="auto-row">
+                      <SwitchToggle action={toggleWorkflow.bind(null, slug)} fields={{ id: w.id }} on={on} label={`${w.name}: ${on ? "on" : "off"}`} confirmOn={kind ? "Switch this automation on? It will email students for new events from now on." : "Switch this automation on? It runs for every product, including test series. Pick one product in the editor to limit it."} />
+                      <div className="grid min-w-0 gap-1.5">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Link href={`${base}/${w.id}`} className="min-w-0 break-words text-[13.5px] font-semibold text-ink hover:text-brand">{w.name}</Link>
+                          {kind && <Badge tone="gray">{KINDS.find(([k]) => k === kind)?.[1]}</Badge>}{w.status === "draft" && <Badge tone="gray">Draft</Badge>}{!!cfg.manual && <Badge tone="gray">Sent by hand</Badge>}{w.status !== "draft" && !!Number(w.changed) && <Badge tone="orange">Unpublished changes</Badge>}</div>
+                        <FlowLine bits={bitsOf(w)} />
+                      </div>
+                      <div className="auto-row__nums">{Number(w.runs) > 0 && <><span><b>{Number(w.runs).toLocaleString("en-IN")}</b>students</span><span><b>{Number(w.running).toLocaleString("en-IN")}</b>in progress</span></>}</div>
+                      <Link href={`${base}/${w.id}`} className="btn btn-sm">Edit</Link>
+                    </div>
+                  );
+                })}
+              </section>
+            ))}
           </>
         )}
-      </Card>
+      </Card>}
       {(tab === "runs" || tab === "failed") && Number(tab === "runs" ? runCount?.n : failedCount?.n) > per && <nav aria-label="Automation history pages" className="mt-3 flex items-center justify-between gap-2 text-xs">
         <span>Page {page} of {Math.ceil(Number(tab === "runs" ? runCount?.n : failedCount?.n) / per)}</span>
         <div className="flex gap-2">

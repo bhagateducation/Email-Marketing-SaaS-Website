@@ -76,10 +76,10 @@ export default async function Campaign({ params }: { params: Promise<{ slug: str
       {hourly && (
         <div className="mb-3 grid gap-3 xl:grid-cols-[1.6fr_1fr]">
           <Card title="Opens and clicks after sending" icon={<Clock />} sub="Each hour after the first email went out" info={<p>How quickly students reacted. Most opens come in the first hours; a long tail means students read it later. Opens are approximate because some email apps block tracking images.</p>}>
-            <Chart per="hour" labels={hours.map((h) => (h === 0 ? "0h" : `${h}h`))} series={[{ name: "Opened", color: "#10b981", values: hours.map((h) => hourly[0].get(h) ?? 0) }, { name: "Clicked", color: "#f59e0b", values: hours.map((h) => hourly[1].get(h) ?? 0) }]} />
+            <Chart per="hour" labels={hours.map((h) => (h === 0 ? "0h" : `${h}h`))} series={[{ name: "Opened", color: "#1d7a4c", values: hours.map((h) => hourly[0].get(h) ?? 0) }, { name: "Clicked", color: "#c2700f", values: hours.map((h) => hourly[1].get(h) ?? 0) }]} />
           </Card>
           <Card title="Result of this campaign" icon={<MailCheck />} sub="Distinct emails, not repeat opens">
-            <Funnel steps={[{ label: "Delivered", value: sent }, { label: "Opened", value: Number(st.opened ?? 0) }, { label: "Clicked", value: Number(st.clicked ?? 0) }, { label: "Enrolled after this campaign", value: enrolled, color: "#10b981", note: "credited to it" }]} />
+            <Funnel steps={[{ label: "Delivered", value: sent }, { label: "Opened", value: Number(st.opened ?? 0) }, { label: "Clicked", value: Number(st.clicked ?? 0) }, { label: "Enrolled after this campaign", value: enrolled, color: "#1d7a4c", note: "credited to it" }]} />
           </Card>
         </div>
       )}

@@ -1,3 +1,4 @@
+import "../../panel.css";
 import Link from "@/components/panel-link";
 import { cookies } from "next/headers";
 import { KeyRound, LifeBuoy, LogOut, TriangleAlert } from "@/components/ico";

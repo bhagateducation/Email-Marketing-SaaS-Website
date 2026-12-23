@@ -1,3 +1,4 @@
+import "./site.css";
 import Link from "next/link";
 import { Logo } from "@/components/ui";
 import { currentUser } from "@/lib/auth";
@@ -21,7 +22,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <SiteHeader signedIn={!!user} logo={<Logo name={b.name} logo={b.logo || undefined} />} />
       <main id="main" className="flex-1">{children}</main>
       <footer className="border-t border-line bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-[12.5px] text-mute">
+        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-3 px-5 py-6 text-[12.5px] text-mute">
           <div className="space-y-1"><Logo name={b.name} logo={b.logo || undefined} />{(b.company || b.address || b.email || b.phone) && <p className="max-w-sm text-[12px]">{[b.company, b.address].filter(Boolean).join(", ")}{(b.email || b.phone) && <><br />{b.email && <a href={`mailto:${b.email}`} className="hover:text-ink">{b.email}</a>}{b.email && b.phone && " · "}{b.phone && <a href={`tel:${b.phone}`} className="hover:text-ink">{b.phone}</a>}</>}</p>}</div>
           <nav className="flex flex-wrap gap-4" aria-label="Footer">
             {[...NAV, ...MORE].map(([h, l]) => <Link key={h} href={h} className="hover:text-ink">{l}</Link>)}

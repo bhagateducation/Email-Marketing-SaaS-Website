@@ -1,7 +1,7 @@
 import { HOT_MIN, VERY_HOT_MIN, heatWord } from "@/lib/intent";
 
 /** Ring colour for a buying-intent score: green 20+ (very hot), amber 10-19 (warm), grey below 10. */
-export const heatColor = (score: number) => (score >= VERY_HOT_MIN ? "#16a34a" : score >= HOT_MIN ? "#f59e0b" : "#94a3b8");
+export const heatColor = (score: number) => (score >= VERY_HOT_MIN ? "#1d7a4c" : score >= HOT_MIN ? "#c2700f" : "#94a3b8");
 export const heatTone = (score: number) => (score >= VERY_HOT_MIN ? "green" : score >= HOT_MIN ? "amber" : "gray");
 
 /** Buying-intent score in a ring; the ring fills towards 30 (anything above is full). */

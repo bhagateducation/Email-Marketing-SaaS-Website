@@ -1,6 +1,8 @@
 import { q } from "./db";
 import { stateId, stateName } from "./india.ts";
 
+/** One thing that just happened in a state. No name, email or phone: only what, where, how much and when. */
+export type GeoEvent = { key: string; id: string; name: string; sale: boolean; amount: number; at: string };
 export type GeoRow = { id: string; name: string; sales: number; revenue: number; signups: number };
 
 /**
@@ -19,4 +21,22 @@ export async function salesByState(wsId: number, from: Date, to: Date): Promise<
   for (const r of paid) { const id = stateId(String(r.s)); if (id) { const o = row(id); o.sales += Number(r.n); o.revenue += Number(r.rev); } }
   for (const r of joined) { const id = stateId(String(r.s)); if (id) row(id).signups += Number(r.n); }
   return [...out.values()].sort((a, b) => b.revenue - a.revenue || b.sales - a.sales || b.signups - a.signups);
+}
+
+/**
+ * The newest sales and signups that carry a state, newest first, whatever period the page shows: this is the live feed on the map.
+ * Reads only the newest rows from the two (workspace_id, created_at) indexes, so it costs the same however big the lists are.
+ */
+export async function latestByState(wsId: number, limit = 8): Promise<GeoEvent[]> {
+  const st = "SUBSTRING_INDEX(SUBSTRING(l.tags, LOCATE('state:', l.tags) + 6), ',', 1)", has = "l.tags LIKE '%state:%'";
+  const [paid, joined] = await Promise.all([
+    q(`SELECT e.id, e.amount, e.created_at at, ${st} s FROM (SELECT id, lead_id, amount, created_at FROM enrollments WHERE workspace_id=? AND amount > 0 ORDER BY created_at DESC LIMIT 60) e
+       JOIN leads l ON l.id=e.lead_id AND l.workspace_id=? WHERE ${has} ORDER BY e.created_at DESC LIMIT ?`, [wsId, wsId, limit]),
+    q(`SELECT l.id, l.created_at at, ${st} s FROM (SELECT id, tags, created_at FROM leads WHERE workspace_id=? ORDER BY created_at DESC LIMIT 60) l WHERE ${has} ORDER BY l.created_at DESC LIMIT ?`, [wsId, limit]),
+  ]);
+  const event = (sale: boolean) => (r: Record<string, unknown>): GeoEvent[] => {
+    const id = stateId(String(r.s));
+    return id ? [{ key: (sale ? "s" : "j") + r.id, id, name: stateName(id), sale, amount: Number(r.amount ?? 0), at: new Date(r.at as string).toISOString() }] : [];
+  };
+  return [...paid.flatMap(event(true)), ...joined.flatMap(event(false))].sort((a, b) => b.at.localeCompare(a.at) || Number(b.sale) - Number(a.sale)).slice(0, limit);
 }

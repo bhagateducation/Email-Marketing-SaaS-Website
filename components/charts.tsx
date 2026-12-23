@@ -1,7 +1,7 @@
 // Server-rendered SVG charts. No chart library: they ship zero JS and animate with CSS (see .chart-* in globals.css).
 import type { ReactNode } from "react";
 
-export const PALETTE = ["#596ccb", "#bb53bd", "#24aca9", "#89c958", "#839ce4", "#ce6584", "#c39443", "#8663b3", "#54accb", "#64748b"];
+export const PALETTE = ["#1b4b85", "#1d7a4c", "#b45309", "#17746e", "#a32a2a", "#4f80b5", "#7a6a2f", "#3f4b5c", "#2f7ca8", "#8a96a8"];
 const fmt = (v: number) => (Math.abs(v) >= 1e7 ? `${(v / 1e7).toFixed(1)}Cr` : Math.abs(v) >= 1e5 ? `${(v / 1e5).toFixed(1)}L` : Math.abs(v) >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : String(Math.round(v)));
 
 export { Chart, Chart as AreaChart, type Series } from "./chart";
@@ -39,7 +39,7 @@ export function Donut({ data, center, sub, money }: { data: { label: string; val
 }
 
 /** Vertical columns, e.g. revenue per month, with round axis, an average line and an optional target line. */
-export function Columns({ data, money, target, color = "#2f56d6", height = 190, name = "Total", unit }: { data: { label: string; value: number; hint?: string }[]; money?: boolean; target?: number; color?: string; height?: number; name?: string; unit?: string }) {
+export function Columns({ data, money, target, color = "#1b4b85", height = 190, name = "Total", unit }: { data: { label: string; value: number; hint?: string }[]; money?: boolean; target?: number; color?: string; height?: number; name?: string; unit?: string }) {
   return <Chart labels={data.map((d) => d.label)} series={[{ name, color, values: data.map((d) => d.value), money, unit }]} kind="bars" height={height} target={target} hints={data.map((d) => d.hint ?? "")} summary={false} />;
 }
 
@@ -73,17 +73,17 @@ export function Heatmap({ cells, fmt = (v: number) => String(v), unit = "", min 
         <div className="ml-9 grid text-[9.5px] text-mute" style={grid}>{Array.from({ length: 24 }, (_, h) => <span key={h} className="text-center">{h % 3 === 0 ? hr(h) : ""}</span>)}</div>
         {DAYS.map((d, di) => (
           <div key={d} className="mt-[3px] flex items-center gap-1.5"><span className="w-7 text-[10.5px] text-mute">{d}</span>
-            <div className="grid flex-1 gap-[3px]" style={grid}>{Array.from({ length: 24 }, (_, h) => { const c = get.get(di * 24 + h), v = c?.value ?? 0, t = max ? v / max : 0; return <span key={h} className="h-5 rounded-[4px]" style={{ background: v > min ? `rgba(47,86,214,${0.12 + t * 0.88})` : "var(--chart-grid)" }} title={`${d} ${hr(h)}: ${fmt(v)}${unit}${c?.hint ? ` · ${c.hint}` : ""}`} />; })}</div>
+            <div className="grid flex-1 gap-[3px]" style={grid}>{Array.from({ length: 24 }, (_, h) => { const c = get.get(di * 24 + h), v = c?.value ?? 0, t = max ? v / max : 0; return <span key={h} className="h-5 rounded-[4px]" style={{ background: v > min ? `rgba(27,75,133,${0.12 + t * 0.88})` : "var(--chart-grid)" }} title={`${d} ${hr(h)}: ${fmt(v)}${unit}${c?.hint ? ` · ${c.hint}` : ""}`} />; })}</div>
           </div>
         ))}
       </div></div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute"><span>{best ? <>Highest: <b className="text-ink">{DAYS[best.day]} {hr(best.hour)}</b> ({fmt(best.value)}{unit})</> : "Not enough data yet"}</span><span className="inline-flex items-center gap-1">Less<span className="h-2.5 w-16 rounded-full" style={{ background: "linear-gradient(90deg, rgba(47,86,214,.12), rgba(47,86,214,1))" }} />More</span></div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute"><span>{best ? <>Highest: <b className="text-ink">{DAYS[best.day]} {hr(best.hour)}</b> ({fmt(best.value)}{unit})</> : "Not enough data yet"}</span><span className="inline-flex items-center gap-1">Less<span className="h-2.5 w-16 rounded-full" style={{ background: "linear-gradient(90deg, rgba(27,75,133,.12), rgba(27,75,133,1))" }} />More</span></div>
     </div>
   );
 }
 
 /** Horizontal ranked bars with a value column. */
-export function RankBars({ data, money, color = "#10b981", share, unit = "" }: { data: { label: ReactNode; value: number; sub?: ReactNode; key?: string }[]; money?: boolean; color?: string; share?: boolean; unit?: string }) {
+export function RankBars({ data, money, color = "#1d7a4c", share, unit = "" }: { data: { label: ReactNode; value: number; sub?: ReactNode; key?: string }[]; money?: boolean; color?: string; share?: boolean; unit?: string }) {
   const max = Math.max(1, ...data.map((d) => d.value)), sum = data.reduce((a, d) => a + d.value, 0);
   return (
     <ul className="space-y-2">
@@ -98,7 +98,7 @@ export function RankBars({ data, money, color = "#10b981", share, unit = "" }: {
 }
 
 /** Tiny trend line for stat tiles. */
-export function Spark({ values, color = "#2f56d6" }: { values: number[]; color?: string }) {
+export function Spark({ values, color = "#1b4b85" }: { values: number[]; color?: string }) {
   // Fewer than 3 points, or a line that never moves, says nothing: leave the tile clean instead.
   if (values.length < 3 || values.every((v) => v === values[0])) return null;
   const max = Math.max(1, ...values), W = 160, H = 28;
@@ -112,7 +112,7 @@ export function Spark({ values, color = "#2f56d6" }: { values: number[]; color?:
 }
 
 /** Progress ring for goals. */
-export function Ring({ pct, color = "#10b981", label, size = 112 }: { pct: number; color?: string; label?: ReactNode; size?: number }) {
+export function Ring({ pct, color = "#1d7a4c", label, size = 112 }: { pct: number; color?: string; label?: ReactNode; size?: number }) {
   const R = 40, C = 2 * Math.PI * R, p = Math.max(0, Math.min(100, pct));
   return (
     <svg viewBox="0 0 100 100" width={size} height={size} className="shrink-0" role="img" aria-label={`${Math.round(pct)}%`}>
@@ -162,7 +162,7 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
     // No state at all: a short note instead of an empty grey map.
     <p className="flex items-start gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[12.5px] text-copy">No state in this period yet. Appx sends the student&apos;s state with signups and purchases when it is filled in the app; the map fills in by itself.</p>
   );
-  const shade = (v: number) => (v ? `rgba(47,86,214,${(0.16 + 0.84 * Math.sqrt(v / max)).toFixed(2)})` : "var(--chart-grid)");
+  const shade = (v: number) => (v ? `rgba(27,75,133,${(0.16 + 0.84 * Math.sqrt(v / max)).toFixed(2)})` : "var(--chart-grid)");
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,420px)_1fr]">
       <div>
@@ -181,7 +181,7 @@ export function IndiaMap({ data, money: fmtMoney }: { data: { label: string; pur
           })}
         </div>
         <div className="mt-2 flex items-center gap-2 text-[10.5px] text-mute">
-          <span>Fewer</span><span className="h-2 flex-1 rounded-full" style={{ background: "linear-gradient(90deg, rgba(47,86,214,.16), rgba(47,86,214,1))" }} /><span>More {metric}</span>
+          <span>Fewer</span><span className="h-2 flex-1 rounded-full" style={{ background: "linear-gradient(90deg, rgba(27,75,133,.16), rgba(27,75,133,1))" }} /><span>More {metric}</span>
         </div>
       </div>
       <div className="min-w-0">

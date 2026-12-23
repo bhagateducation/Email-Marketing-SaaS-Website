@@ -169,11 +169,11 @@ async function LeadInsights({ id, f, span, tz, where, p, total, active, seg }: {
       {(total > 0 || trend.some(Boolean)) && (
         <div className="mb-3 grid items-start gap-2.5 xl:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
           <Card title={bk.hourly ? "New leads by hour" : "New leads per day"} icon={<TrendingUp />} sub={`${span ? span.label : "Last 30 days"}${active.length || seg ? " · same filters as the table" : ""}`} info={<ul><li>Leads added each day (your timezone) that match the filters below.</li><li>The dashed line is the period just before, the same length, so you can see if enquiries are rising or falling.</li><li>With no dates picked it shows the last 30 days.</li></ul>}>
-            <AreaChart per={bk.per} labels={bk.labels} series={[{ name: "New leads", color: "#2f56d6", values: trend }, { name: bk.hourly ? "Same hours yesterday" : "Previous period", color: "#94a3b8", values: trendPrev, dashed: true }]} />
+            <AreaChart per={bk.per} labels={bk.labels} series={[{ name: "New leads", color: "#1b4b85", values: trend }, { name: bk.hourly ? "Same hours yesterday" : "Previous period", color: "#94a3b8", values: trendPrev, dashed: true }]} />
           </Card>
           <div className="grid min-w-0 gap-2.5 sm:grid-cols-2 xl:grid-cols-1">
             <Card title="Where they came from" info={<p>The leads matching your filters and dates, split by source: a landing page&apos;s UTM source, the Appx event that created them, an import or manual entry. Top 12 sources. Filter by one with the Source filter.</p>} sub={`${total.toLocaleString("en-IN")} matching leads`}><Donut sub="leads" data={bySource.map((r) => ({ label: sentence(String(r.label)), value: Number(r.n) }))} /></Card>
-            <Card title="Lead status" sub="Matching leads" info={<p>The leads matching your filters and dates by their status (new, contacted, enrolled...). Change a status on the lead page, or tick rows in the table for a bulk change.</p>}><RankBars share color="#2f56d6" data={byStatus.map((r) => ({ key: String(r.label), label: sentence(String(r.label)), value: Number(r.n) }))} /></Card>
+            <Card title="Lead status" sub="Matching leads" info={<p>The leads matching your filters and dates by their status (new, contacted, enrolled...). Change a status on the lead page, or tick rows in the table for a bulk change.</p>}><RankBars share color="#1b4b85" data={byStatus.map((r) => ({ key: String(r.label), label: sentence(String(r.label)), value: Number(r.n) }))} /></Card>
           </div>
         </div>
       )}

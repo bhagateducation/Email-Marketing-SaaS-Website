@@ -1,3 +1,4 @@
+import "../panel.css";
 import Link from "@/components/panel-link";
 import { KeyRound, LogOut } from "@/components/ico";
 import { notFound } from "next/navigation";

@@ -17,15 +17,15 @@ function darkBlock(src: string): string {
   throw new Error("dark block is not closed");
 }
 
-test("light tokens use the armystudy palette and radii", () => {
-  for (const t of ["--primary: #2563eb", "--bg: #f4f6fb", "--card: #ffffff", "--radius-card: 14px", "--radius-ctl: 10px"]) {
+test("light tokens use the navy panel palette and radii", () => {
+  for (const t of ["--primary: #1b4b85", "--bg: #f4f6fb", "--card: #ffffff", "--radius-card: 14px", "--radius-ctl: 10px"]) {
     assert.ok(css.includes(t), `missing ${t}`);
   }
 });
 
 test("dark block sets the same variables with the dark palette", () => {
   const dark = darkBlock(css);
-  for (const t of ["--primary: #4f83f7", "--bg: #0b0f19", "--card: #141a28"]) {
+  for (const t of ["--primary: #6ea3d8", "--bg: #0b0f19", "--card: #141a28"]) {
     assert.ok(dark.includes(t), `dark block is missing ${t}`);
   }
   for (const v of ["--line", "--text", "--muted", "--primary-soft", "--ok", "--ok-soft", "--warn", "--warn-soft", "--bad", "--bad-soft", "--violet", "--violet-soft"]) {

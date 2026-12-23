@@ -29,7 +29,7 @@ export const NAV_ENTRIES: NavEntry[] = [
   // Email is visible to anyone who can run campaigns, view reports or manage automations; landingHref() opens the part they can use.
   { href: "/emails", label: "Email", icon: "Mail", perm: null, anyOf: ["campaigns.manage", "reports.view", "automations.manage"], group: "Messaging", match: ["/reports"] },
   { href: "/campaigns", label: "Campaigns", icon: "Megaphone", perm: "campaigns.manage", group: "Messaging" },
-  { href: "/automations", label: "Rules & workflows", icon: "Workflow", perm: "automations.manage", group: "Messaging", match: ["/email-automation"] },
+  { href: "/automations", label: "Automations", icon: "Workflow", perm: "automations.manage", group: "Messaging", match: ["/email-automation"] },
   { href: "/appx-marketing", label: "App campaigns", icon: "Smartphone", perm: "campaigns.manage", group: "Messaging" },
   { href: "/whatsapp", label: "WhatsApp", icon: "MessageCircle", perm: "campaigns.manage", group: "Messaging" },
   // Scholarship reviewers without offers.manage still need the Offers page (its scholarship tab).
