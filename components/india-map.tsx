@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { INDIA_STATES, INDIA_VIEWBOX } from "@/lib/india-paths";
-import { STATE_AT } from "@/lib/india";
+import { SMALL_STATES, STATE_AT, stateName } from "@/lib/india";
 import { Count } from "@/components/count";
+import { X } from "@/components/ico";
 
 export type GeoRow = { id: string; name: string; sales: number; revenue: number; signups: number };
 export type GeoEvent = { key: string; id: string; name: string; sale: boolean; amount: number; at: string };
@@ -16,7 +17,7 @@ const [VW, VH] = INDIA_VIEWBOX.split(" ").slice(2).map(Number);
 
 /**
  * India by state: the darker the state, the more it sells (or, with the other tab, the more students it sent). Touch or hover a
- * state for its numbers. A state whose sales went up since the last live refresh pulses once. The list beside the map is the
+ * state for its numbers; click it to keep it chosen until it is clicked again or cleared. A state whose sales went up since the last live refresh pulses once. The list beside the map is the
  * same data as text, so nothing depends on seeing the colours.
  *
  * With `live`, the newest sales and signups play on the map one after another: a dot in the state, and a small card saying what
@@ -24,7 +25,9 @@ const [VW, VH] = INDIA_VIEWBOX.split(" ").slice(2).map(Number);
  */
 export function IndiaMap({ rows, period, live }: { rows: GeoRow[]; period: string; live?: GeoEvent[] }) {
   const [metric, setMetric] = useState<"revenue" | "signups">("revenue");
-  const [pick, setPick] = useState<string | null>(null);
+  // What the pointer or keyboard is on right now, and what was clicked. Looking at another state never loses the clicked one.
+  const [hover, setHover] = useState<string | null>(null), [kept, setKept] = useState<string | null>(null);
+  const pick = hover ?? kept, keep = (id: string) => setKept((x) => (x === id ? null : id));
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const value = (r?: GeoRow) => (r ? (metric === "revenue" ? r.revenue : r.signups) : 0);
   const max = Math.max(1, ...rows.map(value));
@@ -54,8 +57,12 @@ export function IndiaMap({ rows, period, live }: { rows: GeoRow[]; period: strin
   const on = feed[turn] ?? feed[0], at = on && STATE_AT[on.id];
   const dots = [...new Map([...feed].reverse().map((e) => [e.id, e])).values()];
   const sum = rows.reduce((a, r) => ({ rev: a.rev + r.revenue, sales: a.sales + r.sales, joined: a.joined + r.signups }), { rev: 0, sales: 0, joined: 0 });
-  const total = rows.reduce((a, r) => a + value(r), 0), shown = byId.get(pick ?? "") ?? ranked[0];
+  const total = rows.reduce((a, r) => a + value(r), 0);
+  // A chosen state with nothing in this period says so. It must never fall back to another state's numbers.
+  const shown: GeoRow | undefined = pick ? byId.get(pick) ?? { id: pick, name: stateName(pick), sales: 0, revenue: 0, signups: 0 } : ranked[0];
   const top = ranked.slice(0, live?.length ? 5 : 7);
+  // A finger has no hover: a tap only chooses.
+  const over = (id: string) => (e: React.PointerEvent) => { if (e.pointerType !== "touch") setHover(id); };
   return (
     <>
     {live && <div className="geo-totals">
@@ -65,13 +72,17 @@ export function IndiaMap({ rows, period, live }: { rows: GeoRow[]; period: strin
     <div className="geo">
       <div className="geo-map">
         <div className="geo-stage">
-        <svg viewBox={INDIA_VIEWBOX} role="group" aria-label={"India map, " + (metric === "revenue" ? "sales" : "students") + " by state"} onMouseLeave={() => setPick(null)}>
+        <svg viewBox={INDIA_VIEWBOX} role="group" aria-label={"India map, " + (metric === "revenue" ? "sales" : "students") + " by state"} onPointerLeave={() => setHover(null)}>
           {INDIA_STATES.map(([name, id, d]) => {
             const r = byId.get(id);
             return <path key={id} d={d} className="geo-s" data-l={level(r)} data-on={pick === id || undefined} data-pulse={pulse.has(id) || undefined} tabIndex={r ? 0 : -1}
               role="img" aria-label={name + (r ? ", " + inr(r.revenue) + " from " + num(r.sales) + " sales, " + num(r.signups) + " students" : ", none")}
-              onMouseEnter={() => setPick(id)} onFocus={() => setPick(id)} onClick={() => setPick(id)}><title>{name}</title></path>;
+              onPointerEnter={over(id)} onClick={() => keep(id)} onBlur={() => setHover(null)}
+              onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) setHover(id); }}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); keep(id); } }}><title>{name}</title></path>;
           })}
+          {INDIA_STATES.map(([name, id, d]) => SMALL_STATES.has(id) && <path key={id} d={d} className="geo-hit" onPointerEnter={over(id)} onClick={() => keep(id)}><title>{name}</title></path>)}
+          {pick && <path d={INDIA_STATES.find((x) => x[1] === pick)?.[2]} className="geo-line" aria-hidden />}
           {dots.map((e) => STATE_AT[e.id] && <circle key={e.id} className="geo-dot" data-k={e.sale ? "sale" : "join"} cx={STATE_AT[e.id][0]} cy={STATE_AT[e.id][1]} r="6" />)}
           {at && <circle key={on.key} className="geo-ring" data-k={on.sale ? "sale" : "join"} cx={at[0]} cy={at[1]} r="8" />}
         </svg>
@@ -88,12 +99,13 @@ export function IndiaMap({ rows, period, live }: { rows: GeoRow[]; period: strin
         {shown ? (
           <div className="geo-now" aria-live="polite">
             <b>{shown.name}</b>
-            <span><Count value={shown.revenue} prefix="₹" /> · <Count value={shown.sales} /> sales · <Count value={shown.signups} /> students</span>
+            {!pick ? <em>{metric === "revenue" ? "Most sales" : "Most students"}</em> : kept && <button type="button" onClick={() => { setKept(null); setHover(null); }} aria-label="Clear the chosen state" title="Clear"><X className="h-3.5 w-3.5" aria-hidden /></button>}
+            {shown.sales || shown.revenue || shown.signups ? <span key={shown.id}><Count value={shown.revenue} prefix="₹" /> · <Count value={shown.sales} /> {shown.sales === 1 ? "sale" : "sales"} · <Count value={shown.signups} /> {shown.signups === 1 ? "student" : "students"}</span> : <span>No sales or students in this period</span>}
           </div>
         ) : <p className="geo-empty">No state has sales or students in this period yet. Students show up here when their app events carry a state.</p>}
         <ol className="geo-list">
           {top.map((r) => (
-            <li key={r.id} data-on={pick === r.id || undefined} onMouseEnter={() => setPick(r.id)} onMouseLeave={() => setPick(null)}>
+            <li key={r.id} data-on={pick === r.id || undefined} onPointerEnter={over(r.id)} onPointerLeave={() => setHover(null)} onClick={() => keep(r.id)}>
               <span className="geo-name">{r.name}</span>
               <i><u style={{ width: Math.max(3, 100 * value(r) / max) + "%" }} /></i>
               <b>{metric === "revenue" ? inr(r.revenue) : num(r.signups)}</b>
