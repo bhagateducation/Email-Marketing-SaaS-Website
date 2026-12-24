@@ -21,8 +21,6 @@ html:not([data-theme="dark"]):has(.panel-shell) {
 }
 .panel-shell .card-heading { padding-block: 13px; row-gap: 8px; }
 .panel-shell .card-heading h2 { font-size: 14px; font-weight: 720; }
-.panel-shell .panel-heading { margin-bottom: 14px; }
-.panel-shell .panel-heading h1 { font-size: clamp(20px,2vw,24px); letter-spacing: -.035em; font-weight: 760; }
 .panel-shell :is(.btn,.btn-primary,.btn-danger,.jump-trigger,.input,.period,.icon-btn) {
   border-radius: var(--radius-ctl);
   transition: border-color .14s, background-color .14s, box-shadow .14s, color .14s;
@@ -320,12 +318,6 @@ html[data-theme="dark"] .side {
 
 /* Shared workspace pages use the same compact hierarchy as Overview. */
 .panel-shell main { font-family: var(--font-app), system-ui, sans-serif; }
-.panel-shell .panel-heading {
-  min-height: 42px; margin-bottom: 12px; column-gap: 12px; row-gap: 8px;
-}
-.panel-shell .ph-icon { width: 36px; height: 36px; border-radius: 10px; }
-.panel-shell .panel-heading h1 { font-size: clamp(20px, 1.6vw, 24px); line-height: 1.15; }
-.panel-shell .ph-description { font-size: 12px; line-height: 1.4; color: var(--muted); }
 .panel-shell .ph-actions { gap: 6px; }
 .panel-shell .ph-actions :is(.btn,.btn-primary,.btn-danger),
 .panel-shell .ph-actions .period { height: 36px; }
@@ -789,19 +781,44 @@ html[data-theme="dark"] .panel-shell { --gem-blue: #2f6fe8; }
   .panel-shell .seg-tabs, .panel-shell .email-nav { border-radius: 18px; }
 }
 
-/* ───── Phones: one name, in the top bar ─────
-   The page's icon, name and "i" sit in the top bar (fixed over it, so the page keeps its own heading for screen readers and search) and
-   the line under the name opens from the "i". What stays on the page is one row of controls that starts and ends with the cards. */
+/* ───── One name, in the top bar ─────
+   The page's icon, name and "i" are fixed over the top bar (the page keeps its own heading, so screen readers and search still find it).
+   They have no `left`, so they always start exactly where the page's cards start, whatever the width of the sidebar. The page itself keeps
+   one row: the line about it on the left, its buttons on the right. */
+.panel-shell:has(main .panel-heading) .topbar .top-title { visibility: hidden; }
+.panel-shell .ph-top { position: fixed; top: 0; z-index: 31; display: flex; align-items: center; gap: 10px; pointer-events: none; }
+.panel-shell .ph-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: auto; }
+.panel-shell .ph-i { display: inline-flex; flex: none; pointer-events: auto; }
+@media (max-width: 639px) { .panel-shell .ph-i.max-sm\:hidden { display: none; } }
+@media (min-width: 640px) {
+  .panel-shell .ph-i.sm\:hidden { display: none; }
+  .panel-shell .panel-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+  .panel-shell .ph-top { height: 60px; max-width: min(calc(100vw - 750px), 620px); }
+  .panel-shell .panel-heading .ph-icon.ph-icon { width: 34px; height: 34px; border-radius: 11px; }
+  .panel-shell .panel-heading .ph-icon > svg { width: 19px; height: 19px; }
+  .panel-shell .panel-heading h1 { gap: 7px; font-size: 18px; font-weight: 760; letter-spacing: -.025em; line-height: 1.2; }
+  .panel-shell .ph-description { flex: 1 1 240px; min-width: 0; max-width: 78ch; font-size: 13.5px; font-weight: 500; line-height: 1.45; color: var(--ink2); }
+  .panel-shell .panel-heading .ph-actions { margin-left: auto; justify-content: flex-end; }
+}
+/* No sidebar yet: the menu button and logo come first in the bar. */
+@media (min-width: 640px) and (max-width: 1023px) { .panel-shell .ph-top { margin-left: 92px; max-width: calc(100vw - 572px); } }
+/* With a workspace picker in the bar the name leaves room for it. */
+@media (min-width: 1280px) { .panel-shell:has(.topbar > .sm\:block) .ph-top { max-width: min(calc(78vw - 750px), 520px); } }
+/* Below 1280px there is no room for both: search and install become icon buttons there (their labels stay for screen readers and hover). */
+@media (min-width: 640px) and (max-width: 1279px) {
+  .panel-shell .topbar:has(> .sm\:block) .jump-trigger { width: 38px; padding: 0; justify-content: center; } .panel-shell .topbar:has(> .sm\:block) .jump-trigger > :is(span, kbd) { display: none; }
+  .panel-shell .topbar:has(> .sm\:block) .top-extra .btn { width: 38px; padding: 0; gap: 0; font-size: 0; }
+  .panel-shell:has(.topbar > .sm\:block) .ph-top { max-width: calc(100vw - 800px); }
+}
+@media (min-width: 640px) and (max-width: 1023px) { .panel-shell:has(.topbar > .sm\:block) .ph-top { max-width: calc(100vw - 500px); } }
 @media (max-width: 639px) {
-  .panel-shell:has(main .panel-heading) .topbar .top-title { visibility: hidden; }
   .panel-shell .panel-heading { display: block; min-height: 0; margin-bottom: 10px; }
   .panel-shell .panel-heading[data-plain] { margin: 0; }
-  .panel-shell .panel-heading > div:first-child { position: fixed; inset: 0 0 auto; z-index: 31; display: flex; width: auto; height: 54px; align-items: center; justify-content: center; gap: 8px; padding-inline: 86px; pointer-events: none; }
+  .panel-shell .ph-top { inset: 0 0 auto; height: 54px; justify-content: center; gap: 8px; padding-inline: 86px; }
   .panel-shell .panel-heading .ph-icon.ph-icon { width: 28px; height: 28px; border-radius: 9px; }
   .panel-shell .panel-heading .ph-icon > svg { width: 16px; height: 16px; }
   .panel-shell .panel-heading h1 { gap: 6px; font-size: 15.5px; font-weight: 760; letter-spacing: -.02em; line-height: 1.2; }
-  .panel-shell .ph-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .panel-shell .ph-i { flex: none; pointer-events: auto; } .panel-shell .ph-i button { position: relative; } .panel-shell .ph-i button::after { content: ""; position: absolute; inset: -11px; }
+  .panel-shell .ph-i button { position: relative; } .panel-shell .ph-i button::after { content: ""; position: absolute; inset: -11px; }
   .panel-shell .panel-heading .ph-description { display: none; }
   .panel-shell .topbar .live-chip { width: 30px; height: 30px; justify-content: center; padding: 0; }
   .panel-shell main { padding-top: 12px; }

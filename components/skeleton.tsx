@@ -39,10 +39,7 @@ export function PageSkeleton({ body = "table", stats = 0, tabs, kind }: { body?:
     <div aria-busy="true" aria-label="Loading" role="status" className="sk">
       {/* Phones: the name is in the top bar, so the page opens with its row of controls. */}
       <Bar c="mb-2.5 h-10 !rounded-full sm:hidden" />
-      <div className="mb-4 flex min-h-[47px] items-center justify-between gap-3 max-sm:hidden">
-        <div className="flex min-w-0 items-center gap-3"><Bar c="h-[38px] w-[38px] shrink-0 !rounded-[11px]" /><div className="space-y-2"><Bar c="h-5 w-40" /><Bar c="h-3 w-64 max-w-[50vw]" /></div></div>
-        <Bar c="hidden h-9 w-32 sm:block" />
-      </div>
+      <div className="mb-3 flex h-9 items-center justify-between gap-3 max-sm:hidden"><Bar c="h-3.5 w-72 max-w-[45vw]" /><Bar c="h-9 w-44 !rounded-full" /></div>
       {tabs && <Bar c="mb-4 h-[42px] w-[420px] max-w-full" />}
       {stats > 0 && <div className="metric-grid mb-3">{times(stats).map((i) => (
         <div key={i} className="card flex flex-col gap-2 px-3 py-3"><div className="flex items-center gap-2"><Bar c="h-7 w-7 shrink-0 !rounded-lg" /><Bar c="h-3 w-3/5" /></div><Bar c="h-5 w-1/2" /><Bar c="h-2.5 w-3/5" /></div>

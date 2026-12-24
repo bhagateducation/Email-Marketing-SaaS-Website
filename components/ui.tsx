@@ -41,20 +41,19 @@ const ICON_TONE: Record<string, string> = {
 // Stat/PageHeader use blue/green/... and Tile uses indigo/emerald/...; either name works in both, so an icon never loses its tile.
 const grad = (tone: string, first: Record<string, string>, fallback: string) => first[tone] ?? ICON_TONE[tone] ?? TILE_TONE[tone] ?? fallback;
 
-/** The page's name, icon, one line about it and its buttons. On a phone the name moves up into the top bar (panel.css), the line opens from
- *  the "i" beside it, and only the buttons stay on the page, so the name is never shown twice. */
+/** The page's name, icon, one line about it and its buttons. The icon, name and "i" show in the top bar (panel.css places them there, on
+ *  every screen size), so the name is never shown twice. On the page itself one row stays: the line on the left, the buttons on the right.
+ *  On a phone the line opens from the "i" too, and only the buttons stay. */
 export function PageHeader({ title, desc, children, icon, tone = "blue", info }: { title: string; desc?: string; children?: ReactNode; icon?: ReactNode; tone?: string; info?: ReactNode }) {
   return (
-    <div data-plain={children ? undefined : true} className="panel-heading mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-[1_1_260px]">
-        {icon && <span className={cx("ph-icon flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] [&>svg]:h-5 [&>svg]:w-5", `tone-${toneKey(tone)}`)}>{icon}</span>}
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-[22px] font-extrabold leading-tight tracking-[-.02em] max-[479px]:text-[19px]"><span className="ph-name">{title}</span>
-            {info && <span className="inline-flex max-sm:hidden"><InfoTip title={title}>{info}</InfoTip></span>}
-            {(desc || info) && <span className="ph-i sm:hidden"><InfoTip title={title}>{desc && <p>{desc}</p>}{info}</InfoTip></span>}</h1>
-          {desc && <p className="ph-description mt-0.5 break-words text-[13px] font-medium text-mute">{desc}</p>}
-        </div>
+    <div data-plain={children ? undefined : true} className="panel-heading">
+      <div className="ph-top">
+        {icon && <span className={cx("ph-icon flex shrink-0 items-center justify-center", `tone-${toneKey(tone)}`)}>{icon}</span>}
+        <h1 className="flex min-w-0 items-center"><span className="ph-name" title={title}>{title}</span>
+          {info && <span className="ph-i max-sm:hidden"><InfoTip title={title}>{info}</InfoTip></span>}
+          {(desc || info) && <span className="ph-i sm:hidden"><InfoTip title={title}>{desc && <p>{desc}</p>}{info}</InfoTip></span>}</h1>
       </div>
+      {desc && <p className="ph-description">{desc}</p>}
       {children && <div className="ph-actions flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   );
